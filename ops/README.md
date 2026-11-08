@@ -1,0 +1,96 @@
+# Operations
+
+Deployment, backup, and restore scripts. Formats and retention are in
+[docs/data.md](../docs/data.md); infrastructure ownership is in
+[infra/README.md](../infra/README.md).
+
+```text
+ops/
+├── lib/common.sh        # shared helpers, table lists
+├── deploy/deploy.sh     # release migrations, functions, worker, cron
+├── deploy/cron.sql      # Supabase Cron schedules (Vault-held secrets)
+├── backup/backup.sh     # pg_dump of sciscape_private
+├── backup/checkpoint.sh # optional CSV checkpoint, optional R2 upload
+├── restore/restore.sh   # restore a dump or checkpoint into a fresh database
+└── tests/run.sh         # round trip and guard tests on a throwaway cluster
+```
+
+Scripts run with bash 3.2 or later and PostgreSQL 17 client tools.
+
+## Deploy
+
+```sh
+ops/deploy/deploy.sh test all --dry-run       # print the plan
+ops/deploy/deploy.sh test migrations functions
+ops/deploy/deploy.sh production all --yes
+```
+
+Targets: `check` (migrations vs schemas), `migrations` (`supabase db push`),
+`functions` (`supabase functions deploy` for each `supabase/functions/*`
+folder not starting with `_`), `worker` (`wrangler deploy --env <env>` and the
+Worker secret), `cron` (`psql -f ops/deploy/cron.sql`), `all`.
+
+The script refuses a dirty working tree (including untracked files), requires
+`--yes` for production, and reads secrets only from an environment file outside
+the repository, default `~/.config/sciscape/<env>.env` (mode 600):
+
+```sh
+SCISCAPE_ENVIRONMENT=test            # must match the ENV argument
+SUPABASE_PROJECT_REF=...
+SUPABASE_ACCESS_TOKEN=...
+SUPABASE_DB_PASSWORD=...
+DATABASE_URL=postgresql://postgres:...@db.<ref>.supabase.co:5432/postgres
+CLOUDFLARE_API_TOKEN=...
+CLOUDFLARE_ACCOUNT_ID=...
+SCISCAPE_GATEWAY_SECRET=...          # same value as TF_VAR_gateway_secret
+SCISCAPE_CRON_SECRET=...             # same value as TF_VAR_cron_secret
+SUPABASE_ANON_KEY=...                # public anon key, uploaded as a Worker secret
+```
+
+Order for a release: `check`, `migrations`, `functions`, `worker`. Migrations
+must stay compatible with the previously deployed functions and Worker until
+those are released. Infrastructure changes go through Terraform, not this script.
+
+## Back up
+
+```sh
+ops/backup/backup.sh --db-url "$DATABASE_URL" --out-dir /secure/backups
+ops/backup/checkpoint.sh --db-url "$DATABASE_URL" --out-dir /secure/ckpt/$(date -u +%F) \
+  --upload s3://sciscape-checkpoints-production/checkpoints   # needs aws CLI, R2_ENDPOINT
+```
+
+`backup.sh` dumps `sciscape_private` (schema and data, without
+`verification_locks` and `rate_limits` data) and writes row counts read from
+the dump. `checkpoint.sh` exports every record table except those two from one
+snapshot, omitting generated and derived columns. Encrypt backups at rest and
+keep them out of Git (`backups/` and `*.dump` are git-ignored).
+
+## Restore
+
+1. Create a fresh database (new Supabase project or branch) and apply the same
+   migrations: `supabase db push` (or `supabase/tests/database/lib.sh` locally).
+2. Restore:
+
+   ```sh
+   ops/restore/restore.sh --db-url "$TARGET_URL" --dump /secure/backups/sciscape-<UTC>.dump
+   ops/restore/restore.sh --db-url "$TARGET_URL" --checkpoint /secure/ckpt/<date>
+   ```
+
+The restore verifies checksums and the migration version, refuses a target
+with existing records, loads tables in foreign-key order in one transaction,
+replaces seeded settings with the backup's, resets identity sequences, rebuilds
+derived data, and checks every table's row count before committing. Blocks are
+restored with `block_events`, so blocked publications stay hidden.
+
+## Test
+
+```sh
+ops/tests/run.sh                         # needs PostgreSQL 17, Python 3, git
+SHELLCHECK=/path/to/shellcheck ops/tests/run.sh
+```
+
+The test seeds a migrated database (claims, revocation, blocks and clears,
+reports, proofs, multi-line text, transient rows), backs it up, restores into
+fresh databases from both the dump and a checkpoint, compares content
+fingerprints of every record table and the public views, and checks the
+restore and deploy guards.

@@ -1,0 +1,13 @@
+# Copy to backend.hcl (git-ignored is not required: it holds no secrets) and
+# fill in the account ID. Use a separate bucket and R2 token per environment.
+bucket                      = "sciscape-tfstate-test"
+key                         = "sciscape/test.tfstate"
+region                      = "auto"
+endpoints                   = { s3 = "https://<cloudflare_account_id>.r2.cloudflarestorage.com" }
+use_path_style              = true
+use_lockfile                = true
+skip_credentials_validation = true
+skip_region_validation      = true
+skip_requesting_account_id  = true
+skip_metadata_api_check     = true
+skip_s3_checksum            = true

@@ -1,3 +1,40 @@
-# sciscape
+# Sciscape
 
-Initial repository; implementation follows in a pull request.
+Website and index service for [SCI](https://github.com/azaho/sci-dev) publications, deployed at `https://sciscape.io/`.
+
+Sciscape verifies externally hosted publications, registers their locations, and keeps a searchable catalog of admitted publications. It stores no publication bundles or README copies; external archives keep the bundles, and the browser reader fetches and verifies them directly. [DESIGN.md](DESIGN.md) specifies the service behavior and API.
+
+| Path | Contents |
+| --- | --- |
+| [`web/`](web/README.md) | Cloudflare Worker: index descriptor, HTML pages, API routing, browser reader |
+| [`supabase/`](supabase/README.md) | PostgreSQL schemas and migrations, Edge Functions, database and function tests |
+| [`infra/`](infra/README.md) | Terraform for Cloudflare and Supabase, with separate production and test environments |
+| [`ops/`](ops/README.md) | Deployment, backup, restore, and vendoring scripts |
+| [`docs/data.md`](docs/data.md) | Records, database contract, export format, and migration rules |
+
+The SCI protocol library is vendored from `azaho/sci-dev` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. Update it with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
+
+## Local setup
+
+Requirements: Node.js 22, Deno 2, PostgreSQL 17 client and server binaries, PostgREST, and Terraform 1.17.
+
+```sh
+(cd web && npm ci && npm run check)            # Worker and reader
+supabase/tests/database/run.sh                 # migrations, schema drift, SQL tests, catalog over PostgREST
+supabase/tests/functions/run.sh                # Edge Function unit and integration tests
+ops/tests/run.sh                               # backup and restore round trips
+```
+
+The database and function tests start a throwaway PostgreSQL cluster; set `PG_BIN_DIR` if the binaries are not on `PATH`. See [web/README.md](web/README.md) for running the Worker locally against that cluster.
+
+## Deployment
+
+1. Provision infrastructure with Terraform: [infra/README.md](infra/README.md). State is kept in protected remote storage, never in Git.
+2. Put environment secrets in `~/.config/sciscape/<env>.env`, outside the repository.
+3. Release in order with `ops/deploy/deploy.sh <env> check migrations functions worker cron`: [ops/README.md](ops/README.md).
+
+Keep production and test environments separate. Terraform owns infrastructure, migrations own stored records and structures, and deployment scripts release application code.
+
+## License
+
+Private for now. The vendored SCI library is Apache-2.0; third-party licenses are kept beside their vendored files.
