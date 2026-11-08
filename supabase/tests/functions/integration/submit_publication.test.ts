@@ -166,6 +166,15 @@ Deno.test("non-baseline publication: 403 not_baseline, nothing recorded", opts, 
     assertEquals(n, 0);
   }));
 
+Deno.test("JPEG display file: 403 not_baseline with display_files unmet", opts, () =>
+  withHarness(async (h) => {
+    const bundle = await buildBundle({ display: { "files/fig.jpg": new Uint8Array([0xff, 0xd8, 0xff]) } });
+    const r = await submit(h, qualifying(h, bundle));
+    assertEquals(r.status, 403);
+    assertEquals(r.body.error.code, "not_baseline");
+    assertEquals(r.body.error.message.includes("display_files"), true);
+  }));
+
 Deno.test(
   "verification failures: invalid 422, unsupported_schema 422, wrong bytes 422",
   opts,

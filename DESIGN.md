@@ -277,7 +277,7 @@ The browser fetches files directly from external hosts. Support loose files and 
 
 Apply [SCI protocol §6.1–6.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#61-manifest-checks) before displaying verified content. Show "Displayed files verified" after successful checks of displayed files. Show "Complete bundle verified" only after SCI protocol §6.4.
 
-Automatically render the README and supported display items in signed order. Support sanitized Markdown, plain text, PNG, and JPEG. Disable raw HTML. Resolve bundle links through verified manifest paths. Do not automatically load unlisted external resources. Offer HTML, SVG, and other unsupported formats as downloads.
+Automatically render the README and supported display items in signed order. Support sanitized Markdown, plain text, PNG, and JPEG. Admitted publications are baseline, so their display files are static PNGs; JPEG applies only to non-baseline bundles opened in the reader. Disable raw HTML. Resolve bundle links through verified manifest paths. Do not automatically load unlisted external resources. Offer HTML, SVG, and other unsupported formats as downloads.
 
 Use CSP, `nosniff`, and safe URL handling. Decoded-image and browser-memory limits can prevent rendering without invalidating verified bundle bytes.
 

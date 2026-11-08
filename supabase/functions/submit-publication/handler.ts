@@ -37,6 +37,7 @@ import {
 import {
   type Account,
   evaluateBaseline,
+  isDisplayCandidate,
   type Manifest,
   type Metadata,
   parseSubmissionRequest,
@@ -98,16 +99,18 @@ function notBaseline(unmet: readonly string[]): ApiError {
 }
 
 /** §2.1 classification from manifest sizes (before any payload is downloaded). */
-function baselineFromManifest(manifest: Manifest, signatureLength: number, displayItems: number) {
+function baselineFromManifest(manifest: Manifest, signatureLength: number, display: readonly string[]) {
   const f = manifest.files;
   return evaluateBaseline({
     zipBytes: zipSizeOf(manifest.bytes.length, signatureLength, f),
     fileCount: f.size,
-    displayItems,
+    displayItems: display.length,
     manifestBytes: manifest.bytes.length,
     metadataBytes: f.get("sci.json")?.bytes ?? 0,
     readmeBytes: f.get("README.md")?.bytes ?? 0,
     licenseSha256: f.get("LICENSE")?.sha256,
+    // Extension and size only. The PNG structure is checked by the complete bundle check.
+    displayFilesOk: display.every((path) => isDisplayCandidate(path, f.get(path)?.bytes ?? 0)),
   });
 }
 
@@ -249,7 +252,7 @@ async function verifyAndRecord(
   const signature = first.pub.signature;
   const x = manifest.publicKey.x;
   await checkBlocks(deps, { keyX: x });
-  const early = baselineFromManifest(manifest, signature.length, 0);
+  const early = baselineFromManifest(manifest, signature.length, []);
   if (!early.baseline) throw notBaseline(early.unmet);
 
   // Step 4: SCI §6.4 per new descriptor.
@@ -285,7 +288,7 @@ async function verifyAndRecord(
       if (issue.outcome !== "incomplete") throw rejectedError(issue);
       return await failWithoutRecord(deps, id, [...results.values()]);
     }
-    const b = baselineFromManifest(manifest, signature.length, meta.metadata.display?.length ?? 0);
+    const b = baselineFromManifest(manifest, signature.length, (meta.metadata.display ?? []).map((d) => d.path));
     if (!b.baseline) throw notBaseline(b.unmet);
   }
 

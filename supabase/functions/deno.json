@@ -19,6 +19,7 @@
     "./_shared/sci/manifest.ts": "./_shared/sci/manifest.d.ts",
     "./_shared/sci/metadata.ts": "./_shared/sci/metadata.d.ts",
     "./_shared/sci/paths.ts": "./_shared/sci/paths.d.ts",
+    "./_shared/sci/png.ts": "./_shared/sci/png.d.ts",
     "./_shared/sci/policy.ts": "./_shared/sci/policy.d.ts",
     "./_shared/sci/retrieval.ts": "./_shared/sci/retrieval.d.ts",
     "./_shared/sci/source.ts": "./_shared/sci/source.d.ts",

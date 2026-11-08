@@ -22,7 +22,7 @@ export declare const BASELINE_LIMITS: Readonly<{
 export interface BaselineReport {
     readonly baseline: boolean;
     /** Names of the §2.1 requirements that are not met. */
-    readonly unmet: readonly ('zip_bytes' | 'files' | 'display_items' | 'manifest_bytes' | 'metadata_bytes' | 'readme_bytes' | 'license')[];
+    readonly unmet: readonly ('zip_bytes' | 'files' | 'display_items' | 'manifest_bytes' | 'metadata_bytes' | 'readme_bytes' | 'display_files' | 'license')[];
 }
 export declare function evaluateBaseline(input: {
     readonly zipBytes: number;
@@ -32,6 +32,8 @@ export declare function evaluateBaseline(input: {
     readonly metadataBytes: number;
     readonly readmeBytes: number;
     readonly licenseSha256: string | undefined;
+    /** Whether every display file meets the §2.1 display requirements. */
+    readonly displayFilesOk: boolean;
 }): BaselineReport;
 export interface VerifiedBundle {
     readonly manifest: Manifest;

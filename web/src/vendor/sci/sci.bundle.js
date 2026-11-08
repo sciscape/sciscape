@@ -3458,6 +3458,80 @@ function parseMetadata(bytes, files, budget) {
   return validateMetadata(parseJsonBytes(bytes, { maxDepth: b.maxJsonDepth, path: "sci.json" }), files);
 }
 
+// src/png.ts
+var DISPLAY_LIMITS = Object.freeze({
+  bytes: 2097152,
+  pixels: 8e6,
+  dimension: 8192
+});
+var SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+var FORBIDDEN = /* @__PURE__ */ new Set(["acTL", "fcTL", "fdAT"]);
+function isDisplayCandidate(path, bytes) {
+  return path.slice(-4).toLowerCase() === ".png" && bytes <= DISPLAY_LIMITS.bytes;
+}
+var PngStructure = class {
+  stage = "signature";
+  pending = new Uint8Array(16);
+  filled = 0;
+  skip = 0;
+  failed = false;
+  update(chunk) {
+    let offset = 0;
+    while (offset < chunk.length && !this.failed) {
+      if (this.skip > 0) {
+        const step = Math.min(this.skip, chunk.length - offset);
+        this.skip -= step;
+        offset += step;
+      } else if (this.stage === "ended") {
+        this.failed = true;
+      } else {
+        const needed = this.stage === "header" ? 16 : 8;
+        const step = Math.min(needed - this.filled, chunk.length - offset);
+        this.pending.set(chunk.subarray(offset, offset + step), this.filled);
+        this.filled += step;
+        offset += step;
+        if (this.filled === needed) {
+          this.filled = 0;
+          this.consume();
+        }
+      }
+    }
+  }
+  consume() {
+    const bytes = this.pending;
+    if (this.stage === "signature") {
+      this.failed = SIGNATURE.some((value, index) => bytes[index] !== value);
+      this.stage = "header";
+      return;
+    }
+    const view = new DataView(bytes.buffer);
+    const size = view.getUint32(0);
+    const kind = String.fromCharCode(...bytes.subarray(4, 8));
+    if (FORBIDDEN.has(kind)) {
+      this.failed = true;
+    } else if (this.stage === "header") {
+      const width = view.getUint32(8);
+      const height = view.getUint32(12);
+      const limits = DISPLAY_LIMITS;
+      this.failed = kind !== "IHDR" || size !== 13 || width < 1 || height < 1 || width > limits.dimension || height > limits.dimension || width * height > limits.pixels;
+      this.stage = "chunks";
+      this.skip = size - 8 + 4;
+    } else if (kind === "IHDR") {
+      this.failed = true;
+    } else if (kind === "IEND") {
+      this.failed = size !== 0;
+      this.stage = "ended";
+      this.skip = 4;
+    } else {
+      this.skip = size + 4;
+    }
+  }
+  /** True if the bytes received so far are one complete file that passes the checks. */
+  get ok() {
+    return !this.failed && this.stage === "ended" && this.skip === 0 && this.filled === 0;
+  }
+};
+
 // src/source.ts
 function checkRange(size, offset, length) {
   if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size - length) {
@@ -3826,11 +3900,18 @@ function evaluateBaseline(input) {
   if (input.manifestBytes > BASELINE_LIMITS.manifestBytes) unmet.push("manifest_bytes");
   if (input.metadataBytes > BASELINE_LIMITS.metadataBytes) unmet.push("metadata_bytes");
   if (input.readmeBytes > BASELINE_LIMITS.readmeBytes) unmet.push("readme_bytes");
+  if (!input.displayFilesOk) unmet.push("display_files");
   if (input.licenseSha256 === void 0 || !APPROVED_LICENSE_SHA256.includes(input.licenseSha256)) unmet.push("license");
   return { baseline: unmet.length === 0, unmet };
 }
 var TEXT_FILES = /* @__PURE__ */ new Set(["sci.json", "README.md", "LICENSE"]);
-function finishMetadata(manifest, signature, retained, budget, zipSha256) {
+function pngSink(png, path, bytes) {
+  if (!isDisplayCandidate(path, bytes)) return [];
+  const structure = new PngStructure();
+  png.set(path, structure);
+  return [structure];
+}
+function finishMetadata(manifest, signature, retained, png, budget, zipSha256) {
   const metadataBytes = retained.get("sci.json");
   const readmeBytes = retained.get("README.md");
   if (!metadataBytes || !readmeBytes) fail("bundle.missing_file", "\xA76.3", "sci.json and README.md are required");
@@ -3851,7 +3932,8 @@ function finishMetadata(manifest, signature, retained, budget, zipSha256) {
     manifestBytes: manifest.bytes.length,
     metadataBytes: metadataBytes.length,
     readmeBytes: readmeBytes.length,
-    licenseSha256: licenseBytes ? toHex(sha2562(licenseBytes)) : void 0
+    licenseSha256: licenseBytes ? toHex(sha2562(licenseBytes)) : void 0,
+    displayFilesOk: (metadata.display ?? []).every((item) => png.get(item.path)?.ok === true)
   });
   return {
     manifest,
@@ -3902,6 +3984,7 @@ async function verifyZipBundle(input, options = {}) {
   const manifest = verifyManifest(manifestBytes, signature, { expectedId: options.expectedId, budget });
   checkZipInventory(dir.entries, manifest.files.keys());
   const retained = /* @__PURE__ */ new Map();
+  const png = /* @__PURE__ */ new Map();
   for (const entry of dir.entries.slice(2)) {
     const listed = manifest.files.get(entry.name);
     if (!listed) fail("bundle.unlisted_file", "\xA76.4", "Unlisted entry", { path: entry.name });
@@ -3915,10 +3998,11 @@ async function verifyZipBundle(input, options = {}) {
       if (entry.size > limit) incomplete("budget.text_bytes", "\xA76", `${entry.name} exceeds the local budget`, { path: entry.name });
     }
     const h = createSha256();
+    const sinks = [h, ...pngSink(png, entry.name, listed.bytes)];
     if (keep) {
-      retained.set(entry.name, await collect(entry, [h]));
+      retained.set(entry.name, await collect(entry, sinks));
     } else {
-      await streamZipEntry(source, entry, { chunkBytes: budget.chunkBytes, hashers: [h], archiveHashers: [zipHash] });
+      await streamZipEntry(source, entry, { chunkBytes: budget.chunkBytes, hashers: sinks, archiveHashers: [zipHash] });
     }
     check(toHex(h.digest()) === listed.sha256, "file.hash_mismatch", "\xA76.2", "Entry SHA-256 differs from the manifest", {
       path: entry.name
@@ -3926,7 +4010,7 @@ async function verifyZipBundle(input, options = {}) {
   }
   zipHash.update(dir.centralBytes);
   zipHash.update(dir.eocdBytes);
-  const result = finishMetadata(manifest, signature, retained, budget, toHex(zipHash.digest()));
+  const result = finishMetadata(manifest, signature, retained, png, budget, toHex(zipHash.digest()));
   check(result.zipBytes === source.size, "zip.size_formula", "\xA72.1", "ZIP size differs from the \xA72.1 formula");
   return result;
 }
@@ -3962,6 +4046,7 @@ async function verifyLooseBundle(files, options = {}) {
     check(manifest.files.has(path), "bundle.unlisted_file", "\xA73, \xA76.4", "Bundle contains a file not listed in the manifest", { path });
   }
   const retained = /* @__PURE__ */ new Map();
+  const png = /* @__PURE__ */ new Map();
   for (const [path, entry] of manifest.files) {
     const src = files.get(path);
     if (!src) fail("bundle.missing_file", "\xA73, \xA76.4", "Listed file is missing", { path });
@@ -3973,12 +4058,15 @@ async function verifyLooseBundle(files, options = {}) {
       if (size > limit) incomplete("budget.text_bytes", "\xA76", `${path} exceeds the local budget`, { path });
     }
     const h = createSha256();
+    const sinks = [h, ...pngSink(png, path, entry.bytes)];
     if (keep) {
       const data = await loadSmall(src);
-      h.update(data);
+      for (const sink of sinks) sink.update(data);
       retained.set(path, data);
     } else {
-      await streamSource(src, budget.chunkBytes, (c) => h.update(c));
+      await streamSource(src, budget.chunkBytes, (c) => {
+        for (const sink of sinks) sink.update(c);
+      });
     }
     check(toHex(h.digest()) === entry.sha256, "file.hash_mismatch", "\xA76.2", "File SHA-256 differs from the manifest", { path });
   }
@@ -3986,7 +4074,7 @@ async function verifyLooseBundle(files, options = {}) {
   if (options.computeZipSha256 ?? true) {
     zipSha256 = await canonicalZipSha256(manifestBytes, signature, manifest, files, budget.chunkBytes);
   }
-  return finishMetadata(manifest, signature, retained, budget, zipSha256);
+  return finishMetadata(manifest, signature, retained, png, budget, zipSha256);
 }
 async function canonicalZipSha256(manifestBytes, signature, manifest, files, chunk) {
   const h = createSha256();
@@ -6355,9 +6443,11 @@ export {
   BASELINE_LIMITS,
   CITATION_RELATIONS,
   DEFAULT_BUDGET,
+  DISPLAY_LIMITS,
   EMPTY_INDEX_STATE,
   JsonNumber,
   PROTOCOL_VERSION,
+  PngStructure,
   SCHEMAS,
   SciError,
   applyIndexEvent,
@@ -6412,6 +6502,7 @@ export {
   isAssociationVerified,
   isCanonicalPublicKeyX,
   isDigest,
+  isDisplayCandidate,
   isHttpUri,
   isJsonContentType,
   isObject,

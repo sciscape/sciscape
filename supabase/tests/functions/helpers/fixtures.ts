@@ -83,6 +83,8 @@ export interface BuildOptions {
   readonly citations?: unknown[];
   readonly withLicense?: boolean;
   readonly manifestExtra?: Record<string, unknown>;
+  /** Files added under their exact paths and listed as display items. */
+  readonly display?: Readonly<Record<string, Uint8Array>>;
   readonly schema?: string;
 }
 
@@ -95,9 +97,11 @@ export async function buildBundle(opts: BuildOptions = {}): Promise<TestBundle> 
     abstract: "Synthetic bundle built by the Edge Function tests.",
   };
   if (opts.citations) meta.citations = opts.citations;
+  if (opts.display) meta.display = Object.keys(opts.display).map((path) => ({ path }));
   const files = new Map<string, Uint8Array>();
   if (opts.withLicense ?? true) files.set("LICENSE", await baselineLicense());
   files.set("README.md", enc.encode(`# ${meta.title}\n`));
+  for (const [path, bytes] of Object.entries(opts.display ?? {})) files.set(path, bytes);
   files.set("sci.json", enc.encode(JSON.stringify(meta)));
   const listed: Record<string, { sha256: string; bytes: number }> = {};
   for (const [path, bytes] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {

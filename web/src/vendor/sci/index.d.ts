@@ -20,6 +20,7 @@ export { interpretRevocationLookup, interpretTimestampLookup, type RevocationLoo
 export { type Manifest, type ManifestEntry, type ManifestOptions, parseManifest, publicationIdOf, verifyFileBytes, verifyManifest, zipSizeOf, } from './manifest.ts';
 export { type Category, CITATION_RELATIONS, type Citation, type CitationRelation, type DisplayItem, type Metadata, parseMetadata, validateMetadata, } from './metadata.ts';
 export { checkManifestPaths, checkPathSyntax, isValidManifestPath } from './paths.ts';
+export { DISPLAY_LIMITS, isDisplayCandidate, PngStructure } from './png.ts';
 export { type AdmissionDecision, applyIndexEvent, type CatalogEntry, decideAdmission, EMPTY_INDEX_STATE, type EventResult, type IndexEvent, type IndexPolicyState, isAssociationVerified, keyStatus, locationCount, timestampStatus, } from './policy.ts';
 export { type AssociationCheckOptions, checkKeyAssociation, type FetchLike, fetchArchiveDescriptor, fetchIndexDescriptor, fetchPublicationTimestamps, fetchRevocation, httpRangeSource, lookupPublicationSources, type MetadataView, openPublication, type RemotePublication, type RetrievalAttempt, type RetrievalOptions, tryOpenPublication, } from './retrieval.ts';
 export { type ByteSource, blobSource, bytesSource, readAll } from './source.ts';
