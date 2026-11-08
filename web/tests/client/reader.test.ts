@@ -139,7 +139,41 @@ describe('local ZIP path', () => {
 });
 
 describe('online path', () => {
-  it('fetches from the archive, verifies displayed files, then the complete bundle', async () => {
+  it('offers only a concise message and archive ZIP link for a blocked download', async () => {
+    const bundle = makeBundle({
+      readme: 'See [data](files/data.csv).',
+      sci: { title: 'Fallback', abstract: 'A' },
+      files: { 'files/data.csv': new TextEncoder().encode('x') },
+    });
+    const zipUrl = 'https://archive.test/publication.zip';
+    const net = mockNet(bundle, {
+      [DESCRIPTOR]: () =>
+        Response.json({ schema: 'sci-archive/0.1', entry_url: 'https://archive.test/p/{id}/{+path}', bundle_url: zipUrl }),
+      [`https://archive.test/p/${bundle.id}/files/data.csv`]: () => new Response(null, { status: 404 }),
+      [zipUrl]: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const alert = vi.spyOn(window, 'alert');
+    const { app, reader } = setup(net.fetch);
+    await reader.openOnline(bundle.id, [DESCRIPTOR]);
+    app.querySelector<HTMLAnchorElement>('a.bundle-link')?.click();
+    await vi.waitFor(() => expect(app.querySelector('.download-notice a')?.getAttribute('href')).toBe(zipUrl));
+    expect(alert).not.toHaveBeenCalled();
+    const fallback = app.querySelector('.download-notice .file-download');
+    expect(fallback?.textContent).toBe(
+      'Couldn’t retrieve only this file from available archives. The file may still be in the full publication ZIP. Download ZIP from archive',
+    );
+    expect(fallback?.querySelectorAll('button, details')).toHaveLength(0);
+    expect(fallback?.querySelectorAll('a')).toHaveLength(1);
+    const before = net.calls.length;
+    app.querySelector<HTMLAnchorElement>('a.bundle-link')?.click();
+    await vi.waitFor(() => expect(app.querySelector('.download-notice a')?.getAttribute('href')).toBe(zipUrl));
+    expect(net.calls).toHaveLength(before);
+    alert.mockRestore();
+  });
+
+  it('fetches only displayed files until complete verification is requested', async () => {
     const bundle = makeBundle({
       readme: 'Hello',
       sci: { title: 'Online publication', abstract: 'A', display: [{ path: 'files/fig.png' }] },
@@ -148,8 +182,13 @@ describe('online path', () => {
     const net = mockNet(bundle);
     const { app, reader } = setup(net.fetch);
     await reader.openOnline(bundle.id, [DESCRIPTOR]);
-    expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified');
+    expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
     expect(app.querySelector('figure img')).not.toBeNull();
+    expect(net.calls.some((c) => c.url.endsWith('/files/data.csv'))).toBe(false);
+    Array.from(app.querySelectorAll('button'))
+      .find((b) => b.textContent === 'Verify complete bundle')
+      ?.click();
+    await vi.waitFor(() => expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified'));
     expect(net.calls.some((c) => c.url.endsWith('/files/data.csv'))).toBe(true);
     expect(globalFetch).not.toHaveBeenCalled();
   });
@@ -167,7 +206,10 @@ describe('online path', () => {
     await reader.openOnline(bundle.id, [DESCRIPTOR]);
     expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
     expect(app.textContent).not.toContain('Complete bundle verified');
-    expect(app.querySelector('.checks .fail')?.textContent).toContain('did not pass');
+    Array.from(app.querySelectorAll('button'))
+      .find((b) => b.textContent === 'Verify complete bundle')
+      ?.click();
+    await vi.waitFor(() => expect(app.querySelector('.checks .fail')?.textContent).toContain('did not pass'));
   });
 
   it('uses Sciscape lookup without explicit archives', async () => {
@@ -176,7 +218,7 @@ describe('online path', () => {
     const { app, reader } = setup(net.fetch, 'publication');
     await reader.openOnline(bundle.id, []);
     expect(net.calls[1]?.url).toBe(`${SITE}/api/publications/${bundle.id}/sources`);
-    expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified');
+    expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
     // Publication mode: verified metadata collapsed, catalog metadata stays on the page.
     expect(app.querySelector('details.metadata summary')?.textContent).toBe('Verified metadata (sci.json)');
   });

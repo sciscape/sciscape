@@ -116,7 +116,7 @@ export interface RenderOptions {
   /** Verified manifest paths. */
   paths: ReadonlySet<string>;
   /** Open a verified bundle file (download or view). */
-  onOpenPath?: (path: string) => void;
+  onOpenPath?: (path: string, anchor: HTMLAnchorElement) => void;
   /** Prefix for heading ids, so fragment links stay inside this document. */
   idPrefix?: string;
 }
@@ -170,7 +170,7 @@ function rewriteLinks(fragment: DocumentFragment, doc: Document, options: Render
       if (onOpen) {
         anchor.addEventListener('click', (event) => {
           event.preventDefault();
-          onOpen(target.path);
+          onOpen(target.path, anchor);
         });
       }
     } else {

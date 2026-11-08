@@ -83,12 +83,17 @@ export function readerShell(assetVersion: string): string {
     scripts: ['/assets/reader.js'],
     assetVersion,
     body: html`<a class="back" href="/">← All publications</a>
-<section id="content" class="reader-page">
+<article id="content" class="publication reader-page">
+<div class="publication-heading" data-reader-heading>
+<h1>Open a publication</h1>
+<p class="abstract">Read a signed publication from an archive or a ZIP on your computer.</p>
+</div>
+<div class="layout reader-layout">
 <section id="reader-app" class="reader" data-sci-mode="reader" aria-live="polite">
-<h1>Reader</h1>
-<p class="small">Verify and read an SCI publication in your browser. Files come directly from the publisher’s hosts or from a ZIP on your computer; nothing is uploaded.</p>
 <noscript><p class="problem">The reader needs JavaScript to verify publications.</p></noscript>
 </section>
-</section>`,
+<aside class="record reader-sidebar" aria-label="Publication details"><div data-reader-sidebar></div></aside>
+</div>
+</article>`,
   });
 }

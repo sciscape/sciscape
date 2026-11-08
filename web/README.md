@@ -89,6 +89,21 @@ admission, revocation, or claim check produces new keys. Every cached route
 reads `cache_versions()` first and returns `503` if it fails. Prefix pages,
 reader responses, redirects, and API lookups are `no-store`.
 
+## Reader file retrieval
+
+The reader lists signed manifest entries without probing every file. Metadata,
+displayed files, and downloads share a per-publication retrieval session in
+`src/client/retrieval.ts`. It opens alternate archives only when needed, delegates
+all signature/hash/size checks to the SCI library, shares concurrent file reads,
+and retains up to 32 MiB of verified bytes with least-recently-used eviction.
+Failed files and failed HTTP requests are remembered until a new reader session; a failure does not establish that a file is absent.
+
+ZIP extraction uses readable HTTP ranges. If the host blocks browser access,
+ignores Range, or hides Content-Range, the reader offers direct archive ZIP links
+instead of silently downloading the entire bundle. Direct
+ZIP downloads are not marked verified; opening one locally verifies it against
+the expected publication ID. Complete-bundle verification is a manual action.
+
 ## Tests
 
 - `tests/worker/` — every `/p/{id}`, `/p/{prefix}`, and `/reader` state; hostile

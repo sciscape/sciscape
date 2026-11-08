@@ -65,7 +65,7 @@ export function categoryLinks(categories: readonly Category[]): SafeHtml {
 /** Signer link filtering the catalog by `public_key.x`. */
 export function signerLink(x: string | null): SafeHtml {
   if (!x) return html`<span class="identity">unknown key</span>`;
-  return html`<a class="identity" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">key ${shortKey(x)}</a>`;
+  return html`<a class="identity" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">${shortKey(x)}</a>`;
 }
 
 function accountKey(a: Account): string {

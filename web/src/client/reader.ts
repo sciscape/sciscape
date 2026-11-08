@@ -22,6 +22,7 @@ import {
   type TimestampCheck,
   verifyTimestamps,
 } from './online.ts';
+import { localizeTimes } from './time.ts';
 import { PublicationRenderer } from './view.ts';
 
 export interface ReaderContext {
@@ -44,6 +45,9 @@ export class Reader {
   private readonly status: HTMLParagraphElement;
   private readonly output: HTMLDivElement;
   private readonly inputs: HTMLElement;
+  private readonly details: HTMLElement;
+  private readonly feedback: HTMLElement;
+  private readonly heading: HTMLElement | null;
   private renderer: PublicationRenderer | null = null;
   private index: IndexDescriptor | null = null;
 
@@ -51,7 +55,13 @@ export class Reader {
     this.status = h('p', { className: 'reader-status', attrs: { role: 'status' } });
     this.output = h('div', { className: 'reader-output' });
     this.inputs = h('section', { className: 'reader-inputs' });
-    ctx.app.append(this.status, this.output, this.inputs);
+    this.details = h('div', { className: 'reader-details' });
+    this.feedback = h('div', { className: 'reader-feedback' });
+    const page = ctx.app.closest('.publication');
+    this.heading = page?.querySelector<HTMLElement>('[data-reader-heading]') ?? null;
+    const sidebar = page?.querySelector<HTMLElement>('[data-reader-sidebar]') ?? ctx.app;
+    ctx.app.append(this.output);
+    sidebar.append(this.status, this.feedback, this.details, this.inputs);
   }
 
   setStatus(text: string, kind: '' | 'problem' | 'ok' = ''): void {
@@ -136,12 +146,22 @@ export class Reader {
         this.setStatus('Archive URLs must be absolute HTTPS URLs.', 'problem');
       }
     });
-    this.inputs.append(h('h2', { text: heading }), h('div', { className: 'input-grid' }, localForm, onlineForm));
+    this.inputs.append(
+      h(
+        'details',
+        { attrs: heading === 'Open a publication' ? { open: '' } : {} },
+        h('summary', { text: heading }),
+        h('div', { className: 'input-grid' }, localForm, onlineForm),
+      ),
+    );
   }
 
   async openLocal(file: Blob, expectedId: string | null): Promise<VerifiedView | null> {
     this.renderer?.dispose();
     this.output.replaceChildren();
+    this.details.replaceChildren();
+    this.feedback.replaceChildren();
+    this.resetHeading();
     if (expectedId !== null && !DIGEST_RE.test(expectedId)) {
       this.setStatus('The expected ID must be 64 lowercase hexadecimal characters.', 'problem');
       return null;
@@ -154,11 +174,17 @@ export class Reader {
       this.setStatus(`This ZIP did not pass verification: ${errorMessage(error)}`, 'problem');
       return null;
     }
-    const renderer = new PublicationRenderer(view, { mode: this.ctx.mode, onOnlineChecks: () => void this.onlineChecks(renderer) });
+    const renderer = new PublicationRenderer(view, {
+      mode: this.ctx.mode,
+      sidebar: this.details,
+      ...(this.heading ? { heading: this.heading } : {}),
+      onOnlineChecks: () => void this.onlineChecks(renderer),
+    });
     this.renderer = renderer;
     this.output.append(renderer.root);
     await renderer.render();
     this.setStatus(`Local ZIP verified: sha256:${view.id}`, 'ok');
+    this.inputs.querySelector('details')?.removeAttribute('open');
     return view;
   }
 
@@ -167,7 +193,19 @@ export class Reader {
     return this.index;
   }
 
+  private resetHeading(): void {
+    this.heading?.replaceChildren(
+      h('h1', { text: 'Open a publication' }),
+      h('p', { className: 'abstract', text: 'Read a signed publication from an archive or a ZIP on your computer.' }),
+    );
+  }
+
   async openOnline(id: string, archives: readonly string[]): Promise<void> {
+    this.renderer?.dispose();
+    this.output.replaceChildren();
+    this.details.replaceChildren();
+    this.feedback.replaceChildren();
+    this.resetHeading();
     const explicit = archives.length > 0;
     let descriptors: readonly string[];
     this.setStatus(explicit ? 'Fetching from the supplied archive…' : 'Looking up sources…');
@@ -185,7 +223,7 @@ export class Reader {
     }
     this.setStatus(`Fetching and verifying files from ${descriptors.length === 1 ? 'the source' : `${descriptors.length} sources`}…`);
     const outcome = await openRemote(descriptors, id, this.ctx.fetch);
-    if (outcome.failures.length) this.output.append(this.failurePanel(id, outcome.failures, !explicit));
+    if (outcome.failures.length) this.feedback.append(this.failurePanel(id, outcome.failures, !explicit));
     if (outcome.kind === 'definitive') {
       this.setStatus(`Publication failed verification (${outcome.issue.outcome}): ${outcome.issue.message}`, 'problem');
       this.showInputs(id);
@@ -204,13 +242,17 @@ export class Reader {
     }
     let view: VerifiedView;
     try {
-      view = await remoteView(outcome.publication);
+      view = await remoteView(outcome.publication, outcome.files);
     } catch (error) {
       this.setStatus(`Publication metadata failed verification: ${errorMessage(error)}`, 'problem');
       this.showInputs(id);
       return;
     }
-    const renderer = new PublicationRenderer(view, { mode: this.ctx.mode });
+    const renderer = new PublicationRenderer(view, {
+      mode: this.ctx.mode,
+      sidebar: this.details,
+      ...(this.heading ? { heading: this.heading } : {}),
+    });
     this.renderer = renderer;
     this.output.append(renderer.root);
     this.setStatus('Verifying displayed files…');
@@ -336,6 +378,7 @@ export function readerParams(search: string): { sha: string | null; archives: st
 }
 
 export function startReader(): void {
+  localizeTimes(document);
   const app = document.getElementById('reader-app');
   if (!app) return;
   const mode = app.dataset.sciMode === 'publication' ? 'publication' : 'reader';

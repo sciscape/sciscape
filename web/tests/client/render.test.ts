@@ -60,7 +60,7 @@ describe('README sanitization', () => {
     const links = Array.from(box.querySelectorAll<HTMLAnchorElement>('a.bundle-link'));
     expect(links.map((a) => a.dataset.sciPath)).toEqual(['files/data.csv', 'files/notes/intro.md', 'files/a b.txt']);
     links[0]?.click();
-    expect(opened).toHaveBeenCalledWith('files/data.csv');
+    expect(opened).toHaveBeenCalledWith('files/data.csv', links[0]);
     const unresolved = Array.from(box.querySelectorAll('.unresolved-link')).map((s) => s.textContent);
     expect(unresolved).toEqual(['missing', 'escape', 'manifest']);
   });
