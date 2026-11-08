@@ -1,0 +1,28 @@
+{
+  "name": "sciscape",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test web/tests/*.test.ts supabase/tests/functions/*.test.ts",
+    "build": "npm run build --prefix web"
+  },
+  "dependencies": {
+    "@sci/protocol": "file:vendor/sci-protocol.tgz",
+    "asn1js": "3.0.6",
+    "markdown-it": "14.3.3",
+    "pkijs": "3.3.3",
+    "postgres": "3.4.7",
+    "tldts": "7.0.17"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20251107.0",
+    "@types/markdown-it": "14.1.2",
+    "@types/node": "22.18.12",
+    "esbuild": "0.25.12",
+    "prettier": "3.6.2",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  }
+}

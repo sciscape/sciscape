@@ -1,0 +1,485 @@
+# Sciscape design
+
+Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/azaho/sci-dev/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or README copies.
+
+Location registration makes verified sources available by publication ID. Catalog admission adds searchable metadata and a publication page.
+
+## Service discovery
+
+### `GET /.well-known/sci/index.json`
+
+Serve this descriptor at `https://sciscape.io/.well-known/sci/index.json`:
+
+```json
+{
+  "schema": "sci-index/0.1",
+  "publication_lookup_url": "https://sciscape.io/api/publications/{id}/sources",
+  "revocation_lookup_url": "https://sciscape.io/api/keys/{x}/revocation/{file}",
+  "timestamp_lookup_url": "https://sciscape.io/api/publications/{id}/timestamps",
+  "submit_url": "https://sciscape.io/api/submit/publication",
+  "policy_url": "https://sciscape.io/api/policy",
+  "docs_url": "https://sciscape.io/api/docs",
+
+  "api_schema": "sciscape-api/0.1",
+  "revocation_url": "https://sciscape.io/api/submit/key_revocation",
+  "timestamp_submit_url": "https://sciscape.io/api/submit/timestamp",
+  "report_url": "https://sciscape.io/api/submit/report",
+
+  "catalog_schema": "sciscape_catalog_v1",
+  "catalog_url": "https://sciscape.io/api/catalog",
+  "publication_url": "https://sciscape.io/p/{id}",
+  "reader_url": "https://sciscape.io/reader?sha={id}"
+}
+```
+
+Use [SCI protocol §8.1](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#81-index-descriptor) for descriptor fields and lookup parameters. Fields from `api_schema` onward are Sciscape extensions. Page templates use the protocol’s `{id}` expansion. Sciscape publishes no archive descriptor.
+
+| Route group | Implementation |
+| --- | --- |
+| Descriptor, HTML routes, reader assets, API routing | Cloudflare Worker and Workers Static Assets |
+| Submissions, verification, reports, timestamp jobs | Supabase Edge Functions |
+| Catalog queries | Supabase PostgREST over PostgreSQL |
+| Metadata, evidence, locations, moderation, jobs | PostgreSQL |
+
+The Worker renders pages from database records. Share the SCI verification library between browser and submission code.
+
+### `GET /api/policy`
+
+Accept only [baseline publications](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#21-baseline-publications).
+
+New catalog admission requires a current [qualifying association](#qualifying-associations) for the signing key.
+
+Without a qualifying association, a submission can still register verified locations if all other policy checks pass. Those records support ID lookup and reader access but do not enter the searchable catalog.
+
+Apply the [moderation rules](#operator-blocks) to submissions and public reads. Reject blocked requester IPs and source locations. A rejected hint must not create an association or a signer block. No authenticated submitter identity exists in this API.
+
+Save admission-time evidence; later claim expiry does not remove catalog entries.
+
+Publish operational quotas, source restrictions, proof limits, and timestamp trust policy.
+
+#### Qualifying associations
+
+An association must pass [SCI protocol §6.6](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#66-key-association-checks) and meet an eligibility rule below:
+
+- **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. Reject redirects during claim retrieval.
+
+### `GET /api/docs`
+
+Publish these routes, parameters, examples, and response contracts. Link to the protocol and CLI instructions.
+
+## Publication submission and lookup
+
+Apply `/api/policy` to [SCI protocol §8.1.4](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#814-publication-submission) submissions.
+
+Start with one submission per IP per second. Enforce the limit before verification. Use the client IP from the trusted gateway; ignore caller-supplied forwarding headers.
+
+### `POST /api/submit/publication`
+
+Use the request and response contracts in [SCI protocol §8.1.4](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#814-publication-submission) for publisher submissions and mirror registration. No account login is required.
+
+1. Check request limits and known publication, requester, account, and source blocks.
+2. Allow one verifier per publication ID. Acquire a verification lock; return `429` with `Retry-After` if occupied.
+3. Retrieve and verify the manifest and signature; check the signer and its known associations against blocks.
+4. For each new descriptor, complete [SCI protocol §6.4](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#64-complete-bundle-checks) in a Supabase Edge Function using that descriptor's routes and the requested ID.
+5. If an account hint is supplied, verify its association under SCI protocol §6.6. Include reusable verified associations for the signing key.
+6. Lock publication and signing-key states in a database transaction. Before saving, check current blocks, revocation, claim expiry, and existing admission. Do not repeat network verification.
+7. Register each location that passes; return an error if none pass. Add eligible publications to the catalog and commit any required timestamp job in the same transaction.
+
+Set the verification lock expiry beyond the verification timeout. Release it on completion. Save results only if the worker still owns the unexpired lock.
+
+Repeat submissions can reuse a successful location check unless the location is known to have failed since that check.
+
+Without a current qualifying association, register locations only. An absent, expired, unverifiable, or unavailable claim does not prevent location registration.
+
+Revocation alone permits location registration but prevents new catalog admission under [SCI protocol §5.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#53-key-revocation). A key block rejects both.
+
+Resubmit a registered publication to request catalog admission after establishing a qualifying association. No publication bytes need to change.
+
+Set `accepted_at` once from the service clock at catalog admission; return `null` for publications outside the catalog. Existing admissions keep that time and do not require a new qualifying association.
+
+Extend the protocol response with `status`, `publication_url`, and `accepted_at`. Set `status` to `accepted` for catalog entries or `locations_recorded` otherwise. Return `201` for new catalog admission or `200` for an existing admission:
+
+```json
+{
+  "id": "<digest>",
+  "status": "accepted",
+  "publication_url": "https://sciscape.io/p/<digest>",
+  "accepted_at": "2026-11-07T12:00:00Z"
+}
+```
+
+For registration without catalog admission, return `200` with a stable `reason` code and a human-readable `message`:
+
+```json
+{
+  "id": "<digest>",
+  "status": "locations_recorded",
+  "publication_url": "https://sciscape.io/p/<digest>",
+  "accepted_at": null,
+  "reason": "no_qualifying_association",
+  "message": "Locations registered. Catalog admission requires a qualifying association. Establish one and submit again."
+}
+```
+
+Use `reason: "revoked_key"` when key revocation prevents admission. Explain that the locations were registered but the revoked signing key prevents new catalog admission.
+
+Omit `reason` and `message` for catalog acceptance.
+
+Both responses use `/p/<id>`, which redirects to the reader for publications outside the catalog.
+
+Clients submit batches as repeated requests; each ID has an independent result.
+
+For lookup-only publications, retain the ID, signer public key, descriptors, check times, policy version, and verification/retrieval status. Do not retain publication metadata or expose these records through catalog views.
+
+Retain verified key-account links and their signed evidence separately for moderation, including for lookup-only publications.
+
+For catalog entries, also retain the manifest, signature, signed `sci.json`, verified account claims and signatures, and optional timestamp proofs. Preserve admission-time association evidence when claims are renewed. Discard other publication bytes after verification; exclude their contents from logs.
+
+### `GET /api/publications/{id}/sources`
+
+Use [SCI protocol §8.1.1](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#811-publication-lookup), including registered publications outside the catalog. When no permitted source is available, return `404` or `200` with `{"descriptors":[]}`. Readers treat both as no known sources. Database or storage failures return `503`.
+
+Omit blocked sources and sources known to serve missing or invalid content. Source loss does not remove catalog entries.
+
+## Catalog queries
+
+Derive all catalog views only from admitted publications. Location registration alone adds no rows, search results, or citation data to these views.
+
+### `GET /api/catalog/publications`
+
+Expose read-only PostgREST views under `sciscape_catalog_v1`. The Worker forwards this prefix to Supabase with the public read role. Clients need no Supabase key. Permit `GET`, `HEAD`, and CORS preflight; deny database writes and access to other schemas.
+
+Use `Accept-Profile: sciscape_catalog_v1`, or let the gateway supply it by default. Preserve [PostgREST query syntax](https://docs.postgrest.org/en/stable/references/api/tables_views.html), response headers, and sanitized native errors. Public views must exclude blocked records even when accessed directly through Supabase.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Publication digest under SCI protocol §8.1.1 |
+| `public_key` | Signer's public JWK from the verified manifest |
+| `title`, `abstract`, `categories`, `keywords`, `display` | Fields derived from verified `sci.json` |
+| `accepted_at` | First catalog admission time |
+| `admission_accounts` | Array of distinct protocol account objects verified at admission |
+| `current_accounts` | Array of distinct account objects currently verified under SCI protocol §6.6 |
+| `association_checked_at` | Last association check time |
+| `revoked` | Known signing-key revocation |
+| `descriptors`, `source_status` | Permitted external locations and retrieval status |
+| `search_text` | Search document derived from title, abstract, and keywords |
+| `citing_publications` | Incoming citation count under the citation-count rules below |
+| `citing_publications_24h`, `citing_publications_48h`, `citing_publications_7d` | Counts restricted to citing publications admitted within each period |
+
+An unmatched ID returns `[]`. Query examples:
+
+```http
+GET /api/catalog/publications?id=eq.<digest>&select=id,title,abstract,public_key
+GET /api/catalog/publications?search_text=plfts(simple).neural%20decoding&order=accepted_at.desc,id.desc&limit=20
+GET /api/catalog/publications?admission_accounts=cs.[{"type":"domain","id":"lab.example"}]&order=accepted_at.desc,id.desc&limit=20
+GET /api/catalog/publications?categories=cs.[{"scheme":"arxiv","code":"cs.LG"}]&limit=20
+```
+
+Use PostgreSQL's `simple` text-search configuration. Match categories by exact `(scheme, code)` pairs.
+
+Use keyset pagination ordered by `(accepted_at DESC, id DESC)` for newest-first results. For citation sorting, prepend the selected citation-count field in descending order.
+
+Continuation filter:
+
+```http
+GET /api/catalog/publications?or=(accepted_at.lt.<time>,and(accepted_at.eq.<time>,id.lt.<id>))&order=accepted_at.desc,id.desc&limit=20
+```
+
+### `GET /api/catalog/citations`
+
+Return citation fields unchanged under [SCI protocol §4.4](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#44-citations), plus `source_id`, `position`, and `target_key`. `position` is the zero-based position in the signed citation array.
+
+```http
+GET /api/catalog/citations?source_id=eq.<digest>&order=position.asc&limit=100
+GET /api/catalog/citations?target_key=eq.sci:sha256:<digest>&order=source_id.asc,position.asc&limit=100
+GET /api/catalog/citations?relations=cs.{supports}&order=source_id.asc,position.asc&limit=100
+```
+
+Match SCI targets by publication ID, DOIs by protocol DOI equivalence, and HTTP/HTTPS targets by exact string. Do not merge SCI and DOI targets automatically. Keep unavailable targets; suppress rows or fields that would expose blocked metadata.
+
+Use the shared SCI library to derive `target_key` during ingestion and before client queries.
+
+For outgoing pagination, continue after the last `position`. For incoming pagination, continue after the last `(source_id, position)` pair.
+
+### `GET /api/catalog/citation_counts`
+
+Return `target_key` and `count`. Count each public source publication once per target, regardless of duplicate citations or multiple relations.
+
+```http
+GET /api/catalog/citation_counts?target_key=eq.sci:sha256:<digest>
+```
+
+An unknown target returns `[]`. Include a refresh time for cached counts.
+
+### `GET /api/catalog/totals`
+
+Return one row with `publications`, `citations`, and `updated_at` for the catalog header. Count public catalog entries and distinct `(source_id, target_key)` citation pairs. Cache totals independently of active search filters.
+
+## Publication pages and reader
+
+### `GET /p/{id}`
+
+Route through the Worker before static asset handling.
+
+Canonical URLs, citation links, copied links, sitemap entries, and API identifiers use the full hash.
+
+| State | Response |
+| --- | --- |
+| Public catalog entry | `200` with metadata and citation links in HTML |
+| Registered outside the catalog | `302` to `/reader?sha=<id>`, with `X-Robots-Tag: noindex` |
+| Unknown publication | `404` with a reader link for supplying an archive or local ZIP |
+| Blocked publication | `410` with a generic message and no publication metadata or source links |
+| Database or moderation-state failure | `503`; do not fall back to the reader |
+
+Initial HTML contains the full abstract, title, categories, keywords, signer, account associations, admission time, and citations. Include a descriptive title, description, canonical link, and structured metadata consistent with visible content.
+
+Link SCI catalog citations to publication pages, using target titles when available. Link lookup-only targets to the reader. Show unknown identifiers as text and blocked targets as unavailable. Paginate incoming citations with HTML links.
+
+Label initial metadata as catalog data. Run `/reader` code automatically after HTML loads. On retrieval failure, retain the metadata page and offer another archive or local ZIP.
+
+Escape publisher text and safely serialize structured metadata. Apply the reader URL policy to generated links. Do not place README content or images in server HTML.
+
+### `GET /p/{prefix}`
+
+Accept 12–63 lowercase hexadecimal characters as a publication-hash prefix. A 64-character input uses the exact-ID route instead. Reject other path values with `400`; suggest catalog search for shorter prefixes.
+
+Match only public catalog entries and permitted lookup-only publications. Exclude blocked records and private state from matches and counts.
+
+| Matches | Response |
+| --- | --- |
+| One | `302` to `/p/<full-hash>` |
+| Several | `200` selection page with full-hash links; never select a match automatically |
+| None | `404` |
+| Lookup failure | `503` |
+
+Show catalog titles where available; identify lookup-only matches by their full hashes. Show at most 20 matches in hash order. If more exist, request a longer prefix.
+
+Send `X-Robots-Tag: noindex` and `Cache-Control: no-store` on prefix responses, including redirects. Recheck uniqueness on each request.
+
+Resolve the full hash before browser verification.
+
+### `GET /reader`
+
+Serve the reader shell without publication metadata in its HTML. Always send `X-Robots-Tag: noindex`, including for local input. Supported parameters:
+
+| Parameter | Meaning |
+| --- | --- |
+| `sha` | Expected bare publication digest |
+| `archive` | External archive descriptor URL; repeat for alternatives |
+
+With no parameters, show local ZIP input and a form for an expected ID and archive descriptor. Require `sha` when `archive` is supplied. Reject malformed IDs, duplicate `sha`, and unsupported query parameters with `400`.
+
+With `sha` alone, use Sciscape lookup. With `archive`, use only those supplied descriptors. Accept absolute HTTPS descriptor URLs.
+
+For online input, navigate through this route with `sha` before fetching files. Check publication blocks even for explicit archives. Return `410` for blocked IDs and `503` if the block check is unavailable. Unknown IDs with explicit archives remain readable after verification.
+
+The browser fetches files directly from external hosts. Support loose files and selected ZIP ranges. On CORS failure, offer local ZIP input without a server proxy.
+
+Apply [SCI protocol §6.1–6.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#61-manifest-checks) before displaying verified content. Show "Displayed files verified" after successful checks of displayed files. Show "Complete bundle verified" only after SCI protocol §6.4.
+
+Automatically render the README and supported display items in signed order. Support sanitized Markdown, plain text, PNG, and JPEG. Disable raw HTML. Resolve bundle links through verified manifest paths. Do not automatically load unlisted external resources. Offer HTML, SVG, and other unsupported formats as downloads.
+
+Use CSP, `nosniff`, and safe URL handling. Decoded-image and browser-memory limits can prevent rendering without invalidating verified bundle bytes.
+
+Local ZIP input performs no network requests by default. Fetch associations, revocations, or timestamp proofs only after an explicit network-enabled action. Online mode checks configured identity, revocation, and timestamp sources.
+
+Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
+
+### `GET /`
+
+Use the [sci.azaho.org catalog](https://sci.azaho.org/), reviewed on 2026-11-07, as the initial visual and interaction reference.
+
+Keep its compact header with publication and citation totals, filter bar, publication rows, and publishing sidebar. Stack the layout on narrow screens. Adapt the sidebar instructions to the [SCI CLI](https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md) and external hosting.
+
+Each row shows a linked title, citation count, admission time, signer, expandable abstract, category links, and an expandable image preview. Use `/p/<id>` links and `public_key.x` for the signer filter. Show verified account associations with their status. Category links select the exact scheme and code.
+
+Render metadata and pagination links in HTML. Load previews in browser JavaScript through the reader's retrieval and verification code. Use the first supported image in `display`; image failure must not hide the publication row.
+
+Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. Keep search, grouped subject selection, publisher filtering, and sort controls; add a domain filter. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
+
+The optional `prefix` filters catalog IDs by 1–63 lowercase hexadecimal characters.
+
+| `sort` | Label | Order |
+| --- | --- | --- |
+| `latest` (default) | Newest first | Admission time |
+| `cited` | Most cited | All-time incoming citation count |
+| `cited24h` | Most cited (24h) | Incoming citations from publications admitted within 24 hours |
+| `cited48h` | Most cited (48h) | Incoming citations from publications admitted within 48 hours |
+| `cited7d` | Most cited (7d) | Incoming citations from publications admitted within seven days |
+
+Sort descending, with admission time and ID as tie-breakers. Show the selected period's citation count in each row.
+
+Provide a "Load more" control backed by a crawlable next-page link. `cursor` contains the last sort values, active filters, and sort mode. Reject invalid or mismatched cursors. Preserve filters and sort mode in shareable URLs. Only unfiltered newest-first pagination enters search indexing; other catalog pages send `noindex`.
+
+## Revocations and timestamps
+
+### `POST /api/submit/key_revocation`
+
+Accept multipart parts `revocation.json`, `revocation.json.sig`, and optional `revocation.json.sig.tsr`. Verify the record and signature under SCI protocol §6.7, including for unknown or blocked keys.
+
+Commit revocation before returning `200` with `x` and `status: "revoked"`. Repeat submissions return the same state. Serialize revocation and admission on the same key.
+
+Return optional timestamp results separately under [SCI protocol §6.8](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#68-timestamp-verification).
+
+### `GET /api/keys/{x}/revocation/{file}`
+
+Use [SCI protocol §8.1.2](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#812-revocation-lookup). Serve the record as JSON and signatures and proofs as `application/octet-stream`. Moderation blocks do not suppress this route.
+
+### `POST /api/submit/timestamp`
+
+Accept multipart parts `id` and `manifest.json.sig.tsr`. Require an admitted publication with a retained verified manifest and signature; otherwise return `404`.
+
+Check each proof under SCI protocol §6.8 against the retained signature. Retain a bounded selection of trusted proofs, without duplicate response bytes. Return `200` with `id`, `retained_count`, and per-value check results.
+
+Already retained identical proofs count as successful repeat submissions. If no supplied value is retained or already present, return the applicable validation or policy error.
+
+### `GET /api/publications/{id}/timestamps`
+
+Use [SCI protocol §8.1.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#813-timestamp-lookup) with `Content-Type: application/octet-stream`.
+
+Implement SCI protocol §6.5 timestamp acquisition through durable jobs committed with admission. Retry transient failures under the published trust policy.
+
+Use [FreeTSA](https://www.freetsa.org/index_en.php) at `https://freetsa.org/tsr` as the default TSA for these jobs, with its [CA certificate](https://freetsa.org/files/cacert.pem) explicitly configured as a timestamp trust anchor. Operators may configure another endpoint and trust anchors; verify all proofs under SCI protocol §6.8. Respect FreeTSA's [usage policy](https://www.freetsa.org/freetsa.html), including its limit of one request per second per IP address.
+
+## Reports and moderation
+
+### `POST /api/submit/report`
+
+Accept JSON:
+
+```json
+{
+  "id": "<digest>",
+  "kind": "mirror_failure",
+  "descriptor": "https://archive.example/.well-known/sci/archive.json",
+  "reason": "fetch_failed"
+}
+```
+
+For `mirror_failure`, require a descriptor registered for the ID. Schedule a server recheck; record browser accessibility separately from server availability. A report alone must not disable a mirror.
+
+For `content`, omit `descriptor` and supply a bounded text reason. Create a private review case. Do not accept attachments or fetch URLs from complaint text.
+
+Rate-limit and combine repeated reports. Return `202` with `report_id` after durable recording. Operators can suspend access during review.
+
+### Operator blocks
+
+Only operators can create or clear blocks. Store the target, reason, operator, and change time in PostgreSQL.
+
+| Target | Effect |
+| --- | --- |
+| Publication ID | Hide that publication. |
+| Signing key | Hide every registered publication signed by that key. |
+| Account `(type, id)` | Apply the signing-key effect to every key with a verified association to that account. |
+| Exact domain | Use an account block with `type: "domain"`. |
+| Domain pattern `*.toplevel.com` | Apply the account-block effect to matching domain accounts at every subdomain depth, excluding `toplevel.com` itself. |
+
+Match account identifiers under SCI protocol §5.2. Use retained verified association history, not unsigned hints. Claim expiry, claim removal, or key revocation does not clear an operator block.
+
+Allow only a leading `*.` followed by a domain identifier under SCI protocol §5.2.2. Match the suffix `.toplevel.com`, including its leading dot. Thus, `a.toplevel.com` and `a.b.toplevel.com` match; `toplevel.com` and `othertoplevel.com` do not. These patterns apply only to moderation rules, not protocol account identifiers.
+
+Use one visibility rule for catalog views, pages, source lookup, citation previews, online reader access, and sitemaps. Apply it to catalog and lookup-only records. Blocked publication pages return `410`; source lookup returns no descriptors. Exclude blocked publications from citation counts, rankings, and totals.
+
+Keep admission records and block history private. Preserve blocks through resubmission and backup restoration. Clearing a block restores access only if no other block applies. Operator blocks remain distinct from SCI key revocation.
+
+Request urgent Google removal through Search Console when necessary. Keep blocked URLs crawlable so search engines can observe their `410` responses.
+
+## Shared API behavior
+
+Use protocol representations throughout the API:
+
+| Value | Protocol definition |
+| --- | --- |
+| Publication `id`, reader `sha`, citation `source_id` | Bare digest under [SCI protocol §8.1.1](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#811-publication-lookup) |
+| `public_key`, key lookup `x` | Public JWK and its `x` member under [SCI protocol §5.1](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#51-keys-and-signatures) |
+| `account`, entries in account arrays | Account object under [SCI protocol §5.2.1](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#521-signed-claim) |
+| `descriptors`, location `descriptor`, reader `archive` | URLs of archive descriptors under [SCI protocol §8.2](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#82-archive-descriptor) |
+| Metadata fields | Names, types, and values from [SCI protocol §4](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#4-publication-metadata) |
+
+Service status, query fields, and admission times are Sciscape extensions. Do not insert them into signed protocol records.
+
+Send CORS headers on public APIs, including errors and preflight responses. Expose headers needed for pagination and retry handling.
+
+Custom writes use [SCI protocol §7](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#7-json-encoding-rules). Reject unknown fields and duplicate multipart parts. Error format:
+
+```json
+{"error":{"code":"policy_refused","message":"Signing key is blocked","retryable":false}}
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Malformed request |
+| 403 | Admission or trust-policy refusal, including `not_baseline` |
+| 404 | Requested record or proof is absent |
+| 409 | Conflicting submission state |
+| 413 | Operational request or sidecar limit exceeded |
+| 422 | Failed protocol, signature, or content check; `unsupported_schema` remains distinct |
+| 429 | Rate limit or busy verifier; include `Retry-After` |
+| 503 | Temporary source, database, or service failure |
+
+Custom writes complete synchronously, except report review and timestamp jobs. Return no internal SQL errors, credentials, or private network details. PostgREST retains its native error contract.
+
+Validate outbound addresses and redirects; block private, loopback, link-local, and metadata-service destinations, including DNS rebinding. Never forward service credentials to external hosts.
+
+Invalidate affected HTML, API responses, redirects, citation previews, and sitemaps after admission, association changes, revocation, or moderation. After a moderation change, do not serve cached results that expose blocked publications. Return `503` if current moderation state is unavailable.
+
+## Backend storage and recovery
+
+### PostgreSQL
+
+Use one Supabase PostgreSQL database with two schemas:
+
+| Schema | Contents | Access |
+| --- | --- | --- |
+| `sciscape_private` | Stored records and internal functions | Service and operator roles |
+| `sciscape_catalog_v1` | Public catalog views | Read-only PostgREST |
+
+Create these tables in `sciscape_private`:
+
+| Table | One row per | Stored fields |
+| --- | --- | --- |
+| `publications` | Publication ID | Public JWK; nullable `accepted_at`, manifest bytes, signature bytes, and `sci.json` bytes |
+| `locations` | Publication ID and descriptor URL | Verification time, policy version, retrieval status, last check time |
+| `account_claims` | Signed claim | Public JWK, account type and ID, claim bytes, signature bytes, expiry, check time |
+| `admission_claims` | Publication and claim | References to admission-time claims |
+| `revocations` | Revoked key | Record bytes, signature bytes, verification time |
+| `timestamp_proofs` | Distinct proof | Signature hash, proof bytes, trust-check result and time |
+| `block_events` | Block change | Target type and value, block or clear action, reason, operator, change time |
+| `reports` | Report | Publication ID, report kind, descriptor, reason, review state, decision, operator, times |
+| `jobs` | Work item | Job kind, unique work key, input, state, attempts, next attempt, completion time |
+| `verification_locks` | Publication ID | Owner token, expiry |
+
+Set the four catalog fields in `publications` together on first admission. Keep them null for publications registered outside the catalog. Use foreign keys for record references. Retain claim and block history.
+
+Use `bytea` for signed files and proofs, `jsonb` for parsed objects, and `timestamptz` for times.
+
+Expose `publications`, `citations`, `citation_counts`, and `totals` as views in `sciscape_catalog_v1`, under [Catalog queries](#catalog-queries). Rebuild search data and count caches from stored records.
+
+### Optional R2 checkpoints
+
+A separate scheduled job can export selected tables to a private R2 bucket.
+
+Include all tables listed above except `verification_locks`. Omit derived data, caches, and temporary files.
+
+## Remaining decisions
+
+- Additional TSA endpoints, trust-anchor maintenance, proof selection, and sidecar count/byte limits.
+- Account refresh and source-recheck intervals.
+- Request quotas, query page limits, timeouts, and permitted retrieval hosts.
+- Cache lifetimes and invalidation mechanism.
+- Browser decoded-image and memory limits; private report/evidence retention periods.
+- Checkpoint schedule and retention, if R2 checkpoints are enabled.
+
+## Search discovery
+
+### `GET /robots.txt`
+
+Allow Googlebot and OAI-SearchBot to crawl public pages and reader responses containing `noindex`. Advertise `/sitemap.xml` as the sitemap index.
+
+### `GET /sitemap.xml`
+
+Return a sitemap index listing the current `/sitemaps/publications-<part>.xml` shards. Omit empty shards.
+
+### `GET /sitemaps/publications-<part>.xml`
+
+Generate shards from the catalog's current visibility rule, excluding all publications affected by [operator blocks](#operator-blocks). Limit shards to 50,000 canonical URLs and 50 MB uncompressed. Regenerate affected shards after block changes; do not serve outdated cached shards.

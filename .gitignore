@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+node_modules/
+.env*
+!.env.example
+.wrangler/
+.terraform/
+*.tfstate*
+*.tfvars
+!example.tfvars
+*.dump
+
+supabase/functions/api/index.ts
+web/public/reader.js
+supabase/functions/api/bundle.js
+
+.test-sci/
+.dev.vars*
+
+# Node locks and the generated Edge bundle are authoritative.
+deno.lock

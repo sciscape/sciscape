@@ -1,0 +1,9 @@
+{
+  "name": "sciscape-test",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-11-07",
+  "assets": {"directory":"public","binding":"ASSETS","run_worker_first":true},
+  "triggers":{"crons":["* * * * *"]},
+  "vars": {"PUBLIC_ORIGIN":"https://sciscape.io"},
+  "env": {"production":{"name":"sciscape","vars":{"PUBLIC_ORIGIN":"https://sciscape.io"}}}
+}

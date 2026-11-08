@@ -1,0 +1,10 @@
+Sciscape
+
+The visual styles in web/public/style.css are adapted from azaho/sci
+web/style.css at commit aa56808e608a83cff77e0fd7452244a42b151238,
+licensed under the Apache License, Version 2.0 (included in LICENSE).
+The implementation of the legacy service is not imported.
+
+web/src/subjects.ts retains the reference site’s category labels and provenance.
+The source describes the arXiv codes, labels and groupings as CC0 metadata.
+Long category descriptions are not included; no arXiv endorsement is implied.

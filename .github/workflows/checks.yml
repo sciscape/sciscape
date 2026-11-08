@@ -1,0 +1,54 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: sciscape_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: azaho/sci-dev
+          ref: 89833cb0fff4305d9fb9e13fe2f64f2d866dad85
+          path: .test-sci
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Migrate disposable database
+        env:
+          PGPASSWORD: test-only
+        run: |
+          psql -h localhost -U postgres -d sciscape_test -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated;'
+          psql -h localhost -U postgres -d sciscape_test -v ON_ERROR_STOP=1 -f supabase/migrations/202611070001_initial.sql
+          psql -h localhost -U postgres -d sciscape_test -v ON_ERROR_STOP=1 -f supabase/tests/database/invariants.sql
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test-only@localhost:5432/sciscape_test
+          SCI_CORPUS: .test-sci/protocol/test-vectors/0.1
+      - run: npm run build && node ops/deploy/build-edge.mjs
+      - run: npm audit --omit=dev
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.13.4'
+      - run: terraform -chdir=infra/terraform fmt -check
+      - run: terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
+      - run: terraform -chdir=infra/terraform validate

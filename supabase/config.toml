@@ -1,0 +1,12 @@
+project_id = "sciscape-local"
+[api]
+enabled = true
+port = 54321
+schemas = ["sciscape_catalog_v1"]
+extra_search_path = ["public", "extensions"]
+max_rows = 100
+[db]
+port = 54322
+major_version = 17
+[functions.api]
+verify_jwt = false
