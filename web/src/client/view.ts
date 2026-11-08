@@ -1,5 +1,6 @@
 /** Rendering of a verified publication view. All publisher text goes through textContent or the sanitizer. */
 import { APPROVED_LICENSE_SHA256, BASELINE_LICENSE_SHA256, parseCitationTarget, sha256Hex, zipSizeOf } from '@sci/core';
+import { categoryLabel } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
 import { renderableImage } from './images.ts';
@@ -7,8 +8,6 @@ import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
 
-/** Remote bundles up to this size are completely verified automatically. */
-export const AUTO_COMPLETE_BYTES = 8 * 1024 * 1024;
 const MAX_INLINE_TEXT = 1024 * 1024;
 
 export interface ViewOptions {
@@ -16,6 +15,8 @@ export interface ViewOptions {
   mode: 'reader' | 'publication';
   /** Explicit network action for local input (associations, revocation, timestamps). */
   onOnlineChecks?: () => void;
+  heading?: HTMLElement;
+  sidebar?: HTMLElement;
 }
 
 export class PublicationRenderer {
@@ -28,6 +29,10 @@ export class PublicationRenderer {
   private readonly evidenceSlots = new Map<string, HTMLElement>();
   private readonly objectUrls: string[] = [];
   private displayedOk = true;
+  private readonly downloads = new Map<string, Set<HTMLElement>>();
+  private readonly unsubscribe?: () => void;
+  private disposed = false;
+  private readonly linkNotices = new WeakSet<HTMLAnchorElement>();
   readonly paths: ReadonlySet<string>;
 
   constructor(
@@ -41,36 +46,45 @@ export class PublicationRenderer {
     this.completeItem = h('li');
     this.displayItem = h('li');
     this.evidence = h('dl', { className: 'evidence' });
+    this.unsubscribe = view.files?.subscribe((path) => this.updateDownloads(path));
   }
 
   /** Build the whole view. Display items are fetched and verified before the verdict is shown. */
   async render(): Promise<void> {
-    const v = this.view;
     this.root.replaceChildren();
-    this.root.append(this.verificationSection());
-    this.root.append(this.metadataSection());
+    const sidebar = this.options.sidebar ?? h('aside', { className: 'reader-sidebar' });
+    sidebar.replaceChildren(this.verificationSection());
+    const metadata = this.metadataSection();
+    if (this.options.mode === 'reader') {
+      if (this.options.heading) this.options.heading.replaceChildren(metadata);
+      else this.root.append(metadata);
+    } else sidebar.append(metadata);
     const display = h('section', { className: 'display-items' });
     this.root.append(display);
     this.root.append(this.readmeSection());
-    this.root.append(this.evidenceSection());
-    this.root.append(this.licenseSection());
-    this.root.append(this.citationsSection());
-    this.root.append(this.filesSection());
+    sidebar.append(this.evidenceSection(), this.licenseSection());
+    if (this.options.mode === 'reader') this.root.append(this.citationsSection());
+    else
+      sidebar.append(
+        h('details', { className: 'verified-citations' }, h('summary', { text: 'Verified citations' }), this.citationsSection()),
+      );
+    sidebar.append(this.filesSection());
+    if (!this.options.sidebar) this.root.append(sidebar);
     await this.renderDisplay(display);
     this.updateVerdict();
-    if (v.source === 'remote' && !v.complete) {
-      const size = zipSizeOf(v.manifest.bytes.length, v.signature.length, v.manifest.files);
-      if (size <= AUTO_COMPLETE_BYTES) await this.verifyComplete();
-    }
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.unsubscribe?.();
     for (const url of this.objectUrls) URL.revokeObjectURL(url);
   }
 
   private verificationSection(): HTMLElement {
     const v = this.view;
-    const section = h('section', { className: 'verification' }, h('h3', { text: 'Verification' }), this.verdict, this.checks);
+    const section = h('section', { className: 'verification' }, h('h3', { text: 'Verification' }), this.verdict);
+    const details = h('details', {}, h('summary', { text: 'Verification details' }), this.checks);
+    section.append(details);
     this.checks.append(
       h('li', { className: 'ok', text: 'Manifest and signature checked against the publication ID (SCI §6.1)' }),
       h('li', { className: 'ok', text: 'sci.json, README.md, and LICENSE verified (SCI §6.2–6.3)' }),
@@ -80,9 +94,9 @@ export class PublicationRenderer {
     this.displayItem.textContent = 'Display items: checking…';
     this.setCompleteState(v.complete ? 'done' : 'pending');
     const id = h('p', { className: 'small mono' }, `sha256:${v.id}`);
-    section.append(id);
+    details.append(id);
     if (v.source === 'remote' && v.remote) {
-      section.append(
+      details.append(
         h(
           'p',
           { className: 'small' },
@@ -92,7 +106,7 @@ export class PublicationRenderer {
         ),
       );
     } else {
-      section.append(h('p', { className: 'small', text: 'Source: local ZIP file (no network requests).' }));
+      details.append(h('p', { className: 'small', text: 'Source: local ZIP file (no network requests).' }));
       if (this.options.onOnlineChecks) {
         const run = this.options.onOnlineChecks;
         section.append(
@@ -130,6 +144,7 @@ export class PublicationRenderer {
       this.setCompleteState('done');
     } catch (error) {
       this.setCompleteState('failed', errorMessage(error));
+      this.completeItem.append(this.zipFallback());
     }
     this.updateVerdict();
   }
@@ -150,20 +165,26 @@ export class PublicationRenderer {
   private metadataSection(): HTMLElement {
     const m = this.view.metadata;
     const body = h('div', { className: 'verified-metadata' });
-    body.append(h(this.options.mode === 'reader' ? 'h2' : 'h3', { text: m.title }));
-    body.append(h('p', { className: 'abstract', text: m.abstract }));
     if (m.categories?.length) {
       body.append(
         h(
           'div',
           { className: 'categories' },
-          ...m.categories.map((c) => link(`${c.scheme}: ${c.code}`, `/?${new URLSearchParams({ scheme: c.scheme, code: c.code })}`)),
+          ...m.categories.map((c) => {
+            const label = categoryLabel(c.scheme, c.code);
+            return link(
+              label ? `${c.code} · ${label}` : `${c.scheme}: ${c.code}`,
+              `/?${new URLSearchParams({ scheme: c.scheme, code: c.code })}`,
+            );
+          }),
         ),
       );
     }
+    body.append(h(this.options.mode === 'reader' ? 'h1' : 'h3', { text: m.title }));
+    body.append(h('p', { className: 'abstract', text: m.abstract }));
     if (m.keywords?.length) body.append(h('p', { className: 'keywords', text: m.keywords.join(' · ') }));
     if (this.options.mode === 'reader') {
-      return h('section', { className: 'metadata' }, h('p', { className: 'data-label', text: 'Verified metadata (sci.json)' }), body);
+      return h('section', { className: 'metadata', attrs: { 'aria-label': 'Verified metadata (sci.json)' } }, body);
     }
     const details = h('details', { className: 'metadata' }, h('summary', { text: 'Verified metadata (sci.json)' }), body);
     return h('section', {}, details);
@@ -211,7 +232,7 @@ export class PublicationRenderer {
             renderMarkdown(box, text, {
               base: item.path,
               paths: this.paths,
-              onOpenPath: (p) => void this.open(p),
+              onOpenPath: (p, anchor) => void this.open(p, anchor),
               idPrefix: `d${verified}-`,
             });
           else renderPlainText(box, text);
@@ -220,7 +241,11 @@ export class PublicationRenderer {
         if (caption) figure.append(caption);
       } catch (error) {
         this.displayedOk = false;
-        figure.append(h('p', { className: 'problem', text: `${item.path}: ${errorMessage(error)}` }), caption ?? '');
+        figure.append(
+          h('p', { className: 'problem', text: `${item.path}: ${errorMessage(error)}` }),
+          this.downloadButton(item.path, 'Download'),
+          caption ?? '',
+        );
       }
     }
     this.displayItem.textContent = this.displayedOk
@@ -234,24 +259,74 @@ export class PublicationRenderer {
     renderMarkdown(box, this.view.readme, {
       base: 'README.md',
       paths: this.paths,
-      onOpenPath: (p) => void this.open(p),
+      onOpenPath: (p, anchor) => void this.open(p, anchor),
       idPrefix: 'readme-',
     });
-    return h('section', { className: 'readme-section' }, h('h3', { text: 'README' }), box);
+    return h('section', { className: 'readme-section' }, box);
   }
 
   /** Bundle links: verified bytes are offered as downloads, never rendered as HTML. */
-  async open(path: string): Promise<void> {
+  async open(path: string, anchor?: HTMLAnchorElement): Promise<void> {
+    if (anchor && !this.linkNotices.has(anchor)) {
+      const notice = h('div', { className: 'download-notice' }, h('p', { text: path }), this.downloadButton(path, 'Download'));
+      (anchor.closest('p, li') ?? anchor).after(notice);
+      this.linkNotices.add(anchor);
+    }
+    if (!this.downloads.has(path)) {
+      this.root.append(h('div', { className: 'download-notice' }, h('p', { text: path }), this.downloadButton(path, 'Download')));
+    }
     try {
       const bytes = await this.view.readFile(path);
-      saveBytes(bytes, path);
-    } catch (error) {
-      alert(`Could not retrieve ${path}: ${errorMessage(error)}`);
+      if (!this.disposed) saveBytes(bytes, path);
+    } catch {
+      if (!this.disposed) this.updateDownloads(path);
     }
   }
 
-  private downloadButton(path: string, label: string): HTMLButtonElement {
-    return button(label, () => void this.open(path), 'download');
+  private downloadButton(path: string, label: string): HTMLElement {
+    const node = h('div', { className: 'file-download', attrs: { 'aria-live': 'polite' } });
+    node.dataset.label = label;
+    const controls = this.downloads.get(path) ?? new Set<HTMLElement>();
+    controls.add(node);
+    this.downloads.set(path, controls);
+    this.updateDownloads(path);
+    return node;
+  }
+
+  private updateDownloads(path: string): void {
+    const state = this.view.files?.state(path) ?? 'verified';
+    for (const node of this.downloads.get(path) ?? []) {
+      node.replaceChildren();
+      if (state === 'failed') {
+        node.append(
+          this.zipFallback('Couldn’t retrieve only this file from available archives. The file may still be in the full publication ZIP.'),
+        );
+      } else {
+        const action = button(
+          state === 'fetching' ? 'Fetching and verifying…' : (node.dataset.label ?? 'Download'),
+          () => void this.open(path),
+          'download',
+        );
+        action.disabled = state === 'fetching';
+        node.append(action);
+        if (state === 'verified') node.append(h('span', { className: 'small', text: ' · Verified' }));
+      }
+    }
+  }
+
+  private zipFallback(message = ''): HTMLElement {
+    const box = h('p', { className: 'zip-fallback small', text: message });
+    if (this.view.files) {
+      void this.view.files.bundleUrls().then((urls) => {
+        if (this.disposed) return;
+        for (const [i, url] of urls.entries()) {
+          const a = link(urls.length === 1 ? 'Download ZIP from archive' : `Download ZIP from archive ${i + 1}`, url);
+          a.target = '_blank';
+          box.append(' ', a);
+        }
+      });
+    }
+    return box;
   }
 
   private evidenceSection(): HTMLElement {
@@ -442,9 +517,13 @@ export class PublicationRenderer {
     return h(
       'section',
       { className: 'files-section' },
-      h('h3', { text: `Files (${this.view.manifest.files.size})` }),
-      h('p', { className: 'small', text: 'Listed in the signed manifest. Downloads are verified against these hashes before saving.' }),
-      h('div', { className: 'table-wrap' }, table),
+      h(
+        'details',
+        {},
+        h('summary', { text: `Files (${this.view.manifest.files.size})` }),
+        h('p', { className: 'small', text: 'Listed in the signed manifest. Downloads are verified against these hashes before saving.' }),
+        h('div', { className: 'table-wrap' }, table),
+      ),
     );
   }
 }

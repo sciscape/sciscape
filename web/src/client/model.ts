@@ -4,16 +4,19 @@
  */
 import {
   blobSource,
+  checkTextFile,
   type FetchLike,
   type Manifest,
   type Metadata,
   openPublication,
+  parseMetadata,
   type RemotePublication,
   type SciIssue,
   toIssue,
   type VerifiedBundle,
   verifyZipBundle,
 } from '@sci/core';
+import { FileRetrieval } from './retrieval.ts';
 
 export interface VerifiedView {
   readonly source: 'local' | 'remote';
@@ -30,6 +33,7 @@ export interface VerifiedView {
   complete: boolean;
   readonly remote?: RemotePublication;
   readonly bundle?: VerifiedBundle;
+  readonly files?: FileRetrieval;
 }
 
 /** Wrap `fetch` with the reader's network policy: HTTPS (or same origin) only, no credentials, no referrer. */
@@ -90,7 +94,7 @@ export function failureReason(issue: SciIssue): FailureReason {
 }
 
 export type RemoteOutcome =
-  | { kind: 'opened'; publication: RemotePublication; failures: SourceFailure[] }
+  | { kind: 'opened'; publication: RemotePublication; files: FileRetrieval; failures: SourceFailure[] }
   /** Bytes matching the ID failed manifest checks: the publication itself is invalid/unsupported. */
   | { kind: 'definitive'; issue: SciIssue; failures: SourceFailure[] }
   | { kind: 'failed'; failures: SourceFailure[] };
@@ -101,10 +105,12 @@ export type RemoteOutcome =
  */
 export async function openRemote(descriptors: readonly string[], id: string, fetchFn: FetchLike): Promise<RemoteOutcome> {
   const failures: SourceFailure[] = [];
+  const files = new FileRetrieval(id, descriptors, fetchFn);
   for (const descriptor of descriptors) {
     try {
-      const publication = await openPublication([descriptor], id, { fetch: fetchFn });
-      return { kind: 'opened', publication, failures };
+      const publication = await openPublication([descriptor], id, { fetch: files.fetch });
+      files.add(publication);
+      return { kind: 'opened', publication, files, failures };
     } catch (error) {
       const issue = toIssue(error);
       if (issue.code !== 'retrieval.no_verified_source') {
@@ -125,18 +131,22 @@ function attemptIssue(summary: SciIssue): SciIssue {
   return { ...summary, code, outcome };
 }
 
-export async function remoteView(publication: RemotePublication): Promise<VerifiedView> {
-  const meta = await publication.readMetadata();
+export async function remoteView(publication: RemotePublication, files?: FileRetrieval): Promise<VerifiedView> {
+  const readFile = (path: string) => (files ? files.readFile(path) : publication.readFile(path));
+  const metadata = parseMetadata(await readFile('sci.json'), publication.manifest.files);
+  const readme = checkTextFile(await readFile('README.md'), 'README.md');
+  const license = publication.manifest.files.has('LICENSE') ? checkTextFile(await readFile('LICENSE'), 'LICENSE') : undefined;
   return {
     source: 'remote',
     id: publication.digest,
     manifest: publication.manifest,
     signature: publication.signature,
-    metadata: meta.metadata,
-    readme: meta.readme,
-    ...(meta.license !== undefined ? { license: meta.license } : {}),
+    metadata,
+    readme,
+    ...(license !== undefined ? { license } : {}),
     complete: false,
     remote: publication,
-    readFile: (path: string) => publication.readFile(path),
+    ...(files ? { files } : {}),
+    readFile,
   };
 }

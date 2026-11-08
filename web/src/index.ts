@@ -100,6 +100,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
 
 /** Request handler with injectable dependencies (used directly by tests). */
 export async function handle(request: Request, env: Env, ctx: ExecutionContextLike, deps: Deps = defaultDeps()): Promise<Response> {
+  if (env.SCISCAPE_ENVIRONMENT === 'development') deps = { ...deps, cache: null };
   const isApi = (() => {
     const p = new URL(request.url).pathname;
     return p.startsWith('/api/') || p.startsWith('/.well-known/');

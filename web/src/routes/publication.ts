@@ -321,7 +321,6 @@ function renderPublication(
     body: html`<a class="back" href="/">← All publications</a>
 <article id="content" class="publication" data-sci-id="${id}">
 <div class="publication-heading">
-<p class="data-label">Catalog data · verified by Sciscape at admission</p>
 ${categoryLinks(categories)}
 <h1>${title}</h1>
 <p class="abstract">${abstract}</p>
@@ -331,8 +330,6 @@ ${keywords.length ? html`<p class="keywords">${keywords.join(' · ')}</p>` : ''}
 <div class="layout reader-layout">
 <section>
 <section id="reader-app" class="reader" data-sci-mode="publication" data-sci-id="${id}" aria-live="polite">
-<h2>Publication files</h2>
-<p class="small">Files are fetched from the publisher’s hosts and verified in your browser against this ID.</p>
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
@@ -356,7 +353,8 @@ ${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing public
 ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of citations</a></p>` : ''}
 </section>
 </section>
-<aside class="record">
+<aside class="record reader-sidebar" aria-label="Publication details">
+<div data-reader-sidebar></div>
 <section><h2>Publication record</h2><p class="data-label">Catalog data</p>
 <dl>
 <dt>Publication ID</dt><dd class="mono">${id}</dd>
