@@ -32,3 +32,13 @@ Before deployment, run `terraform init -backend=false` and `terraform validate` 
 `infra/terraform`, and rehearse backup/restore against a second empty database.
 Do not include credentials, database archives, generated Edge bundles or Terraform
 state in Git. The source protocol corpus contains intentionally public test keys.
+
+Keep one backend operation folder per operation as specified in PLAN.md. Shared
+helpers own protocol-independent infrastructure; use @sci/protocol for byte rules.
+Run native Deno source checking as well as the bundler and Node TypeScript checks:
+
+```sh
+deno check --node-modules-dir=manual --no-lock supabase/functions/api/main.ts
+```
+
+See [PLAN-AUDIT.md](PLAN-AUDIT.md) before claiming a plan requirement complete.

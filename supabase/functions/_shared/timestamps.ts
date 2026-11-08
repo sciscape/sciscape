@@ -1,15 +1,15 @@
 import {
-  verifyProofs,
   hash,
-  Invalid,
   Incomplete,
+  Invalid,
+  verifyProofs,
   type ObjectValue,
 } from "@sci/protocol";
-import { TimeStampReq, MessageImprint, AlgorithmIdentifier } from "pkijs";
 import { OctetString } from "asn1js";
-import type { Repository } from "./store.js";
-import type { Transport } from "./transport.js";
-import { FREETSA_ROOT } from "./freetsa.js";
+import { AlgorithmIdentifier, MessageImprint, TimeStampReq } from "pkijs";
+import { FREETSA_ROOT } from "./freetsa.ts";
+import type { Repository } from "./store.ts";
+import type { Transport } from "./transport.ts";
 export async function retain(
   store: Repository,
   transport: Transport,

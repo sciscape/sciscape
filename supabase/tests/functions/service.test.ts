@@ -1,3 +1,4 @@
+import { runJob } from "../../functions/run-jobs/index.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -97,6 +98,52 @@ test(
           .length,
         1,
       );
+      // A browser report is retained and deduplicated; only a server recheck changes source status.
+      const report = await store.report(
+        p.id,
+        "mirror_failure",
+        descriptor,
+        "fetch_failed",
+      );
+      assert.equal(
+        await store.report(p.id, "mirror_failure", descriptor, "fetch_failed"),
+        report,
+      );
+      assert.deepEqual((await store.state(p.id)).descriptors, [descriptor]);
+      await sql`update sciscape_private.jobs set next_attempt=now()+interval '1 day' where kind='timestamp'`;
+      assert.deepEqual(await runJob(sql, transport), {
+        processed: true,
+        state: "complete",
+      });
+      assert.equal(
+        (
+          await sql`select state from sciscape_private.jobs where kind='mirror_recheck'`
+        )[0].state,
+        "complete",
+      );
+      await store.report(
+        p.id,
+        "mirror_failure",
+        descriptor,
+        "fetch_failed_again",
+      );
+      await sql`delete from sciscape_private.rate_limits where bucket='tsa:shared-egress'`;
+      assert.equal(
+        (
+          await runJob(sql, {
+            get: async () => {
+              throw new Error("offline");
+            },
+          })
+        ).state,
+        "retry_scheduled",
+      );
+      assert.deepEqual((await store.state(p.id)).descriptors, []);
+      assert.equal((await store.state(p.id)).accepted_at, admitted);
+      await sql`update sciscape_private.jobs set next_attempt=now() where kind='mirror_recheck'`;
+      await sql`delete from sciscape_private.rate_limits where bucket='tsa:shared-egress'`;
+      assert.equal((await runJob(sql, transport)).state, "complete");
+      assert.deepEqual((await store.state(p.id)).descriptors, [descriptor]);
       await sql`update sciscape_private.account_claims set expires=now()-interval '1 second'`;
       assert.equal((await submit("four")).status, 200);
       assert.equal((await store.state(p.id)).accepted_at, admitted);
@@ -139,3 +186,40 @@ test(
     }
   },
 );
+
+test("operation dispatch awaits lookup failures and sanitizes them", async () => {
+  const store = {
+    state: async () => {
+      throw new Error("private database detail");
+    },
+  } as unknown as import("../../functions/_shared/store.js").Repository;
+  const response = await handler(
+    store,
+    transport,
+  )(new Request("https://sciscape.io/api/publications/" + p.id + "/sources"));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: {
+      code: "service_unavailable",
+      message: "service_unavailable",
+      retryable: true,
+    },
+  });
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+});
+
+test("archive retrieval uses the shared protocol descriptor checks", async () => {
+  const { retrieve } = await import("../../functions/_shared/publications.js");
+  const malformed = {
+    get: async () =>
+      new TextEncoder().encode(
+        JSON.stringify({
+          schema: "sci-archive/0.1",
+          bundle_url: "https://archive.example/{unknown}",
+        }),
+      ),
+  };
+  await assert.rejects(retrieve(malformed, descriptor, p.id));
+  const verified = await retrieve(transport, descriptor, p.id);
+  assert.equal(verified.id, p.id);
+});

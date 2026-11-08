@@ -1,5 +1,6 @@
+import { Invalid, hash } from "@sci/protocol";
+import type { ObjectValue, Publication } from "@sci/protocol";
 import postgres from "postgres";
-import type { Publication, ObjectValue } from "@sci/protocol";
 export interface Claim {
   id: string;
   public_key: ObjectValue;
@@ -260,11 +261,23 @@ export class Database implements Repository {
     descriptor: string | null,
     reason: string,
   ): Promise<string> {
-    const rows = await this.q(
-      `insert into sciscape_private.reports(publication_id,kind,descriptor,reason) select $1,$2,$3,$4 where exists(select 1 from sciscape_private.publications where id=$1) and ($2='content' or exists(select 1 from sciscape_private.locations where publication_id=$1 and descriptor=$3)) returning id`,
-      [id, kind, descriptor, reason],
-    );
-    if (!rows.length) throw new Error("unknown_publication_or_mirror");
-    return String(rows[0].id);
+    return this.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(719320101)`;
+      const registered =
+        await tx`select id from sciscape_private.publications where id=${id} and (${kind}='content' or exists(select 1 from sciscape_private.locations where publication_id=${id} and descriptor=${descriptor}))`;
+      if (!registered.length)
+        throw new Invalid("unknown publication or registered mirror");
+      const existing =
+        await tx`select id from sciscape_private.reports where publication_id=${id} and kind=${kind} and descriptor is not distinct from ${descriptor} and reason=${reason} and review_state='open' and created_at>clock_timestamp()-interval '1 day' order by created_at desc limit 1`;
+      if (existing.length) return String(existing[0].id);
+      const rows =
+        await tx`insert into sciscape_private.reports(publication_id,kind,descriptor,reason) values(${id},${kind},${descriptor},${reason}) returning id`;
+      if (kind === "mirror_failure") {
+        const work =
+          "mirror:" + id + ":" + hash(new TextEncoder().encode(descriptor!));
+        await tx`insert into sciscape_private.jobs(kind,work_key,input) values('mirror_recheck',${work},${tx.json({ id, descriptor })}) on conflict(work_key) do update set state='pending',next_attempt=clock_timestamp(),completed_at=null where sciscape_private.jobs.state in ('complete','failed')`;
+      }
+      return String(rows[0].id);
+    }) as Promise<string>;
   }
 }

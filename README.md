@@ -43,7 +43,7 @@ legacy service's database. Infrastructure and Terraform state are separate.
 - [Infrastructure configuration](infra/README.md)
 - [Release, backup and recovery](ops/README.md)
 - [Data model](docs/data.md), [service design](DESIGN.md), [development](CONTRIBUTING.md)
-- [Source provenance](SOURCE.md), [release gates](STATUS.md)
+- [Source provenance](SOURCE.md), [release gates](STATUS.md), [plan audit](PLAN-AUDIT.md)
 
 Cloudflare serves the catalog, publication pages, offline reader and public API
 gateway. Supabase PostgREST serves read-only catalog views. A gateway-authenticated

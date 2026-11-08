@@ -60,3 +60,55 @@ test("publisher values are escaped", () => {
     "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;",
   );
 });
+
+test("catalog proxy preserves range pagination and catalog native headers", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    const headers = new Headers(options?.headers);
+    assert.equal(headers.get("range"), "20-39");
+    assert.equal(headers.get("range-unit"), "items");
+    assert.equal(headers.get("prefer"), "count=exact");
+    assert.equal(headers.get("accept-profile"), "sciscape_catalog_v1");
+    return new Response("[]", {
+      status: 206,
+      headers: { "content-range": "20-39/50", "range-unit": "items" },
+    });
+  };
+  try {
+    const response = await handle(
+      new Request("https://test/api/catalog/publications", {
+        headers: {
+          Range: "20-39",
+          "Range-Unit": "items",
+          Prefer: "count=exact",
+        },
+      }),
+      { ...env, SUPABASE_URL: "https://db.example", SUPABASE_ANON_KEY: "test" },
+    );
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-range"), "20-39/50");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("catalog rows show the chosen citation period and escaped evidence", async () => {
+  const { row } = await import("../src/html.js");
+  const html = row(
+    {
+      id: "a".repeat(64),
+      title: "T",
+      abstract: "A".repeat(400),
+      public_key: { x: "key" },
+      citing_publications: 10,
+      citing_publications_24h: 2,
+      current_accounts: [{ type: "domain", id: "<img>" }],
+      admission_accounts: [],
+    },
+    "citing_publications_24h",
+  );
+  assert.match(html, /2 citing publications/);
+  assert.match(html, /abstract-details/);
+  assert.match(html, /&lt;img&gt;/);
+  assert.doesNotMatch(html, /<img>/);
+});

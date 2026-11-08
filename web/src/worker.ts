@@ -1,5 +1,5 @@
-import { layout, row, escape, readerShell, subjectOptions } from "./html.js";
 import type { ObjectValue } from "@sci/protocol";
+import { escape, layout, readerShell, row, subjectOptions } from "./html.js";
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   PUBLIC_ORIGIN: string;
@@ -52,7 +52,11 @@ async function backend(
     redirect: "error",
   });
 }
-async function catalog(path: string, env: Env): Promise<Response> {
+async function catalog(
+  path: string,
+  env: Env,
+  request?: Request,
+): Promise<Response> {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY)
     throw new Error("service_unconfigured");
   return fetch(env.SUPABASE_URL + "/rest/v1/" + path, {
@@ -60,6 +64,15 @@ async function catalog(path: string, env: Env): Promise<Response> {
       apikey: env.SUPABASE_ANON_KEY,
       Authorization: "Bearer " + env.SUPABASE_ANON_KEY,
       "Accept-Profile": "sciscape_catalog_v1",
+      ...(request?.headers.has("range")
+        ? { Range: request.headers.get("range")! }
+        : {}),
+      ...(request?.headers.has("range-unit")
+        ? { "Range-Unit": request.headers.get("range-unit")! }
+        : {}),
+      ...(request?.headers.has("prefer")
+        ? { Prefer: request.headers.get("prefer")! }
+        : {}),
     },
     redirect: "error",
   });
@@ -139,7 +152,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
           headers: {
             "access-control-allow-origin": "*",
             "access-control-allow-methods": "GET,HEAD,OPTIONS",
-            "access-control-allow-headers": "Accept-Profile,Range,Range-Unit",
+            "access-control-allow-headers":
+              "Accept-Profile,Range,Range-Unit,Prefer",
             "access-control-expose-headers": "Content-Range,Range-Unit",
           },
         });
@@ -150,7 +164,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
         )
       )
         return json({ error: "not_found" }, 404);
-      const upstream = await catalog(table + u.search, env);
+      const upstream = await catalog(table + u.search, env, request);
       const headers = new Headers({
         "content-type": "application/json",
         "cache-control": "no-store",
@@ -454,7 +468,16 @@ export async function handle(request: Request, env: Env): Promise<Response> {
         )
         .join(
           "",
-        )}</select></div><details class="extra-filters" ${u.searchParams.get("domain") ? "open" : ""}><summary>More filters</summary><input aria-label="Publisher domain" name="domain" value="${escape(u.searchParams.get("domain") ?? "")}" placeholder="Publisher domain"></details>${u.searchParams.get("prefix") ? `<input type="hidden" name="prefix" value="${escape(u.searchParams.get("prefix"))}">` : ""}</form><div id="publications">${rows.length ? rows.slice(0, 20).map(row).join("") : '<p class="empty">No publications match these filters.</p>'}</div>${next}</section><aside class="about-sidebar"><section><h2>What is SCI?</h2><p>SCI is a protocol for signed scientific publications. Research files can be verified independently of the archive that hosts them.</p><p>Sciscape indexes publications and citations, while the files stay in external archives.</p><p><a href="/reader">Open a publication or local ZIP →</a></p></section><section><h2>Publish a result</h2><p>Prepare your files, sign them locally, and host them in an archive you choose.</p><pre>sci check ./draft
+        )}</select></div><details class="extra-filters" ${u.searchParams.get("domain") ? "open" : ""}><summary>More filters</summary><input aria-label="Publisher domain" name="domain" value="${escape(u.searchParams.get("domain") ?? "")}" placeholder="Publisher domain"></details>${u.searchParams.get("prefix") ? `<input type="hidden" name="prefix" value="${escape(u.searchParams.get("prefix"))}">` : ""}</form><div id="publications">${
+        rows.length
+          ? rows
+              .slice(0, 20)
+              .map((p: ObjectValue) =>
+                row(p, sort === "latest" ? "citing_publications" : sorts[sort]),
+              )
+              .join("")
+          : '<p class="empty">No publications match these filters.</p>'
+      }</div>${next}</section><aside class="about-sidebar"><section><h2>What is SCI?</h2><p>SCI is a protocol for signed scientific publications. Research files can be verified independently of the archive that hosts them.</p><p>Sciscape indexes publications and citations, while the files stay in external archives.</p><p><a href="/reader">Open a publication or local ZIP →</a></p></section><section><h2>Publish a result</h2><p>Prepare your files, sign them locally, and host them in an archive you choose.</p><pre>sci check ./draft
 sci sign ./draft
 sci publish ./draft --to …</pre><p><a href="/api/docs">Publishing instructions →</a></p></section><section class="sidebar-notes"><p>A verified signature establishes control of a key. It does not establish scientific correctness.</p><p><a href="/api/policy">Index policy</a> · Protocol 0.1 preview</p></section></aside></div>`;
       return response(

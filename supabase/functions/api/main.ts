@@ -15,7 +15,7 @@ Deno.serve(async (request: Request) => {
   if (!path?.startsWith("/api/"))
     return new Response("Bad request", { status: 400 });
   if (path === "/api/internal/jobs") {
-    const { runJob } = await import("../_shared/jobs.ts");
+    const { runJob } = await import("../run-jobs/index.ts");
     return Response.json(await runJob(sql));
   }
   const routed = new Request("https://sciscape.io" + path, request);

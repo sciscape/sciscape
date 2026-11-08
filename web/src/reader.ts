@@ -1,17 +1,17 @@
-import { FREETSA_ROOT } from "../../supabase/functions/_shared/freetsa.js";
-import MarkdownIt from "markdown-it";
-import { imageType } from "./media.js";
 import {
-  verify,
-  unzip,
-  parseJSON,
-  manifest,
   descriptor as archiveDescriptor,
   expandTemplate,
+  manifest,
+  parseJSON,
   record,
+  unzip,
+  verify,
   verifyProofs,
   type Publication,
 } from "@sci/protocol";
+import MarkdownIt from "markdown-it";
+import { FREETSA_ROOT } from "../../supabase/functions/_shared/freetsa.js";
+import { imageType } from "./media.js";
 const status = document.querySelector<HTMLElement>("#status")!;
 const target = document.querySelector<HTMLElement>("#verified")!;
 let blobs: string[] = [];

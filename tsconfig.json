@@ -8,7 +8,13 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "skipLibCheck": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
-  "include": ["web/src/**/*.ts", "supabase/functions/_shared/**/*.ts"]
+  "include": ["web/src/**/*.ts", "supabase/functions/**/*.ts"],
+  "exclude": [
+    "supabase/functions/api/index.ts",
+    "supabase/functions/api/main.ts"
+  ]
 }

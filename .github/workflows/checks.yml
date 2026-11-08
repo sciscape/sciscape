@@ -28,7 +28,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
       - run: npm run check
+      - run: deno check --node-modules-dir=manual --no-lock supabase/functions/api/main.ts
       - name: Migrate disposable database
         env:
           PGPASSWORD: test-only

@@ -14,7 +14,9 @@ environment. They never touch the legacy application or its database.
    timestamp retries and a backup/restore drill in that environment.
 6. Repeat in production; attach `sciscape.io` only after smoke tests pass.
 
-The Worker schedule processes one durable timestamp job per minute. A database
+The Worker schedule processes one durable timestamp or mirror-recheck job per minute.
+Repeated identical open reports within one day are combined; source rechecks have
+a durable unique work key. Only server retrieval checks change mirror availability. A database
 slot serializes FreeTSA acquisition to at most one request per second across all
 Sciscape workers sharing an egress. Keep other clients behind that egress subject
 to the same quota. Jobs retry with bounded exponential delay; failures do not

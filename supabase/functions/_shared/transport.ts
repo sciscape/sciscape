@@ -1,8 +1,8 @@
 /** DNS is resolved, checked and pinned to the TLS connection. Redirects are revalidated. */
+import { Incomplete, Invalid } from "@sci/protocol";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
-import { isIP, BlockList } from "node:net";
-import { Invalid, Incomplete } from "@sci/protocol";
+import { BlockList, isIP } from "node:net";
 export interface Transport {
   get(url: string, limit?: number, redirects?: boolean): Promise<Uint8Array>;
   post?(url: string, body: Uint8Array, limit?: number): Promise<Uint8Array>;
