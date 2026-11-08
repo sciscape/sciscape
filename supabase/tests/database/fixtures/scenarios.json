@@ -1,0 +1,151 @@
+{
+  "source": "sci-dev/protocol/test-vectors/0.1/catalog.json",
+  "spec_commit": "ae6d5a362a7183762fc642cd2cac3dfbb9c7b1f5",
+  "scenarios": [
+    {
+      "id": "revocation-before-admission",
+      "events": [
+        "verify_revocation",
+        "attempt_admission"
+      ],
+      "expected": {
+        "new_admission": "reject",
+        "reason": "revoked_key"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "revocation-after-admission",
+      "events": [
+        "admit_publication",
+        "verify_revocation"
+      ],
+      "expected": {
+        "catalog_entry": "retained",
+        "key_status": "revoked"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "revocation-source-disappears",
+      "events": [
+        "verify_revocation",
+        "source_returns_404"
+      ],
+      "expected": {
+        "key_status": "revoked"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "timestamp-before-revocation",
+      "events": [
+        "verify_earlier_timestamp",
+        "verify_revocation",
+        "attempt_admission"
+      ],
+      "expected": {
+        "new_admission": "reject",
+        "reason": "revoked_key"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "timestamp-acquisition-fails",
+      "events": [
+        "admit_publication",
+        "timestamp_authority_unavailable"
+      ],
+      "expected": {
+        "catalog_entry": "retained"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "revocation-lookup-404",
+      "events": [
+        "lookup_revocation_404"
+      ],
+      "expected": {
+        "key_status": "unknown",
+        "must_not_infer": "never_revoked"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "timestamp-lookup-404",
+      "events": [
+        "lookup_timestamp_404"
+      ],
+      "expected": {
+        "timestamp_status": "unknown",
+        "must_not_infer": "no_timestamp_exists"
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "submission-retry-idempotent",
+      "events": [
+        "submit_location",
+        "lose_success_response",
+        "repeat_same_submission"
+      ],
+      "expected": {
+        "location_registrations": 1
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "submission-mirror-registration",
+      "events": [
+        "submit_location",
+        "submit_second_location_same_id"
+      ],
+      "expected": {
+        "publication_ids": 1,
+        "location_registrations": 2
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    },
+    {
+      "id": "submission-unsigned-account-hint",
+      "events": [
+        "submit_location_with_unverified_account_hint"
+      ],
+      "expected": {
+        "association_verified": false
+      },
+      "context": {
+        "publication": "minimal-baseline",
+        "key": "B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg"
+      }
+    }
+  ]
+}

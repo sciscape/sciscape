@@ -1,0 +1,215 @@
+# Sciscape data
+
+Records, database contract, retention, export format, and migration rules.
+Service behavior is in [DESIGN.md](../DESIGN.md); operating instructions are in
+[supabase/README.md](../supabase/README.md) and [ops/README.md](../ops/README.md).
+
+## Schemas and roles
+
+| Schema | Contents | Reached by |
+| --- | --- | --- |
+| `sciscape_private` | Tables and contract functions | Edge Functions (direct SQL as `service_role`), operators (`sciscape_operator`) |
+| `sciscape_catalog_v1` | Public read-only views | PostgREST, role `anon` (Worker forwards `/api/catalog/*`) |
+| `sciscape_worker_v1` | Read-only lookup functions | PostgREST, role `anon` (Worker only; not forwarded to clients) |
+
+| Role | Privileges |
+| --- | --- |
+| `anon`, `authenticated` | `SELECT` on catalog views; `EXECUTE` on `sciscape_worker_v1.*`. Nothing in `sciscape_private`. |
+| `service_role` | `EXECUTE` on the contract functions listed below. No table privileges. |
+| `sciscape_operator` | Block, clear, and report-review functions; `SELECT` on private tables (RLS policies). Grant to named operator logins. |
+
+All private tables have RLS enabled with no policy for API roles. Contract
+functions are `SECURITY DEFINER` with `search_path = ''`. Catalog views run
+with owner rights, call only built-in functions, and read private data only
+through the visibility views, so `anon` needs no other privilege.
+
+## Records (`sciscape_private`)
+
+| Table | One row per | Notes |
+| --- | --- | --- |
+| `settings` | Setting key | Policy version, TSA, proof bound, job backoff, lock TTL. Operator-editable. |
+| `signing_keys` | Ed25519 key | JWK; its row lock serializes admission, revocation, and claim recording per key. |
+| `publications` | Publication ID | `key_x`, `policy_version`, `registered_at`; catalog fields `accepted_at`, `manifest`, `signature`, `sci_json` are null or all set, written once (trigger). `metadata` and `search_text` are derived. |
+| `locations` | (publication, descriptor) | `verified_at`, `policy_version`, `status` (`ok`, `unreachable`, `missing`, `invalid`), `last_checked_at`, browser report fields. |
+| `citations` | (source, position) | `target`, `relations` (`text[]`, null when absent), `reason`, `target_key` from the TS library. Admitted publications only. |
+| `account_claims` | Distinct signed claim bytes | Key, account, claim and signature bytes, `expires_at`, `checked_at`, `invalidated_at`. History retained. |
+| `admission_claims` | (publication, claim) | Claims verified at admission. Never changed after admission. |
+| `revocations` | Revoked key | First verified record and signature. Permanent. |
+| `timestamp_proofs` | (signature hash, proof bytes) | Trusted `TimeStampResp` values for publication or revocation signatures; at most `settings.timestamp_proofs.max_per_signature` (4). |
+| `block_events` | Block change | Append-only (trigger). Latest event per target decides. |
+| `reports` | Report case | Identical open reports combine (`report_count`). |
+| `jobs` | Work item | Unique `work_key`; `timestamp` and `source_recheck` kinds. |
+| `verification_locks` | Publication ID | Transient. |
+| `rate_limits` | Bucket | Transient, unlogged (GCRA). |
+
+Lookup-only publications keep only ID, key, descriptors, check times, policy
+version, and status. Catalog entries add the signed bytes and admission claims.
+
+### Visibility (one rule)
+
+`sciscape_private.publication_visibility(id, key_x, accepted_at, blocked_by)`
+is the single rule. `blocked_by` is `publication` (an active publication-ID
+block) or `key` (the key is blocked directly, through any retained verified
+association with a blocked `account`, or through a matching `domain_pattern`).
+`visible_publications`, `visible_catalog`, and `permitted_locations` build on
+it, and every read path uses those views: catalog views, `lookup_sources`,
+`prefix_lookup`, `publication_page_state`, `timestamp_file`, and sitemaps.
+
+Block targets (`sciscape_private.block(type, value, reason, operator)`):
+
+| `type` | `value` | Effect |
+| --- | --- | --- |
+| `publication` | 64-hex ID (also before registration) | Hides that publication. |
+| `key` | JWK `x` | Hides every publication of the key. |
+| `account` | `<type>:<id>`, e.g. `domain:lab.example` (domain and github ids lowercased) | Key effect for every key with a retained verified claim for the account; refuses new claims. |
+| `domain_pattern` | `*.<domain>` | Account effect for domain accounts ending in `.<domain>`, any depth, excluding `<domain>`. |
+| `source` | Exact descriptor URL | Omitted from lookup; refused at submission. |
+| `source_host` | Host or `*.<host>` | Same, by descriptor host. |
+| `requester` | CIDR | Submissions refused. |
+
+Revocation lookup ignores blocks. Claim expiry, claim removal, and revocation
+never clear a block; `clear_block` restores access only if no other block applies.
+
+## Edge Function contract
+
+Connect with `SUPABASE_DB_URL` and run every call in a transaction that starts
+with `SET LOCAL ROLE service_role` (works with the transaction pooler). Each
+function is one transaction. `bytea` arguments are raw bytes.
+
+Functions returning `jsonb` use one convention: `ok` (Boolean); on refusal,
+`http_status` and an `error` object `{code, message, retryable}` matching the
+API error format, plus `reason` for policy refusals. Invalid arguments
+(programming errors) raise SQLSTATE `22023`; map them to `500`, never expose
+the message.
+
+### Submission (`POST /api/submit/publication`)
+
+1. `rate_limit_take('submit:' || ip, 1000)` → `{allowed, retry_after_ms}`. Denied: `429`.
+2. `check_request_blocks(p_id, p_requester_ip, p_descriptors text[], p_account jsonb, p_key_x)` → `{ok:true, allowed_descriptors}` or refusal `403 policy_refused`, `reason` ∈ `requester_blocked | publication_blocked | account_blocked | key_blocked | source_blocked`. Call before verification (without key) and after reading the manifest (with `p_key_x`).
+3. `acquire_verification_lock(p_id, p_ttl_seconds default settings 180)` → `{acquired:true, owner_token, expires_at}` or `{acquired:false, retry_after_seconds}` (`429` with `Retry-After`). TTL must exceed the verification timeout.
+4. Verify. Use `location_check_reusable(p_id, descriptor) → boolean` to skip a network check, and `reusable_account_claims(key_x) → [{claim_id, account, expires_at, checked_at}]` for known associations. Record each newly verified claim with `record_account_claim(p_claim bytea, p_signature bytea, p_checked_at default now())` → `{ok, claim_id, created, key_x, account, expires_at}`; refusals `422 claim_expired`, `422 revoked_key`, `403 policy_refused/account_blocked`. Record a failed recheck with `record_account_check_failure(key_x, type, id) → integer`.
+5. `record_submission(p_lock_token uuid, p_id text, p_manifest bytea, p_signature bytea, p_sci_json bytea, p_policy_version text, p_locations jsonb, p_claim_ids bigint[] default '{}', p_qualifying_claim_ids bigint[] default '{}', p_citation_target_keys text[] default '{}', p_requester_ip inet default null) → jsonb`
+   - `p_locations`: `[{"descriptor": "https://…", "status": "ok"|"unreachable"|"missing"|"invalid", "checked_at"?: timestamptz, "reused"?: bool, "detail"?: text}]`. Only `ok` registers; failures update already registered rows; `reused: true` keeps the earlier `verified_at` and requires a current `ok` row.
+   - `p_claim_ids`: verified claims of the signing key to keep as admission evidence; `p_qualifying_claim_ids` ⊆ those meeting the registrable-domain rule (decided in TS with the PSL).
+   - `p_citation_target_keys[i]`: `target_key` for `sci.json` `citations[i]` (count must match).
+   - Checks: lock owned and unexpired; `sha256(manifest) = id`; manifest schema and JWK; `sci.json` hash; current blocks; then locks key and publication rows, checks revocation, claim expiry, existing admission.
+   - Success: `{ok:true, http_status, id, status, created?, accepted_at, reason?, message?, registered: [descriptor], skipped: [{descriptor, reason}]}`:
+
+     | Outcome | `http_status` | `status` | `reason` |
+     | --- | --- | --- | --- |
+     | New admission (timestamp job enqueued, citations and admission claims stored) | 201 | `accepted` (`created: true`) | — |
+     | Existing admission | 200 | `accepted` (`created: false`) | — |
+     | Key revoked | 200 | `locations_recorded` | `revoked_key` |
+     | No current qualifying claim | 200 | `locations_recorded` | `no_qualifying_association` |
+
+   - Refusals: `409 verification_lock_lost` (retryable), `403 policy_refused` (`requester_blocked`, `publication_blocked`, `key_blocked`, `source_blocked`), `422 no_verified_location`, `503 source_unavailable` (retryable), `409 conflicting_state`.
+6. `release_verification_lock(p_id, p_owner_token) → boolean` (always, in `finally`).
+
+`record_location_check(p_id, p_descriptor, p_status, p_detail, p_checked_at) → {ok}` or `404 not_found` (source-recheck worker).
+
+### Revocations
+
+- `record_revocation(p_record bytea, p_signature bytea, p_verified_at default now()) → {ok, http_status:200, x, status:"revoked", created, verified_at, signature_sha256}`. Idempotent; keeps the first record. Waits for and blocks concurrent admissions of the key.
+- `revocation_file(p_x, p_file) → bytea | null` for `revocation.json`, `revocation.json.sig`, `revocation.json.sig.tsr` (concatenated retained proofs). Null means `404`.
+
+### Timestamps
+
+- `publication_signature(p_id) → bytea | null` (admitted only; null → `404`).
+- `record_timestamp_proof(p_signature_sha256 bytea, p_proof bytea, p_gen_time, p_tsa text, p_source 'job'|'submission'|'revocation', p_trust_result jsonb) → {ok, status: retained|already_retained|limit_reached, retained_count}` or `404 not_found` (no admitted publication or revocation with that signature). Call once per proof that passed SCI protocol 6.8 under the trust policy. `already_retained` counts as success.
+- `timestamp_proof_count(p_signature_sha256) → integer`; `timestamp_file(p_id) → bytea | null`.
+
+### Reports
+
+`rate_limit_take('report:' || ip, settings.reports.min_request_interval_ms)`, then
+`record_report(p_id, p_kind 'mirror_failure'|'content', p_descriptor, p_reason) → {ok, http_status:202, report_id uuid, combined}` or `404 not_found`. Mirror reasons match `^[a-z][a-z0-9_]{0,63}$`; content reasons ≤ 2,000 characters. A mirror report records browser accessibility and enqueues one `source_recheck`; it never disables a location.
+
+### Jobs (timestamp-jobs, source-recheck workers)
+
+- `claim_jobs(p_kind, p_limit default 1, p_lease_seconds default 120)` → rows `(id, work_key, input, attempts, lease_token, lease_expires_at)`; `FOR UPDATE SKIP LOCKED`; expired leases are reclaimed.
+- `complete_job(id, lease_token, result jsonb) → boolean` (false: lease lost).
+- `fail_job(id, lease_token, error, retryable default true, retry_after_seconds default null) → {state: pending|dead, attempts, next_attempt_at} | null`. Backoff `30 s × 2^(attempts−1)`, capped at 6 h; `dead` after `max_attempts` (timestamp 20, recheck 5).
+- `release_job(id, lease_token, delay_seconds) → boolean` returns the job without counting the attempt.
+- `enqueue_job(kind, work_key, input, rearm default false, run_at) → id`; `schedule_source_rechecks(older_than interval, limit) → integer`.
+- Timestamp job input: `{publication_id, signature_sha256}`. Skip acquisition when `timestamp_proof_count` > 0. Before each TSA request call `rate_limit_take(setting('timestamp_authority')->>'rate_limit_bucket', 1000)`; on denial `release_job(..., retry_after_ms/1000)` or wait. One bucket is shared by every worker, so all Sciscape workers together send at most one FreeTSA request per second.
+- `setting(key) → jsonb`; `timestamp_authority` = `{"url":"https://freetsa.org/tsr","ca_certificate_url":"https://freetsa.org/files/cacert.pem","rate_limit_bucket":"tsa:freetsa.org","min_request_interval_ms":1000}`.
+
+## Worker contract
+
+The Worker uses the Supabase anon (publishable) key only.
+
+- `/api/catalog/{publications,citations,citation_counts,totals}`: forward `GET`, `HEAD`, `OPTIONS` to `<supabase>/rest/v1/<view>` with `Accept-Profile: sciscape_catalog_v1` (overwrite any client profile header); answer other methods with `405`. Views:
+  - `publications`: `id, public_key, title, abstract, categories, keywords, display, accepted_at, admission_accounts, current_accounts, association_checked_at, revoked, descriptors, source_status, search_text, citing_publications, citing_publications_24h, citing_publications_48h, citing_publications_7d`.
+  - `citations`: `source_id, position, target, relations, reason, target_key`.
+  - `citation_counts`: `target_key, count, refreshed_at`. `totals`: `publications, citations, updated_at`.
+- Lookups: `GET <supabase>/rest/v1/rpc/<fn>?args` with `Accept-Profile: sciscape_worker_v1`:
+
+  | Function | Returns | Route |
+  | --- | --- | --- |
+  | `lookup_sources(id)` | `{"descriptors":[…]}` (empty for unknown or blocked) | `/api/publications/{id}/sources` |
+  | `publication_page_state(id)` | `{id, state: catalog|lookup_only|unknown|blocked, accepted_at?}` | `/p/{id}` (200/302/404/410), `/reader` block check |
+  | `prefix_lookup(prefix)` | `{matches:[{id, state, title}], has_more}`; 12–63 hex, else `400` | `/p/{prefix}` |
+  | `revocation_file(x, file)` | base64 text or `null` (404) | `/api/keys/{x}/revocation/{file}` |
+  | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
+  | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
+  | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
+  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
+
+  Any database error → `503`.
+- Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).
+
+## Retention
+
+| Data | Retention |
+| --- | --- |
+| Publications, locations, citations, claims, admission claims, revocations, timestamp proofs, block events | Indefinite (evidence and moderation history). |
+| Reports | Indefinite until the retention decision in DESIGN "Remaining decisions". |
+| Jobs | Succeeded and dead jobs are kept; prune with SQL when needed. |
+| `verification_locks`, `rate_limits` | Transient; never backed up. Idle buckets pruned hourly. |
+| Backups, checkpoints | Outside Git, encrypted, in protected storage; schedule per DESIGN. |
+
+Nothing stores bundle files other than the admitted manifest, signature, and `sci.json`.
+
+## Export format
+
+**Backup** (`ops/backup/backup.sh`): `sciscape-<UTC>.dump` (pg_dump custom
+format of `sciscape_private`, transient tables' data excluded) and
+`sciscape-<UTC>.json`:
+`{"format":"sciscape-backup/1","dump","migration_version","sha256","row_counts":{table:n}}`.
+
+**Checkpoint** (`ops/backup/checkpoint.sh`): a directory with one
+`<table>.csv` per record table (RFC 4180 CSV with header; `bytea` as `\x` hex;
+`jsonb` as JSON text; arrays as PostgreSQL array literals; times in ISO 8601)
+from one `REPEATABLE READ` snapshot, ordered by primary key, and
+`manifest.json`:
+`{"format":"sciscape-checkpoint/1","schema":"sciscape_private","migration_version","excluded":[…],"tables":[{"table","file","rows","sha256","columns"}]}`
+in foreign-key order. Excluded: `verification_locks`, `rate_limits`, generated
+columns (`search_text`, `host`, `claim_sha256`, `proof_sha256`), and
+`publications.metadata`. Restore rebuilds derived data with
+`sciscape_private.rebuild_derived()`. `citations` is included because
+`target_key` comes from the TypeScript library and cannot be rebuilt in SQL.
+
+Restores require the same migration version and an empty target; blocks are
+restored with `block_events`.
+
+## Migration rules
+
+- `supabase/schemas/*.sql` hold the current definitions by subject, applied in
+  file-name order: `00_access_roles`, `05_common`, `10_publications`,
+  `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
+  `60_jobs`, `70_catalog`, `90_access_grants`.
+- `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
+  deployed database. Never edit or delete a migration once it has been applied
+  to any shared environment; write a new one.
+- To change the schema: edit the schema file, then write the migration
+  (`supabase db diff -f <name>` against the declarative schemas, or by hand),
+  and end it with any grants or revokes its new objects need (see
+  `90_access_grants.sql`). Run `supabase/tests/database/run.sh`; it fails if
+  migrations and schemas build different databases or if a private object is
+  reachable by API roles.
+- Migrations must be transactional and safe to run once. Role creation is
+  guarded (`if not exists`) because roles are cluster-wide.
+- Additive changes to `sciscape_catalog_v1` are allowed; removing or changing
+  the meaning of a field requires a new `sciscape_catalog_v2` schema served
+  alongside v1.
+- Data backfills belong in migrations only when they are deterministic and fast;
+  otherwise use a job.
