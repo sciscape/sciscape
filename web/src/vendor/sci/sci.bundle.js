@@ -6051,11 +6051,6 @@ function getFetch(opts) {
   return f;
 }
 async function readLimited(res, maxBytes) {
-  const declared = res.headers.get("content-length");
-  if (declared !== null && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
-    await res.body?.cancel().catch(() => void 0);
-    incomplete("budget.response_bytes", "\xA76", "Response exceeds the local size budget", { observed: Number(declared) });
-  }
   if (!res.body) {
     const buf2 = new Uint8Array(await res.arrayBuffer());
     if (buf2.length > maxBytes) incomplete("budget.response_bytes", "\xA76", "Response exceeds the local size budget");
