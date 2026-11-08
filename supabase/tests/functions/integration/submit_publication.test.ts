@@ -1,0 +1,375 @@
+import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
+import { createHandler } from "../../../functions/submit-publication/handler.ts";
+import { createHandler as revocationHandler } from "../../../functions/submit-key-revocation/handler.ts";
+import { sqlArg } from "../../../functions/_shared/db.ts";
+import { buildCanonicalZip } from "../../../functions/_shared/sci.ts";
+import { SKIP_DB } from "../helpers/db.ts";
+import {
+  buildBundle,
+  CORPUS_SEED,
+  corpusMinimal,
+  daysFromNow,
+  fixture,
+  seedFrom,
+  signClaim,
+  type TestBundle,
+} from "../helpers/fixtures.ts";
+import {
+  bundleUrl,
+  freshIp,
+  type Harness,
+  hostDomainClaim,
+  jsonRequest,
+  multipartRequest,
+  publishArchive,
+  setup,
+} from "../helpers/harness.ts";
+
+const opts = { ignore: SKIP_DB, sanitizeResources: false, sanitizeOps: false };
+
+async function withHarness(fn: (h: Harness) => Promise<void>): Promise<void> {
+  const h = await setup();
+  try {
+    await fn(h);
+  } finally {
+    await h.close();
+  }
+}
+
+async function submit(h: Harness, body: unknown, ip = freshIp(), headers: Record<string, string> = {}) {
+  const res = await createHandler(() => h.deps)(jsonRequest("submit-publication", body, ip, headers));
+  return { status: res.status, headers: res.headers, body: await res.json() };
+}
+
+/** Publish `bundle` on archive.test with a qualifying claim hosted on lab.example. */
+function qualifying(h: Harness, bundle: TestBundle, seed = CORPUS_SEED, expires = daysFromNow(30)) {
+  const descriptor = publishArchive(h.hosts, "archive.test", bundle);
+  hostDomainClaim(h.hosts, "lab.example", signClaim(seed, { type: "domain", id: "lab.example" }, expires));
+  return { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } };
+}
+
+Deno.test(
+  "accepted with a qualifying domain claim; repeat is idempotent and reuses checks",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const request = qualifying(h, bundle);
+      const first = await submit(h, request);
+      assertEquals(first.status, 201, JSON.stringify(first.body));
+      assertEquals(first.body.status, "accepted");
+      assertEquals(first.body.id, bundle.id);
+      assertEquals(first.body.publication_url, `https://sciscape.test/p/${bundle.id}`);
+      assertMatch(first.body.accepted_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+      assertEquals(Object.keys(first.body).sort(), ["accepted_at", "id", "publication_url", "status"]);
+
+      const [pub] = await h.tdb
+        .admin`select accepted_at, policy_version, sci_json is not null as has_sci from sciscape_private.publications`;
+      assert(pub.has_sci);
+      assertEquals(pub.policy_version, "2026-11-07");
+      const [{ n: jobs }] = await h.tdb
+        .admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
+      assertEquals(jobs, 1);
+      const [{ n: evidence }] = await h.tdb.admin`select count(*)::int as n from sciscape_private.admission_claims`;
+      assertEquals(evidence, 1);
+
+      const [before] = await h.tdb.admin`select verified_at from sciscape_private.locations`;
+      const again = await submit(h, request);
+      assertEquals(again.status, 200);
+      assertEquals(again.body.status, "accepted");
+      assertEquals(again.body.accepted_at, first.body.accepted_at);
+      const [after] = await h.tdb.admin`select verified_at from sciscape_private.locations`;
+      assertEquals(after.verified_at, before.verified_at, "successful check reused");
+      const [{ n: locs }] = await h.tdb.admin`select count(*)::int as n from sciscape_private.locations`;
+      assertEquals(locs, 1);
+    }),
+);
+
+Deno.test(
+  "locations_recorded without an account hint and with a non-qualifying subdomain",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = await buildBundle({ title: "No association" });
+      const descriptor = publishArchive(h.hosts, "archive.test", bundle);
+      const r = await submit(h, { id: bundle.id, descriptors: [descriptor] });
+      assertEquals(r.status, 200);
+      assertEquals(r.body.status, "locations_recorded");
+      assertEquals(r.body.reason, "no_qualifying_association");
+      assertEquals(r.body.accepted_at, null);
+      assertExists(r.body.message);
+
+      hostDomainClaim(
+        h.hosts,
+        "sub.example.org",
+        signClaim(CORPUS_SEED, { type: "domain", id: "sub.example.org" }, daysFromNow(30)),
+      );
+      const sub = await submit(h, {
+        id: bundle.id,
+        descriptors: [descriptor],
+        account: { type: "domain", id: "sub.example.org" },
+      });
+      assertEquals(sub.body.reason, "no_qualifying_association");
+      const [{ n }] = await h.tdb.admin`select count(*)::int as n from sciscape_private.account_claims`;
+      assertEquals(n, 1, "the verified association is retained even though it does not qualify");
+
+      // An unverifiable hint (claim not hosted) does not prevent registration.
+      const missing = await submit(h, {
+        id: bundle.id,
+        descriptors: [descriptor],
+        account: { type: "domain", id: "nothing.example" },
+      });
+      assertEquals(missing.status, 200);
+    }),
+);
+
+Deno.test("claim retrieval rejects redirects for domain accounts", opts, () =>
+  withHarness(async (h) => {
+    const bundle = await buildBundle({ title: "Redirected claim" });
+    const descriptor = publishArchive(h.hosts, "archive.test", bundle);
+    const c = signClaim(CORPUS_SEED, { type: "domain", id: "redirect.example" }, daysFromNow(30));
+    hostDomainClaim(h.hosts, "www.redirect.example", c);
+    for (const suffix of [".json", ".json.sig"]) {
+      h.hosts.set(`https://redirect.example/.well-known/sci/keys/${c.x}${suffix}`, {
+        status: 301,
+        headers: { location: `https://www.redirect.example/.well-known/sci/keys/${c.x}${suffix}` },
+      });
+    }
+    const r = await submit(h, {
+      id: bundle.id,
+      descriptors: [descriptor],
+      account: { type: "domain", id: "redirect.example" },
+    });
+    assertEquals(r.body.reason, "no_qualifying_association");
+  }));
+
+Deno.test("revoked key registers locations only", opts, () =>
+  withHarness(async (h) => {
+    const rev = await revocationHandler(() => h.deps)(multipartRequest("submit-key-revocation", [
+      ["revocation.json", fixture("revocation.json")],
+      ["revocation.json.sig", fixture("revocation.json.sig")],
+    ], freshIp()));
+    assertEquals(rev.status, 200);
+    const r = await submit(h, qualifying(h, corpusMinimal()));
+    assertEquals(r.status, 200);
+    assertEquals(r.body.status, "locations_recorded");
+    assertEquals(r.body.reason, "revoked_key");
+  }));
+
+Deno.test("non-baseline publication: 403 not_baseline, nothing recorded", opts, () =>
+  withHarness(async (h) => {
+    const bundle = await buildBundle({ withLicense: false });
+    const r = await submit(h, qualifying(h, bundle));
+    assertEquals(r.status, 403);
+    assertEquals(r.body.error.code, "not_baseline");
+    const [{ n }] = await h.tdb.admin`select count(*)::int as n from sciscape_private.publications`;
+    assertEquals(n, 0);
+  }));
+
+Deno.test(
+  "verification failures: invalid 422, unsupported_schema 422, wrong bytes 422",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const invalid = await buildBundle({ manifestExtra: { extra: true } });
+      let r = await submit(h, qualifying(h, invalid));
+      assertEquals(r.status, 422);
+      assertEquals(r.body.error.code, "invalid_publication");
+
+      const unsupported = await buildBundle({ schema: "sci-publication/9.9" });
+      r = await submit(h, qualifying(h, unsupported));
+      assertEquals(r.status, 422);
+      assertEquals(r.body.error.code, "unsupported_schema");
+
+      // A source serving a ZIP whose sci.json bytes differ from the manifest.
+      const good = await buildBundle({ title: "Tampered" });
+      const descriptor = publishArchive(h.hosts, "tamper.test", good);
+      const zip = good.zip.slice();
+      const at = new TextDecoder("latin1").decode(zip).indexOf("Synthetic bundle");
+      zip[at] = "X".charCodeAt(0);
+      h.hosts.set(bundleUrl("tamper.test", good), zip);
+      r = await submit(h, { id: good.id, descriptors: [descriptor] });
+      assertEquals(r.status, 422);
+      assertEquals(r.body.error.code, "no_verified_location");
+
+      // Bad signature from the only source: no verified location.
+      const badSig = await buildBundle({ title: "Bad signature" });
+      const sig = badSig.signature.slice();
+      sig[0] ^= 1;
+      const forged = { ...badSig, signature: sig, zip: buildCanonicalZip(badSig.manifest, sig, badSig.files) };
+      r = await submit(h, { id: badSig.id, descriptors: [publishArchive(h.hosts, "badsig.test", forged)] });
+      assertEquals(r.status, 422);
+    }),
+);
+
+Deno.test("busy verification lock: 429 with Retry-After", opts, () =>
+  withHarness(async (h) => {
+    const request = qualifying(h, corpusMinimal());
+    await h.deps.db.call("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(60)]);
+    const r = await submit(h, request);
+    assertEquals(r.status, 429);
+    assertEquals(r.body.error.code, "verification_busy");
+    assertEquals(r.body.error.retryable, true);
+    assert(Number(r.headers.get("retry-after")) >= 1);
+  }));
+
+Deno.test("per-IP rate limit before verification: 429", opts, () =>
+  withHarness(async (h) => {
+    const request = qualifying(h, corpusMinimal());
+    const ip = "192.0.2.200";
+    const first = await submit(h, request, ip);
+    assertEquals(first.status, 201);
+    const hits = h.hosts.requests.length;
+    const second = await submit(h, request, ip);
+    assertEquals(second.status, 429);
+    assertEquals(second.body.error.code, "rate_limited");
+    assertExists(second.headers.get("retry-after"));
+    assertEquals(h.hosts.requests.length, hits, "no network verification after the limit");
+  }));
+
+Deno.test(
+  "second archive registers alongside a reused one; entry_url archives work",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = await buildBundle({ title: "Two archives" });
+      const a = publishArchive(h.hosts, "a.archive.test", bundle);
+      let r = await submit(h, { id: bundle.id, descriptors: [a] });
+      assertEquals(r.status, 200);
+      const b = publishArchive(h.hosts, "b.archive.test", bundle, { entry: true });
+      const [before] = await h.tdb.admin`select verified_at from sciscape_private.locations where descriptor = ${a}`;
+      r = await submit(h, { id: bundle.id, descriptors: [a, b] });
+      assertEquals(r.status, 200);
+      const rows = await h.tdb
+        .admin`select descriptor, status, verified_at from sciscape_private.locations order by descriptor`;
+      assertEquals(rows.map((x) => x.descriptor), [a, b]);
+      assertEquals(rows[0].verified_at, before.verified_at, "archive A reused");
+    }),
+);
+
+Deno.test(
+  "source failures: 503 when unreachable, 422 when missing; registered failures recorded",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = await buildBundle({ title: "Flaky" });
+      const down = "https://down.test/.well-known/sci/archive.json";
+      h.hosts.set(down, { status: 503 });
+      let r = await submit(h, { id: bundle.id, descriptors: [down] });
+      assertEquals(r.status, 503);
+      assertEquals(r.body.error.code, "source_unavailable");
+      assertEquals(r.body.error.retryable, true);
+
+      r = await submit(h, { id: bundle.id, descriptors: ["https://gone.test/.well-known/sci/archive.json"] });
+      assertEquals(r.status, 422);
+      assertEquals(r.body.error.code, "no_verified_location");
+
+      // A registered location that later disappears, submitted with a working one.
+      const a = publishArchive(h.hosts, "a.test", bundle);
+      const b = publishArchive(h.hosts, "b.test", bundle);
+      assertEquals((await submit(h, { id: bundle.id, descriptors: [b] })).status, 200);
+      await h.tdb.admin`update sciscape_private.locations set status = 'unreachable'`; // known failure: no reuse
+      h.hosts.delete(bundleUrl("b.test", bundle));
+      r = await submit(h, { id: bundle.id, descriptors: [a, b] });
+      assertEquals(r.status, 200);
+      const rows = await h.tdb.admin`select descriptor, status from sciscape_private.locations order by descriptor`;
+      assertEquals(rows.map((x) => [x.descriptor, x.status]), [[a, "ok"], [b, "missing"]]);
+    }),
+);
+
+Deno.test("private and blocked destinations never registered", opts, () =>
+  withHarness(async (h) => {
+    const bundle = await buildBundle({ title: "SSRF" });
+    let r = await submit(h, { id: bundle.id, descriptors: ["https://127.0.0.1/.well-known/sci/archive.json"] });
+    assertEquals(r.status, 422);
+    r = await submit(h, { id: bundle.id, descriptors: ["http://archive.test/a.json"] });
+    assertEquals(r.status, 400);
+    const descriptor = publishArchive(h.hosts, "blocked.test", bundle);
+    await h.tdb.admin`select sciscape_private.block('source_host', 'blocked.test', 'test', 'tester')`;
+    r = await submit(h, { id: bundle.id, descriptors: [descriptor] });
+    assertEquals(r.status, 403);
+    assertEquals(r.body.error.reason, "source_blocked");
+  }));
+
+Deno.test("key block refuses after the manifest is read", opts, () =>
+  withHarness(async (h) => {
+    const bundle = await buildBundle({ seed: seedFrom("blocked") });
+    await h.tdb.admin`select sciscape_private.block('key', ${bundle.x}, 'test', 'tester')`;
+    const r = await submit(h, { id: bundle.id, descriptors: [publishArchive(h.hosts, "archive.test", bundle)] });
+    assertEquals(r.status, 403);
+    assertEquals(r.body.error.code, "policy_refused");
+    assertEquals(r.body.error.reason, "key_blocked");
+  }));
+
+Deno.test(
+  "claim expiry: admission evidence survives; new admissions need a current claim",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const seed = seedFrom("expiring");
+      const a = await buildBundle({ seed, title: "Admitted before expiry" });
+      const expires = new Date(Date.now() + 3000);
+      const first = await submit(h, qualifying(h, a, seed, expires));
+      assertEquals(first.status, 201, JSON.stringify(first.body));
+
+      const expired = signClaim(seed, { type: "domain", id: "lab.example" }, new Date(Date.now() - 1000));
+      hostDomainClaim(h.hosts, "lab.example", expired);
+      await new Promise((r) => setTimeout(r, 3500));
+      const b = await buildBundle({ seed, title: "After expiry" });
+      const later = await submit(h, {
+        id: b.id,
+        descriptors: [publishArchive(h.hosts, "b.test", b)],
+        account: { type: "domain", id: "lab.example" },
+      });
+      assertEquals(later.status, 200);
+      assertEquals(later.body.reason, "no_qualifying_association");
+
+      const again = await submit(h, { id: a.id, descriptors: [publishArchive(h.hosts, "archive.test", a)] });
+      assertEquals(again.status, 200);
+      assertEquals(again.body.status, "accepted");
+    }),
+);
+
+Deno.test("citations are stored with library target keys", opts, () =>
+  withHarness(async (h) => {
+    const target = "a".repeat(64);
+    const bundle = await buildBundle({
+      title: "Citing",
+      citations: [{ target: `sci:sha256:${target}`, relations: ["uses"] }, { target: "doi:10.1000/XYZ" }],
+    });
+    const r = await submit(h, qualifying(h, bundle));
+    assertEquals(r.status, 201, JSON.stringify(r.body));
+    const rows = await h.tdb.admin`select position, target_key from sciscape_private.citations order by position`;
+    assertEquals(rows.map((x) => x.target_key), [`sci:sha256:${target}`, "doi:10.1000/xyz"]);
+  }));
+
+Deno.test("request validation and gateway authentication", opts, () =>
+  withHarness(async (h) => {
+    const bundle = corpusMinimal();
+    const d = "https://archive.test/a.json";
+    assertEquals((await submit(h, { id: bundle.id, descriptors: [d], extra: 1 })).status, 400);
+    assertEquals((await submit(h, { id: bundle.id, descriptors: [] })).status, 400);
+    assertEquals((await submit(h, '{"id":"x","id":"y","descriptors":[]}')).status, 400);
+    const many = Array.from({ length: 11 }, (_, i) => `https://a${i}.test/d.json`);
+    assertEquals((await submit(h, { id: bundle.id, descriptors: many })).status, 413);
+    const handler = createHandler(() => h.deps);
+    const noSecret = await handler(
+      new Request("http://f/", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-sciscape-client-ip": "192.0.2.1" },
+        body: "{}",
+      }),
+    );
+    assertEquals(noSecret.status, 401);
+    const wrong = await handler(
+      jsonRequest("submit-publication", {}, "1.2.3.4", { "x-sciscape-gateway-secret": "nope" }),
+    );
+    assertEquals(wrong.status, 401);
+    const noIp = await handler(jsonRequest("submit-publication", { id: bundle.id, descriptors: [d] }, "", {}));
+    assertEquals(noIp.status, 400);
+    const blocked = "192.0.2.99";
+    await h.tdb.admin`select sciscape_private.block('requester', '192.0.2.0/24', 'test', 'tester')`;
+    const refused = await submit(h, { id: bundle.id, descriptors: [d] }, blocked);
+    assertEquals(refused.status, 403);
+    assertEquals(refused.body.error.reason, "requester_blocked");
+  }));
