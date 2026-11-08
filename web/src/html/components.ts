@@ -1,0 +1,111 @@
+/** HTML fragments shared by the catalog list and publication pages. */
+import { categoryLabel } from '../shared/categories.ts';
+import { isKeyX, SCHEME_RE, shortKey } from '../shared/ids.ts';
+import { html, type SafeHtml } from './html.ts';
+
+export interface Account {
+  type: string;
+  id: string;
+}
+
+export function asAccounts(value: unknown): Account[] {
+  if (!Array.isArray(value)) return [];
+  const out: Account[] = [];
+  for (const item of value) {
+    if (item && typeof item === 'object') {
+      const { type, id } = item as { type?: unknown; id?: unknown };
+      if (typeof type === 'string' && typeof id === 'string') out.push({ type, id });
+    }
+  }
+  return out;
+}
+
+export interface Category {
+  scheme: string;
+  code: string;
+}
+
+export function asCategories(value: unknown): Category[] {
+  if (!Array.isArray(value)) return [];
+  const out: Category[] = [];
+  for (const item of value) {
+    if (item && typeof item === 'object') {
+      const { scheme, code } = item as { scheme?: unknown; code?: unknown };
+      if (typeof scheme === 'string' && typeof code === 'string') out.push({ scheme, code });
+    }
+  }
+  return out;
+}
+
+export function asStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+export function keyX(publicKey: unknown): string | null {
+  const x = publicKey && typeof publicKey === 'object' ? (publicKey as { x?: unknown }).x : undefined;
+  return isKeyX(x) ? x : null;
+}
+
+function categoryHref(c: Category): string | null {
+  if (!SCHEME_RE.test(c.scheme)) return null;
+  return `/?${new URLSearchParams({ scheme: c.scheme, code: c.code }).toString()}`;
+}
+
+/** Category links selecting the exact scheme and code. */
+export function categoryLinks(categories: readonly Category[]): SafeHtml {
+  if (!categories.length) return html``;
+  return html`<div class="categories">${categories.map((c, i) => {
+    const label = categoryLabel(c.scheme, c.code);
+    const text = label ? `${c.code} · ${label}` : c.scheme === 'arxiv' ? c.code : `${c.scheme}: ${c.code}`;
+    const href = categoryHref(c);
+    return href ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" title="${c.scheme}">${text}</a>` : html`<span>${text}</span>`;
+  })}</div>`;
+}
+
+/** Signer link filtering the catalog by `public_key.x`. */
+export function signerLink(x: string | null): SafeHtml {
+  if (!x) return html`<span class="identity">unknown key</span>`;
+  return html`<a class="identity" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">key ${shortKey(x)}</a>`;
+}
+
+function accountKey(a: Account): string {
+  return `${a.type}\u0000${a.id}`;
+}
+
+export interface AccountStatus {
+  account: Account;
+  atAdmission: boolean;
+  current: boolean;
+}
+
+export function accountStatuses(admission: readonly Account[], current: readonly Account[]): AccountStatus[] {
+  const map = new Map<string, AccountStatus>();
+  for (const a of admission) map.set(accountKey(a), { account: a, atAdmission: true, current: false });
+  for (const a of current) {
+    const existing = map.get(accountKey(a));
+    if (existing) existing.current = true;
+    else map.set(accountKey(a), { account: a, atAdmission: false, current: true });
+  }
+  return [...map.values()];
+}
+
+export function statusLabel(s: AccountStatus): string {
+  if (s.atAdmission && s.current) return 'verified at admission and currently';
+  if (s.atAdmission) return 'verified at admission; not currently verified';
+  return 'currently verified; not at admission';
+}
+
+/** Account associations with their verification status (catalog data). */
+export function accountBadges(statuses: readonly AccountStatus[]): SafeHtml {
+  if (!statuses.length) return html``;
+  return html`<span class="accounts">${statuses.map((s) => {
+    const name = `${s.account.type}:${s.account.id}`;
+    const cls = s.current ? 'account current' : 'account lapsed';
+    const label = statusLabel(s);
+    const inner =
+      s.account.type === 'domain' ? html`<a href="/?domain=${encodeURIComponent(s.account.id)}">${name}</a>` : html`<span>${name}</span>`;
+    return html`<span class="${cls}" title="${label}">${inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
+  })}</span>`;
+}
+
+export const QUOTE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7v7c0 4-2 6-6 7l-1-2c3-1 4-2 4-5H3V5zm11 0h7v7c0 4-2 6-6 7l-1-2c3-1 4-2 4-5h-4V5z"/></svg>`;

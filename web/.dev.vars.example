@@ -1,0 +1,3 @@
+# Copy to .dev.vars (git-ignored) for `npm run dev`. Values here are placeholders.
+SUPABASE_ANON_KEY=replace-with-local-anon-key
+SCISCAPE_GATEWAY_SECRET=replace-with-local-gateway-secret

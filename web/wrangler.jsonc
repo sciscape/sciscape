@@ -1,0 +1,80 @@
+// Sciscape Worker + Workers Static Assets.
+//
+// Deploy: `npx wrangler deploy --env production|test` (ops/deploy/deploy.sh).
+// Secrets (set with `npx wrangler secret put <NAME> --env <env>`, never in this file):
+//   SUPABASE_ANON_KEY        Supabase anon/publishable key (catalog + worker RPCs)
+//   SCISCAPE_GATEWAY_SECRET  Sent to Edge Functions as X-Sciscape-Gateway-Secret
+// Local development reads them from web/.dev.vars (git-ignored).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sciscape-dev",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "alias": {
+    "@sci/core": "./src/vendor/sci/sci.bundle.js"
+  },
+  "build": {
+    "command": "node scripts/build.mjs --client-only"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "html_handling": "none",
+    // These paths always reach the Worker before static asset matching.
+    "run_worker_first": [
+      "/",
+      "/p/*",
+      "/reader",
+      "/reader/*",
+      "/api/*",
+      "/.well-known/*",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/sitemaps/*"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "secrets": {
+    "required": ["SUPABASE_ANON_KEY", "SCISCAPE_GATEWAY_SECRET"]
+  },
+  "vars": {
+    "SCISCAPE_ENVIRONMENT": "development",
+    "PUBLIC_ORIGIN": "http://localhost:8787",
+    "SUPABASE_URL": "http://127.0.0.1:54321",
+    "HTML_CACHE_TTL": "300",
+    "SITEMAP_PAGE_SIZE": "1000",
+    "SCISCAPE_COMMIT": "dev"
+  },
+  "env": {
+    "production": {
+      "name": "sciscape",
+      "workers_dev": false,
+      "secrets": { "required": ["SUPABASE_ANON_KEY", "SCISCAPE_GATEWAY_SECRET"] },
+      "vars": {
+        "SCISCAPE_ENVIRONMENT": "production",
+        "PUBLIC_ORIGIN": "https://sciscape.io",
+        "SUPABASE_URL": "https://<production-project-ref>.supabase.co",
+        "HTML_CACHE_TTL": "300",
+        "SITEMAP_PAGE_SIZE": "1000",
+        "SCISCAPE_COMMIT": "unknown"
+      }
+    },
+    "test": {
+      "name": "sciscape-test",
+      "workers_dev": false,
+      "secrets": { "required": ["SUPABASE_ANON_KEY", "SCISCAPE_GATEWAY_SECRET"] },
+      "vars": {
+        "SCISCAPE_ENVIRONMENT": "test",
+        "PUBLIC_ORIGIN": "https://test.sciscape.io",
+        "SUPABASE_URL": "https://<test-project-ref>.supabase.co",
+        "HTML_CACHE_TTL": "60",
+        "SITEMAP_PAGE_SIZE": "1000",
+        "SCISCAPE_COMMIT": "unknown"
+      }
+    }
+  }
+}

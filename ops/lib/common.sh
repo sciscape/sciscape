@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Shared helpers for ops scripts. Source this file.
+# shellcheck disable=SC2034  # variables are used by sourcing scripts
+
+set -euo pipefail
+
+OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Tables in sciscape_private that hold records, in foreign-key order.
+# verification_locks and rate_limits are transient and never exported.
+RECORD_TABLES=(
+  settings
+  signing_keys
+  publications
+  locations
+  citations
+  revocations
+  account_claims
+  admission_claims
+  timestamp_proofs
+  block_events
+  reports
+  jobs
+)
+TRANSIENT_TABLES=(verification_locks rate_limits)
+
+log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+require_cmd() {
+  local cmd
+  for cmd in "$@"; do
+    command -v "${cmd}" >/dev/null 2>&1 || die "required command not found: ${cmd}"
+  done
+}
+
+# Locate a PostgreSQL client binary, preferring PG_BIN_DIR.
+pg_tool() {
+  local name="$1"
+  if [[ -n "${PG_BIN_DIR:-}" && -x "${PG_BIN_DIR}/${name}" ]]; then
+    printf '%s\n' "${PG_BIN_DIR}/${name}"
+  elif command -v "${name}" >/dev/null 2>&1; then
+    command -v "${name}"
+  else
+    die "PostgreSQL client not found: ${name} (set PG_BIN_DIR)"
+  fi
+}
+
+# psql_url URL [args...]: psql with strict error handling.
+psql_url() {
+  local url="$1"
+  shift
+  "$(pg_tool psql)" -X -q -v ON_ERROR_STOP=1 -d "${url}" "$@"
+}
+
+# Latest applied migration version in the target database.
+migration_version() {
+  psql_url "$1" -At -c "select coalesce(max(version), '') from supabase_migrations.schema_migrations"
+}
+
+# Refuse to continue when the working tree has uncommitted or untracked files.
+require_clean_tree() {
+  local root="$1"
+  git -C "${root}" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "${root} is not a git work tree"
+  if [[ -n "$(git -C "${root}" status --porcelain --untracked-files=normal)" ]]; then
+    git -C "${root}" status --short >&2
+    die "working tree is dirty; commit or stash before deploying"
+  fi
+}
+
+# Path must exist and lie outside the repository (secrets never in Git).
+require_outside_repo() {
+  local path="$1" root="$2" abs
+  [[ -f "${path}" ]] || die "file not found: ${path}"
+  # Resolve symlinks on both sides (e.g. macOS /tmp -> /private/tmp).
+  abs="$(cd "$(dirname "${path}")" && pwd -P)/$(basename "${path}")"
+  case "${abs}/" in
+    "$(cd "${root}" && pwd -P)"/*) die "refusing to read secrets from inside the repository: ${abs}" ;;
+  esac
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}

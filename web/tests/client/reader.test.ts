@@ -1,0 +1,237 @@
+// @vitest-environment jsdom
+
+import { Blob as NodeBlob } from 'node:buffer';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { failureReason, openRemote, readerFetch } from '../../src/client/model.ts';
+import { Reader } from '../../src/client/reader.ts';
+import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1, SITE } from './bundle.ts';
+
+const CORPUS = '/Users/andrii/Research/SCI/sciscape/sci-dev/protocol/test-vectors/0.1/publication/minimal-baseline/bundle.zip';
+const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'minimal-baseline.zip');
+const MINIMAL_ID = 'c016f424ed267b2edc1784101e4bd15b9950957b61f83af22efdaafc450f41f9';
+const MINIMAL_SHA256 = createHash('sha256').update(readFileSync(FIXTURE)).digest('hex');
+
+function setup(fetchFn: (input: string, init?: RequestInit) => Promise<Response>, mode: 'reader' | 'publication' = 'reader') {
+  document.body.innerHTML = '<section id="reader-app"></section>';
+  const app = document.getElementById('reader-app') as HTMLElement;
+  const reader = new Reader({ app, mode, origin: SITE, fetch: fetchFn });
+  return { app, reader };
+}
+
+/** jsdom's Blob lacks arrayBuffer(); browsers and Node have it. */
+function zipFile(bytes: Uint8Array): Blob {
+  return new NodeBlob([bytes]) as unknown as Blob;
+}
+
+const globalFetch = vi.fn(async () => {
+  throw new Error('global fetch must not be used');
+});
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', globalFetch);
+  globalFetch.mockClear();
+  // jsdom lacks object URLs.
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('local ZIP path', () => {
+  it('fixture is a byte-exact copy of the protocol corpus vector', () => {
+    if (existsSync(CORPUS)) {
+      expect(createHash('sha256').update(readFileSync(CORPUS)).digest('hex')).toBe(MINIMAL_SHA256);
+    }
+  });
+
+  it('verifies the minimal-baseline corpus bundle completely with zero network requests', async () => {
+    const net = vi.fn(async () => {
+      throw new Error('network used');
+    });
+    const { app, reader } = setup(net);
+    const file = zipFile(readFileSync(FIXTURE));
+    const view = await reader.openLocal(file, MINIMAL_ID);
+    expect(view?.id).toBe(MINIMAL_ID);
+    expect(view?.complete).toBe(true);
+    expect(net).not.toHaveBeenCalled();
+    expect(globalFetch).not.toHaveBeenCalled();
+    const text = app.textContent ?? '';
+    expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified');
+    expect(text).toContain('Deterministic SCI test publication');
+    expect(text).toContain('Synthetic conformance fixture; no research claim.');
+    expect(text).toContain('SCI baseline license 0.1');
+    expect(text).toContain('Not checked (offline).');
+    expect(app.querySelectorAll('table.files tbody tr')).toHaveLength(3);
+  });
+
+  it('rejects the bundle under a different expected ID, and tampered bytes', async () => {
+    const { app, reader } = setup(vi.fn());
+    const bytes = readFileSync(FIXTURE);
+    expect(await reader.openLocal(zipFile(bytes), 'f'.repeat(64))).toBeNull();
+    expect(app.querySelector('.reader-status')?.className).toContain('problem');
+    const tampered = new Uint8Array(bytes);
+    const at = tampered.length - 200; // inside sci.json / central directory region
+    tampered[at] = (tampered[at] ?? 0) ^ 0x01;
+    expect(await reader.openLocal(zipFile(tampered), null)).toBeNull();
+    expect(app.querySelector('.verdict')).toBeNull();
+  });
+
+  it('renders README links, PNG display items from verified bytes, and offers others as downloads', async () => {
+    const bundle = makeBundle({
+      readme: '# Result\n\nSee [the data](files/data.csv) and [elsewhere](https://example.org/).\n\n<script>alert(1)</script>',
+      sci: {
+        title: 'Rendered publication',
+        abstract: 'Abstract text.',
+        display: [{ path: 'files/fig.png', caption: 'Figure <1>' }, { path: 'files/page.html' }, { path: 'files/notes.md' }],
+        citations: [{ target: 'doi:10.1000/xyz', relations: ['uses'] }, { target: `sci:sha256:${'d'.repeat(64)}` }],
+      },
+      files: {
+        'files/fig.png': PNG_1X1,
+        'files/page.html': new TextEncoder().encode('<script>alert(1)</script>'),
+        'files/notes.md': new TextEncoder().encode('[back](../README.md) [csv](data.csv)'),
+        'files/data.csv': new TextEncoder().encode('a,b\n1,2\n'),
+      },
+    });
+    const { app, reader } = setup(vi.fn());
+    const view = await reader.openLocal(zipFile(bundle.zip), bundle.id);
+    expect(view).not.toBeNull();
+    const img = app.querySelector('figure img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('blob:test');
+    expect(img.alt).toBe('Figure <1>');
+    expect(app.querySelector('figcaption')?.textContent).toBe('Figure <1>');
+    // HTML display item is never rendered, only offered for download.
+    expect(app.innerHTML).not.toContain('<script>');
+    expect(Array.from(app.querySelectorAll('button.download')).some((b) => b.textContent === 'Download files/page.html')).toBe(true);
+    // README bundle link resolves through the manifest; nested Markdown resolves relative to itself.
+    const links = Array.from(app.querySelectorAll<HTMLAnchorElement>('a.bundle-link')).map((a) => a.dataset.sciPath);
+    expect(links).toEqual(expect.arrayContaining(['files/data.csv', 'README.md']));
+    expect(app.querySelector('a.external')?.getAttribute('href')).toBe('https://example.org/');
+    // Citations: DOI linked to doi.org, SCI targets to publication pages.
+    expect(app.querySelector('a[href="https://doi.org/10.1000/xyz"]')).not.toBeNull();
+    expect(app.querySelector(`a[href="/p/${'d'.repeat(64)}"]`)).not.toBeNull();
+    expect(app.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(app.textContent).toContain('No LICENSE file in this bundle.');
+  });
+
+  it('runs network checks only after the explicit online action', async () => {
+    const bundle = makeBundle({ readme: 'Text', sci: { title: 'T', abstract: 'A' } });
+    const net = mockNet(bundle);
+    const { app, reader } = setup(net.fetch);
+    await reader.openLocal(zipFile(bundle.zip), null);
+    expect(net.calls).toHaveLength(0);
+    const action = Array.from(app.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Check online'));
+    expect(action).toBeDefined();
+    action?.click();
+    await vi.waitFor(() => expect(app.textContent).toContain('No timestamp proof found'));
+    const urls = net.calls.map((c) => c.url);
+    expect(urls).toContain(`${SITE}/.well-known/sci/index.json`);
+    expect(urls.some((u) => u.startsWith(`${SITE}/api/keys/${bundle.x}/revocation/`))).toBe(true);
+    expect(urls.some((u) => u.startsWith(`${SITE}/api/catalog/publications?`))).toBe(true);
+    // No file content is ever sent.
+    expect(net.calls.every((c) => c.init?.body === undefined)).toBe(true);
+    expect(app.textContent).toContain('No revocation known to Sciscape');
+    expect(app.textContent).toContain('Verified at admission: domain:lab.example');
+    expect(app.textContent).toMatch(/domain:lab\.example: not verified/);
+  });
+});
+
+describe('online path', () => {
+  it('fetches from the archive, verifies displayed files, then the complete bundle', async () => {
+    const bundle = makeBundle({
+      readme: 'Hello',
+      sci: { title: 'Online publication', abstract: 'A', display: [{ path: 'files/fig.png' }] },
+      files: { 'files/fig.png': PNG_1X1, 'files/data.csv': new TextEncoder().encode('x') },
+    });
+    const net = mockNet(bundle);
+    const { app, reader } = setup(net.fetch);
+    await reader.openOnline(bundle.id, [DESCRIPTOR]);
+    expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified');
+    expect(app.querySelector('figure img')).not.toBeNull();
+    expect(net.calls.some((c) => c.url.endsWith('/files/data.csv'))).toBe(true);
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it('shows "Displayed files verified" but not "Complete bundle verified" when §6.4 fails', async () => {
+    const bundle = makeBundle({
+      readme: 'Hello',
+      sci: { title: 'Partial', abstract: 'A' },
+      files: { 'files/data.csv': new TextEncoder().encode('original') },
+    });
+    const net = mockNet(bundle, {
+      [`https://archive.test/p/${bundle.id}/files/data.csv`]: () => new Response('tampered!', { status: 200 }),
+    });
+    const { app, reader } = setup(net.fetch);
+    await reader.openOnline(bundle.id, [DESCRIPTOR]);
+    expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
+    expect(app.textContent).not.toContain('Complete bundle verified');
+    expect(app.querySelector('.checks .fail')?.textContent).toContain('did not pass');
+  });
+
+  it('uses Sciscape lookup without explicit archives', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Looked up', abstract: 'A' } });
+    const net = mockNet(bundle);
+    const { app, reader } = setup(net.fetch, 'publication');
+    await reader.openOnline(bundle.id, []);
+    expect(net.calls[1]?.url).toBe(`${SITE}/api/publications/${bundle.id}/sources`);
+    expect(app.querySelector('.verdict')?.textContent).toBe('Complete bundle verified');
+    // Publication mode: verified metadata collapsed, catalog metadata stays on the page.
+    expect(app.querySelector('details.metadata summary')?.textContent).toBe('Verified metadata (sci.json)');
+  });
+
+  it('CORS/network failure offers a local ZIP; mirror reports carry only id, descriptor, and reason', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Blocked by CORS', abstract: 'A' } });
+    const net = mockNet(bundle, {
+      [DESCRIPTOR]: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const { app, reader } = setup(net.fetch, 'publication');
+    await reader.openOnline(bundle.id, []);
+    expect(app.querySelector('.reader-status')?.textContent).toContain('open it locally');
+    expect(app.querySelector('#local-zip')).not.toBeNull();
+    const report = Array.from(app.querySelectorAll('button')).find((b) => b.textContent === 'Report this mirror');
+    expect(report).toBeDefined();
+    report?.click();
+    await vi.waitFor(() => expect(app.textContent).toContain('Reported. Thank you.'));
+    const call = net.calls.find((c) => c.url === `${SITE}/api/submit/report`);
+    expect(call?.init?.method).toBe('POST');
+    expect(JSON.parse(String(call?.init?.body))).toEqual({
+      id: bundle.id,
+      kind: 'mirror_failure',
+      descriptor: DESCRIPTOR,
+      reason: 'fetch_failed',
+    });
+  });
+
+  it('explicit archives are not reportable as registered mirrors', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'x', abstract: 'A' } });
+    const net = mockNet(bundle, { [DESCRIPTOR]: () => new Response('nope', { status: 404 }) });
+    const { app, reader } = setup(net.fetch);
+    await reader.openOnline(bundle.id, [DESCRIPTOR]);
+    expect(app.querySelector('.source-failures')).not.toBeNull();
+    expect(Array.from(app.querySelectorAll('button')).some((b) => b.textContent === 'Report this mirror')).toBe(false);
+  });
+
+  it('classifies failures and skips sources serving another publication', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'x', abstract: 'A' } });
+    const net = mockNet(bundle);
+    const outcome = await openRemote([DESCRIPTOR], 'e'.repeat(64), net.fetch);
+    expect(outcome.kind).toBe('failed');
+    expect(failureReason({ code: 'transport.fetch_failed', outcome: 'incomplete', requirement: '§6', message: '' })).toBe('fetch_failed');
+    expect(failureReason({ code: 'manifest.schema', outcome: 'invalid', requirement: '§3', message: '' })).toBe('invalid_content');
+  });
+
+  it('reader fetch policy: HTTPS or same origin only, no credentials, no referrer', async () => {
+    const base = vi.fn(async () => new Response('ok'));
+    const f = readerFetch(base, SITE);
+    await expect(f('http://insecure.example/x')).rejects.toThrow(TypeError);
+    await f('https://host.example/x');
+    expect(base).toHaveBeenCalledWith(
+      'https://host.example/x',
+      expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors' }),
+    );
+  });
+});

@@ -1,0 +1,8 @@
+# Provider caches and local state never enter Git.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+crash.log

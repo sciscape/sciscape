@@ -1,0 +1,130 @@
+/** Public API routes: descriptor, policy, lookups, catalog proxy, submission forwarding. */
+import type { Config, Deps } from '../env.ts';
+import { apiHeaders, jsonError, jsonResponse, methodNotAllowed, optionsResponse, serviceUnavailable } from '../http.ts';
+import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
+import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
+import { policyDocument } from './policy.ts';
+
+const READ = ['GET', 'HEAD'] as const;
+
+/** Apply the method rules of a read-only route; returns a response for non-GET/HEAD methods. */
+function readOnly(request: Request): Response | null {
+  if (request.method === 'OPTIONS') return optionsResponse(request, READ);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed([...READ, 'OPTIONS']);
+  return null;
+}
+
+export function indexDescriptor(origin: string): Record<string, string> {
+  return {
+    schema: 'sci-index/0.1',
+    publication_lookup_url: `${origin}/api/publications/{id}/sources`,
+    revocation_lookup_url: `${origin}/api/keys/{x}/revocation/{file}`,
+    timestamp_lookup_url: `${origin}/api/publications/{id}/timestamps`,
+    submit_url: `${origin}/api/submit/publication`,
+    policy_url: `${origin}/api/policy`,
+    docs_url: `${origin}/api/docs`,
+    api_schema: 'sciscape-api/0.1',
+    revocation_url: `${origin}/api/submit/key_revocation`,
+    timestamp_submit_url: `${origin}/api/submit/timestamp`,
+    report_url: `${origin}/api/submit/report`,
+    catalog_schema: 'sciscape_catalog_v1',
+    catalog_url: `${origin}/api/catalog`,
+    publication_url: `${origin}/p/{id}`,
+    reader_url: `${origin}/reader?sha={id}`,
+  };
+}
+
+export function descriptorRoute(request: Request, origin: string): Response {
+  return readOnly(request) ?? jsonResponse(indexDescriptor(origin), 200, 'public, max-age=300');
+}
+
+export function policyRoute(request: Request, origin: string): Response {
+  return readOnly(request) ?? jsonResponse(policyDocument(origin), 200, 'public, max-age=300');
+}
+
+/** `/api/catalog/{view}`: GET/HEAD forwarded with a forced profile; preflight answered here. */
+export async function catalogRoute(request: Request, url: URL, view: string, config: () => Config, deps: Deps): Promise<Response> {
+  if (!(CATALOG_VIEWS as readonly string[]).includes(view)) {
+    return jsonError(404, 'not_found', 'Unknown catalog resource');
+  }
+  const early = readOnly(request);
+  if (early) return early;
+  const sb = new Supabase(config(), deps);
+  return sb.forwardCatalog(request, view as CatalogView, url.search);
+}
+
+/** `/api/submit/{kind}`: POST forwarded to the Edge Function. */
+export async function submitRoute(request: Request, kind: string, config: () => Config, deps: Deps): Promise<Response> {
+  const fn = Object.hasOwn(SUBMIT_FUNCTIONS, kind) ? SUBMIT_FUNCTIONS[kind] : undefined;
+  if (!fn) return jsonError(404, 'not_found', 'Unknown submission route');
+  if (request.method === 'OPTIONS') return optionsResponse(request, ['POST']);
+  if (request.method !== 'POST') return methodNotAllowed(['POST', 'OPTIONS']);
+  const sb = new Supabase(config(), deps);
+  return sb.forwardFunction(request, fn);
+}
+
+/** `/api/publications/{id}/sources` (SCI protocol §8.1.1). */
+export async function sourcesRoute(request: Request, id: string, config: () => Config, deps: Deps): Promise<Response> {
+  const early = readOnly(request);
+  if (early) return early;
+  if (!DIGEST_RE.test(id)) return jsonError(400, 'invalid_id', 'Publication IDs are 64 lowercase hexadecimal characters');
+  const sb = new Supabase(config(), deps);
+  let result: unknown;
+  try {
+    result = await sb.rpc('lookup_sources', { id });
+  } catch (error) {
+    if (error instanceof UpstreamError) return serviceUnavailable('Source lookup temporarily unavailable');
+    throw error;
+  }
+  const descriptors = (result as { descriptors?: unknown } | null)?.descriptors;
+  if (!Array.isArray(descriptors) || !descriptors.every((d) => typeof d === 'string')) {
+    return serviceUnavailable('Source lookup temporarily unavailable');
+  }
+  return jsonResponse({ descriptors }, 200, 'no-store');
+}
+
+function binary(bytes: Uint8Array<ArrayBuffer>, contentType: string, cacheControl: string): Response {
+  const headers = apiHeaders();
+  headers.set('Content-Type', contentType);
+  headers.set('Cache-Control', cacheControl);
+  headers.set('Content-Length', String(bytes.byteLength));
+  return new Response(bytes, { status: 200, headers });
+}
+
+/** `/api/publications/{id}/timestamps` (SCI protocol §8.1.3). */
+export async function timestampsRoute(request: Request, id: string, config: () => Config, deps: Deps): Promise<Response> {
+  const early = readOnly(request);
+  if (early) return early;
+  if (!DIGEST_RE.test(id)) return jsonError(400, 'invalid_id', 'Publication IDs are 64 lowercase hexadecimal characters');
+  const sb = new Supabase(config(), deps);
+  try {
+    const result = await sb.rpc('timestamp_file', { id });
+    if (result === null) return jsonError(404, 'not_found', 'No retained timestamp proofs for this publication');
+    if (typeof result !== 'string') throw new UpstreamError('invalid timestamp_file');
+    return binary(decodeBase64(result), 'application/octet-stream', 'no-store');
+  } catch (error) {
+    if (error instanceof UpstreamError) return serviceUnavailable('Timestamp lookup temporarily unavailable');
+    throw error;
+  }
+}
+
+/** `/api/keys/{x}/revocation/{file}` (SCI protocol §8.1.2). Moderation blocks do not apply. */
+export async function revocationRoute(request: Request, x: string, file: string, config: () => Config, deps: Deps): Promise<Response> {
+  const early = readOnly(request);
+  if (early) return early;
+  if (!isKeyX(x)) return jsonError(400, 'invalid_key', 'Key x values are canonical 43-character base64url strings');
+  if (!isRevocationFile(file)) return jsonError(404, 'not_found', 'Unknown revocation file');
+  const sb = new Supabase(config(), deps);
+  try {
+    const result = await sb.rpc('revocation_file', { x, file });
+    if (result === null) return jsonError(404, 'not_found', 'No revocation file for this key');
+    if (typeof result !== 'string') throw new UpstreamError('invalid revocation_file');
+    const bytes = decodeBase64(result);
+    // Records and signatures are permanent once verified; proofs may grow, so keep them short-lived.
+    const cache = file === 'revocation.json.sig.tsr' ? 'no-store' : 'public, max-age=3600';
+    return binary(bytes, file === 'revocation.json' ? 'application/json' : 'application/octet-stream', cache);
+  } catch (error) {
+    if (error instanceof UpstreamError) return serviceUnavailable('Revocation lookup temporarily unavailable');
+    throw error;
+  }
+}

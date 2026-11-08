@@ -1,0 +1,366 @@
+/**
+ * POST /api/submit/publication (DESIGN.md "Publication submission and lookup",
+ * SCI protocol §8.1.4). Steps:
+ *
+ * 1. Gateway auth, rate limit (before any verification), request blocks.
+ * 2. Per-publication verification lock (429 + Retry-After when busy).
+ * 3. Retrieve and verify the manifest and signature; check the signer's blocks.
+ * 4. Complete SCI §6.4 for each new descriptor; reuse earlier successful checks.
+ * 5. Verify the account hint and stale reusable associations (§6.6).
+ * 6-7. `record_submission` locks key and publication state, rechecks blocks,
+ *      revocation, claim expiry, and admission, and registers locations.
+ *
+ * Only the manifest, signature, and sci.json bytes leave this module (to the
+ * database). Publication contents are never logged.
+ */
+import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
+import type { Deps } from "../_shared/config.ts";
+import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
+import { checkBlocks, gatewayRequest, settingInterval, takeRateLimit } from "../_shared/guards.ts";
+import { ApiError, jsonResponse, readBody, requireJsonContentType, serveJson } from "../_shared/http.ts";
+import {
+  BUCKETS,
+  CLAIM_RECHECK_AFTER_MS,
+  DEFAULT_SUBMIT_INTERVAL_MS,
+  LIMITS,
+  POLICY_VERSION,
+} from "../_shared/policy.ts";
+import {
+  checkClaim,
+  completeCheck,
+  type FetchTracker,
+  type LocationFailure,
+  type LocationStatus,
+  openOne,
+  PublicationRejected,
+} from "../_shared/retrieval.ts";
+import {
+  type Account,
+  evaluateBaseline,
+  isDisplayCandidate,
+  type Manifest,
+  type Metadata,
+  parseSubmissionRequest,
+  type RemotePublication,
+  type SubmissionRequest,
+  toIssue,
+  zipSizeOf,
+} from "../_shared/sci.ts";
+
+const DESCRIPTOR_URL = /^https:\/\/[^/?#@\s]+(\/[^\s]*)?$/;
+const MAX_ACCOUNT_CHECKS = 10;
+
+interface LocationEntry {
+  descriptor: string;
+  status: LocationStatus;
+  checked_at?: string;
+  reused?: boolean;
+  detail?: string;
+}
+
+interface ReusableClaim {
+  claim_id: number | string;
+  account: Account;
+  expires_at: string;
+  checked_at: string;
+}
+
+interface SubmissionResult {
+  ok: true;
+  http_status: number;
+  id: string;
+  status: "accepted" | "locations_recorded";
+  accepted_at: string | null;
+  reason?: string;
+  message?: string;
+}
+
+function iso(value: string | null | undefined): string | null {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function rejectedError(issue: { outcome: string; code: string; message: string }): ApiError {
+  if (issue.outcome === "unsupported") {
+    return new ApiError(422, "unsupported_schema", `Unsupported schema: ${issue.message}`);
+  }
+  return new ApiError(422, "invalid_publication", `Publication failed verification (${issue.code}): ${issue.message}`);
+}
+
+function notBaseline(unmet: readonly string[]): ApiError {
+  return new ApiError(
+    403,
+    "not_baseline",
+    `Only baseline publications are accepted (unmet: ${unmet.join(", ")})`,
+    false,
+    {
+      reason: "not_baseline",
+    },
+  );
+}
+
+/** §2.1 classification from manifest sizes (before any payload is downloaded). */
+function baselineFromManifest(manifest: Manifest, signatureLength: number, display: readonly string[]) {
+  const f = manifest.files;
+  return evaluateBaseline({
+    zipBytes: zipSizeOf(manifest.bytes.length, signatureLength, f),
+    fileCount: f.size,
+    displayItems: display.length,
+    manifestBytes: manifest.bytes.length,
+    metadataBytes: f.get("sci.json")?.bytes ?? 0,
+    readmeBytes: f.get("README.md")?.bytes ?? 0,
+    licenseSha256: f.get("LICENSE")?.sha256,
+    // Extension and size only. The PNG structure is checked by the complete bundle check.
+    displayFilesOk: display.every((path) => isDisplayCandidate(path, f.get(path)?.bytes ?? 0)),
+  });
+}
+
+function parseRequest(body: Uint8Array): SubmissionRequest {
+  let request: SubmissionRequest;
+  try {
+    request = parseSubmissionRequest(body);
+  } catch (error) {
+    throw new ApiError(400, "malformed_request", `Invalid submission request: ${toIssue(error).message}`);
+  }
+  if (request.descriptors.length > LIMITS.descriptorsPerSubmission) {
+    throw new ApiError(
+      413,
+      "request_too_large",
+      `At most ${LIMITS.descriptorsPerSubmission} descriptors per submission`,
+    );
+  }
+  for (const d of request.descriptors) {
+    if (!DESCRIPTOR_URL.test(d) || d.length > 2048) {
+      throw new ApiError(
+        400,
+        "malformed_request",
+        "Descriptors must be absolute HTTPS URLs of at most 2048 characters",
+      );
+    }
+  }
+  return request;
+}
+
+/** Without bytes to record: persist failures of registered locations, then refuse. */
+async function failWithoutRecord(deps: Deps, id: string, failures: LocationEntry[]): Promise<never> {
+  for (const f of failures) {
+    if (f.status === "ok") continue;
+    // Returns 404 for descriptors that were never registered; nothing to update.
+    await deps.db.call("record_location_check", [
+      sqlArg.text(id),
+      sqlArg.text(f.descriptor),
+      sqlArg.text(f.status),
+      sqlArg.text(f.detail ?? null),
+      sqlArg.timestamptz(f.checked_at ?? deps.now()),
+    ]);
+  }
+  if (failures.some((f) => f.status === "unreachable")) {
+    throw new ApiError(503, "source_unavailable", "No submitted location could be retrieved", true);
+  }
+  throw new ApiError(422, "no_verified_location", "No submitted location passed verification");
+}
+
+async function verifyAccounts(
+  deps: Deps,
+  x: string,
+  hint: Account | undefined,
+  signal: AbortSignal,
+): Promise<{ claimIds: string[]; qualifyingIds: string[] }> {
+  const now = deps.now();
+  const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
+  const current: { id: string; account: Account }[] = [];
+  const stale = new Map<string, Account>();
+  const freshAccounts = new Set<string>();
+  for (const c of reusable) {
+    const key = accountKey(c.account);
+    if (now.getTime() - new Date(c.checked_at).getTime() < CLAIM_RECHECK_AFTER_MS) {
+      current.push({ id: String(c.claim_id), account: c.account });
+      freshAccounts.add(key);
+    } else {
+      stale.set(key, c.account);
+    }
+  }
+  const toCheck = new Map<string, { account: Account; known: boolean }>();
+  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, { account, known: true });
+  if (hint && !freshAccounts.has(accountKey(hint))) {
+    toCheck.set(accountKey(hint), { account: hint, known: stale.has(accountKey(hint)) });
+  }
+
+  for (const { account, known } of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
+    const r = await checkClaim(account, x, deps, signal);
+    if (r.kind === "verified") {
+      const rec = await deps.db.call<{ ok: boolean; claim_id: number | string; account: Account }>(
+        "record_account_claim",
+        [sqlArg.bytea(r.claim), sqlArg.bytea(r.signature), sqlArg.timestamptz(deps.now())],
+      );
+      if (isRefusal(rec)) {
+        // A blocked account refuses the request; expiry or revocation only means no association.
+        if (rec.reason === "account_blocked") throw refusalError(rec);
+        continue;
+      }
+      current.push({ id: String(rec.claim_id), account: rec.account });
+    } else if (known && (r.kind === "missing" || r.kind === "invalid")) {
+      await deps.db.call("record_account_check_failure", [
+        sqlArg.text(x),
+        sqlArg.text(account.type),
+        sqlArg.text(account.id),
+        sqlArg.timestamptz(deps.now()),
+      ]);
+    }
+    deps.log.info("association_check", { result: r.kind, account_type: account.type });
+  }
+
+  const ids = new Map<string, Account>();
+  for (const c of current) ids.set(c.id, c.account);
+  const claimIds = [...ids.keys()];
+  const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
+  return { claimIds, qualifyingIds };
+}
+
+async function verifyAndRecord(
+  deps: Deps,
+  ip: string,
+  request: SubmissionRequest,
+  allowed: readonly string[],
+  lockToken: string,
+): Promise<Response> {
+  const id = request.id;
+  const signal = AbortSignal.timeout(LIMITS.verificationTimeoutMs);
+  const results = new Map<string, LocationEntry>();
+  const reusable = new Map<string, boolean>();
+  for (const d of allowed) {
+    reusable.set(
+      d,
+      (await deps.db.call<boolean>("location_check_reusable", [sqlArg.text(id), sqlArg.text(d)])) === true,
+    );
+  }
+  const fail = (d: string, f: LocationFailure): void => {
+    results.set(d, { descriptor: d, status: f.status, detail: f.detail, checked_at: deps.now().toISOString() });
+  };
+
+  // Step 3: manifest and signature from the first source that serves them.
+  let first: { pub: RemotePublication; tracker: FetchTracker } | undefined;
+  for (const d of allowed) {
+    const r = await openOne(d, id, deps.fetch, signal);
+    if ("pub" in r) {
+      first = r;
+      break;
+    }
+    fail(d, r.failure);
+  }
+  if (!first) return await failWithoutRecord(deps, id, [...results.values()]);
+  const manifest = first.pub.manifest;
+  const signature = first.pub.signature;
+  const x = manifest.publicKey.x;
+  await checkBlocks(deps, { keyX: x });
+  const early = baselineFromManifest(manifest, signature.length, []);
+  if (!early.baseline) throw notBaseline(early.unmet);
+
+  // Step 4: SCI §6.4 per new descriptor.
+  let meta: { bytes: Uint8Array; metadata: Metadata } | undefined;
+  for (const d of allowed) {
+    if (results.has(d)) continue;
+    if (reusable.get(d)) {
+      results.set(d, { descriptor: d, status: "ok", reused: true });
+      continue;
+    }
+    const opened = d === first.pub.descriptorUrl ? first : await openOne(d, id, deps.fetch, signal);
+    if ("failure" in opened) {
+      fail(d, opened.failure);
+      continue;
+    }
+    const c = await completeCheck(opened.pub, opened.tracker);
+    if (!c.ok) {
+      fail(d, c.failure);
+      continue;
+    }
+    if (!c.bundle.baseline.baseline) throw notBaseline(c.bundle.baseline.unmet);
+    meta ??= { bytes: c.bundle.metadataBytes, metadata: c.bundle.metadata };
+    results.set(d, { descriptor: d, status: "ok", checked_at: deps.now().toISOString() });
+  }
+
+  // Only reused (or no) locations passed: read sci.json, README.md, LICENSE (§6.3).
+  if (!meta) {
+    try {
+      const view = await first.pub.readMetadata();
+      meta = { bytes: view.metadataBytes, metadata: view.metadata };
+    } catch (error) {
+      const issue = toIssue(error);
+      if (issue.outcome !== "incomplete") throw rejectedError(issue);
+      return await failWithoutRecord(deps, id, [...results.values()]);
+    }
+    const b = baselineFromManifest(manifest, signature.length, (meta.metadata.display ?? []).map((d) => d.path));
+    if (!b.baseline) throw notBaseline(b.unmet);
+  }
+
+  const keys = (meta.metadata.citations ?? []).map((c) => c.targetKey);
+
+  // Step 5: associations.
+  const { claimIds, qualifyingIds } = await verifyAccounts(deps, x, request.account, signal);
+
+  // Steps 6-7.
+  const r = await deps.db.call<SubmissionResult>("record_submission", [
+    sqlArg.uuid(lockToken),
+    sqlArg.text(id),
+    sqlArg.bytea(manifest.bytes),
+    sqlArg.bytea(signature),
+    sqlArg.bytea(meta.bytes),
+    sqlArg.text(POLICY_VERSION),
+    sqlArg.jsonb(allowed.map((d) => results.get(d)!)),
+    sqlArg.bigintArray(claimIds),
+    sqlArg.bigintArray(qualifyingIds),
+    sqlArg.textArray(keys),
+    sqlArg.inet(ip),
+  ]);
+  if (isRefusal(r)) throw refusalError(r);
+  deps.log.info("submission_recorded", { status: r.status, http_status: r.http_status, reason: r.reason ?? null });
+  const body: Record<string, unknown> = {
+    id,
+    status: r.status,
+    publication_url: `${deps.config.publicBaseUrl}/p/${id}`,
+    accepted_at: iso(r.accepted_at),
+  };
+  if (r.status !== "accepted") {
+    if (r.reason) body.reason = r.reason;
+    if (r.message) body.message = r.message;
+  }
+  return jsonResponse(r.http_status, body);
+}
+
+export async function handleSubmission(req: Request, deps: Deps): Promise<Response> {
+  const ip = await gatewayRequest(req, deps);
+  requireJsonContentType(req);
+  const request = parseRequest(await readBody(req, LIMITS.submissionBodyBytes));
+
+  await takeRateLimit(deps, BUCKETS.submit(ip), await settingInterval(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS));
+  const allowed = await checkBlocks(deps, {
+    id: request.id,
+    ip,
+    descriptors: request.descriptors,
+    ...(request.account ? { account: request.account } : {}),
+  });
+
+  const lock = await deps.db.call<
+    { acquired: true; owner_token: string } | { acquired: false; retry_after_seconds: number }
+  >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(null)]);
+  if (!lock.acquired) {
+    throw new ApiError(429, "verification_busy", "Another submission of this publication is being verified", true, {
+      retryAfterSeconds: lock.retry_after_seconds,
+    });
+  }
+  try {
+    return await verifyAndRecord(deps, ip, request, allowed, lock.owner_token);
+  } catch (error) {
+    if (error instanceof PublicationRejected) throw rejectedError(error.issue);
+    throw error;
+  } finally {
+    try {
+      await deps.db.call("release_verification_lock", [sqlArg.text(request.id), sqlArg.uuid(lock.owner_token)]);
+    } catch {
+      // The lock expires on its own; the response stands.
+    }
+  }
+}
+
+export function createHandler(getDeps: () => Deps): (req: Request) => Promise<Response> {
+  return serveJson((req) => handleSubmission(req, getDeps()));
+}

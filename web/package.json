@@ -1,0 +1,31 @@
+{
+  "name": "sciscape-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sciscape Cloudflare Worker, static assets, and browser reader",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsc -p tsconfig.tests.json",
+    "lint": "biome check",
+    "test": "npm run build && vitest run",
+    "dev": "npm run build && wrangler dev",
+    "e2e": "bash tests/e2e/run.sh",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "format": "biome check --write"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.3",
+    "@types/node": "22.20.5",
+    "esbuild": "0.28.2",
+    "jsdom": "28.0.0",
+    "typescript": "6.0.3",
+    "vite": "7.3.7",
+    "vitest": "4.0.18",
+    "wrangler": "4.150.0"
+  }
+}

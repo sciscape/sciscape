@@ -1,0 +1,58 @@
+// Build browser assets into public/assets/ and check that the Worker bundles.
+//
+//   node scripts/build.mjs                client assets + Worker bundle check (wrangler dry run)
+//   node scripts/build.mjs --client-only  client assets only (used by wrangler's build hook)
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'public', 'assets');
+const clientOnly = process.argv.includes('--client-only');
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(join(out, 'licenses'), { recursive: true });
+
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: { home: 'src/client/home.ts', reader: 'src/client/reader.ts' },
+  outdir: out,
+  bundle: true,
+  splitting: true,
+  format: 'esm',
+  target: ['es2022'],
+  platform: 'browser',
+  minify: true,
+  sourcemap: false,
+  legalComments: 'eof',
+  chunkNames: 'chunks/[name]-[hash]',
+  alias: { '@sci/core': './src/vendor/sci/sci.bundle.js' },
+  logLevel: 'warning',
+});
+
+copyFileSync(join(root, 'src/client/style.css'), join(out, 'style.css'));
+const licenses = {
+  'markdown-it.LICENSE.txt': 'src/client/vendor/markdown-it.LICENSE',
+  'dompurify.LICENSE.txt': 'src/client/vendor/dompurify.LICENSE',
+  'dompurify.LICENSE-MPL.txt': 'src/client/vendor/dompurify.LICENSE-MPL',
+  'sci-core.LICENSE.txt': 'src/vendor/sci/LICENSE',
+};
+for (const [name, source] of Object.entries(licenses)) copyFileSync(join(root, source), join(out, 'licenses', name));
+
+for (const name of ['home.js', 'reader.js', 'style.css']) {
+  const size = statSync(join(out, name)).size;
+  console.log(`public/assets/${name} ${(size / 1024).toFixed(1)} KiB`);
+}
+
+if (!clientOnly) {
+  // Bundle the Worker exactly as deploy would, without uploading.
+  const dist = join(root, '.wrangler', 'build-check');
+  rmSync(dist, { recursive: true, force: true });
+  execFileSync(join(root, 'node_modules', '.bin', 'wrangler'), ['deploy', '--dry-run', '--outdir', dist, '--env', 'production'], {
+    cwd: root,
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+}
