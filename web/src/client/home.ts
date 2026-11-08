@@ -1,0 +1,214 @@
+/**
+ * Catalog page enhancements: abstract excerpts, verified image previews, filter auto-submit,
+ * and in-place "Load more" (the link itself stays a crawlable next-page URL).
+ */
+import { openPublication } from '@sci/core';
+import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
+import { renderableImage } from './images.ts';
+import { readerFetch } from './model.ts';
+
+const MAX_CONCURRENT_PREVIEWS = 3;
+
+/** Excerpt of about 60 words ending at a sentence boundary when possible. */
+export function abstractExcerpt(text: string): string {
+  const words = text.split(' ');
+  if (words.length <= 60) return text;
+  let best: { end: number; distance: number } | null = null;
+  let count = 0;
+  const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  if (Segmenter) {
+    for (const { segment, index } of new Segmenter('en', { granularity: 'sentence' }).segment(text)) {
+      const sentence = segment.trim();
+      count += sentence.split(/\s+/).length;
+      if (count > 80) break;
+      if (count >= 40 && /[.!?]["'”’)\]]*$/.test(sentence) && (!best || Math.abs(count - 60) < best.distance)) {
+        best = { end: index + segment.trimEnd().length, distance: Math.abs(count - 60) };
+      }
+    }
+  }
+  return best
+    ? text.slice(0, best.end)
+    : words
+        .slice(0, 60)
+        .join(' ')
+        .replace(/[.,;:!?…–—-]+$/, '');
+}
+
+export function enhanceAbstract(summary: HTMLElement): void {
+  const span = summary.querySelector<HTMLElement>('.abstract-text');
+  if (!span || summary.dataset.enhanced) return;
+  summary.dataset.enhanced = '1';
+  const full = span.textContent ?? '';
+  const excerpt = abstractExcerpt(full);
+  if (excerpt === full) return;
+  span.textContent = excerpt;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'abstract-toggle';
+  toggle.textContent = '[…]';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-label', 'Show full abstract');
+  toggle.addEventListener('click', () => {
+    const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+    span.textContent = expanded ? full : excerpt;
+    toggle.textContent = expanded ? '[less]' : '[…]';
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', expanded ? 'Collapse abstract' : 'Show full abstract');
+  });
+  summary.append(' ', toggle);
+}
+
+let active = 0;
+const queue: (() => Promise<void>)[] = [];
+
+function schedule(task: () => Promise<void>): void {
+  queue.push(task);
+  pump();
+}
+
+function pump(): void {
+  while (active < MAX_CONCURRENT_PREVIEWS && queue.length) {
+    const task = queue.shift();
+    if (!task) break;
+    active++;
+    void task().finally(() => {
+      active--;
+      pump();
+    });
+  }
+}
+
+function previewFailed(thumbnail: HTMLElement, text: string): void {
+  thumbnail.setAttribute('aria-busy', 'false');
+  thumbnail.classList.add('failed');
+  thumbnail.replaceChildren();
+  const note = document.createElement('span');
+  note.className = 'small';
+  note.textContent = text;
+  thumbnail.append(note);
+}
+
+/** Load one preview through the reader's retrieval and verification code. Failure keeps the row. */
+export async function loadPreview(thumbnail: HTMLElement, fetchFn = readerFetch()): Promise<void> {
+  const id = thumbnail.dataset.sciId ?? '';
+  const path = thumbnail.dataset.sciPath ?? '';
+  let descriptors: string[] = [];
+  try {
+    const parsed = JSON.parse(thumbnail.dataset.sciDescriptors ?? '[]') as unknown;
+    if (Array.isArray(parsed)) descriptors = parsed.filter((d): d is string => typeof d === 'string' && checkArchiveUrl(d) !== null);
+  } catch {
+    descriptors = [];
+  }
+  if (!DIGEST_RE.test(id) || !path || !descriptors.length) {
+    previewFailed(thumbnail, 'Figure unavailable');
+    return;
+  }
+  try {
+    const publication = await openPublication(descriptors, id, { fetch: fetchFn });
+    const bytes = await publication.readFile(path);
+    const type = renderableImage(bytes);
+    if (!type) {
+      previewFailed(thumbnail, 'Figure not shown');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+    const img = document.createElement('img');
+    img.alt = thumbnail.dataset.sciAlt ?? 'Publication figure';
+    img.decoding = 'async';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'figure-toggle';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Expand figure');
+    toggle.addEventListener('click', () => {
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', expanded ? 'Collapse figure' : 'Expand figure');
+      thumbnail.closest('.pub-body')?.classList.toggle('figure-expanded', expanded);
+    });
+    img.addEventListener('load', () => {
+      thumbnail.classList.add('loaded');
+      thumbnail.setAttribute('aria-busy', 'false');
+    });
+    img.addEventListener('error', () => previewFailed(thumbnail, 'Figure not shown'));
+    img.src = url;
+    thumbnail.replaceChildren(img, toggle);
+  } catch {
+    previewFailed(thumbnail, 'Figure unavailable');
+  }
+}
+
+function observePreviews(root: ParentNode): void {
+  const thumbnails = Array.from(root.querySelectorAll<HTMLElement>('.pub-thumbnail[data-sci-id]:not([data-observed])'));
+  const start = (t: HTMLElement): void => schedule(() => loadPreview(t));
+  if (typeof IntersectionObserver === 'undefined') {
+    for (const t of thumbnails) start(t);
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          observer.unobserve(entry.target);
+          start(entry.target as HTMLElement);
+        }
+      }
+    },
+    { rootMargin: '400px' },
+  );
+  for (const t of thumbnails) {
+    t.dataset.observed = '1';
+    observer.observe(t);
+  }
+}
+
+function enhanceRows(root: ParentNode): void {
+  for (const summary of Array.from(root.querySelectorAll<HTMLElement>('.pub .summary'))) enhanceAbstract(summary);
+  observePreviews(root);
+}
+
+function wireLoadMore(): void {
+  const more = document.getElementById('more') as HTMLAnchorElement | null;
+  const list = document.getElementById('publications');
+  if (!more || !list) return;
+  more.addEventListener('click', async (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    more.setAttribute('aria-busy', 'true');
+    try {
+      const target = new URL(more.href, location.href);
+      if (target.origin !== location.origin) throw new Error('cross-origin');
+      const response = await fetch(target.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+      if (!response.ok) throw new Error(String(response.status));
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const rows = Array.from(doc.querySelectorAll('#publications > article.pub'));
+      const fragment = document.createDocumentFragment();
+      for (const row of rows) fragment.append(document.importNode(row, true));
+      list.append(fragment);
+      enhanceRows(list);
+      const next = doc.getElementById('more') as HTMLAnchorElement | null;
+      if (next) more.href = next.getAttribute('href') ?? '';
+      else more.remove();
+    } catch {
+      location.href = more.href;
+    } finally {
+      more.removeAttribute('aria-busy');
+    }
+  });
+}
+
+function wireFilters(): void {
+  const form = document.getElementById('filters') as HTMLFormElement | null;
+  if (!form) return;
+  for (const id of ['subject', 'sort']) {
+    document.getElementById(id)?.addEventListener('change', () => form.requestSubmit());
+  }
+}
+
+export function startHome(): void {
+  enhanceRows(document);
+  wireLoadMore();
+  wireFilters();
+}
+
+if (typeof document !== 'undefined' && document.body?.dataset.page === 'feed') startHome();

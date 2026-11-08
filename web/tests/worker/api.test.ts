@@ -1,0 +1,364 @@
+import { describe, expect, it } from 'vitest';
+import { ANON, Harness, ID_A, KEY_X, ORIGIN, SECRET } from '../helpers.ts';
+
+function expectCors(res: Response): void {
+  expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  expect(res.headers.get('Access-Control-Expose-Headers')).toContain('Content-Range');
+  expect(res.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
+  expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+}
+
+async function errorBody(res: Response): Promise<{ code: string; message: string; retryable: boolean }> {
+  const body = (await res.json()) as { error: { code: string; message: string; retryable: boolean } };
+  expect(Object.keys(body)).toEqual(['error']);
+  expect(typeof body.error.retryable).toBe('boolean');
+  return body.error;
+}
+
+describe('service discovery', () => {
+  it('serves the index descriptor from PUBLIC_ORIGIN', async () => {
+    const h = new Harness();
+    const res = await h.call('/.well-known/sci/index.json');
+    expect(res.status).toBe(200);
+    expectCors(res);
+    expect(res.headers.get('Content-Type')).toContain('application/json');
+    const d = (await res.json()) as Record<string, string>;
+    expect(d.schema).toBe('sci-index/0.1');
+    expect(d.publication_lookup_url).toBe(`${ORIGIN}/api/publications/{id}/sources`);
+    expect(d.revocation_lookup_url).toBe(`${ORIGIN}/api/keys/{x}/revocation/{file}`);
+    expect(d.reader_url).toBe(`${ORIGIN}/reader?sha={id}`);
+    expect(d.catalog_schema).toBe('sciscape_catalog_v1');
+    expect(Object.keys(d)).toHaveLength(15);
+  });
+
+  it('serves policy JSON and HTML docs with CORS', async () => {
+    const h = new Harness();
+    const policy = await h.call('/api/policy');
+    expectCors(policy);
+    const p = (await policy.json()) as { admission: { accepted_publications: string }; timestamps: { max_proofs_per_signature: number } };
+    expect(p.admission.accepted_publications).toBe('baseline');
+    expect(p.timestamps.max_proofs_per_signature).toBe(4);
+    const docs = await h.call('/api/docs');
+    expect(docs.status).toBe(200);
+    expect(docs.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    const text = await docs.text();
+    expect(text).toContain('/api/submit/publication');
+    expect(text).toContain('protocol/README.md');
+    expect(text).toContain('cli/DESIGN.md');
+    expect((await h.call('/api/policy', { method: 'POST' })).status).toBe(405);
+  });
+
+  it('unknown API routes return JSON 404 with CORS', async () => {
+    const h = new Harness();
+    const res = await h.call('/api/nope');
+    expect(res.status).toBe(404);
+    expectCors(res);
+    expect((await errorBody(res)).code).toBe('not_found');
+  });
+
+  it('reports 503 (not internals) when configuration is missing', async () => {
+    const h = new Harness();
+    h.env = { ...h.env, SUPABASE_ANON_KEY: '' };
+    const res = await h.call(`/api/publications/${ID_A}/sources`);
+    expect(res.status).toBe(503);
+    expectCors(res);
+    const e = await errorBody(res);
+    expect(e.message).not.toContain('SUPABASE');
+  });
+});
+
+describe('CORS preflight and security headers', () => {
+  const routes = [
+    '/.well-known/sci/index.json',
+    '/api/policy',
+    '/api/docs',
+    `/api/publications/${ID_A}/sources`,
+    `/api/publications/${ID_A}/timestamps`,
+    `/api/keys/${KEY_X}/revocation/revocation.json`,
+    '/api/catalog/publications',
+    '/api/submit/publication',
+    '/api/submit/report',
+  ];
+  it.each(routes)('preflight %s', async (path) => {
+    const h = new Harness();
+    const res = await h.call(path, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://example.org', 'Access-Control-Request-Method': path.includes('submit') ? 'POST' : 'GET' },
+    });
+    expect(res.status).toBe(204);
+    expectCors(res);
+    expect(res.headers.get('Access-Control-Allow-Methods')).toContain(path.includes('submit') ? 'POST' : 'GET');
+    expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Content-Type');
+    expect(h.sb.requests).toHaveLength(0);
+  });
+
+  it('HTML pages carry CSP, nosniff, and no-referrer', async () => {
+    const h = new Harness();
+    const res = await h.call('/reader');
+    const csp = res.headers.get('Content-Security-Policy') ?? '';
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("img-src 'self' blob:");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain('unsafe-inline');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+  });
+
+  it('API errors carry CORS and a sandbox CSP', async () => {
+    const h = new Harness();
+    const res = await h.call('/api/publications/XYZ/sources');
+    expect(res.status).toBe(400);
+    expectCors(res);
+    expect(res.headers.get('Content-Security-Policy')).toContain('sandbox');
+    expect((await errorBody(res)).code).toBe('invalid_id');
+  });
+});
+
+describe('lookups', () => {
+  it('sources: descriptors, empty list, method rules, 503', async () => {
+    const h = new Harness();
+    h.sb.rpc.lookup_sources = (p) => ({ body: { descriptors: p.get('id') === ID_A ? ['https://a.example/sci/archive.json'] : [] } });
+    const res = await h.call(`/api/publications/${ID_A}/sources`);
+    expect(res.status).toBe(200);
+    expectCors(res);
+    expect(await res.json()).toEqual({ descriptors: ['https://a.example/sci/archive.json'] });
+    const call = h.sb.rpcCalls('lookup_sources')[0];
+    expect(call?.headers.get('Accept-Profile')).toBe('sciscape_worker_v1');
+    expect(call?.headers.get('apikey')).toBe(ANON);
+    expect(await (await h.call(`/api/publications/${'b'.repeat(64)}/sources`)).json()).toEqual({ descriptors: [] });
+    expect((await h.call(`/api/publications/${ID_A}/sources`, { method: 'POST' })).status).toBe(405);
+    h.sb.rpc.lookup_sources = () => ({ status: 500, body: { message: 'relation "x" does not exist' } });
+    const failed = await h.call(`/api/publications/${ID_A}/sources`);
+    expect(failed.status).toBe(503);
+    expectCors(failed);
+    const e = await errorBody(failed);
+    expect(e.retryable).toBe(true);
+    expect(JSON.stringify(e)).not.toContain('relation');
+  });
+
+  it('timestamps: octet-stream bytes, 404, 503', async () => {
+    const h = new Harness();
+    const bytes = new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x00]);
+    h.sb.rpc.timestamp_file = () => ({ body: Buffer.from(bytes).toString('base64') });
+    const res = await h.call(`/api/publications/${ID_A}/timestamps`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('application/octet-stream');
+    expectCors(res);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    h.sb.rpc.timestamp_file = () => ({ body: null });
+    expect((await h.call(`/api/publications/${ID_A}/timestamps`)).status).toBe(404);
+    h.sb.rpc.timestamp_file = () => new Error('down');
+    expect((await h.call(`/api/publications/${ID_A}/timestamps`)).status).toBe(503);
+  });
+
+  it('revocation: JSON record, octet-stream signature, 404s, 400 for bad x', async () => {
+    const h = new Harness();
+    h.sb.rpc.revocation_file = (p) => {
+      if (p.get('x') !== KEY_X) return { body: null };
+      return { body: Buffer.from(p.get('file') === 'revocation.json' ? '{"schema":"sci-revocation/0.1"}' : 'sig').toString('base64') };
+    };
+    const record = await h.call(`/api/keys/${KEY_X}/revocation/revocation.json`);
+    expect(record.status).toBe(200);
+    expect(record.headers.get('Content-Type')).toBe('application/json');
+    expect(await record.text()).toBe('{"schema":"sci-revocation/0.1"}');
+    const sig = await h.call(`/api/keys/${KEY_X}/revocation/revocation.json.sig`);
+    expect(sig.headers.get('Content-Type')).toBe('application/octet-stream');
+    const other = `${'b'.repeat(42)}A`;
+    expect((await h.call(`/api/keys/${other}/revocation/revocation.json`)).status).toBe(404);
+    expect((await h.call(`/api/keys/${KEY_X}/revocation/manifest.json`)).status).toBe(404);
+    expect((await h.call('/api/keys/short/revocation/revocation.json')).status).toBe(400);
+    // Non-canonical final character (low bits set).
+    expect((await h.call(`/api/keys/${'a'.repeat(42)}B/revocation/revocation.json`)).status).toBe(400);
+  });
+});
+
+describe('catalog proxy', () => {
+  it('forwards GET with forced profile, anon key, and the unchanged query string', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: [{ id: ID_A }], headers: { 'Content-Range': '0-0/1', 'X-Internal': 'secret' } });
+    const query = '?select=id,title&search_text=plfts(simple).neural%20decoding&order=accepted_at.desc,id.desc&limit=20';
+    const res = await h.call(`/api/catalog/publications${query}`, {
+      headers: {
+        'Accept-Profile': 'sciscape_private',
+        'Content-Profile': 'sciscape_private',
+        Authorization: 'Bearer stolen',
+        Cookie: 'a=b',
+        Prefer: 'count=exact, return=representation, tx=commit',
+      },
+    });
+    expect(res.status).toBe(200);
+    expectCors(res);
+    expect(res.headers.get('Content-Range')).toBe('0-0/1');
+    expect(res.headers.get('X-Internal')).toBeNull();
+    const call = h.sb.catalogCalls('publications')[0];
+    expect(call?.url.search).toBe(query);
+    expect(call?.headers.get('Accept-Profile')).toBe('sciscape_catalog_v1');
+    expect(call?.headers.get('Content-Profile')).toBeNull();
+    expect(call?.headers.get('Authorization')).toBeNull();
+    expect(call?.headers.get('Cookie')).toBeNull();
+    expect(call?.headers.get('apikey')).toBe(ANON);
+    expect(call?.headers.get('Prefer')).toBe('count=exact');
+  });
+
+  it('allows HEAD and denies writes with 405', async () => {
+    const h = new Harness();
+    const head = await h.call('/api/catalog/totals', { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(h.sb.catalogCalls('totals')[0]?.method).toBe('HEAD');
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const res = await h.call('/api/catalog/publications', { method, body: method === 'DELETE' ? null : '{}' });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+      expectCors(res);
+    }
+    expect(h.sb.requests.filter((r) => r.method !== 'GET' && r.method !== 'HEAD')).toHaveLength(0);
+  });
+
+  it('exposes only the four catalog views', async () => {
+    const h = new Harness();
+    for (const path of [
+      '/api/catalog/signing_keys',
+      '/api/catalog/rpc',
+      '/api/catalog/rpc/lookup_sources',
+      '/api/catalog/',
+      '/api/catalog/publications/x',
+    ]) {
+      const res = await h.call(path);
+      expect(res.status, path).toBe(404);
+    }
+    expect(h.sb.requests).toHaveLength(0);
+  });
+
+  it('passes PostgREST 4xx errors and sanitizes 5xx', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({
+      status: 400,
+      body: { code: 'PGRST100', message: 'failed to parse filter', details: null, hint: null },
+    });
+    const bad = await h.call('/api/catalog/publications?id=zz.1');
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { code: string }).code).toBe('PGRST100');
+    h.sb.catalog.publications = () => ({ status: 500, body: { message: 'connection to 10.0.0.5 refused' } });
+    const failed = await h.call('/api/catalog/publications');
+    expect(failed.status).toBe(503);
+    expectCors(failed);
+    expect(await failed.text()).not.toContain('10.0.0.5');
+  });
+});
+
+describe('submission forwarding', () => {
+  it('adds the gateway secret and client IP from CF-Connecting-IP, ignoring spoofed forwarding headers', async () => {
+    const h = new Harness();
+    h.sb.functions['submit-publication'] = () => ({ status: 201, body: { id: ID_A, status: 'accepted' } });
+    const body = JSON.stringify({ id: ID_A, descriptors: ['https://a.example/sci/archive.json'] });
+    const res = await h.call('/api/submit/publication', {
+      method: 'POST',
+      body,
+      ip: '203.0.113.7',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '10.0.0.1',
+        'X-Real-IP': '10.0.0.2',
+        Forwarded: 'for=10.0.0.3',
+        'True-Client-IP': '10.0.0.4',
+        'X-Sciscape-Client-IP': '10.0.0.5',
+        'X-Sciscape-Gateway-Secret': 'guess',
+        Cookie: 'session=1',
+        Authorization: 'Bearer x',
+      },
+    });
+    expect(res.status).toBe(201);
+    expectCors(res);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const call = h.sb.requests.find((r) => r.url.pathname === '/functions/v1/submit-publication');
+    expect(call?.method).toBe('POST');
+    expect(call?.body).toBe(body);
+    expect(call?.headers.get('X-Sciscape-Gateway-Secret')).toBe(SECRET);
+    expect(call?.headers.get('X-Sciscape-Client-IP')).toBe('203.0.113.7');
+    expect(call?.headers.get('Content-Type')).toBe('application/json');
+    for (const name of ['X-Forwarded-For', 'X-Real-IP', 'Forwarded', 'True-Client-IP', 'Cookie', 'Authorization', 'CF-Connecting-IP']) {
+      expect(call?.headers.get(name), name).toBeNull();
+    }
+  });
+
+  it('maps every submit route to its function', async () => {
+    const h = new Harness();
+    const map = {
+      publication: 'submit-publication',
+      key_revocation: 'submit-key-revocation',
+      timestamp: 'submit-timestamp',
+      report: 'submit-report',
+    };
+    for (const [route, fn] of Object.entries(map)) {
+      h.sb.functions[fn] = () => ({ status: 202, body: { ok: true } });
+      const res = await h.call(`/api/submit/${route}`, {
+        method: 'POST',
+        body: 'x',
+        ip: '198.51.100.1',
+        headers: { 'Content-Type': 'multipart/form-data; boundary=b' },
+      });
+      expect(res.status, route).toBe(202);
+    }
+    expect((await h.call('/api/submit/other', { method: 'POST', ip: '1.2.3.4' })).status).toBe(404);
+  });
+
+  it('passes function errors and Retry-After through; hides platform failures', async () => {
+    const h = new Harness();
+    h.sb.functions['submit-publication'] = () => ({
+      status: 429,
+      headers: { 'Retry-After': '1' },
+      body: { error: { code: 'rate_limited', message: 'Slow down', retryable: true } },
+    });
+    const limited = await h.call('/api/submit/publication', { method: 'POST', body: '{}', ip: '203.0.113.7' });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBe('1');
+    expectCors(limited);
+    h.sb.functions['submit-publication'] = () => ({
+      status: 502,
+      raw: '<html>Bad gateway</html>',
+      headers: { 'Content-Type': 'text/html' },
+    });
+    const broken = await h.call('/api/submit/publication', { method: 'POST', body: '{}', ip: '203.0.113.7' });
+    expect(broken.status).toBe(503);
+    expect(await broken.text()).not.toContain('<html>');
+    h.sb.functions['submit-publication'] = () => new Error('connect ECONNREFUSED');
+    expect((await h.call('/api/submit/publication', { method: 'POST', body: '{}', ip: '203.0.113.7' })).status).toBe(503);
+  });
+
+  it('rejects other methods, oversized bodies, and requests without a client IP', async () => {
+    const h = new Harness();
+    const get = await h.call('/api/submit/publication');
+    expect(get.status).toBe(405);
+    expect(get.headers.get('Allow')).toBe('POST, OPTIONS');
+    const big = await h.call('/api/submit/publication', { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1), ip: '203.0.113.7' });
+    expect(big.status).toBe(413);
+    expectCors(big);
+    const noIp = await h.call('/api/submit/publication', { method: 'POST', body: '{}' });
+    expect(noIp.status).toBe(503);
+    expect(h.sb.requests).toHaveLength(0);
+    h.env = { ...h.env, SCISCAPE_GATEWAY_SECRET: '' };
+    expect((await h.call('/api/submit/publication', { method: 'POST', body: '{}', ip: '203.0.113.7' })).status).toBe(503);
+    expect(h.sb.requests).toHaveLength(0);
+  });
+});
+
+describe('robots and static fallbacks', () => {
+  it('robots.txt allows Googlebot and OAI-SearchBot and advertises the sitemap', async () => {
+    const h = new Harness();
+    const text = await (await h.call('/robots.txt')).text();
+    expect(text).toMatch(/User-agent: Googlebot\nAllow: \//);
+    expect(text).toMatch(/User-agent: OAI-SearchBot\nAllow: \//);
+    expect(text).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
+    expect(text).not.toMatch(/Disallow: \/reader/);
+    expect(text).not.toMatch(/Disallow: \/p\//);
+  });
+
+  it('unknown paths fall back to assets, then a 404 page', async () => {
+    const h = new Harness();
+    h.env = { ...h.env, ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
+    const res = await h.call('/nope');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Content-Type')).toContain('text/html');
+  });
+});

@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { abstractExcerpt, enhanceAbstract, loadPreview } from '../../src/client/home.ts';
+import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1 } from './bundle.ts';
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:preview');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => vi.restoreAllMocks());
+
+function row(id: string, path: string, descriptors: string[]): HTMLElement {
+  document.body.innerHTML = `<article class="pub"><div class="pub-body with-figure"><div class="pub-text"><p class="summary"><span class="abstract-text"></span></p></div><div class="pub-thumbnail" aria-busy="true"></div></div></article>`;
+  const t = document.querySelector('.pub-thumbnail') as HTMLElement;
+  t.dataset.sciId = id;
+  t.dataset.sciPath = path;
+  t.dataset.sciDescriptors = JSON.stringify(descriptors);
+  t.dataset.sciAlt = 'Figure';
+  return t;
+}
+
+describe('home page script', () => {
+  it('excerpts long abstracts and toggles the full text', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `Sentence number ${i} is here.`).join(' ');
+    expect(abstractExcerpt('short text')).toBe('short text');
+    const ex = abstractExcerpt(long);
+    expect(ex.length).toBeLessThan(long.length);
+    expect(ex.endsWith('.')).toBe(true);
+    document.body.innerHTML = `<p class="summary"><span class="abstract-text"></span></p>`;
+    const p = document.querySelector('.summary') as HTMLElement;
+    (p.querySelector('.abstract-text') as HTMLElement).textContent = long;
+    enhanceAbstract(p);
+    const toggle = p.querySelector('button') as HTMLButtonElement;
+    expect(p.textContent).not.toContain('Sentence number 29');
+    toggle.click();
+    expect(p.textContent).toContain('Sentence number 29');
+  });
+
+  it('loads the first display image through verified retrieval', async () => {
+    const bundle = makeBundle({
+      readme: 'x',
+      sci: { title: 't', abstract: 'a', display: [{ path: 'files/fig.png' }] },
+      files: { 'files/fig.png': PNG_1X1 },
+    });
+    const net = mockNet(bundle);
+    const t = row(bundle.id, 'files/fig.png', [DESCRIPTOR]);
+    await loadPreview(t, net.fetch);
+    expect(t.querySelector('img')?.getAttribute('src')).toBe('blob:preview');
+    expect(net.calls.some((c) => c.url.endsWith('/files/fig.png'))).toBe(true);
+  });
+
+  it('preview failures keep the publication row', async () => {
+    const bundle = makeBundle({
+      readme: 'x',
+      sci: { title: 't', abstract: 'a' },
+      files: { 'files/fig.png': new TextEncoder().encode('not a png') },
+    });
+    const net = mockNet(bundle);
+    const t = row(bundle.id, 'files/fig.png', [DESCRIPTOR]);
+    await loadPreview(t, net.fetch);
+    expect(document.querySelector('article.pub')).not.toBeNull();
+    expect(t.textContent).toBe('Figure not shown');
+    const unreachable = row(bundle.id, 'files/fig.png', ['https://down.example/sci/archive.json']);
+    await loadPreview(unreachable, net.fetch);
+    expect(unreachable.textContent).toBe('Figure unavailable');
+    expect(unreachable.getAttribute('aria-busy')).toBe('false');
+    const tampered = row(bundle.id, 'files/fig.png', ['http://insecure.example/archive.json']);
+    await loadPreview(tampered, net.fetch);
+    expect(tampered.textContent).toBe('Figure unavailable');
+    expect(document.querySelector('article.pub')).not.toBeNull();
+  });
+});

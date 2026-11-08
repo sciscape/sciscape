@@ -1,0 +1,227 @@
+/**
+ * Supabase access with the anon key only: PostgREST catalog views (sciscape_catalog_v1),
+ * Worker lookup RPCs (sciscape_worker_v1), and Edge Function forwarding.
+ */
+import type { Config, Deps } from './env.ts';
+import { apiHeaders, jsonError, serviceUnavailable } from './http.ts';
+
+export const CATALOG_PROFILE = 'sciscape_catalog_v1';
+export const WORKER_PROFILE = 'sciscape_worker_v1';
+export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals'] as const;
+export type CatalogView = (typeof CATALOG_VIEWS)[number];
+
+/** Public submission routes and their Edge Functions. */
+export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
+  publication: 'submit-publication',
+  key_revocation: 'submit-key-revocation',
+  timestamp: 'submit-timestamp',
+  report: 'submit-report',
+};
+
+/** Largest request body forwarded to an Edge Function. */
+export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
+const RPC_TIMEOUT_MS = 10_000;
+const FUNCTION_TIMEOUT_MS = 150_000;
+
+/** A database or PostgREST failure. Callers map it to `503` without exposing details. */
+export class UpstreamError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
+}
+
+export class Supabase {
+  constructor(
+    private readonly config: Config,
+    private readonly deps: Deps,
+  ) {}
+
+  private restHeaders(profile: string): Headers {
+    const headers = new Headers();
+    headers.set('apikey', this.config.anonKey);
+    headers.set('Accept', 'application/json');
+    headers.set('Accept-Profile', profile);
+    return headers;
+  }
+
+  private async getJson(url: string, profile: string): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.deps.fetch(url, {
+        method: 'GET',
+        headers: this.restHeaders(profile),
+        signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new UpstreamError(`fetch failed: ${error instanceof Error ? error.name : 'error'}`);
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      throw new UpstreamError(`PostgREST returned ${response.status}`, response.status);
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw new UpstreamError('PostgREST returned invalid JSON');
+    }
+  }
+
+  /** `GET /rest/v1/rpc/<fn>?args` under sciscape_worker_v1. */
+  rpc(fn: string, args: Record<string, string> = {}, extra: [string, string][] = []): Promise<unknown> {
+    const url = new URL(`${this.config.supabaseUrl}/rest/v1/rpc/${fn}`);
+    for (const [name, value] of Object.entries(args)) url.searchParams.set(name, value);
+    for (const [name, value] of extra) url.searchParams.append(name, value);
+    return this.getJson(url.href, WORKER_PROFILE);
+  }
+
+  /** Server-side catalog query (the Worker's own reads for pages). */
+  async catalog(view: CatalogView, params: [string, string][]): Promise<Record<string, unknown>[]> {
+    const url = new URL(`${this.config.supabaseUrl}/rest/v1/${view}`);
+    for (const [name, value] of params) url.searchParams.append(name, value);
+    const body = await this.getJson(url.href, CATALOG_PROFILE);
+    if (!Array.isArray(body)) throw new UpstreamError('catalog response is not an array');
+    return body.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
+  }
+
+  /**
+   * Forward a client catalog request (GET or HEAD) to PostgREST. The query string is passed
+   * unchanged; the profile is forced; only an allowlist of headers crosses in either direction.
+   */
+  async forwardCatalog(request: Request, view: CatalogView, search: string): Promise<Response> {
+    const headers = this.restHeaders(CATALOG_PROFILE);
+    const accept = request.headers.get('Accept');
+    if (accept && /^[\w.+*/ ,;=-]{1,200}$/.test(accept)) headers.set('Accept', accept);
+    for (const name of ['Range', 'Range-Unit']) {
+      const value = request.headers.get(name);
+      if (value && value.length <= 100) headers.set(name, value);
+    }
+    const prefer = filterPrefer(request.headers.get('Prefer'));
+    if (prefer) headers.set('Prefer', prefer);
+    let upstream: Response;
+    try {
+      upstream = await this.deps.fetch(`${this.config.supabaseUrl}/rest/v1/${view}${search}`, {
+        method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers,
+        signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+      });
+    } catch {
+      return serviceUnavailable('Catalog temporarily unavailable');
+    }
+    if (upstream.status >= 500 || upstream.status === 401 || upstream.status === 403) {
+      // Sanitized native error: never pass through internal details or credentials problems.
+      await upstream.body?.cancel();
+      const out = apiHeaders();
+      out.set('Content-Type', 'application/json; charset=utf-8');
+      out.set('Cache-Control', 'no-store');
+      out.set('Retry-After', '30');
+      const body = { code: 'PGRST000', message: 'Catalog temporarily unavailable', details: null, hint: null };
+      return new Response(request.method === 'HEAD' ? null : JSON.stringify(body), { status: 503, headers: out });
+    }
+    const out = apiHeaders();
+    for (const name of ['Content-Type', 'Content-Range', 'Range-Unit', 'Preference-Applied', 'Content-Location']) {
+      const value = upstream.headers.get(name);
+      if (value) out.set(name, value);
+    }
+    out.set('Cache-Control', 'no-store');
+    return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
+  }
+
+  /**
+   * Forward a submission to an Edge Function with the gateway secret and the client IP taken
+   * from `CF-Connecting-IP`. Caller-supplied forwarding headers are never forwarded.
+   */
+  async forwardFunction(request: Request, fn: string): Promise<Response> {
+    if (!this.config.gatewaySecret) return serviceUnavailable('Submissions are not configured');
+    const clientIp = request.headers.get('CF-Connecting-IP');
+    if (!clientIp || !/^[0-9A-Fa-f:.]{2,45}$/.test(clientIp)) {
+      return serviceUnavailable('Client address unavailable');
+    }
+    const declared = request.headers.get('Content-Length');
+    if (declared !== null && (!/^\d{1,12}$/.test(declared) || Number(declared) > MAX_SUBMIT_BODY_BYTES)) {
+      return jsonError(413, 'request_too_large', `Request bodies are limited to ${MAX_SUBMIT_BODY_BYTES} bytes`);
+    }
+    const body = await readBounded(request, MAX_SUBMIT_BODY_BYTES);
+    if (body === null) {
+      return jsonError(413, 'request_too_large', `Request bodies are limited to ${MAX_SUBMIT_BODY_BYTES} bytes`);
+    }
+    const headers = new Headers();
+    const contentType = request.headers.get('Content-Type');
+    if (contentType && contentType.length <= 300) headers.set('Content-Type', contentType);
+    headers.set('Accept', 'application/json');
+    headers.set('apikey', this.config.anonKey);
+    headers.set('X-Sciscape-Gateway-Secret', this.config.gatewaySecret);
+    headers.set('X-Sciscape-Client-IP', clientIp);
+    let upstream: Response;
+    try {
+      upstream = await this.deps.fetch(`${this.config.supabaseUrl}/functions/v1/${fn}`, {
+        method: 'POST',
+        headers,
+        body,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(FUNCTION_TIMEOUT_MS),
+      });
+    } catch {
+      return serviceUnavailable('Submission service temporarily unavailable');
+    }
+    const upstreamType = upstream.headers.get('Content-Type') ?? '';
+    const isJson = /^application\/json\b/i.test(upstreamType);
+    if (!isJson || upstream.status < 200 || (upstream.status >= 300 && upstream.status < 400)) {
+      // Platform errors (gateway HTML, cold-start failures) never reach clients verbatim.
+      await upstream.body?.cancel();
+      return serviceUnavailable('Submission service temporarily unavailable');
+    }
+    const out = apiHeaders();
+    out.set('Content-Type', upstreamType);
+    out.set('Cache-Control', 'no-store');
+    const retryAfter = upstream.headers.get('Retry-After');
+    if (retryAfter && /^\d{1,6}$/.test(retryAfter)) out.set('Retry-After', retryAfter);
+    return new Response(upstream.body, { status: upstream.status, headers: out });
+  }
+}
+
+/** Keep only harmless PostgREST preferences (counting and filter handling). */
+export function filterPrefer(value: string | null): string | null {
+  if (!value) return null;
+  const allowed = value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => /^(count=(exact|planned|estimated)|handling=(strict|lenient))$/.test(part));
+  return allowed.length ? allowed.join(', ') : null;
+}
+
+/** Read a request body up to `limit` bytes; null if it is larger. */
+async function readBounded(request: Request, limit: number): Promise<ArrayBuffer | null> {
+  if (request.body === null) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
+/** Decode the base64 text returned by `revocation_file` / `timestamp_file`. */
+export function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text) || text.length % 4 !== 0) throw new UpstreamError('invalid base64 from database');
+  const binary = atob(text);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}

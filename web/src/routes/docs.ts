@@ -1,0 +1,132 @@
+/** `GET /api/docs`: human-readable API reference. */
+import { html, type SafeHtml } from '../html/html.ts';
+import { CLI_URL, PROTOCOL_URL, page } from '../html/layout.ts';
+
+interface RouteDoc {
+  method: string;
+  path: string;
+  summary: string;
+  details: SafeHtml;
+}
+
+function routeDocs(origin: string): RouteDoc[] {
+  const id = '<id>';
+  return [
+    {
+      method: 'GET',
+      path: '/.well-known/sci/index.json',
+      summary: 'Index descriptor (SCI protocol §8.1) with Sciscape extensions.',
+      details: html`<p>Fields from <code>api_schema</code> onward are Sciscape extensions. Templates use the protocol’s <code>{id}</code> expansion.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/policy',
+      summary: 'Admission policy, quotas, source restrictions, proof limits, and timestamp trust policy (JSON).',
+      details: html``,
+    },
+    {
+      method: 'GET',
+      path: '/api/publications/{id}/sources',
+      summary: 'Publication lookup (SCI protocol §8.1.1), including registered publications outside the catalog.',
+      details: html`<pre><code>GET ${origin}/api/publications/${id}/sources
+200 {"descriptors":["https://archive.example/.well-known/sci/archive.json"]}</code></pre>
+<p><code>{"descriptors":[]}</code> means no known permitted source (unknown, blocked, or no working location). <code>400 invalid_id</code> for malformed IDs; <code>503</code> if the database is unavailable.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/keys/{x}/revocation/{file}',
+      summary: 'Revocation lookup (SCI protocol §8.1.2). Not affected by moderation blocks.',
+      details: html`<p><code>file</code> is <code>revocation.json</code> (served as <code>application/json</code>), <code>revocation.json.sig</code>, or <code>revocation.json.sig.tsr</code> (<code>application/octet-stream</code>). <code>404</code> proves nothing about revocation.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/publications/{id}/timestamps',
+      summary: 'Retained timestamp proofs (SCI protocol §8.1.3) as one timestamp file, application/octet-stream.',
+      details: html`<p><code>404</code> when no proof is retained or the publication is not a public catalog entry. Verify proofs under SCI protocol §6.8.</p>`,
+    },
+    {
+      method: 'POST',
+      path: '/api/submit/publication',
+      summary: 'Publication submission (SCI protocol §8.1.4). No account login.',
+      details: html`<pre><code>POST ${origin}/api/submit/publication
+Content-Type: application/json
+
+{"id":"${id}","descriptors":["https://raw.githubusercontent.com/OWNER/REPO/main/sci/archive.json"],
+ "account":{"type":"domain","id":"lab.example"}}</code></pre>
+<p>Success: <code>201</code> (new catalog admission) or <code>200</code> with <code>id</code>, <code>status</code> (<code>accepted</code> or <code>locations_recorded</code>), <code>publication_url</code>, <code>accepted_at</code> (null outside the catalog), and for <code>locations_recorded</code> a <code>reason</code> (<code>no_qualifying_association</code>, <code>revoked_key</code>) and <code>message</code>.</p>
+<p>Errors: <code>403 policy_refused</code> (with <code>reason</code>), <code>403 not_baseline</code>, <code>409</code>, <code>413</code>, <code>422</code> (failed checks; <code>unsupported_schema</code> distinct), <code>429</code> with <code>Retry-After</code> (rate limit or busy verifier), <code>503</code> (retryable).</p>`,
+    },
+    {
+      method: 'POST',
+      path: '/api/submit/key_revocation',
+      summary: 'Key revocation (multipart parts revocation.json, revocation.json.sig, optional revocation.json.sig.tsr).',
+      details: html`<p>Verified under SCI protocol §6.7, including for unknown or blocked keys. <code>200</code> with <code>x</code> and <code>status: "revoked"</code>; repeats return the same state. Timestamp results are reported separately.</p>`,
+    },
+    {
+      method: 'POST',
+      path: '/api/submit/timestamp',
+      summary: 'Timestamp proof submission (multipart parts id and manifest.json.sig.tsr) for admitted publications.',
+      details: html`<p><code>200</code> with <code>id</code>, <code>retained_count</code>, and per-value results; <code>404</code> if the publication is not admitted.</p>`,
+    },
+    {
+      method: 'POST',
+      path: '/api/submit/report',
+      summary: 'Mirror-failure or content report (JSON).',
+      details: html`<pre><code>{"id":"${id}","kind":"mirror_failure","descriptor":"https://archive.example/.well-known/sci/archive.json","reason":"fetch_failed"}
+{"id":"${id}","kind":"content","reason":"Free-text reason, at most 2,000 characters"}</code></pre>
+<p><code>202</code> with <code>report_id</code>. Mirror reasons match <code>^[a-z][a-z0-9_]{0,63}$</code> and the descriptor must be registered for the ID.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/catalog/{publications|citations|citation_counts|totals}',
+      summary: 'Read-only PostgREST views of schema sciscape_catalog_v1 (GET, HEAD, and CORS preflight only).',
+      details: html`<p>The gateway forces <code>Accept-Profile: sciscape_catalog_v1</code> and needs no key. PostgREST query syntax, <code>Content-Range</code>, and native errors are preserved; other methods return <code>405</code>.</p>
+<pre><code>GET /api/catalog/publications?id=eq.${id}&amp;select=id,title,abstract,public_key
+GET /api/catalog/publications?search_text=plfts(simple).neural%20decoding&amp;order=accepted_at.desc,id.desc&amp;limit=20
+GET /api/catalog/publications?admission_accounts=cs.[{"type":"domain","id":"lab.example"}]&amp;order=accepted_at.desc,id.desc&amp;limit=20
+GET /api/catalog/publications?categories=cs.[{"scheme":"arxiv","code":"cs.LG"}]&amp;limit=20
+GET /api/catalog/publications?public_key-&gt;&gt;x=eq.&lt;x&gt;&amp;limit=20
+GET /api/catalog/publications?or=(accepted_at.lt.&lt;time&gt;,and(accepted_at.eq.&lt;time&gt;,id.lt.&lt;id&gt;))&amp;order=accepted_at.desc,id.desc&amp;limit=20
+GET /api/catalog/citations?source_id=eq.${id}&amp;order=position.asc&amp;limit=100
+GET /api/catalog/citations?target_key=eq.sci:sha256:${id}&amp;order=source_id.asc,position.asc&amp;limit=100
+GET /api/catalog/citation_counts?target_key=eq.sci:sha256:${id}
+GET /api/catalog/totals</code></pre>
+<p><code>publications</code> fields: <code>id, public_key, title, abstract, categories, keywords, display, accepted_at, admission_accounts, current_accounts, association_checked_at, revoked, descriptors, source_status, search_text, citing_publications, citing_publications_24h, citing_publications_48h, citing_publications_7d</code>. Sort by citations with <code>order=citing_publications.desc,accepted_at.desc,id.desc</code>. <code>citations</code>: <code>source_id, position, target, relations, reason, target_key</code>. <code>citation_counts</code>: <code>target_key, count, refreshed_at</code>. <code>totals</code>: <code>publications, citations, updated_at</code>.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/p/{id} · /p/{prefix} · /reader?sha={id}[&archive={url}…]',
+      summary: 'Publication pages, prefix resolution, and the browser reader.',
+      details: html`<p><code>/p/{id}</code>: <code>200</code> catalog page, <code>302</code> to the reader for registered publications outside the catalog, <code>404</code> unknown, <code>410</code> blocked, <code>503</code> unavailable. <code>/p/{prefix}</code> takes 12–63 lowercase hex characters. <code>/reader</code> accepts only <code>sha</code> and repeated HTTPS <code>archive</code> parameters.</p>`,
+    },
+  ];
+}
+
+export function docsPage(origin: string, assetVersion: string): string {
+  const routes = routeDocs(origin);
+  return page({
+    title: 'API · Sciscape',
+    description: 'Sciscape API routes, parameters, examples, and response contracts.',
+    canonical: `${origin}/api/docs`,
+    page: 'docs',
+    assetVersion,
+    heading: html`<a class="header-title" href="/">Publications</a>`,
+    body: html`<article id="content" class="docs">
+<h1>Sciscape API</h1>
+<p>Sciscape implements the <a href="${PROTOCOL_URL}">SCI protocol 0.1</a> index interface plus a read-only catalog. Use the <a href="${CLI_URL}"><code>sci</code> CLI</a> for publishing, submission, and verification. Policy: <a href="/api/policy"><code>/api/policy</code></a>.</p>
+<h2>Shared behavior</h2>
+<ul>
+<li>All public API responses, including errors and preflight responses, send <code>Access-Control-Allow-Origin: *</code> and expose <code>Content-Range</code>, <code>Range-Unit</code>, <code>Retry-After</code>, and <code>Location</code>.</li>
+<li>Errors use <code>{"error":{"code":"policy_refused","message":"…","retryable":false}}</code>, except catalog routes, which keep PostgREST’s native error contract.</li>
+<li>Status codes: 400 malformed request; 403 policy refusal (including <code>not_baseline</code>); 404 absent record or proof; 409 conflicting state; 413 request or sidecar limit; 422 failed protocol, signature, or content check; 429 rate limit or busy verifier (with <code>Retry-After</code>); 503 temporary failure.</li>
+<li>Identifiers are bare 64-character lowercase hex digests; keys are canonical JWK <code>x</code> values; accounts are <code>{"type","id"}</code> objects.</li>
+<li>Custom writes follow SCI protocol §7 JSON rules and reject unknown fields and duplicate multipart parts.</li>
+</ul>
+<h2>Routes</h2>
+${routes.map(
+  (r) =>
+    html`<section class="route"><h3><span class="method">${r.method}</span> <code>${r.path}</code></h3><p>${r.summary}</p>${r.details}</section>`,
+)}
+</article>`,
+  });
+}

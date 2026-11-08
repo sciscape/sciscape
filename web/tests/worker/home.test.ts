@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { catalogParams, decodeCursor, encodeCursor, type Filters, parseHomeQuery } from '../../src/cursor.ts';
+import { catalogRow, Harness, ID_A, KEY_X } from '../helpers.ts';
+
+const POS = { accepted_at: '2026-11-07T12:00:00.123456+00:00', id: ID_A };
+
+function rows(n: number): Record<string, unknown>[] {
+  return Array.from({ length: n }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
+}
+
+describe('cursor encoding', () => {
+  it('round-trips and binds filters and sort', () => {
+    const f: Filters = { q: 'neural decoding', domain: 'lab.example' };
+    const c = encodeCursor(f, 'latest', POS);
+    expect(decodeCursor(c, f, 'latest')).toEqual(POS);
+    const cited = encodeCursor(f, 'cited7d', { ...POS, count: 4 });
+    expect(decodeCursor(cited, f, 'cited7d')).toEqual({ ...POS, count: 4 });
+  });
+
+  it('rejects tampered, mismatched, and malformed cursors', () => {
+    const f: Filters = { q: 'x' };
+    const good = encodeCursor(f, 'cited', { ...POS, count: 3 });
+    const enc = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const base = { v: 1, s: 'cited', f: { q: 'x' }, a: POS.accepted_at, i: ID_A, c: 3 };
+    expect(decodeCursor(good, f, 'cited')).not.toBeNull();
+    expect(decodeCursor(good, f, 'latest')).toBeNull(); // sort mismatch
+    expect(decodeCursor(good, { q: 'y' }, 'cited')).toBeNull(); // filter mismatch
+    expect(decodeCursor(good, {}, 'cited')).toBeNull();
+    expect(decodeCursor(good, { q: 'x', key: KEY_X }, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, extra: 1 }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, v: 2 }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, a: '2026-11-07T12:00:00Z,id.gt.0' }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, a: 'yesterday' }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, i: `${ID_A.slice(0, 63)})` }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, i: 'A'.repeat(64) }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, c: -1 }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, c: 1.5 }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, c: '3' }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, f: { q: 'x', evil: 'y' } }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc({ ...base, f: [] }), f, 'cited')).toBeNull();
+    expect(decodeCursor(enc([1, 2]), f, 'cited')).toBeNull();
+    expect(decodeCursor('not base64!', f, 'cited')).toBeNull();
+    expect(decodeCursor(`${good}=`, f, 'cited')).toBeNull();
+    expect(decodeCursor(Buffer.from('{bad json').toString('base64url'), f, 'cited')).toBeNull();
+    expect(decodeCursor('A'.repeat(5000), f, 'cited')).toBeNull();
+    // Latest-sort cursors must not carry a count.
+    expect(decodeCursor(enc({ ...base, s: 'latest' }), f, 'latest')).toBeNull();
+  });
+
+  it('builds keyset continuation filters', () => {
+    const p = new URLSearchParams(catalogParams({ filters: {}, sort: 'latest', after: POS, cursor: 'x' }));
+    expect(p.get('or')).toBe(`(accepted_at.lt.${POS.accepted_at},and(accepted_at.eq.${POS.accepted_at},id.lt.${ID_A}))`);
+    expect(p.get('order')).toBe('accepted_at.desc,id.desc');
+    expect(p.get('limit')).toBe('21');
+    const c = new URLSearchParams(catalogParams({ filters: {}, sort: 'cited24h', after: { ...POS, count: 5 }, cursor: 'x' }));
+    expect(c.get('order')).toBe('citing_publications_24h.desc,accepted_at.desc,id.desc');
+    expect(c.get('or')).toContain('(citing_publications_24h.lt.5,and(citing_publications_24h.eq.5,or(accepted_at.lt.');
+    expect(c.get('select')).toContain('citing_publications_24h');
+  });
+
+  it('maps filters to PostgREST operators', () => {
+    const p = new URLSearchParams(
+      catalogParams({
+        filters: { q: 'neural decoding', prefix: 'ab', scheme: 'arxiv', code: 'cs.LG', domain: 'lab.example', key: KEY_X },
+        sort: 'latest',
+        after: null,
+        cursor: null,
+      }),
+    );
+    expect(p.get('search_text')).toBe('plfts(simple).neural decoding');
+    expect(p.get('id')).toBe('like.ab*');
+    expect(p.get('categories')).toBe('cs.[{"scheme":"arxiv","code":"cs.LG"}]');
+    expect(p.get('admission_accounts')).toBe('cs.[{"type":"domain","id":"lab.example"}]');
+    expect(p.get('public_key->>x')).toBe(`eq.${KEY_X}`);
+  });
+
+  it('validates query parameters', () => {
+    const parse = (s: string) => parseHomeQuery(new URLSearchParams(s));
+    expect(parse('').kind).toBe('ok');
+    expect(parse('q=a&q=b').kind).toBe('error');
+    expect(parse('scheme=arxiv').kind).toBe('error');
+    expect(parse('code=cs.LG').kind).toBe('error');
+    expect(parse('scheme=ArXiv&code=x').kind).toBe('error');
+    expect(parse('prefix=ABC').kind).toBe('error');
+    expect(parse(`prefix=${'a'.repeat(64)}`).kind).toBe('error');
+    expect(parse('key=short').kind).toBe('error');
+    expect(parse('domain=not_a_domain').kind).toBe('error');
+    expect(parse('sort=oldest').kind).toBe('error');
+    expect(parse(`q=${'x'.repeat(301)}`).kind).toBe('error');
+    expect(parse('cursor=abc').kind).toBe('error');
+    expect(parse('sort=latest')).toEqual({ kind: 'redirect', location: '/' });
+    expect(parse('q=&subject=arxiv%3Acs.LG&sort=cited')).toEqual({ kind: 'redirect', location: '/?scheme=arxiv&code=cs.LG&sort=cited' });
+    expect(parse('domain=Lab.Example')).toEqual({ kind: 'redirect', location: '/?domain=lab.example' });
+    expect(parse('utm_source=x')).toEqual({ kind: 'redirect', location: '/' });
+  });
+});
+
+describe('GET /', () => {
+  it('renders rows, totals, sidebar, and a crawlable next link; unfiltered latest is indexable', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: rows(21) });
+    const res = await h.call('/');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Robots-Tag')).toBeNull();
+    const body = await res.text();
+    expect(body).toContain('3 Publications');
+    expect(body).toContain('5 Citations');
+    expect(body.match(/<article class="pub"/g)).toHaveLength(20);
+    expect(body).toContain('rel="next"');
+    expect(body).toContain('sci keygen');
+    expect(body).toContain('sci publish ./campaign --to https://github.com/OWNER/REPO');
+    expect(body).toContain('uv tool install --with &quot;pysci @ git+https://github.com/azaho/sci-dev#subdirectory=python&quot;');
+    expect(body).toContain('<link rel="canonical" href="https://sciscape.test/">');
+    expect(body).not.toMatch(/legacy/i);
+    const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&') ?? '';
+    expect(next).toMatch(/^\/\?cursor=/);
+    h.sb.catalog.publications = (p) => {
+      expect(p.get('or')).toContain(`id.lt.${(19).toString(16).padStart(64, '0')}`);
+      return { body: rows(3) };
+    };
+    const page2 = await h.call(next);
+    expect(page2.status).toBe(200);
+    expect(page2.headers.get('X-Robots-Tag')).toBeNull();
+    expect(await page2.text()).not.toContain('rel="next"');
+  });
+
+  it('rows show title link, count, admission time, signer filter, accounts, categories, preview hook', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({
+      body: [
+        catalogRow(ID_A, {
+          display: [{ path: 'files/data.csv' }, { path: 'files/fig.PNG', caption: 'Figure 1' }],
+          current_accounts: [],
+          citing_publications: 7,
+        }),
+      ],
+    });
+    const body = await (await h.call('/')).text();
+    expect(body).toContain(`<a class="title" href="/p/${ID_A}">`);
+    expect(body).toContain('7 citations');
+    expect(body).toContain('datetime="2026-11-07T12:00:00.123Z"');
+    expect(body).toContain(`href="/?key=${KEY_X}"`);
+    expect(body).toContain('href="/?domain=lab.example"');
+    expect(body).toContain('verified at admission; not currently verified');
+    expect(body).toContain('href="/?scheme=arxiv&amp;code=cs.LG"');
+    expect(body).toContain('data-sci-path="files/fig.PNG"');
+    expect(body).toContain('data-sci-descriptors="[&quot;https://archive.example/.well-known/sci/archive.json&quot;]"');
+  });
+
+  it('filtered and cited views send noindex and preserve filters in links', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: rows(21) });
+    const res = await h.call('/?q=neural&sort=cited');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    const body = await res.text();
+    expect(body).toContain('<meta name="robots" content="noindex">');
+    expect(body).not.toContain('rel="canonical"');
+    expect(body).toMatch(/href="\/\?q=neural&amp;sort=cited&amp;cursor=/);
+    const call = h.sb.catalogCalls('publications')[0];
+    expect(call?.url.searchParams.get('search_text')).toBe('plfts(simple).neural');
+  });
+
+  it('rejects invalid and mismatched cursors with 400', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: rows(21) });
+    const body = await (await h.call('/?q=neural')).text();
+    const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
+    expect((await h.call(`/?q=neural&cursor=${cursor}`)).status).toBe(200);
+    expect((await h.call(`/?q=other&cursor=${cursor}`)).status).toBe(400);
+    expect((await h.call(`/?q=neural&sort=cited&cursor=${cursor}`)).status).toBe(400);
+    expect((await h.call(`/?cursor=${cursor}`)).status).toBe(400);
+    expect((await h.call('/?cursor=%27)%3Bdrop')).status).toBe(400);
+  });
+
+  it('returns 503 when catalog or moderation state is unavailable', async () => {
+    const h = new Harness();
+    h.sb.rpc.cache_versions = () => ({ status: 500, body: {} });
+    expect((await h.call('/')).status).toBe(503);
+    const h2 = new Harness();
+    h2.sb.catalog.publications = () => ({ status: 500, body: {} });
+    const res = await h2.call('/');
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('30');
+  });
+
+  it('serves cached pages until cache versions change', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: rows(1) });
+    await h.call('/');
+    await h.call('/');
+    expect(h.sb.catalogCalls('publications')).toHaveLength(1);
+    h.sb.rpc.cache_versions = () => ({
+      body: { moderation_event_id: 9, latest_admission_at: null, latest_revocation_at: null, latest_claim_check_at: null },
+    });
+    await h.call('/');
+    expect(h.sb.catalogCalls('publications')).toHaveLength(2);
+  });
+});

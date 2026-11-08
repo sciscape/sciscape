@@ -1,0 +1,250 @@
+/** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
+import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
+import {
+  catalogParams,
+  encodeCursor,
+  type Filters,
+  type HomeQuery,
+  homeSearch,
+  isFiltered,
+  PAGE_SIZE,
+  parseHomeQuery,
+  SORTS,
+  type Sort,
+} from '../cursor.ts';
+import type { Config, Deps, ExecutionContextLike } from '../env.ts';
+import {
+  accountBadges,
+  accountStatuses,
+  asAccounts,
+  asCategories,
+  asStrings,
+  categoryLinks,
+  keyX,
+  QUOTE_ICON,
+  signerLink,
+} from '../html/components.ts';
+import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
+import { messagePage, page, publishingSidebar } from '../html/layout.ts';
+import { htmlResponse, redirect } from '../http.ts';
+import { categoryLabel, SUBJECT_GROUPS } from '../shared/categories.ts';
+import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
+import { Supabase, UpstreamError } from '../supabase.ts';
+
+interface Totals {
+  publications: number;
+  citations: number;
+}
+
+function badRequest(message: string, config: Config): Response {
+  const body = messagePage({
+    title: 'Invalid request',
+    heading: 'Invalid catalog request',
+    body: html`<p>${message}</p><p><a href="/">Return to the catalog</a></p>`,
+    assetVersion: config.assetVersion,
+  });
+  return htmlResponse(body, { status: 400, noindex: true, cacheControl: 'no-store' });
+}
+
+export function unavailable(config: Config, what = 'The catalog'): Response {
+  const body = messagePage({
+    title: 'Temporarily unavailable',
+    heading: 'Temporarily unavailable',
+    body: html`<p>${what} is temporarily unavailable. Please retry shortly.</p>`,
+    assetVersion: config.assetVersion,
+  });
+  return htmlResponse(body, { status: 503, noindex: true, cacheControl: 'no-store', headers: { 'Retry-After': '30' } });
+}
+
+export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {
+  const parsed = parseHomeQuery(url.searchParams);
+  if (parsed.kind === 'error') return badRequest(parsed.message, config);
+  if (parsed.kind === 'redirect') return redirect(parsed.location, 302, { 'X-Robots-Tag': 'noindex' });
+  const query = parsed.query;
+  const indexable = !isFiltered(query.filters) && query.sort === 'latest';
+  const sb = new Supabase(config, deps);
+  let tag: string;
+  try {
+    tag = await cacheTag(sb);
+  } catch (error) {
+    if (error instanceof UpstreamError) return unavailable(config);
+    throw error;
+  }
+  const search = homeSearch(query.filters, query.sort, query.cursor);
+  const key = cacheKey(config.origin, tag, `home${search}`);
+  return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
+    try {
+      const [rows, totals] = await Promise.all([
+        sb.catalog('publications', catalogParams(query)),
+        cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)),
+      ]);
+      const body = renderHome(config, query, rows, totals, indexable, search);
+      return htmlResponse(body, { noindex: !indexable });
+    } catch (error) {
+      if (error instanceof UpstreamError) return unavailable(config);
+      throw error;
+    }
+  });
+}
+
+async function loadTotals(sb: Supabase): Promise<Totals | null> {
+  const rows = await sb.catalog('totals', [['select', 'publications,citations']]);
+  const row = rows[0];
+  if (!row) return null;
+  const publications = Number(row.publications);
+  const citations = Number(row.citations);
+  return Number.isFinite(publications) && Number.isFinite(citations) ? { publications, citations } : null;
+}
+
+function subjectSelect(filters: Filters): SafeHtml {
+  const selected = filters.scheme !== undefined && filters.code !== undefined ? `${filters.scheme}:${filters.code}` : '';
+  let known = selected === '';
+  const groups = SUBJECT_GROUPS.map(
+    (g) =>
+      html`<optgroup label="${g.label}">${g.categories.map(([code, label]) => {
+        const value = `${g.scheme}:${code}`;
+        if (value === selected) known = true;
+        return html`<option value="${value}"${value === selected ? html` selected` : ''}>${code} · ${label}</option>`;
+      })}</optgroup>`,
+  );
+  const extra =
+    !known && filters.scheme !== undefined && filters.code !== undefined
+      ? html`<option value="${selected}" selected>${filters.scheme}: ${filters.code}</option>`
+      : '';
+  return html`<label for="subject" class="sr-only">Subject</label><select id="subject" name="subject"><option value="">All subjects</option>${extra}${groups}</select>`;
+}
+
+function sortSelect(sort: Sort): SafeHtml {
+  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[]).map(
+    (s) => html`<option value="${s}"${s === sort ? html` selected` : ''}>${SORTS[s].label}</option>`,
+  )}</select>`;
+}
+
+function filterForm(query: HomeQuery): SafeHtml {
+  const f = query.filters;
+  return html`<form id="filters" role="search" method="get" action="/">
+<label class="search-label" for="search">Search publications</label>
+<div class="search-row">
+<input id="search" name="q" type="search" placeholder="Search titles, abstracts, and keywords" maxlength="300" value="${f.q ?? ''}">
+<button class="filter-button" type="submit">Search</button>
+</div>
+<div class="filter-row">
+${subjectSelect(f)}
+<label for="key" class="sr-only">Signer key</label>
+<input id="key" name="key" placeholder="Signer key x (optional)" maxlength="43" autocomplete="off" spellcheck="false" value="${f.key ?? ''}">
+<label for="domain" class="sr-only">Domain</label>
+<input id="domain" name="domain" placeholder="Domain (optional)" maxlength="253" autocomplete="off" spellcheck="false" value="${f.domain ?? ''}">
+${sortSelect(query.sort)}
+</div>
+${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
+</form>`;
+}
+
+function activeFilters(f: Filters, sort: Sort): SafeHtml {
+  const items: SafeHtml[] = [];
+  const without = (name: keyof Filters): string => {
+    const copy: Filters = { ...f };
+    delete copy[name];
+    if (name === 'scheme' || name === 'code') {
+      delete copy.scheme;
+      delete copy.code;
+    }
+    return `/${homeSearch(copy, sort)}`;
+  };
+  if (f.prefix !== undefined) items.push(html`<a href="${without('prefix')}" title="Remove filter">ID prefix ${f.prefix} ×</a>`);
+  if (f.scheme !== undefined && f.code !== undefined) {
+    const label = categoryLabel(f.scheme, f.code);
+    items.push(html`<a href="${without('scheme')}" title="Remove filter">${f.scheme}: ${f.code}${label ? ` (${label})` : ''} ×</a>`);
+  }
+  if (f.domain !== undefined) items.push(html`<a href="${without('domain')}" title="Remove filter">domain ${f.domain} ×</a>`);
+  if (f.key !== undefined) items.push(html`<a href="${without('key')}" title="Remove filter">key ${f.key} ×</a>`);
+  if (!items.length) return html``;
+  return html`<p class="active-filters">Filters: ${items}</p>`;
+}
+
+function excerptSafeAbstract(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+function citationCountLabel(count: number, sort: Sort): string {
+  const window = { cited24h: '24h', cited48h: '48h', cited7d: '7d' }[sort as string];
+  return `${plural(count, 'citation', 'citations')}${window ? ` from publications admitted in the past ${window}` : ''}`;
+}
+
+export function renderRow(row: Record<string, unknown>, sort: Sort): SafeHtml {
+  const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
+  if (!id) return html``;
+  const title = typeof row.title === 'string' ? row.title : id;
+  const column = SORTS[sort].column ?? 'citing_publications';
+  const count = Number(row[column]) || 0;
+  const countLabel = citationCountLabel(count, sort);
+  const x = keyX(row.public_key);
+  const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
+  const preview = firstPreviewImage(row.display);
+  const descriptors = asStrings(row.descriptors).filter((d) => checkArchiveUrl(d) !== null);
+  const thumbnail =
+    preview && descriptors.length
+      ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
+      : null;
+  return html`<article class="pub" data-id="${id}">
+<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span></div>
+<div class="pub-body${thumbnail ? ' with-figure' : ''}">
+<div class="pub-text">
+<div class="pub-meta"><time datetime="${isoTime(row.accepted_at)}" title="Catalog admission time">${formatTime(row.accepted_at)}</time>${signerLink(x)}${accountBadges(statuses)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}</div>
+<p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
+${categoryLinks(asCategories(row.categories))}
+</div>
+${thumbnail}
+</div>
+</article>`;
+}
+
+function renderHome(
+  config: Config,
+  query: HomeQuery,
+  rows: Record<string, unknown>[],
+  totals: Totals | null,
+  indexable: boolean,
+  search: string,
+): string {
+  const visible = rows.slice(0, PAGE_SIZE);
+  const last = visible[visible.length - 1];
+  let next: string | null = null;
+  if (rows.length > PAGE_SIZE && last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
+    const column = SORTS[query.sort].column;
+    const cursor = encodeCursor(query.filters, query.sort, {
+      accepted_at: last.accepted_at,
+      id: last.id,
+      ...(column ? { count: Number(last[column]) || 0 } : {}),
+    });
+    next = `/${homeSearch(query.filters, query.sort, cursor)}`;
+  }
+  const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
+    totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
+  }</h1>`;
+  const list = visible.length
+    ? visible.map((row) => renderRow(row, query.sort))
+    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
+  const filtered = isFiltered(query.filters);
+  const title = filtered || query.sort !== 'latest' ? 'Catalog search · Sciscape' : 'Sciscape · SCI publications';
+  return page({
+    title,
+    description: 'Signed, portable scientific publications indexed by Sciscape. Read, verify, and build on research.',
+    ...(indexable ? { canonical: `${config.origin}/${search}` } : {}),
+    noindex: !indexable,
+    page: 'feed',
+    heading,
+    scripts: ['/assets/home.js'],
+    assetVersion: config.assetVersion,
+    body: html`<div class="layout">
+<section id="content">
+${filterForm(query)}
+${activeFilters(query.filters, query.sort)}
+<div id="publications">${list}</div>
+${next ? html`<a id="more" class="more" href="${next}" rel="next">Load more publications</a>` : ''}
+${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
+</section>
+${publishingSidebar(config.origin)}
+</div>`,
+  });
+}
