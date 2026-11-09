@@ -6209,7 +6209,7 @@ function parseContentRange(v) {
 }
 async function httpRangeSource(url, opts = {}) {
   const b = resolveBudget(opts.budget);
-  const probe = await fetchBytes(url, opts, Math.max(22, b.maxTotalBytes), { headers: { Range: "bytes=-22" } });
+  const probe = await fetchBytes(url, opts, Math.max(22, b.maxTotalBytes), { headers: { Range: "bytes=0-0" } });
   const cr = probe.status === 206 ? parseContentRange(probe.headers.get("content-range")) : null;
   if (probe.status === 200 || probe.status === 206 && !cr) {
     let full = probe.body;
@@ -6225,14 +6225,14 @@ async function httpRangeSource(url, opts = {}) {
   if (probe.status !== 206 || !cr) incomplete("transport.status", "\xA76", `Unexpected HTTP status ${probe.status}`, { path: url });
   const total = cr.total;
   if (total > b.maxTotalBytes) incomplete("budget.total_bytes", "\xA76", "Bundle exceeds the local verification budget", { observed: total });
-  const tail = probe.body;
-  if (tail.length !== cr.end - cr.start + 1) incomplete("transport.range", "\xA78.2", "Range response length mismatch", { path: url });
+  const cached = probe.body;
+  if (cached.length !== cr.end - cr.start + 1) incomplete("transport.range", "\xA78.2", "Range response length mismatch", { path: url });
   return {
     size: total,
     async read(offset, length) {
       if (offset < 0 || length < 0 || offset > total - length) throw new RangeError("read out of bounds");
       if (length === 0) return new Uint8Array(0);
-      if (offset >= cr.start && offset + length - 1 <= cr.end) return tail.subarray(offset - cr.start, offset - cr.start + length);
+      if (offset >= cr.start && offset + length - 1 <= cr.end) return cached.subarray(offset - cr.start, offset - cr.start + length);
       const r = await fetchBytes(url, opts, length, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
       const rr = parseContentRange(r.headers.get("content-range"));
       if (r.status !== 206 || !rr || rr.start !== offset || rr.end !== offset + length - 1 || rr.total !== total || r.body.length !== length) {
