@@ -208,7 +208,16 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 .protocol-source{margin:0 0 28px;padding:18px 0;border-block:1px solid var(--border)}
 .protocol-source > a{display:inline-flex;align-items:center;gap:8px;font-size:13px}
 .protocol-source svg{flex-shrink:0}
-.protocol-contents ul{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;padding:0;margin:14px 0 0;font-size:13px}
+.protocol-contents{margin-top:14px;font-size:13px}
+.protocol-contents summary{cursor:pointer;font-weight:550;width:fit-content}
+.protocol-contents summary:focus-visible{outline:2px solid var(--link);outline-offset:4px}
+.protocol-contents ol{list-style:none;margin:12px 0 0;padding:0}
+.protocol-contents li{margin:5px 0}
+.protocol-contents ol ol{margin:4px 0 8px;padding-left:18px}
+.protocol-contents details > ol{columns:2;column-gap:32px}
+.protocol-contents details > ol > li{break-inside:avoid;margin:0 0 12px}
+.protocol-contents details > ol > li > a{font-weight:550}
+@media(max-width:760px){.protocol-contents details > ol{columns:1}}
 .protocol :is(h1,h2,h3,h4){scroll-margin-top:24px}
 .protocol :is(th,td){overflow-wrap:normal;vertical-align:top}
 @media(max-width:760px){.input-grid{grid-template-columns:1fr}.filter-row{grid-template-columns:minmax(0,1fr) auto}#filters #sort{grid-row:1;grid-column:2}#filters #key,#filters #domain{grid-column:1/-1;height:34px;padding:7px 8px;font-size:12px;border-left-color:transparent;border-top-color:var(--border)}}

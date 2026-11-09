@@ -12,11 +12,18 @@ markdown.renderer.rules.html_inline = (tokens, index) => {
 };
 markdown.renderer.rules.html_block = (tokens, index) => escapeHtml(tokens[index]?.content ?? '');
 
-export function renderProtocol(source: string): { body: SafeHtml; sections: { id: string; text: string }[] } {
+export interface ProtocolSection {
+  id: string;
+  text: string;
+  children: ProtocolSection[];
+}
+
+export function renderProtocol(source: string): { body: SafeHtml; sections: ProtocolSection[] } {
   const env = {};
   const tokens = markdown.parse(source, env);
   const ids = new Set<string>();
-  const sections: { id: string; text: string }[] = [];
+  const sections: ProtocolSection[] = [];
+  const parents: { level: number; section: ProtocolSection }[] = [];
   function rewriteLinks(tokens: Token[]): void {
     for (const token of tokens) {
       const href = token.type === 'link_open' ? token.attrGet('href') : null;
@@ -36,7 +43,15 @@ export function renderProtocol(source: string): { body: SafeHtml; sections: { id
     for (let suffix = 1; ids.has(id); suffix++) id = `${slug}-${suffix}`;
     ids.add(id);
     token.attrSet('id', id);
-    if (token.tag === 'h2') sections.push({ id, text });
+    const level = Number(token.tag.slice(1));
+    if (level === 1) {
+      parents.length = 0;
+      continue;
+    }
+    while (parents.length && (parents.at(-1)?.level ?? 0) >= level) parents.pop();
+    const section: ProtocolSection = { id, text, children: [] };
+    (parents.at(-1)?.section.children ?? sections).push(section);
+    parents.push({ level, section });
   }
   rewriteLinks(tokens);
   return { body: new SafeHtml(markdown.renderer.render(tokens, markdown.options, env)), sections };

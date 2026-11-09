@@ -30,25 +30,33 @@ describe('protocol Markdown', () => {
     expect([...doc.querySelectorAll('h1')].map((heading) => heading.id)).toEqual(['same', 'same-1']);
   });
 
-  it('renders a compact contents list with links to every main section', () => {
+  it('renders collapsible contents with every section and subsection linked to its heading', () => {
     const doc = new DOMParser().parseFromString(protocolPage('https://sciscape.test', 'test'), 'text/html');
     const links = [...doc.querySelectorAll('nav[aria-label="Protocol table of contents"] a')];
-    const headings = [...doc.querySelectorAll('.readme h2')];
-    expect(links).toHaveLength(10);
+    const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
+    expect(links.length).toBeGreaterThan(35);
     expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
     for (const link of links) {
       const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
-      expect(target?.tagName).toBe('H2');
+      expect(target?.tagName).toMatch(/^H[2-6]$/);
       expect(target?.textContent).toBe(link.textContent);
     }
     expect(doc.querySelector('.protocol-source > a + nav')).not.toBeNull();
+    expect(doc.querySelector('.protocol-contents summary')?.textContent).toBe('Contents');
+    expect(doc.querySelector('.protocol-contents details')?.hasAttribute('open')).toBe(false);
+    expect(doc.querySelectorAll('.protocol-contents details > ol > li')).toHaveLength(10);
+    expect(doc.querySelector('.protocol-contents li > ol > li > ol a[href="#521-signed-claim"]')).not.toBeNull();
   });
 
-  it('uses the same unique IDs for contents and headings and omits subsections', () => {
-    const rendered = renderProtocol('## Same\n\n### Subsection\n\n## Same');
+  it('preserves heading hierarchy and uses unique IDs for repeated section titles', () => {
+    const rendered = renderProtocol('# Title\n\n## Same\n\n### Subsection\n\n#### Detail\n\n## Same');
     expect(rendered.sections).toEqual([
-      { id: 'same', text: 'Same' },
-      { id: 'same-1', text: 'Same' },
+      {
+        id: 'same',
+        text: 'Same',
+        children: [{ id: 'subsection', text: 'Subsection', children: [{ id: 'detail', text: 'Detail', children: [] }] }],
+      },
+      { id: 'same-1', text: 'Same', children: [] },
     ]);
     const doc = new DOMParser().parseFromString(rendered.body.value, 'text/html');
     for (const section of rendered.sections) expect(doc.getElementById(section.id)?.textContent).toBe(section.text);
