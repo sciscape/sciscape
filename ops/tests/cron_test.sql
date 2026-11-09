@@ -1,0 +1,113 @@
+-- Hosted integration stubs: record the real cron commands and outbound calls.
+-- Everything runs in a fresh migrated database; no network requests are made.
+create schema cron;
+create schema net;
+create schema vault;
+create table cron.job (jobname text primary key, schedule text, command text);
+create function cron.schedule(jobname text, schedule text, command text)
+returns bigint language sql as $$
+  insert into cron.job values (jobname, schedule, command)
+  on conflict (jobname) do update
+    set schedule = excluded.schedule, command = excluded.command
+  returning 1::bigint;
+$$;
+create table net.calls (url text, headers jsonb, body jsonb, timeout_milliseconds integer);
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer)
+returns bigint language sql volatile as $$
+  insert into net.calls values (url, headers, body, timeout_milliseconds)
+  returning 1::bigint;
+$$;
+create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
+insert into vault.decrypted_secrets values
+  ('sciscape_functions_url', 'https://example.invalid/functions/v1'),
+  ('sciscape_cron_secret', 'test-only-secret');
+
+\i :schedules_file
+
+do $$
+declare
+  worker record;
+  scenario record;
+  command text;
+  before_jobs jsonb;
+  after_jobs jsonb;
+  calls bigint;
+begin
+  if (select count(*) from cron.job) <> 3
+     or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
+    raise exception 'expected three schedules, including hourly maintenance';
+  end if;
+
+  for worker in select * from (values
+    ('timestamp', 'source_recheck', 'sciscape-timestamp-jobs', 'timestamp-jobs', '* * * * *'),
+    ('source_recheck', 'timestamp', 'sciscape-source-recheck', 'source-recheck', '*/5 * * * *')
+  ) as w(kind, other_kind, jobname, endpoint, schedule)
+  loop
+    select j.command into strict command from cron.job j
+      where j.jobname = worker.jobname and j.schedule = worker.schedule;
+
+    for scenario in select * from (values
+      -- label, state, due offset, lease offset, attempts, row count, other kind, expected calls
+      ('empty queue',          'pending',   '-1 hour', null,        0, 0, false, 0),
+      ('other kind only',      'pending',   '-1 hour', null,        0, 1, true,  0),
+      ('future pending',       'pending',    '1 hour', null,        0, 1, false, 0),
+      ('retry backoff',        'pending',    '1 hour', null,        2, 1, false, 0),
+      ('active lease',         'running',   '-1 hour', '1 hour',    1, 1, false, 0),
+      ('succeeded',            'succeeded', '-1 hour', null,        1, 1, false, 0),
+      ('dead',                 'dead',      '-1 hour', null,        3, 1, false, 0),
+      ('due boundary',         'pending',   '0 seconds', null,      0, 1, false, 1),
+      ('due retry',            'pending',   '-1 hour', null,        2, 1, false, 1),
+      ('many due jobs',        'pending',   '-1 hour', null,        0, 5, false, 1),
+      ('lease boundary',       'running',    '1 hour', '0 seconds', 1, 1, false, 1),
+      ('expired lease',        'running',    '1 hour', '-1 hour',   1, 1, false, 1),
+      ('expired final attempt','running',    '1 hour', '-1 hour',   3, 1, false, 1)
+    ) as s(label, state, due_offset, lease_offset, attempts, rows, other_kind, expected)
+    loop
+      truncate sciscape_private.jobs, net.calls;
+      insert into sciscape_private.jobs (
+        kind, work_key, state, attempts, max_attempts,
+        next_attempt_at, lease_token, lease_expires_at
+      ) select
+        case when scenario.other_kind then worker.other_kind else worker.kind end,
+        'test:' || n, scenario.state, scenario.attempts, 3,
+        now() + scenario.due_offset::interval,
+        case when scenario.state = 'running' then gen_random_uuid() end,
+        now() + scenario.lease_offset::interval
+      from generate_series(1, scenario.rows) n;
+
+      select jsonb_agg(to_jsonb(j) order by id) into before_jobs from sciscape_private.jobs j;
+      execute command;
+      select jsonb_agg(to_jsonb(j) order by id) into after_jobs from sciscape_private.jobs j;
+      if before_jobs is distinct from after_jobs then
+        raise exception '% / %: gate modified jobs', worker.kind, scenario.label;
+      end if;
+      select count(*) into calls from net.calls;
+      if calls <> scenario.expected then
+        raise exception '% / %: expected % HTTP calls, got %',
+          worker.kind, scenario.label, scenario.expected, calls;
+      end if;
+      if exists (select 1 from net.calls where
+        url is distinct from 'https://example.invalid/functions/v1/' || worker.endpoint
+        or headers is distinct from jsonb_build_object(
+          'Content-Type', 'application/json', 'X-Sciscape-Cron-Secret', 'test-only-secret')
+        or body is distinct from '{}'::jsonb or timeout_milliseconds is distinct from 55000
+      ) then
+        raise exception '% / %: incorrect HTTP request', worker.kind, scenario.label;
+      end if;
+
+      -- The real worker claim operation must still clean up exhausted leases.
+      if scenario.label = 'expired final attempt' then
+        perform * from sciscape_private.claim_jobs(worker.kind);
+        if exists (select 1 from sciscape_private.jobs where state <> 'dead') then
+          raise exception '%: expired final attempt was not marked dead', worker.kind;
+        end if;
+        truncate net.calls;
+        execute command;
+        if exists (select 1 from net.calls) then
+          raise exception '%: worker invoked after exhausted lease cleanup', worker.kind;
+        end if;
+      end if;
+    end loop;
+  end loop;
+end
+$$;

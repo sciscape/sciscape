@@ -4,7 +4,8 @@
 #   2. checkpoint export -> restore round trip
 #   3. restore guards (non-empty target, checksum, version mismatch)
 #   4. deploy guards (dirty tree, production confirmation, secrets location)
-#   5. shellcheck, when installed (or SHELLCHECK=/path/to/shellcheck)
+#   5. cron queue guards (production scheduled SQL, stubbed HTTP)
+#   6. shellcheck, when installed (or SHELLCHECK=/path/to/shellcheck)
 #
 #   ops/tests/run.sh [--keep]
 set -euo pipefail
@@ -119,6 +120,22 @@ if [[ "$(psql_q guard -At -c "select count(*) from sciscape_private.publications
 else
   fail "failed restore left data"
 fi
+
+echo "== cron queue guards"
+migrated_db cron_guard
+# Run the actual scheduled commands without requiring hosted extensions locally.
+python3 - "${ops}/deploy/cron.sql" "${work}/schedules.sql" <<'PY'
+import pathlib
+import re
+import sys
+
+sql = pathlib.Path(sys.argv[1]).read_text()
+schedules = re.findall(r"select cron\.schedule\(.*?\$job\$\);", sql, re.S)
+assert len(schedules) == 3, "expected all three production schedules"
+pathlib.Path(sys.argv[2]).write_text("\n".join(schedules))
+PY
+psql_q cron_guard -v schedules_file="${work}/schedules.sql" -f "${here}/cron_test.sql"
+pass "cron only invokes workers for due work or expired leases"
 
 echo "== deploy guards"
 fake="${work}/fake-repo"

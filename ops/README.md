@@ -61,6 +61,13 @@ compares with the last successfully smoke-tested release; missing history causes
 full release. `smoke.py ORIGIN COMMIT` checks the running Worker revision, database
 catalog, discovery document, home page, and reader without writing data.
 
+Cron checks timestamp jobs every minute and source rechecks every five minutes,
+but only calls an Edge Function when its queue has due pending work or an expired
+lease. Idle queues, future retries, and jobs with active leases do not trigger
+calls. Workers still claim jobs under locks; another consumer can take the work
+between the check and invocation. Hourly database maintenance is unchanged.
+Apply the `cron` target (also included in `all`) to update existing schedules.
+
 ## Back up
 
 ```sh
@@ -103,4 +110,6 @@ The test seeds a migrated database (claims, revocation, blocks and clears,
 reports, proofs, multi-line text, transient rows), backs it up, restores into
 fresh databases from both the dump and a checkpoint, compares content
 fingerprints of every record table and the public views, and checks the
-restore and deploy guards.
+restore and deploy guards. It also executes the production cron commands against
+real job rows with a recording HTTP stub, checking idle queues, retry timing,
+lease recovery, and one invocation per tick even with multiple due jobs.
