@@ -32,6 +32,11 @@ import { categoryLabel, SUBJECT_GROUPS } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
+interface CatalogPage {
+  rows: Record<string, unknown>[];
+  continuation: Record<string, unknown> | null;
+}
+
 interface Totals {
   publications: number;
   citations: number;
@@ -75,7 +80,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(config.origin, tag, `home${search}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
-      const [rows, totals] = await Promise.all([
+      const [result, totals] = await Promise.all([
         loadPage(sb, query),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
@@ -83,8 +88,8 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           throw error;
         }),
       ]);
-      const body = renderHome(config, query, rows, totals, indexable, search);
-      return htmlResponse(body, { noindex: !indexable });
+      const body = renderHome(config, query, result, totals, indexable, search);
+      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null ? 'no-store' : 'no-cache' });
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config);
       throw error;
@@ -93,35 +98,45 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select a bounded page before evaluating the catalog view's expensive display columns. */
-async function loadPage(sb: Supabase, query: HomeQuery): Promise<Record<string, unknown>[]> {
+async function loadPage(sb: Supabase, query: HomeQuery): Promise<CatalogPage> {
   const column = SORTS[query.sort].column;
   const candidates = await sb.catalog(
     'publications',
     catalogParams(query).map(([name, value]) => [name, name === 'select' ? `id,accepted_at${column ? `,${column}` : ''}` : value]),
+    'candidates',
   );
-  if (candidates.length === 0) return [];
+  if (candidates.length === 0) return { rows: [], continuation: null };
   if (candidates.length > PAGE_SIZE + 1 || candidates.some((row) => typeof row.id !== 'string' || !DIGEST_RE.test(row.id))) {
+    console.error('sciscape catalog page invalid', { phase: 'candidates', reason: 'invalid page IDs' });
     throw new UpstreamError('invalid catalog page IDs');
   }
   const select = column && column !== 'citing_publications' ? `${LIST_COLUMNS},${column}` : LIST_COLUMNS;
   // A separate ID-filtered read lets Postgres push the literal IDs through the security
   // barrier. Joining a CTE to the view still expands display data for the whole catalog.
   // Both reads use the public view, so rows blocked between reads are never returned.
-  const details = await sb.catalog('publications', [
-    ['select', select],
-    ['id', `in.(${candidates.map((row) => row.id).join(',')})`],
-    ['limit', String(PAGE_SIZE + 1)],
-  ]);
+  const details = await sb.catalog(
+    'publications',
+    [
+      ['select', select],
+      ['id', `in.(${candidates.map((row) => row.id).join(',')})`],
+      ['limit', String(PAGE_SIZE + 1)],
+    ],
+    'details',
+  );
   const byId = new Map(details.map((row) => [row.id, row]));
-  return candidates.flatMap((candidate) => {
+  const rows = candidates.flatMap((candidate) => {
     const row = byId.get(candidate.id);
     // Preserve the selection order and its cursor values if citation counts change.
     return row ? [{ ...row, accepted_at: candidate.accepted_at, ...(column ? { [column]: candidate[column] } : {}) }] : [];
   });
+  // Hydration can lose rows to moderation. The candidate sentinel still proves
+  // another page may exist. If every row disappeared, advance past this batch.
+  const continuation = candidates.length > PAGE_SIZE ? (rows.slice(0, PAGE_SIZE).at(-1) ?? candidates.at(-1) ?? null) : null;
+  return { rows, continuation };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
-  const rows = await sb.catalog('totals', [['select', 'publications,citations']]);
+  const rows = await sb.catalog('totals', [['select', 'publications,citations']], 'totals');
   const row = rows[0];
   if (!row) return null;
   const publications = Number(row.publications);
@@ -235,15 +250,15 @@ ${thumbnail}
 function renderHome(
   config: Config,
   query: HomeQuery,
-  rows: Record<string, unknown>[],
+  result: CatalogPage,
   totals: Totals | null,
   indexable: boolean,
   search: string,
 ): string {
-  const visible = rows.slice(0, PAGE_SIZE);
-  const last = visible[visible.length - 1];
+  const visible = result.rows.slice(0, PAGE_SIZE);
+  const last = result.continuation;
   let next: string | null = null;
-  if (rows.length > PAGE_SIZE && last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
+  if (last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
     const column = SORTS[query.sort].column;
     const cursor = encodeCursor(query.filters, query.sort, {
       accepted_at: last.accepted_at,
@@ -257,7 +272,7 @@ function renderHome(
   }</h1>`;
   const list = visible.length
     ? visible.map((row) => renderRow(row, query.sort))
-    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
+    : html`<p class="empty">${next ? 'These publications are no longer available. Continue to the next page.' : query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
   const filtered = isFiltered(query.filters);
   const title = filtered || query.sort !== 'latest' ? 'Catalog search · Sciscape' : 'Sciscape · SCI publications';
   return page({

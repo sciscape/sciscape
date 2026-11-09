@@ -9,6 +9,7 @@ export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
 export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals'] as const;
 export type CatalogView = (typeof CATALOG_VIEWS)[number];
+type CatalogPhase = 'candidates' | 'details' | 'totals';
 
 /** Public submission routes and their Edge Functions. */
 export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
@@ -47,7 +48,7 @@ export class Supabase {
     return headers;
   }
 
-  private async getJson(url: string, profile: string): Promise<unknown> {
+  private async getJson(url: string, profile: string, phase?: CatalogPhase): Promise<unknown> {
     let response: Response;
     try {
       response = await this.deps.fetch(url, {
@@ -56,22 +57,22 @@ export class Supabase {
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
       });
     } catch (error) {
-      throw this.readError(url, profile, `fetch failed: ${error instanceof Error ? error.name : 'error'}`);
+      throw this.readError(url, profile, `fetch failed: ${error instanceof Error ? error.name : 'error'}`, 0, phase);
     }
     if (response.status !== 200) {
       await response.body?.cancel();
-      throw this.readError(url, profile, `PostgREST returned ${response.status}`, response.status);
+      throw this.readError(url, profile, `PostgREST returned ${response.status}`, response.status, phase);
     }
     try {
       return await response.json();
     } catch {
-      throw this.readError(url, profile, 'PostgREST returned invalid JSON');
+      throw this.readError(url, profile, 'PostgREST returned invalid JSON', 0, phase);
     }
   }
 
-  private readError(url: string, profile: string, reason: string, status = 0): UpstreamError {
+  private readError(url: string, profile: string, reason: string, status = 0, phase?: CatalogPhase): UpstreamError {
     // Log the failing operation without request headers, query values, or response bodies.
-    console.error('sciscape upstream read failed', { path: new URL(url).pathname, profile, status, reason });
+    console.error('sciscape upstream read failed', { path: new URL(url).pathname, profile, ...(phase ? { phase } : {}), status, reason });
     return new UpstreamError(reason, status);
   }
 
@@ -84,11 +85,11 @@ export class Supabase {
   }
 
   /** Server-side catalog query (the Worker's own reads for pages). */
-  async catalog(view: CatalogView, params: [string, string][]): Promise<Record<string, unknown>[]> {
+  async catalog(view: CatalogView, params: [string, string][], phase?: CatalogPhase): Promise<Record<string, unknown>[]> {
     const url = new URL(`${this.config.supabaseUrl}/rest/v1/${view}`);
     for (const [name, value] of params) url.searchParams.append(name, value);
-    const body = await this.getJson(url.href, CATALOG_PROFILE);
-    if (!Array.isArray(body)) throw new UpstreamError('catalog response is not an array');
+    const body = await this.getJson(url.href, CATALOG_PROFILE, phase);
+    if (!Array.isArray(body)) throw this.readError(url.href, CATALOG_PROFILE, 'catalog response is not an array', 0, phase);
     return body.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
   }
 
