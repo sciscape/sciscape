@@ -5,9 +5,10 @@ import { renderProtocol } from '../html/protocol.ts';
 import { PINNED_PROTOCOL_URL } from '../shared/protocol.ts';
 import source from '../vendor/protocol/README.md';
 
-const content = renderProtocol(source);
+let content: ReturnType<typeof renderProtocol> | undefined;
 
 export function protocolPage(origin: string, assetVersion: string): string {
+  content ??= renderProtocol(source);
   return page({
     title: 'SCI protocol · Sciscape',
     description: 'The SCI protocol specification used by this Sciscape release.',
