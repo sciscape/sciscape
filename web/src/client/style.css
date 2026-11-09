@@ -253,3 +253,29 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 .download-notice{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:6px}
 .download-notice>p{margin:0 0 6px;font-family:var(--mono);font-size:12px}
 .reader-sidebar table.files td:last-child{grid-column:1/-1}
+
+/* Content reports: one compact dialog for catalog and reader pages. */
+button.report-link{font:inherit;font-size:12px;color:#a02a2a;padding:0;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer}
+button.report-link:hover{color:#761b1b}
+.report-dialog{width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:28px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);box-shadow:0 16px 70px #0002}
+.report-dialog::backdrop{background:#0005}
+.report-dialog h2{font-size:21px;font-weight:600;margin:0 0 22px}
+.report-dialog label{display:block;font-size:13px;font-weight:550;margin:16px 0 7px}
+.report-dialog input,.report-dialog textarea{width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:5px;padding:10px;font:inherit;background:var(--bg);color:var(--text)}
+.report-dialog input{font:11px/1.5 ui-monospace,monospace;background:#f7f7f7}
+.report-dialog textarea{resize:vertical;min-height:120px}
+.report-dialog :focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.report-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:20px}
+.report-actions button{font:inherit;padding:8px 14px;border-radius:5px;cursor:pointer}
+.report-actions .report-submit{color:white;background:var(--link);border:1px solid var(--link)}
+.report-actions button:disabled{opacity:.6;cursor:wait}
+.report-status{color:#a02a2a;font-size:13px;margin:10px 0}
+.report-status:empty{display:none}
+.report-reference{overflow-wrap:anywhere}
+
+@media(max-width:600px){
+button.report-link{min-height:44px;min-width:44px}
+.report-dialog{padding:20px;max-height:calc(100dvh - 24px)}
+.report-dialog textarea,.report-actions button{font-size:16px}
+.report-actions button{min-height:44px}
+}

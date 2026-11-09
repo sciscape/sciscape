@@ -7,6 +7,7 @@ import { renderableImage } from './images.ts';
 import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
+import { reportButton } from './reports.ts';
 
 const MAX_INLINE_TEXT = 1024 * 1024;
 
@@ -184,6 +185,7 @@ export class PublicationRenderer {
     body.append(h('p', { className: 'abstract', text: m.abstract }));
     if (m.keywords?.length) body.append(h('p', { className: 'keywords', text: m.keywords.join(' · ') }));
     if (this.options.mode === 'reader') {
+      body.append(reportButton(this.view.id));
       return h('section', { className: 'metadata', attrs: { 'aria-label': 'Verified metadata (sci.json)' } }, body);
     }
     const details = h('details', { className: 'metadata' }, h('summary', { text: 'Verified metadata (sci.json)' }), body);

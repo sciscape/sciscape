@@ -190,7 +190,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort): SafeHtml {
 <div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span></div>
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
-<div class="pub-meta"><time datetime="${isoTime(row.accepted_at)}" title="Catalog admission time">${formatTime(row.accepted_at)}</time>${signerLink(x)}${accountBadges(statuses)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}</div>
+<div class="pub-meta"><time datetime="${isoTime(row.accepted_at)}" title="Catalog admission time">${formatTime(row.accepted_at)}</time>${signerLink(x)}${accountBadges(statuses)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<button type="button" class="report-link" data-report-id="${id}">Report</button></div>
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
 ${categoryLinks(asCategories(row.categories))}
 </div>
