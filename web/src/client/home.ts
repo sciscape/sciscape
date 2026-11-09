@@ -6,6 +6,7 @@ import { openPublication } from '@sci/core';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
 import { renderableImage } from './images.ts';
 import { readerFetch } from './model.ts';
+import { wireReportButtons } from './reports.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_CONCURRENT_PREVIEWS = 3;
@@ -165,6 +166,7 @@ function observePreviews(root: ParentNode): void {
 
 function enhanceRows(root: ParentNode): void {
   localizeTimes(root);
+  wireReportButtons(root);
   for (const summary of Array.from(root.querySelectorAll<HTMLElement>('.pub .summary'))) enhanceAbstract(summary);
   observePreviews(root);
 }

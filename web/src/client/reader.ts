@@ -22,6 +22,7 @@ import {
   type TimestampCheck,
   verifyTimestamps,
 } from './online.ts';
+import { wireReportButtons } from './reports.ts';
 import { localizeTimes } from './time.ts';
 import { PublicationRenderer } from './view.ts';
 
@@ -379,6 +380,7 @@ export function readerParams(search: string): { sha: string | null; archives: st
 
 export function startReader(): void {
   localizeTimes(document);
+  wireReportButtons(document);
   const app = document.getElementById('reader-app');
   if (!app) return;
   const mode = app.dataset.sciMode === 'publication' ? 'publication' : 'reader';

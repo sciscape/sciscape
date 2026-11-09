@@ -325,7 +325,7 @@ ${categoryLinks(categories)}
 <h1>${title}</h1>
 <p class="abstract">${abstract}</p>
 ${keywords.length ? html`<p class="keywords">${keywords.join(' · ')}</p>` : ''}
-<div class="dates"><span>Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></span><span>${plural(incomingCount, 'citing publication', 'citing publications')}</span></div>
+<div class="dates"><span>Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></span><span>${plural(incomingCount, 'citing publication', 'citing publications')}</span><button type="button" class="report-link" data-report-id="${id}">Report</button></div>
 </div>
 <div class="layout reader-layout">
 <section>
