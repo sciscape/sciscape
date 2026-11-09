@@ -41,13 +41,22 @@ describe('service discovery', () => {
     expect(Object.keys(d)).toHaveLength(15);
   });
 
-  it('serves policy JSON and HTML docs with CORS', async () => {
+  it('serves readable HTML policy and docs with CORS', async () => {
     const h = new Harness();
     const policy = await h.call('/api/policy');
     expectCors(policy);
-    const p = (await policy.json()) as { admission: { accepted_publications: string }; timestamps: { max_proofs_per_signature: number } };
-    expect(p.admission.accepted_publications).toBe('baseline');
-    expect(p.timestamps.max_proofs_per_signature).toBe(4);
+    expect(policy.status).toBe(200);
+    expect(policy.headers.get('Content-Type')).toContain('text/html');
+    expect(policy.headers.get('Content-Security-Policy')).toContain("style-src 'self'");
+    const p = await policy.text();
+    expect(p).toContain('<h1>Admission policy</h1>');
+    expect(p).toContain('baseline publications');
+    expect(p).toContain('At most 4 proofs');
+    expect(p).toContain('rel="stylesheet" href="/assets/style.css?v=');
+    expect(p).not.toContain('<script');
+    const head = await h.call('/api/policy', { method: 'HEAD' });
+    expect(head.headers.get('Content-Type')).toContain('text/html');
+    expect(await head.text()).toBe('');
     const docs = await h.call('/api/docs');
     expect(docs.status).toBe(200);
     expect(docs.headers.get('Access-Control-Allow-Origin')).toBe('*');

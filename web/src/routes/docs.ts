@@ -21,7 +21,7 @@ function routeDocs(origin: string): RouteDoc[] {
     {
       method: 'GET',
       path: '/api/policy',
-      summary: 'Admission policy, quotas, source restrictions, proof limits, and timestamp trust policy (JSON).',
+      summary: 'Admission policy, quotas, source restrictions, proof limits, and timestamp trust policy (HTML).',
       details: html``,
     },
     {

@@ -1,9 +1,18 @@
 /** Public API routes: descriptor, policy, lookups, catalog proxy, submission forwarding. */
 import type { Config, Deps } from '../env.ts';
-import { apiHeaders, jsonError, jsonResponse, methodNotAllowed, optionsResponse, serviceUnavailable } from '../http.ts';
+import {
+  apiHeaders,
+  htmlResponse,
+  jsonError,
+  jsonResponse,
+  methodNotAllowed,
+  optionsResponse,
+  serviceUnavailable,
+  setCors,
+} from '../http.ts';
 import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
 import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
-import { policyDocument } from './policy.ts';
+import { policyPage } from './policy.ts';
 
 const READ = ['GET', 'HEAD'] as const;
 
@@ -38,8 +47,12 @@ export function descriptorRoute(request: Request, origin: string): Response {
   return readOnly(request) ?? jsonResponse(indexDescriptor(origin), 200, 'public, max-age=300');
 }
 
-export function policyRoute(request: Request, origin: string): Response {
-  return readOnly(request) ?? jsonResponse(policyDocument(origin), 200, 'public, max-age=300');
+export function policyRoute(request: Request, origin: string, assetVersion: string): Response {
+  const early = readOnly(request);
+  if (early) return early;
+  const response = htmlResponse(policyPage(origin, assetVersion), { cacheControl: 'public, max-age=300' });
+  setCors(response.headers);
+  return response;
 }
 
 /** `/api/catalog/{view}`: GET/HEAD forwarded with a forced profile; preflight answered here. */

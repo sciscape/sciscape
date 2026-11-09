@@ -1,98 +1,78 @@
 /** `GET /api/policy`: Sciscape admission policy (SCI protocol §6.9). */
+import { html } from '../html/html.ts';
+import { PROTOCOL_URL, page } from '../html/layout.ts';
 import { MAX_SUBMIT_BODY_BYTES } from '../supabase.ts';
 
 export const POLICY_VERSION = '2026-11-07';
-const PROTOCOL = 'https://github.com/azaho/sci-dev/blob/main/protocol/README.md';
 
-export function policyDocument(origin: string): Record<string, unknown> {
-  return {
-    schema: 'sciscape-policy/0.1',
-    policy_version: POLICY_VERSION,
-    protocol: { version: '0.1', url: PROTOCOL },
-    docs_url: `${origin}/api/docs`,
-    admission: {
-      accepted_publications: 'baseline',
-      baseline_definition: `${PROTOCOL}#21-baseline-publications`,
-      limits: 'SCI protocol §2.1 baseline limits; no smaller per-publication limits are imposed.',
-      licenses: 'Baseline publications under the approved SCI baseline license (SCI protocol §2.1).',
-      verification: [
-        'Complete bundle checks (SCI protocol §6.4) for each new descriptor, using that descriptor’s routes and the requested ID.',
-        'Account hints are verified under SCI protocol §6.6; verified associations already known for the signing key are reused.',
-      ],
-      catalog_admission: {
-        requires: 'current_qualifying_association',
-        qualifying_associations: [
-          {
-            rule: 'registrable_domain',
-            account_type: 'domain',
-            description:
-              'account.id equals its registrable domain: one label above the public suffix, using only the ICANN section of the Public Suffix List (the PRIVATE section is ignored). Redirects during claim retrieval are rejected.',
-            public_suffix_list: 'https://publicsuffix.org/list/public_suffix_list.dat',
-          },
-        ],
-        without_qualifying_association: {
-          status: 'locations_recorded',
-          reason: 'no_qualifying_association',
-          effect:
-            'Verified locations are registered for ID lookup and reader access; the publication does not enter the searchable catalog. Resubmit after establishing a qualifying association.',
-        },
-        revoked_key: {
-          status: 'locations_recorded',
-          reason: 'revoked_key',
-          effect: 'Revocation permits location registration but prevents new catalog admission (SCI protocol §5.3).',
-        },
-        evidence: 'Admission-time association evidence is retained; later claim expiry does not remove catalog entries.',
-        accepted_at: 'Set once from the service clock at first catalog admission.',
-      },
-      authenticated_submitter_identity: false,
-    },
-    moderation: {
-      targets: ['publication', 'key', 'account', 'domain_pattern', 'source', 'source_host', 'requester'],
-      domain_pattern: '*.<domain> matches every subdomain depth, excluding <domain> itself.',
-      effects: {
-        publication_pages: 410,
-        source_lookup: 'no descriptors',
-        catalog: 'excluded from views, search, citation counts, rankings, totals, and sitemaps',
-        revocation_lookup: 'not suppressed',
-      },
-      association_basis: 'Retained verified association history; unsigned hints never create associations or signer blocks.',
-      notes: 'Blocks remain distinct from key revocation; claim expiry, removal, or revocation never clears a block.',
-    },
-    quotas: {
-      publication_submissions: { per_client_ip: 1, per_seconds: 1, enforced: 'before verification' },
-      reports: { per_client_ip: 1, per_seconds: 10 },
-      verification: { concurrent_verifiers_per_publication: 1, lock_seconds: 180, busy_status: 429 },
-      max_request_body_bytes: MAX_SUBMIT_BODY_BYTES,
-      catalog: { max_rows_per_response: 1000, pagination: 'keyset; see docs' },
-      client_ip_source: 'Cloudflare CF-Connecting-IP; caller-supplied forwarding headers are ignored.',
-    },
-    sources: {
-      descriptor_schemes: ['https'],
-      outbound_restrictions:
-        'Private, loopback, link-local, and metadata-service destinations are refused, including after redirects and DNS rebinding. Service credentials are never sent to external hosts.',
-      blocked_sources: 'Exact descriptor URLs and source hosts (including *.host patterns) may be blocked by operators.',
-      source_loss:
-        'Sources known to serve missing or invalid content are omitted from lookup; source loss does not remove catalog entries.',
-      rechecks: 'Mirror-failure reports schedule a server recheck; a report alone never disables a location.',
-    },
-    timestamps: {
-      acquisition: 'Durable job after catalog admission (SCI protocol §6.5); failures never block or reverse admission.',
-      authority: {
-        url: 'https://freetsa.org/tsr',
-        ca_certificate_url: 'https://freetsa.org/files/cacert.pem',
-        min_request_interval_ms: 1000,
-        usage_policy: 'https://www.freetsa.org/freetsa.html',
-      },
-      trust_anchors: ['https://freetsa.org/files/cacert.pem'],
-      verification: 'Every retained proof passes SCI protocol §6.8 under this trust policy.',
-      max_proofs_per_signature: 4,
-      retry: 'Exponential backoff from 30 s, capped at 6 h, up to 20 attempts.',
-      submissions: `${origin}/api/submit/timestamp accepts proofs for admitted publications only.`,
-    },
-    retention: {
-      stored:
-        'ID, signer key, descriptors, check times, policy version, and status for every registered publication; manifest, signature, sci.json, admission claims, and timestamp proofs for catalog entries.',
-      not_stored: 'Publication bundles, README copies, and other publication files.',
-    },
-  };
+export function policyPage(origin: string, assetVersion: string): string {
+  return page({
+    title: 'Admission policy · Sciscape',
+    description: 'Sciscape admission requirements, quotas, source restrictions, and timestamp trust policy.',
+    canonical: `${origin}/api/policy`,
+    page: 'docs',
+    assetVersion,
+    body: html`<article id="content" class="docs">
+<h1>Admission policy</h1>
+<p>Policy version ${POLICY_VERSION}. Implements <a href="${PROTOCOL_URL}">SCI protocol 0.1</a>. See the <a href="/api/docs">API reference</a> for endpoints and request formats.</p>
+
+<section id="admission">
+<h2>Publication admission</h2>
+<p>Sciscape accepts <a href="${PROTOCOL_URL}#21-baseline-publications">baseline publications</a> under the approved SCI baseline license. SCI protocol §2.1 baseline limits apply; no smaller per-publication limits are imposed. Submitters do not need an authenticated identity.</p>
+<p>Each new descriptor undergoes complete bundle checks (SCI protocol §6.4), using that descriptor’s routes and the requested publication ID. Account hints are verified under §6.6; verified associations already known for the signing key are reused.</p>
+<h3>Searchable catalog</h3>
+<p>Catalog admission requires a current verified domain association where <code>account.id</code> equals its registrable domain: one label above the public suffix. Only the ICANN section of the <a href="https://publicsuffix.org/list/public_suffix_list.dat">Public Suffix List</a> is used; the PRIVATE section is ignored. Redirects during claim retrieval are rejected.</p>
+<ul>
+<li>Without a qualifying association, verified locations are registered for ID lookup and reader access, but the publication does not enter the searchable catalog. The response has status <code>locations_recorded</code> and reason <code>no_qualifying_association</code>. Resubmit after establishing a qualifying association.</li>
+<li>A revoked signing key permits location registration but prevents new catalog admission (SCI protocol §5.3). The response has status <code>locations_recorded</code> and reason <code>revoked_key</code>.</li>
+</ul>
+<p>Admission-time association evidence is retained; later claim expiry does not remove catalog entries. <code>accepted_at</code> is set once from the service clock at first catalog admission.</p>
+</section>
+
+<section id="moderation">
+<h2>Moderation</h2>
+<p>Operators may block a publication, key, account, domain pattern, source, source host, or requester. A pattern such as <code>*.example.org</code> matches every subdomain depth, excluding <code>example.org</code> itself.</p>
+<p>Blocked publication pages return HTTP <code>410</code>; source lookup returns no descriptors. Blocked publications are excluded from catalog views, search, citation counts, rankings, totals, and sitemaps. Revocation lookup is not suppressed.</p>
+<p>Associations are based on retained verified history. Unsigned hints never create associations or signer blocks. Blocks remain distinct from key revocation: claim expiry, removal, or revocation never clears a block.</p>
+</section>
+
+<section id="quotas">
+<h2>Quotas</h2>
+<ul>
+<li>Publication submissions: 1 per client IP per second, enforced before verification.</li>
+<li>Reports: 1 per client IP per 10 seconds.</li>
+<li>Verification: 1 concurrent verifier per publication, with a 180-second lock. A busy verifier returns HTTP <code>429</code>.</li>
+<li>Maximum request body: ${MAX_SUBMIT_BODY_BYTES} bytes.</li>
+<li>Catalog responses: at most 1,000 rows, with <a href="/api/docs">keyset pagination</a>.</li>
+</ul>
+<p>Client IPs come from Cloudflare’s <code>CF-Connecting-IP</code> header. Caller-supplied forwarding headers are ignored.</p>
+</section>
+
+<section id="sources">
+<h2>Sources</h2>
+<p>Descriptors must use HTTPS. Private, loopback, link-local, and metadata-service destinations are refused, including after redirects and DNS rebinding. Service credentials are never sent to external hosts.</p>
+<p>Operators may block exact descriptor URLs and source hosts, including wildcard host patterns. Sources known to serve missing or invalid content are omitted from lookup; source loss does not remove catalog entries.</p>
+<p>Mirror-failure reports schedule a server recheck. A report alone never disables a location.</p>
+</section>
+
+<section id="timestamps">
+<h2>Timestamps and trust</h2>
+<p>Timestamp acquisition runs as a durable job after catalog admission (SCI protocol §6.5). Failures never block or reverse admission.</p>
+<ul>
+<li>Authority: <a href="https://freetsa.org/tsr">FreeTSA</a>, with a minimum request interval of 1,000 ms. See its <a href="https://www.freetsa.org/freetsa.html">usage policy</a>.</li>
+<li>Trust anchor: <a href="https://freetsa.org/files/cacert.pem">FreeTSA CA certificate</a>.</li>
+<li>Every retained proof passes SCI protocol §6.8 under this trust policy.</li>
+<li>At most 4 proofs are retained per signature.</li>
+<li>Retries use exponential backoff from 30 seconds, capped at 6 hours, up to 20 attempts.</li>
+</ul>
+<p><code>${origin}/api/submit/timestamp</code> accepts proofs for admitted publications only.</p>
+</section>
+
+<section id="retention">
+<h2>What Sciscape stores</h2>
+<p>For every registered publication: ID, signer key, descriptors, check times, policy version, and status. For catalog entries, Sciscape also stores the manifest, signature, <code>sci.json</code>, admission claims, and timestamp proofs.</p>
+<p>Sciscape does not store publication bundles, README copies, or other publication files.</p>
+</section>
+</article>`,
+  });
 }
