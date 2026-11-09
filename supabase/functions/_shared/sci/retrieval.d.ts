@@ -12,7 +12,7 @@ import { type ArchiveDescriptor, type IndexDescriptor } from './descriptors.ts';
 import { type CheckResult, type SciIssue } from './errors.ts';
 import { type Manifest } from './manifest.ts';
 import { type Metadata } from './metadata.ts';
-import type { ByteSource } from './source.ts';
+import { type ByteSource } from './source.ts';
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export interface RetrievalOptions {
     /** `fetch` implementation (default `globalThis.fetch`). Inject to enforce outbound policy or mock. */

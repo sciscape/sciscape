@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/azaho/sci-dev",
   "path": "typescript",
-  "commit": "e31745c09d7bda3c29b34058b6241f92a460d813",
-  "bundle_sha256": "948e810be6bd33c48c0d4821677755ca877abbb1f998fcf33345d1b49b3c8e1a"
+  "commit": "53c5f27212995a7aa98d07a981170fcc8aca126b",
+  "bundle_sha256": "a1c57b17834e28dd137bc147b6bba1847236513b2b664b4a1a0b01e840ca03f5"
 }
