@@ -31,6 +31,10 @@ cloud deploys while either workflow is active. Terraform also locks remote state
 
 ## Credentials and GitHub configuration
 
+The [credential register](credentials.md) records purposes, permissions, storage,
+expiry, and rotation steps without recording token values. The owner can create
+tokens and paste them directly into GitHub; the agent checks names, not values.
+
 Create the GitHub environment **production**. All secrets stay in that environment
 and the operator's secret store, never in Git. Restrict environment deployment
 branches to `main` where the GitHub plan supports it. Workflow guards enforce
@@ -83,14 +87,10 @@ special password characters. Do not use the transaction pooler for cron setup.
    Obtain its anon key and session-pooler connection URL from Supabase and set
    the remaining environment secrets. Do not reuse the existing SCI project's
    URL or keys.
-5. For the first code upload, use the local script from a clean checkout of
-   tested main (Node 22, `npm ci` in `web`, Supabase CLI 3.0.0, Python 3, psql).
-   Put the keys listed in [ops/README.md](../ops/README.md) in a mode-600 file
-   outside the repository, then run:
-
-   ```sh
-   ops/deploy/deploy.sh production migrations functions cron worker --yes
-   ```
+5. Run **Deploy**, with **bootstrap enabled**. This forces a full code upload,
+   without public smoke checks while DNS is unattached. No local secrets file is
+   needed. The run summary explains the next step; this upload is not treated as
+   a successfully verified release by incremental deployment selection.
 
    The deploy script derives `SUPABASE_URL` from the project reference and uploads
    Worker secrets with the code, including on its first deployment. Functions
@@ -98,7 +98,7 @@ special password characters. Do not use the transaction pooler for cron setup.
 6. Run **Infrastructure → plan**, then **apply**, with **Attach sciscape.io on**.
    The existing Worker can now receive the custom domain. No workers.dev domain
    is enabled. Retain `attach_domains=true` in any local Terraform configuration.
-7. Run **Deploy → all** to establish the first CI release and check HTTPS,
+7. Run **Deploy → all**, with **bootstrap disabled**, to establish the first CI release and check HTTPS,
    the actual deployed commit, database reads, discovery, home, and reader.
    Exercise one real publication submission and its reader manually before
    announcing launch; the read-only smoke check does not prove every write flow.

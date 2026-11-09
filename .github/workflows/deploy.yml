@@ -13,6 +13,10 @@ on:
         type: choice
         options: [auto, all]
         default: auto
+      bootstrap:
+        description: First upload before DNS attachment (skip public smoke checks)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,10 +57,12 @@ jobs:
         id: scope
         env:
           REQUESTED_TARGET: ${{ inputs.target || 'auto' }}
+          BOOTSTRAP: ${{ inputs.bootstrap || false }}
         run: |
           previous=$(python3 ops/deploy/previous-release.py)
           target="$REQUESTED_TARGET"
           if [ "$target" = auto ]; then target=$(ops/deploy/select-target.sh "$previous" "$RELEASE_SHA"); fi
+          if [ "$BOOTSTRAP" = true ]; then target=all; fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "Release scope: $target" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -93,6 +99,9 @@ jobs:
           else
             ops/deploy/deploy.sh production worker --from-env --yes
           fi
+      - name: Bootstrap next step
+        if: inputs.bootstrap
+        run: echo 'Initial upload only. Attach the domain with Infrastructure, then run Deploy again with bootstrap disabled to verify the public release.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check the deployed release
-        if: steps.scope.outputs.target != 'none'
+        if: steps.scope.outputs.target != 'none' && !inputs.bootstrap
         run: python3 ops/deploy/smoke.py https://sciscape.io "$RELEASE_SHA"

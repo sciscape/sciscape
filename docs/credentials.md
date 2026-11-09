@@ -1,0 +1,109 @@
+# Sciscape credential register
+
+**Never put credential values here, in Git, in chat, or in screenshots.** This is
+an inventory of names and responsibilities, not a password store. The owner
+creates/copies each token directly into GitHub. Keep a recovery copy in the
+owner's password manager if desired; GitHub secrets cannot be read back.
+
+## Where to put them
+
+[GitHub → sciscape → production environment](https://github.com/azaho/sciscape/settings/environments/26663340412/edit)
+→ **Environment secrets → Add environment secret**. Use the exact name below.
+The environment allows deployments from `main` only. Its account, zone, and
+organization IDs are already configured as non-secret variables.
+
+## Tokens
+
+| Provider label | GitHub secret | What it does | Scope / expiry | Status |
+| --- | --- | --- | --- | --- |
+| Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (temporary value) | Creates the separate Supabase project and configures it | SCI organization; 7 days from creation | Owner created and saved in GitHub on 2026-11-08 (Pacific); 7-day expiry selected |
+| Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` (replaces bootstrap value) | Ongoing Terraform updates and Edge Function deployments | Only the new Sciscape project; choose a longer lifetime and record its actual expiry below | Create after project exists |
+| Sciscape production Cloudflare | `CLOUDFLARE_API_TOKEN` | Uploads Worker/assets/secrets, attaches its domain, manages Terraform-owned DNS and checkpoint bucket | Selected Cloudflare account for Workers/R2; only sciscape.io for zone permissions | Not created |
+| Sciscape production Terraform state | `R2_STATE_ACCESS_KEY_ID` + `R2_STATE_SECRET_ACCESS_KEY` | Reads/writes Terraform state and its lock file | Object Read & Write on **sciscape-tfstate-production only** | Not created |
+
+Record exact expiry dates from each provider after creation. Update this table after each token is
+saved. “7 days” applies only to the broader bootstrap token: replace it with the
+project-only token before expiry. Do not leave an organization-wide bootstrap
+token as the permanent deployment credential.
+
+### Supabase permissions
+
+The prepared bootstrap token is scoped to **SCI**, with:
+
+| Permission shown in Supabase | Level | Why |
+| --- | --- | --- |
+| Organization Projects | Read-write | Create `sciscape-production` |
+| Project Settings | Read-write | Terraform project metadata and required Auth configuration permission |
+| API Keys | Read | Terraform reads whether legacy keys are enabled; no API-key secret values |
+| Auth Config | Read-write | Disable signups for this service |
+| Data API Config | Read-write | Expose only the intended PostgREST schemas |
+| Edge Functions | Read-write | Deploy the six backend functions |
+| Edge Function Secrets | Read-write | Configure gateway/cron secrets |
+| Add-ons | Read | Terraform reads compute size |
+
+**API Key Secrets is None.** Add-ons write access is not needed to create Micro:
+the pinned provider supplies the desired compute size in project creation.
+Changing compute size later needs Add-ons Read-write; grant it explicitly only
+when that change is wanted. Other permissions remain None.
+
+After creation, prepare the ongoing token with resource access **Project → SCI
+→ sciscape-production**, retaining the project permissions above and omitting
+Organization Projects. The CLI may request an additional project-specific read
+permission for connection/branch discovery; inspect the actual error before
+adding one. Database migrations authenticate with the database password, not a
+PAT database-write grant. Retrieve the public anon key in the dashboard manually.
+
+[Supabase token settings](https://supabase.com/dashboard/account/tokens) ·
+[Official scope documentation](https://supabase.com/docs/guides/platform/personal-access-tokens)
+
+### Cloudflare permissions
+
+Prepare a token limited to the account containing sciscape.io:
+
+- Account: **Workers Scripts Edit**, **Workers R2 Storage Edit**,
+  **Account Settings Read**.
+- Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**.
+
+Workers and R2 permissions are account-wide, not scoped to one Worker. Zone
+permissions must not include the other domains. The R2 **state object** token is
+separate and restricted to the state bucket. Do not use the Global API Key.
+
+[Cloudflare token settings](https://dash.cloudflare.com/profile/api-tokens)
+
+## Other secrets (not deployment API tokens)
+
+| GitHub secret | Purpose | Also used/stored in |
+| --- | --- | --- |
+| `SUPABASE_DB_PASSWORD` | Initial and current Postgres administrator password | Supabase database; Terraform state contains initial creation value |
+| `DATABASE_URL` | Password-bearing session-pooler connection URL, with `sslmode=require` | Cron installation from CI; use the **new** project, port 5432 |
+| `SUPABASE_ANON_KEY` | Public client key for read-only catalog access; not the service-role key | Cloudflare Worker binding |
+| `SCISCAPE_GATEWAY_SECRET` | Authenticates Worker → Supabase Edge Functions | Same value in Worker and Supabase function secrets; Terraform state |
+| `SCISCAPE_CRON_SECRET` | Authenticates database cron → Supabase Edge Functions | Same value in functions and database Vault; Terraform state |
+
+Use independent random values for password, gateway, and cron. The browser
+reader never receives the gateway or cron secret. R2 state is private because
+it contains sensitive Terraform resource values, including these shared secrets.
+
+## Replace or remove a credential
+
+- **Supabase PAT:** create its replacement with the same intended project scope,
+  update `SUPABASE_ACCESS_TOKEN` in production, verify an Infrastructure plan and
+  full Deploy, then revoke the old token. This does not require rotating the
+  database password or the gateway/cron secrets.
+- **Cloudflare API token:** replace `CLOUDFLARE_API_TOKEN`, verify plan and Deploy,
+  then revoke the old token. Revocation alone stops deployments, not the website.
+- **R2 state credentials:** replace both `R2_STATE_*` secrets, verify an
+  Infrastructure plan can read/lock state, then revoke the old pair. Do not delete
+  the state bucket. Losing state access blocks Terraform management.
+- **Database password:** change it in Supabase, update both `SUPABASE_DB_PASSWORD`
+  and the encoded password in `DATABASE_URL`. API-token rotation is unrelated.
+- **Gateway/cron secret:** update the matching GitHub secret, apply Infrastructure
+  to update function secrets, then run Deploy `all` to update the Worker/Vault.
+  Coordinate this sequence because requests/jobs may fail during the mismatch.
+- **Anon key:** update `SUPABASE_ANON_KEY` and deploy the Worker after changing it
+  in Supabase. Never substitute the service-role key.
+
+Record creation date, exact expiry, last successful rotation, and revocation
+status here after changes. Expired API tokens stop future deployment jobs; they
+normally do not stop already-running Workers/functions. Shared-secret or database
+password mismatches can affect live requests, so test those changes promptly.
