@@ -293,16 +293,25 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := clock_timestamp();
+  v_now timestamptz;
+  v_expires timestamptz;
   v_ttl integer := coalesce(p_ttl_seconds, (sciscape_private.setting('submissions') ->> 'verification_lock_seconds')::integer, 5);
 begin
   if v_ttl not between 1 and 900 then
     raise exception using errcode = '22023', message = 'lock ttl must be 1..900 seconds';
   end if;
+  select l.expires_at into v_expires
+    from sciscape_private.verification_locks l
+   where l.publication_id = p_id and l.owner_token = p_owner_token
+   for update;
+  -- Check time after any row-lock wait, not before it: an expired owner must
+  -- not revive a lease merely because its renewal was queued before expiry.
+  v_now := clock_timestamp();
+  if v_expires is null or v_expires <= v_now then return false; end if;
   update sciscape_private.verification_locks l
      set expires_at = v_now + make_interval(secs => v_ttl)
-   where l.publication_id = p_id and l.owner_token = p_owner_token and l.expires_at > v_now;
-  return found;
+   where l.publication_id = p_id and l.owner_token = p_owner_token;
+  return true;
 end
 $$;
 

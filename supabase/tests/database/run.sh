@@ -92,6 +92,19 @@ else
   fail "revocation/admission serialization: got '${result}'"
 fi
 
+# A renewal queued before expiry must recheck time after obtaining the row lock.
+lease_token="$(psql_q "${db}" -At -c "select sciscape_private.acquire_verification_lock(repeat('a', 64), 2) ->> 'owner_token'")"
+psql_q "${db}" -c "begin; select 1 from sciscape_private.verification_locks where publication_id = repeat('a', 64) for update; select pg_sleep(3); commit;" >/dev/null &
+holder=$!
+sleep 0.25
+result="$(psql_q "${db}" -At -c "select sciscape_private.renew_verification_lock(repeat('a', 64), '${lease_token}'::uuid, 2)")"
+wait "${holder}"
+if [[ "${result}" == "f" ]]; then
+  pass "queued renewal cannot resurrect an expired lease"
+else
+  fail "queued renewal revived expired ownership: got '${result}'"
+fi
+
 echo "== scenario coverage"
 missing="$(python3 -I - "${here}/fixtures/scenarios.json" "${here}/sql/020_scenarios.sql" <<'PY'
 import json, sys
