@@ -38,6 +38,22 @@ describe('/reader', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
+  it.each(['longshelf.azaho.org', 'https://longshelf.azaho.org/', 'github.com/lab/archive', 'hf.co/datasets/lab/archive'])(
+    'accepts shorthand archive %s',
+    async (input) => {
+      const h = new Harness();
+      h.sb.rpc.publication_page_state = () => ({ body: { state: 'unknown' } });
+      expect((await h.call(`/reader?sha=${ID_A}&archive=${encodeURIComponent(input)}`)).status).toBe(200);
+    },
+  );
+
+  it('rejects duplicate archives expressed in different forms', async () => {
+    const h = new Harness();
+    const res = await h.call(`/reader?sha=${ID_A}&archive=longshelf.azaho.org&archive=https://longshelf.azaho.org/`);
+    expect(res.status).toBe(400);
+    expect(h.sb.requests).toHaveLength(0);
+  });
+
   it('checks publication blocks, including for explicit archives', async () => {
     const h = new Harness();
     const states: Record<string, string> = { [ID_A]: 'blocked' };

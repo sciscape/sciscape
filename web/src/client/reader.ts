@@ -7,7 +7,7 @@
  * unless the user explicitly asks for online checks.
  */
 import type { Account, FetchLike, IndexDescriptor } from '@sci/core';
-import { checkArchiveUrl, DIGEST_RE, MAX_READER_ARCHIVES } from '../shared/ids.ts';
+import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
 import { button, errorMessage, h } from './dom.ts';
 import { openRemote, readerFetch, remoteView, type SourceFailure, type VerifiedView, verifyLocalZip } from './model.ts';
 import {
@@ -71,7 +71,7 @@ export class Reader {
   }
 
   /** Local ZIP input and the online form. */
-  showInputs(expectedId: string | null, heading = 'Read another way'): void {
+  showInputs(expectedId: string | null, heading = 'Read another way', archiveInput = ''): void {
     this.inputs.replaceChildren();
     const file = h('input', { attrs: { type: 'file', accept: '.zip,application/zip', id: 'local-zip' } });
     const expected = h('input', {
@@ -122,12 +122,13 @@ export class Reader {
     const archive = h('input', {
       attrs: {
         name: 'archive',
-        type: 'url',
+        type: 'text',
         id: 'online-archive',
-        placeholder: 'https://…/sci/archive.json (optional)',
-        pattern: 'https://.*',
+        placeholder: 'Domain, GitHub / Hugging Face repository, or descriptor URL',
+        spellcheck: 'false',
       },
     });
+    archive.value = archiveInput;
     const onlineForm = h(
       'form',
       { className: 'online-form', attrs: { method: 'get', action: '/reader' } },
@@ -135,22 +136,23 @@ export class Reader {
       h('p', { className: 'small', text: 'Leave the archive empty to use Sciscape’s source lookup.' }),
       h('label', { text: 'Publication ID', attrs: { for: 'online-sha' } }),
       shaInput,
-      h('label', { text: 'Archive descriptor URL', attrs: { for: 'online-archive' } }),
+      h('label', { text: 'Archive domain, repository, or descriptor URL', attrs: { for: 'online-archive' } }),
       archive,
       h('button', { text: 'Open', attrs: { type: 'submit' } }),
     );
     onlineForm.addEventListener('submit', (event) => {
       // Drop an empty archive field so the URL stays within the reader parameter rules.
       if (!archive.value.trim()) archive.removeAttribute('name');
-      if (archive.value.trim() && checkArchiveUrl(archive.value.trim()) === null) {
+      else archive.setAttribute('name', 'archive');
+      if (archive.value.trim() && resolveArchiveInput(archive.value) === null) {
         event.preventDefault();
-        this.setStatus('Archive URLs must be absolute HTTPS URLs.', 'problem');
+        this.setStatus('Enter an archive domain, GitHub or Hugging Face repository, or HTTPS descriptor URL.', 'problem');
       }
     });
     this.inputs.append(
       h(
         'details',
-        { attrs: heading === 'Open a publication' ? { open: '' } : {} },
+        { attrs: heading === 'Open a publication' || archiveInput ? { open: '' } : {} },
         h('summary', { text: heading }),
         h('div', { className: 'input-grid' }, localForm, onlineForm),
       ),
@@ -211,15 +213,21 @@ export class Reader {
     let descriptors: readonly string[];
     this.setStatus(explicit ? 'Fetching from the supplied archive…' : 'Looking up sources…');
     try {
-      descriptors = explicit ? archives : await lookupSources(await this.getIndex(), id, this.ctx.fetch);
+      descriptors = explicit
+        ? archives.map((input) => {
+            const descriptor = resolveArchiveInput(input);
+            if (descriptor === null) throw new Error('Enter an archive domain, repository, or HTTPS descriptor URL.');
+            return descriptor;
+          })
+        : await lookupSources(await this.getIndex(), id, this.ctx.fetch);
     } catch (error) {
       this.setStatus(`Source lookup failed: ${errorMessage(error)}`, 'problem');
-      this.showInputs(id);
+      this.showInputs(id, 'Read another way', archives[0] ?? '');
       return;
     }
     if (!descriptors.length) {
       this.setStatus('No known sources for this publication. Supply an archive descriptor or a local ZIP.', 'problem');
-      this.showInputs(id);
+      this.showInputs(id, 'Read another way', archives[0] ?? '');
       return;
     }
     this.setStatus(`Fetching and verifying files from ${descriptors.length === 1 ? 'the source' : `${descriptors.length} sources`}…`);
@@ -227,7 +235,7 @@ export class Reader {
     if (outcome.failures.length) this.feedback.append(this.failurePanel(id, outcome.failures, !explicit));
     if (outcome.kind === 'definitive') {
       this.setStatus(`Publication failed verification (${outcome.issue.outcome}): ${outcome.issue.message}`, 'problem');
-      this.showInputs(id);
+      this.showInputs(id, 'Read another way', archives[0] ?? '');
       return;
     }
     if (outcome.kind === 'failed') {
@@ -235,10 +243,12 @@ export class Reader {
       this.setStatus(
         cors
           ? 'Could not retrieve the publication in the browser. The host may not allow cross-origin access; download the ZIP and open it locally below.'
-          : 'No source provided a verifiable copy of this publication.',
+          : explicit
+            ? 'Could not read from the supplied archive. Check the archive URL below: its descriptor may be missing or invalid, or it may not contain this publication.'
+            : 'No source provided a verifiable copy of this publication.',
         'problem',
       );
-      this.showInputs(id);
+      this.showInputs(id, 'Read another way', archives[0] ?? '');
       return;
     }
     let view: VerifiedView;
@@ -246,7 +256,7 @@ export class Reader {
       view = await remoteView(outcome.publication, outcome.files);
     } catch (error) {
       this.setStatus(`Publication metadata failed verification: ${errorMessage(error)}`, 'problem');
-      this.showInputs(id);
+      this.showInputs(id, 'Read another way', archives[0] ?? '');
       return;
     }
     const renderer = new PublicationRenderer(view, {
@@ -375,7 +385,7 @@ export function readerParams(search: string): { sha: string | null; archives: st
   const sha = params.get('sha');
   const archives = params
     .getAll('archive')
-    .filter((a) => checkArchiveUrl(a) !== null)
+    .filter((a) => resolveArchiveInput(a) !== null)
     .slice(0, MAX_READER_ARCHIVES);
   return { sha: sha && DIGEST_RE.test(sha) ? sha : null, archives };
 }

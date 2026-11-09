@@ -108,6 +108,9 @@ describe('/p/{id} states', () => {
     const body = await res.text();
     expect(body).toContain(`href="/reader?sha=${ID_A}"`);
     expect(body).toContain('action="/reader"');
+    expect(body).toContain('name="archive" type="text"');
+    expect(body).toContain('Archive domain, repository, or descriptor URL');
+    expect(body).not.toContain('pattern="https://.*"');
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
   });
 

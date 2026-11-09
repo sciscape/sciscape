@@ -267,11 +267,13 @@ Serve the reader shell without publication metadata in its HTML. Always send `X-
 | Parameter | Meaning |
 | --- | --- |
 | `sha` | Expected bare publication digest |
-| `archive` | External archive descriptor URL; repeat for alternatives |
+| `archive` | Archive domain, GitHub or Hugging Face repository, or HTTPS descriptor URL; repeat for alternatives |
 
 With no parameters, show local ZIP input and a form for an expected ID and archive descriptor. Require `sha` when `archive` is supplied. Reject malformed IDs, duplicate `sha`, and unsupported query parameters with `400`.
 
-With `sha` alone, use Sciscape lookup. With `archive`, use only those supplied descriptors. Accept absolute HTTPS descriptor URLs.
+With `sha` alone, use Sciscape lookup. With `archive`, use only those supplied archives. Both archive forms and the query parameter accept bare domains and HTTPS origins (resolved to `/.well-known/sci/archive.json`), GitHub repositories (resolved to `https://raw.githubusercontent.com/{owner}/{repo}/main/sci/archive.json`), and Hugging Face repositories (resolved to `{repository}/resolve/main/sci/archive.json`). Repository inputs may omit `https://`, include a trailing slash or `.git`, or use the CLI's SSH forms; `hf.co` is accepted as an alias for `huggingface.co`. Explicit HTTPS descriptor URLs retain their paths and query strings. Reject duplicate archives after resolution.
+
+Discovery is attempted in the browser after form submission or opening a reader link. If an explicit archive cannot be read, show the attempted descriptor URL and an error, and keep the archive input visible and editable so the user can correct it.
 
 For online input, navigate through this route with `sha` before fetching files. Check publication blocks even for explicit archives. Return `410` for blocked IDs and `503` if the block check is unavailable. Unknown IDs with explicit archives remain readable after verification.
 

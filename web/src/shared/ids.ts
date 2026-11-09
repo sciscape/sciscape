@@ -55,13 +55,52 @@ export function checkArchiveUrl(value: string): string | null {
   return value;
 }
 
+/** Resolve a reader archive input to its standard descriptor location (SCI §8.2.1).
+ * Explicit descriptor URLs keep their path, query, and fragment unchanged.
+ * Repository SSH addresses are only shorthand; the reader always fetches over HTTPS.
+ */
+export function resolveArchiveInput(input: string): string | null {
+  let value = input.trim();
+  if (!value || value.length > MAX_URL_LENGTH || /[\s\u0000-\u001f\u007f\\]/.test(value)) return null;
+  value = value.replace(/^git@(github\.com|hf\.co|huggingface\.co):/i, 'https://$1/');
+  value = value.replace(/^ssh:\/\/git@(github\.com|hf\.co|huggingface\.co)\//i, 'https://$1/');
+  if (!/^https:\/\//i.test(value)) {
+    // A bare hostname may include a port and path, but never a scheme or credentials.
+    if (!/^(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::[0-9]+)?(?:[/?#]|$)/i.test(value)) return null;
+    value = `https://${value}`;
+  }
+  if (checkArchiveUrl(value) === null) return null;
+  const url = new URL(value);
+  if (!url.search && !url.hash) {
+    const path = url.pathname.replace(/\/+$/, '');
+    let repository: RegExpExecArray | null = null;
+    if (url.host === 'github.com') {
+      repository = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(path);
+      if (repository) {
+        const repo = repository[2]?.replace(/\.git$/, '');
+        if (!repo || repo === '.' || repo === '..') return null;
+        return checkArchiveUrl(`https://raw.githubusercontent.com/${repository[1]}/${repo}/main/sci/archive.json`);
+      }
+    } else if (url.host === 'huggingface.co' || url.host === 'hf.co') {
+      repository = /^\/(datasets\/|spaces\/)?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/.exec(path);
+      if (repository) {
+        const repo = repository[3]?.replace(/\.git$/, '');
+        if (!repo || repo === '.' || repo === '..') return null;
+        return checkArchiveUrl(`https://huggingface.co/${repository[1] ?? ''}${repository[2]}/${repo}/resolve/main/sci/archive.json`);
+      }
+    }
+    if (path === '') return checkArchiveUrl(`${url.origin}/.well-known/sci/archive.json`);
+  }
+  return value;
+}
+
 /** Build a `/reader` URL. Throws if the inputs violate the reader URL policy. */
 export function readerPath(sha: string, archives: readonly string[] = []): string {
   if (!isDigest(sha)) throw new Error('invalid publication id');
   const params = new URLSearchParams();
   params.set('sha', sha);
   for (const archive of archives) {
-    if (checkArchiveUrl(archive) === null) throw new Error('invalid archive URL');
+    if (resolveArchiveInput(archive) === null) throw new Error('invalid archive URL');
     params.append('archive', archive);
   }
   return `/reader?${params.toString()}`;
