@@ -9,6 +9,7 @@ import {
   jsonResponse,
   methodNotAllowed,
   optionsResponse,
+  redirect,
   serviceUnavailable,
   setCors,
   textResponse,
@@ -66,6 +67,13 @@ async function notFound(request: Request, env: Env): Promise<Response> {
 
 async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
+  // Canonicalize the production alias before routing or contacting the backend.
+  if (url.hostname === 'www.sciscape.io') {
+    url.protocol = 'https:';
+    url.hostname = 'sciscape.io';
+    url.port = '';
+    return redirect(url.href, 308);
+  }
   const path = url.pathname;
   let configCache: Config | null = null;
   const config = (): Config => {

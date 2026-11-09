@@ -5,6 +5,12 @@ project** (`sciscape-production`) in the existing SCI organization. No test
 project is needed for the initial launch. SQL, function, and browser checks run
 in GitHub Actions without a paid staging project.
 
+Terraform attaches both `sciscape.io` and `www.sciscape.io` to the production
+Worker. The Worker permanently redirects `www` to HTTPS on `sciscape.io` with
+status 308, preserving the path, query string, and request method. All paths,
+including static assets, run through the Worker before asset lookup so the
+alias behaves consistently. Deploy the Worker before applying a new alias.
+
 ## Routine changes
 
 - **UI:** PR → Checks → merge → Checks on main → Deploy → release smoke checks.
@@ -14,7 +20,7 @@ in GitHub Actions without a paid staging project.
   previous code; a multi-service release is not atomic.
 - **Infrastructure:** PR → merge → manually run Infrastructure with `plan`,
   inspect the plan, then run `apply` for that same main commit. Apply makes a
-  fresh plan, so inspect its output as well. Keep “Attach sciscape.io” enabled
+  fresh plan, so inspect its output as well. Keep “Attach sciscape.io and www.sciscape.io” enabled
   after bootstrap. The database and checkpoint bucket cannot be destroyed by
   Terraform without removing their protection in code.
 

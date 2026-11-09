@@ -12,7 +12,7 @@ on:
       attach_domains:
         type: boolean
         default: true
-        description: Attach sciscape.io (disable only for the initial project bootstrap)
+        description: Attach sciscape.io and www.sciscape.io (disable only for the initial project bootstrap)
 
 permissions:
   contents: read
