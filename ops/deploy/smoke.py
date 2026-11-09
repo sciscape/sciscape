@@ -8,7 +8,11 @@ import urllib.request
 origin, commit = sys.argv[1:]
 
 def get(path):
-    request = urllib.request.Request(origin.rstrip('/') + path, headers={'Cache-Control': 'no-cache'})
+    request = urllib.request.Request(origin.rstrip('/') + path, headers={
+        'Cache-Control': 'no-cache',
+        # Cloudflare rejects Python's generic library User-Agent with error 1010.
+        'User-Agent': 'Sciscape-Deploy-Smoke/1.0 (+https://github.com/azaho/sciscape)',
+    })
     with urllib.request.urlopen(request, timeout=20) as response:
         return response.read()
 

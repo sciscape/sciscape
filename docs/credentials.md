@@ -20,8 +20,8 @@ anon key is stored as `SUPABASE_ANON_KEY`.
 
 | Provider label | GitHub secret | What it does | Scope / expiry | Status |
 | --- | --- | --- | --- | --- |
-| Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (previous value) | Created the separate Supabase project and configured it | SCI organization; expires **2026-11-15** | Replaced in GitHub on 2026-11-08 (Pacific); revoke after replacement passes Terraform and full Deploy |
-| Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` | Ongoing Terraform updates and Edge Function deployments | Only `sciscape-production`; expires **2027-11-07** | Owner created and saved in GitHub on 2026-11-08 (Pacific); Terraform plan passed with this token |
+| Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (previous value) | Created the separate Supabase project and configured it | SCI organization; originally expired **2026-11-15** | Replaced in GitHub and deleted in Supabase on 2026-11-08 (Pacific), with owner approval |
+| Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` | Ongoing Terraform updates and Edge Function deployments | Only `sciscape-production`; expires **2027-11-07** | Owner created and saved in GitHub on 2026-11-08 (Pacific); Terraform plan and full deployment step passed with this token |
 | Sciscape production deployment | `CLOUDFLARE_API_TOKEN` | Uploads Worker/assets/secrets, attaches its domain, manages Terraform-owned DNS and checkpoint bucket | Selected Cloudflare account for Workers/R2; only sciscape.io for zone permissions; prepared expiry **2027-11-08** | Owner created and saved in GitHub on 2026-11-08 (Pacific) |
 | Sciscape production Terraform state | `R2_STATE_ACCESS_KEY_ID` + `R2_STATE_SECRET_ACCESS_KEY` | Reads/writes Terraform state and its lock file | Object Read & Write on **sciscape-tfstate-production only**; 1-year lifetime selected | Owner created and saved both fields in GitHub on 2026-11-08 (Pacific) |
 
