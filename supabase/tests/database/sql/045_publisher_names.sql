@@ -27,3 +27,30 @@ begin
   perform t.eq((select publisher_names from sciscape_catalog_v1.publications where id=p.id), '[]'::jsonb, 'revoked name hidden');
   perform t.assert(exists(select 1 from sciscape_private.admission_claims where publication_id=p.id), 'admission evidence preserved');
 end $$;
+
+-- A lapsed claim keeps crediting the publication admitted under it.
+do $$
+declare
+  p t.pub := t.admit('kept', 'k-kept', p_domain => 'kept.example');
+  c bytea := t.claim('k-kept', 'domain', 'kept.example');
+  named bytea := convert_to((convert_from(c, 'UTF8')::jsonb || '{"name":"Kept Name"}'::jsonb)::text, 'UTF8');
+  named_id bigint;
+begin
+  named_id := (sciscape_private.record_account_claim(named, t.sig('kept-named'), now() + interval '1 second') ->> 'claim_id')::bigint;
+  insert into sciscape_private.admission_claims (publication_id, claim_id) values (p.id, named_id);
+  update sciscape_private.account_claims set expires_at = now() - interval '1 second' where account_id = 'kept.example';
+  perform t.eq((select current_accounts from sciscape_catalog_v1.publications where id=p.id), '[]'::jsonb, 'lapsed claim is not current');
+  perform t.eq((select publisher_names from sciscape_catalog_v1.publications where id=p.id),
+    '[{"account":{"type":"domain","id":"kept.example"},"name":"Kept Name"}]'::jsonb, 'admitted name survives lapse');
+  update sciscape_private.account_claims set invalidated_at = now() where id = named_id;
+  perform t.eq((select publisher_names from sciscape_catalog_v1.publications where id=p.id), '[]'::jsonb, 'removed claim ends the name');
+end $$;
+
+do $$
+declare
+  c bytea := t.claim('k-proven', 'domain', 'proven.example', now() - interval '1 day');
+begin
+  perform t.eq(sciscape_private.record_account_claim(c, t.sig('proven')) #>> '{error,code}', 'claim_expired', 'expired claim refused without proof');
+  perform t.assert((sciscape_private.record_account_claim(c, t.sig('proven'), now(), now() - interval '2 days') ->> 'ok')::boolean, 'proof before expiry accepts claim');
+  perform t.eq(sciscape_private.record_account_claim(c, t.sig('proven-late'), now(), now() - interval '1 hour') #>> '{error,code}', 'claim_expired', 'proof after expiry refused');
+end $$;

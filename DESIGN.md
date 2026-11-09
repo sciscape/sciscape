@@ -47,7 +47,7 @@ The Worker renders pages from database records. Share the SCI verification libra
 
 Accept only [baseline publications](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#21-baseline-publications).
 
-New catalog admission requires a current [qualifying association](#qualifying-associations) for the signing key.
+New catalog admission requires a [qualifying association](#qualifying-associations) for the signing key: current, or covering a publication timestamped before the claim expired.
 
 Without a qualifying association, a submission can still register verified locations if all other policy checks pass. Those records support ID lookup and reader access but do not enter the searchable catalog.
 
@@ -89,7 +89,9 @@ Set the verification lock expiry beyond the verification timeout. Release it on 
 
 Repeat submissions can reuse a successful location check unless the location is known to have failed since that check.
 
-Without a current qualifying association, register locations only. An absent, expired, unverifiable, or unavailable claim does not prevent location registration.
+Without a qualifying association, register locations only. An absent, expired, unverifiable, or unavailable claim does not prevent location registration.
+
+An expired claim still qualifies when the account hint names it, it is still hosted, and a trusted timestamp sidecar proves the publication existed before `expires` (SCI protocol §6.6). Retain that proof with the admission.
 
 Revocation alone permits location registration but prevents new catalog admission under [SCI protocol §5.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#53-key-revocation). A key block rejects both.
 
@@ -488,4 +490,4 @@ Generate shards from the catalog's current visibility rule, excluding all public
 
 SCI claim schema 0.1 accepts an optional publisher `name`, using title character rules with an 80-code-point limit. Validation remains in the vendored SCI library.
 
-The catalog's `publisher_names` field uses the most recently checked current claim for each key-account pair (claim row ID breaks ties). A newer nameless claim removes the name. Cards and publication pages show escaped, bidirectionally isolated names beside their accounts; browser verification shows names and notes after verifying the hosted claim.
+The catalog's `publisher_names` field uses the most recently checked current claim for each key-account pair (claim row ID breaks ties). A newer nameless claim removes the name. Once claims lapse, a publication keeps the name from the claim it was admitted under, unless that claim was invalidated or the key revoked. Cards and publication pages show escaped, bidirectionally isolated names beside their accounts; browser verification shows names and notes after verifying the hosted claim.

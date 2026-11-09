@@ -11,12 +11,13 @@ describe('publisher names', () => {
     expect(body).not.toContain('<script>');
     expect(body).toContain('domain:lab.example');
   });
-  it('does not use stale or unrelated names, or notes as names', () => {
+  it('keeps a lapsed name the catalog still reports; ignores unrelated names and notes', () => {
     const names = [
       { account, name: 'Old name' },
       { account: { type: 'domain', id: 'other.example' }, name: 'Wrong name' },
     ];
-    expect(accountBadges([{ account, current: false, atAdmission: true }], names).value).not.toContain('publisher-name');
+    expect(accountBadges([{ account, current: false, atAdmission: true }], names).value).toContain('Old name</bdi>');
+    expect(accountBadges([{ account, current: true, atAdmission: true }], names.slice(1)).value).not.toContain('publisher-name');
     expect(accountBadges([{ account, current: true, atAdmission: true }], [{ account, note: 'Not a name' }]).value).not.toContain(
       'publisher-name',
     );

@@ -34,8 +34,10 @@ import {
   openOne,
   PublicationRejected,
 } from "../_shared/retrieval.ts";
+import { retainVerifiedProofs, trustOptions } from "../_shared/timestamps.ts";
 import {
   type Account,
+  earliestVerifiedTime,
   evaluateBaseline,
   isDisplayCandidate,
   type Manifest,
@@ -43,7 +45,9 @@ import {
   parseSubmissionRequest,
   type RemotePublication,
   type SubmissionRequest,
+  type TimestampFileResult,
   toIssue,
+  verifyTimestampFile,
   zipSizeOf,
 } from "../_shared/sci.ts";
 
@@ -159,12 +163,32 @@ async function failWithoutRecord(deps: Deps, id: string, failures: LocationEntry
   throw new ApiError(422, "no_verified_location", "No submitted location passed verification");
 }
 
+interface PublicationProof {
+  file: Uint8Array;
+  result: TimestampFileResult;
+  at: Date;
+}
+
+/** The publication's timestamp sidecar and earliest trusted time (SCI §6.6, §6.8), if any. */
+async function readProof(deps: Deps, pub: RemotePublication, signature: Uint8Array): Promise<PublicationProof | null> {
+  try {
+    const file = await pub.fetchTimestampSidecar();
+    if (!file) return null;
+    const result = await verifyTimestampFile(file, signature, trustOptions(deps.config.timestampTrust, deps.now()));
+    const at = earliestVerifiedTime(result);
+    return at ? { file, result, at: new Date(at) } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function verifyAccounts(
   deps: Deps,
   x: string,
   hint: Account | undefined,
   signal: AbortSignal,
-): Promise<{ claimIds: string[]; qualifyingIds: string[] }> {
+  loadProof: () => Promise<PublicationProof | null>,
+): Promise<{ claimIds: string[]; qualifyingIds: string[]; proof: PublicationProof | null }> {
   const now = deps.now();
   const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
   const current: { id: string; account: Account }[] = [];
@@ -179,6 +203,7 @@ async function verifyAccounts(
       stale.set(key, c.account);
     }
   }
+  let proof: PublicationProof | null = null;
   const toCheck = new Map<string, { account: Account; known: boolean }>();
   for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, { account, known: true });
   if (hint && !freshAccounts.has(accountKey(hint))) {
@@ -186,11 +211,22 @@ async function verifyAccounts(
   }
 
   for (const { account, known } of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
-    const r = await checkClaim(account, x, deps, signal);
+    let r = await checkClaim(account, x, deps, signal);
+    let provenAt: Date | null = null;
+    // An expired claim still covers a publication timestamped before expiry.
+    if (r.kind === "invalid" && r.detail === "claim.expired") {
+      const candidate = await loadProof();
+      const atProof = candidate && (await checkClaim(account, x, deps, signal, candidate.at));
+      if (atProof?.kind === "verified") {
+        r = atProof;
+        proof = candidate;
+        provenAt = candidate!.at;
+      }
+    }
     if (r.kind === "verified") {
       const rec = await deps.db.call<{ ok: boolean; claim_id: number | string; account: Account }>(
         "record_account_claim",
-        [sqlArg.bytea(r.claim), sqlArg.bytea(r.signature), sqlArg.timestamptz(deps.now())],
+        [sqlArg.bytea(r.claim), sqlArg.bytea(r.signature), sqlArg.timestamptz(deps.now()), sqlArg.timestamptz(provenAt)],
       );
       if (isRefusal(rec)) {
         // A blocked account refuses the request; expiry or revocation only means no association.
@@ -213,7 +249,7 @@ async function verifyAccounts(
   for (const c of current) ids.set(c.id, c.account);
   const claimIds = [...ids.keys()];
   const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
-  return { claimIds, qualifyingIds };
+  return { claimIds, qualifyingIds, proof };
 }
 
 async function verifyAndRecord(
@@ -295,7 +331,11 @@ async function verifyAndRecord(
   const keys = (meta.metadata.citations ?? []).map((c) => c.targetKey);
 
   // Step 5: associations.
-  const { claimIds, qualifyingIds } = await verifyAccounts(deps, x, request.account, signal);
+  let proofLoad: Promise<PublicationProof | null> | undefined;
+  const { claimIds, qualifyingIds, proof } = await verifyAccounts(deps, x, request.account, signal, () => {
+    proofLoad ??= readProof(deps, first.pub, signature);
+    return proofLoad;
+  });
 
   // Steps 6-7.
   const r = await deps.db.call<SubmissionResult>("record_submission", [
@@ -310,9 +350,16 @@ async function verifyAndRecord(
     sqlArg.bigintArray(qualifyingIds),
     sqlArg.textArray(keys),
     sqlArg.inet(ip),
+    sqlArg.timestamptz(proof?.at ?? null),
   ]);
   if (isRefusal(r)) throw refusalError(r);
   deps.log.info("submission_recorded", { status: r.status, http_status: r.http_status, reason: r.reason ?? null });
+  if (proof && r.status === "accepted") {
+    // Evidence for the admission; failing to keep it must not undo a committed admission.
+    await retainVerifiedProofs(deps, proof.file, proof.result, signature, "submission").catch(() => {
+      deps.log.error("proof_retention_failed", {});
+    });
+  }
   const body: Record<string, unknown> = {
     id,
     status: r.status,

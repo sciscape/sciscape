@@ -128,7 +128,8 @@ create function sciscape_private.record_submission(
   p_claim_ids bigint[] default '{}',
   p_qualifying_claim_ids bigint[] default '{}',
   p_citation_target_keys text[] default '{}',
-  p_requester_ip inet default null
+  p_requester_ip inet default null,
+  p_proven_at timestamptz default null
 )
 returns jsonb
 language plpgsql
@@ -327,7 +328,7 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_qualifying_ids)
      and c.key_x = v_x
-     and c.expires_at > v_now
+     and c.expires_at > least(v_now, p_proven_at)
      and c.invalidated_at is null;
   if v_qualifying is null then
     return jsonb_build_object('ok', true, 'http_status', 200, 'id', p_id, 'status', 'locations_recorded',
@@ -359,7 +360,7 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_claim_ids)
      and c.key_x = v_x
-     and c.expires_at > v_now
+     and c.expires_at > least(v_now, p_proven_at)
      and c.invalidated_at is null
   on conflict do nothing;
 

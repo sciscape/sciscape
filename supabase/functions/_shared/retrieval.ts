@@ -163,6 +163,7 @@ export async function checkClaim(
   x: string,
   deps: Pick<Deps, "fetch" | "now">,
   signal?: AbortSignal,
+  at?: Date,
 ): Promise<ClaimCheck> {
   try {
     checkAccountMethod(account);
@@ -194,7 +195,7 @@ export async function checkClaim(
       verifyClaim(json.body, sig.body, {
         expectedPublicKeyX: x,
         requestedAccount: account,
-        now: deps.now(),
+        now: at ?? deps.now(),
         knownRevocation: false, // the database refuses claims of revoked keys
         retrievedFromAccountLocation: true,
       });

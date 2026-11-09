@@ -91,7 +91,7 @@ export function accountStatuses(admission: readonly Account[], current: readonly
 
 export function statusLabel(s: AccountStatus): string {
   if (s.atAdmission && s.current) return 'verified at admission and currently';
-  if (s.atAdmission) return 'verified at admission; not currently verified';
+  if (s.atAdmission) return 'affiliated at publication; not currently verified';
   return 'currently verified; not at admission';
 }
 
@@ -101,19 +101,17 @@ export function accountBadges(statuses: readonly AccountStatus[], publisherNames
   if (!statuses.length) return html``;
   return html`<span class="accounts">${statuses.map((s) => {
     const name = `${s.account.type}:${s.account.id}`;
-    const named = s.current
-      ? (names.find((n: unknown) => {
-          if (!n || typeof n !== 'object') return false;
-          const v = n as { account?: Account; name?: unknown };
-          return (
-            v.account?.type === s.account.type &&
-            v.account?.id === s.account.id &&
-            typeof v.name === 'string' &&
-            v.name.length > 0 &&
-            [...v.name].length <= 80
-          );
-        }) as { name: string } | undefined)
-      : undefined;
+    const named = names.find((n: unknown) => {
+      if (!n || typeof n !== 'object') return false;
+      const v = n as { account?: Account; name?: unknown };
+      return (
+        v.account?.type === s.account.type &&
+        v.account?.id === s.account.id &&
+        typeof v.name === 'string' &&
+        v.name.length > 0 &&
+        [...v.name].length <= 80
+      );
+    }) as { name: string } | undefined;
     const publisher = named
       ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi> · `
       : html``;

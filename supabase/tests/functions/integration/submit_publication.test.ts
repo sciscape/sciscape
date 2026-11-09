@@ -2,7 +2,7 @@ import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
 import { createHandler } from "../../../functions/submit-publication/handler.ts";
 import { createHandler as revocationHandler } from "../../../functions/submit-key-revocation/handler.ts";
 import { sqlArg } from "../../../functions/_shared/db.ts";
-import { buildCanonicalZip } from "../../../functions/_shared/sci.ts";
+import { buildCanonicalZip, sha256 } from "../../../functions/_shared/sci.ts";
 import { SKIP_DB } from "../helpers/db.ts";
 import {
   buildBundle,
@@ -47,6 +47,40 @@ function qualifying(h: Harness, bundle: TestBundle, seed = CORPUS_SEED, expires 
   hostDomainClaim(h.hosts, "lab.example", signClaim(seed, { type: "domain", id: "lab.example" }, expires));
   return { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } };
 }
+
+function lapsedClaim(h: Harness, expires: Date) {
+  const bundle = corpusMinimal();
+  const descriptor = publishArchive(h.hosts, "archive.test", bundle, { entry: true });
+  h.hosts.set(`https://archive.test/files/${bundle.id}/manifest.json.sig.tsr`, fixture("timestamp/one.tsr"));
+  hostDomainClaim(h.hosts, "lab.example", signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, expires));
+  return { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } };
+}
+
+Deno.test(
+  "an expired claim admits a publication timestamped before expiry and retains the proof",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const r = await submit(h, lapsedClaim(h, new Date("2026-11-07T13:00:00Z")));
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+      assertEquals(r.body.status, "accepted");
+      const count = await h.deps.db.call<number>("timestamp_proof_count", [
+        sqlArg.bytea(sha256(corpusMinimal().signature)),
+      ]);
+      assertEquals(count, 1);
+    }),
+);
+
+Deno.test(
+  "an expired claim does not admit a publication timestamped after expiry",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const r = await submit(h, lapsedClaim(h, new Date("2026-11-07T11:00:00Z")));
+      assertEquals(r.status, 200, JSON.stringify(r.body));
+      assertEquals(r.body.reason, "no_qualifying_association");
+    }),
+);
 
 Deno.test(
   "accepted with a qualifying domain claim; repeat is idempotent and reuses checks",
