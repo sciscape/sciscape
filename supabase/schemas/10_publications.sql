@@ -128,7 +128,8 @@ create function sciscape_private.record_submission(
   p_claim_ids bigint[] default '{}',
   p_qualifying_claim_ids bigint[] default '{}',
   p_citation_target_keys text[] default '{}',
-  p_requester_ip inet default null
+  p_requester_ip inet default null,
+  p_proof jsonb default null
 )
 returns jsonb
 language plpgsql
@@ -137,6 +138,8 @@ set search_path = ''
 as $$
 declare
   v_now timestamptz := now();
+  v_proven_at timestamptz := (p_proof ->> 'gen_time')::timestamptz;
+  v_stored jsonb;
   v_manifest jsonb;
   v_meta jsonb;
   v_x text;
@@ -327,7 +330,7 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_qualifying_ids)
      and c.key_x = v_x
-     and c.expires_at > v_now
+     and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null;
   if v_qualifying is null then
     return jsonb_build_object('ok', true, 'http_status', 200, 'id', p_id, 'status', 'locations_recorded',
@@ -359,9 +362,18 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_claim_ids)
      and c.key_x = v_x
-     and c.expires_at > v_now
+     and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null
   on conflict do nothing;
+
+  -- The proof that qualified an expired claim commits with the admission.
+  if p_proof is not null then
+    v_stored := sciscape_private.record_timestamp_proof(sha256(p_signature), decode(p_proof ->> 'proof', 'hex'),
+      v_proven_at, p_proof ->> 'tsa', 'submission', coalesce(p_proof -> 'trust_result', '{}'::jsonb));
+    if (v_stored ->> 'ok')::boolean is not true then
+      raise exception using errcode = '22023', message = 'timestamp proof was not retained';
+    end if;
+  end if;
 
   perform sciscape_private.enqueue_job('timestamp', 'timestamp:' || p_id,
     jsonb_build_object('publication_id', p_id, 'signature_sha256', encode(sha256(p_signature), 'hex')));

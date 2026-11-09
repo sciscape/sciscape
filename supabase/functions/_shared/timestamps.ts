@@ -39,8 +39,20 @@ export function trustOptions(trust: TimestampTrust, now: Date): TimestampTrustOp
   };
 }
 
-function tsaLabel(p: TimestampProof): string {
+export function tsaLabel(p: TimestampProof): string {
   return (p.tsa?.name ?? p.tsa?.subject ?? "unknown").slice(0, 500);
+}
+
+export function trustResult(deps: Deps, p: TimestampProof): Record<string, unknown> {
+  return {
+    result: p.result,
+    revocation_policy: deps.config.timestampTrust.revocationPolicy,
+    tsa_certificate_sha256: p.tsa?.certificateSha256 ?? null,
+    tsa_subject: p.tsa?.subject ?? null,
+    serial_number: p.serialNumber ?? null,
+    policy: p.policy ?? null,
+    accuracy_seconds: p.accuracySeconds ?? null,
+  };
 }
 
 /** Retain every verified proof of `result` (computed over `file`) for `signature`. */
@@ -74,15 +86,7 @@ export async function retainVerifiedProofs(
       sqlArg.timestamptz(p.genTime),
       sqlArg.text(tsaLabel(p)),
       sqlArg.text(source),
-      sqlArg.jsonb({
-        result: p.result,
-        revocation_policy: deps.config.timestampTrust.revocationPolicy,
-        tsa_certificate_sha256: p.tsa?.certificateSha256 ?? null,
-        tsa_subject: p.tsa?.subject ?? null,
-        serial_number: p.serialNumber ?? null,
-        policy: p.policy ?? null,
-        accuracy_seconds: p.accuracySeconds ?? null,
-      }),
+      sqlArg.jsonb(trustResult(deps, p)),
     ]);
     if (isRefusal(r)) throw refusalError(r);
     retainedCount = r.retained_count;

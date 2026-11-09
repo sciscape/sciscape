@@ -198,6 +198,7 @@ as $$
 declare
   v_count integer := 0;
   v_loc record;
+  v_claim record;
 begin
   for v_loc in
     select l.publication_id, l.descriptor
@@ -208,6 +209,31 @@ begin
   loop
     perform sciscape_private.enqueue_job('source_recheck', 'source_recheck:' || v_loc.publication_id || ':' || v_loc.descriptor,
       jsonb_build_object('publication_id', v_loc.publication_id, 'descriptor', v_loc.descriptor), true);
+    v_count := v_count + 1;
+  end loop;
+
+  -- A fully lapsed claim still credits publications admitted under it, so
+  -- check that it is still hosted. Stamped here so a dead host is not retried every run.
+  for v_claim in
+    select c.key_x, c.account_type, c.account_id, max(c.expires_at) as expires_at
+      from sciscape_private.account_claims c
+     where c.invalidated_at is null
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = c.key_x)
+     group by c.key_x, c.account_type, c.account_id
+    having max(c.expires_at) <= now()
+       and max(c.checked_at) < now() - p_older_than
+       and bool_or(exists (select 1 from sciscape_private.admission_claims ac where ac.claim_id = c.id))
+     order by max(c.checked_at)
+     limit p_limit
+  loop
+    update sciscape_private.account_claims c
+       set checked_at = now()
+     where c.key_x = v_claim.key_x and c.account_type = v_claim.account_type and c.account_id = v_claim.account_id
+       and c.invalidated_at is null;
+    perform sciscape_private.enqueue_job('source_recheck',
+      'claim_recheck:' || v_claim.key_x || ':' || v_claim.account_type || ':' || v_claim.account_id,
+      jsonb_build_object('key_x', v_claim.key_x, 'expires', v_claim.expires_at,
+        'account', jsonb_build_object('type', v_claim.account_type, 'id', v_claim.account_id)), true);
     v_count := v_count + 1;
   end loop;
   return v_count;

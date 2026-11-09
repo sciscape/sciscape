@@ -47,7 +47,8 @@ select c.*
 create function sciscape_private.record_account_claim(
   p_claim bytea,
   p_signature bytea,
-  p_checked_at timestamptz default now()
+  p_checked_at timestamptz default now(),
+  p_proven_at timestamptz default null
 )
 returns jsonb
 language plpgsql
@@ -83,7 +84,7 @@ begin
     raise exception using errcode = '22023', message = 'invalid domain account identifier';
   end if;
 
-  if v_expires <= now() then
+  if v_expires <= least(now(), p_proven_at) then
     return sciscape_private.api_error(422, 'claim_expired', 'Claim has expired', false);
   end if;
   -- A blocked account must not gain an association (DESIGN "Operator blocks").

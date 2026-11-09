@@ -325,6 +325,7 @@ export class Reader {
       return;
     }
     const revocationP = checkRevocation(index, x, this.ctx.fetch);
+    const timestampsP = this.timestampChecks(view, index);
     let catalog: CatalogEvidence | null = null;
     let catalogError: string | undefined;
     try {
@@ -334,14 +335,15 @@ export class Reader {
     }
     const revocation = await revocationP;
     renderer.showRevocation(revocation, catalog);
+    const timestamps = await timestampsP;
+    renderer.showTimestamps(timestamps);
     const accounts = new Map<string, Account>();
     for (const a of [...(catalog?.admission_accounts ?? []), ...(catalog?.current_accounts ?? [])])
       accounts.set(`${a.type}\u0000${a.id}`, a);
     const checks: AssociationResult[] = await Promise.all(
-      [...accounts.values()].map((a) => checkAssociation(a, x, this.ctx.fetch, revocation.status === 'revoked')),
+      [...accounts.values()].map((a) => checkAssociation(a, x, this.ctx.fetch, revocation, timestamps)),
     );
     renderer.showAssociations(catalog, checks, catalogError);
-    renderer.showTimestamps(await this.timestampChecks(view, index));
   }
 
   private async timestampChecks(view: VerifiedView, index: IndexDescriptor): Promise<TimestampCheck[]> {

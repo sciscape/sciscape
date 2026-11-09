@@ -39,9 +39,14 @@ select p.id,
                                                      'name', n.record ->> 'name') order by n.account_type, n.account_id)
                    from (select distinct on (c.account_type, c.account_id)
                                 c.account_type, c.account_id, convert_from(c.claim, 'UTF8')::jsonb as record
-                           from sciscape_private.current_account_claims c
+                           from sciscape_private.account_claims c
                           where c.key_x = p.key_x
-                          order by c.account_type, c.account_id, c.checked_at desc, c.id desc) n
+                            and c.invalidated_at is null
+                            and not exists (select 1 from sciscape_private.revocations r where r.key_x = c.key_x)
+                            and (c.expires_at > now()
+                                 or exists (select 1 from sciscape_private.admission_claims ac
+                                             where ac.publication_id = p.id and ac.claim_id = c.id))
+                          order by c.account_type, c.account_id, (c.expires_at > now()) desc, c.checked_at desc, c.id desc) n
                   where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
@@ -63,7 +68,7 @@ comment on column sciscape_catalog_v1.publications.public_key is 'Signer public 
 comment on column sciscape_catalog_v1.publications.accepted_at is 'First catalog admission time.';
 comment on column sciscape_catalog_v1.publications.admission_accounts is 'Distinct account objects verified at admission.';
 comment on column sciscape_catalog_v1.publications.current_accounts is 'Distinct account objects currently verified (SCI protocol 6.6).';
-comment on column sciscape_catalog_v1.publications.publisher_names is 'Display names from the most recently checked current claim per key-account pair; not identity identifiers or proof of authorship.';
+comment on column sciscape_catalog_v1.publications.publisher_names is 'Display names from the most recently checked current claim per key-account pair, else the lapsed claim this publication was admitted under; not identity identifiers or proof of authorship.';
 comment on column sciscape_catalog_v1.publications.revoked is 'Known verified key revocation. false means none known, not proof of none.';
 comment on column sciscape_catalog_v1.publications.search_text is 'simple-config tsvector of title, keywords, abstract. Use plfts(simple).';
 comment on column sciscape_catalog_v1.publications.citing_publications is 'Distinct public catalog publications citing this one.';

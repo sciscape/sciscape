@@ -27,6 +27,7 @@ import {
 } from "../_shared/policy.ts";
 import {
   checkClaim,
+  claimGone,
   completeCheck,
   type FetchTracker,
   type LocationFailure,
@@ -34,8 +35,10 @@ import {
   openOne,
   PublicationRejected,
 } from "../_shared/retrieval.ts";
+import { trustOptions, trustResult, tsaLabel } from "../_shared/timestamps.ts";
 import {
   type Account,
+  earliestVerifiedTime,
   evaluateBaseline,
   isDisplayCandidate,
   type Manifest,
@@ -43,7 +46,9 @@ import {
   parseSubmissionRequest,
   type RemotePublication,
   type SubmissionRequest,
+  toHex,
   toIssue,
+  verifyTimestampFile,
   zipSizeOf,
 } from "../_shared/sci.ts";
 
@@ -159,12 +164,40 @@ async function failWithoutRecord(deps: Deps, id: string, failures: LocationEntry
   throw new ApiError(422, "no_verified_location", "No submitted location passed verification");
 }
 
+interface PublicationProof {
+  at: Date;
+  /** Earliest verified proof, committed with the admission (`record_submission`). */
+  record: Record<string, unknown>;
+}
+
+/** The publication's timestamp sidecar and earliest trusted time (SCI §6.6, §6.8), if any. */
+async function readProof(deps: Deps, pub: RemotePublication, signature: Uint8Array): Promise<PublicationProof | null> {
+  try {
+    const file = await pub.fetchTimestampSidecar();
+    if (!file) return null;
+    const result = await verifyTimestampFile(file, signature, trustOptions(deps.config.timestampTrust, deps.now()));
+    const at = earliestVerifiedTime(result);
+    const p = result.proofs.find((q) => q.result === "verified" && q.genTime === at);
+    if (!at || !p) return null;
+    const record = {
+      proof: toHex(file.slice(p.offset, p.offset + p.bytes)),
+      gen_time: at,
+      tsa: tsaLabel(p),
+      trust_result: trustResult(deps, p),
+    };
+    return { at: new Date(at), record };
+  } catch {
+    return null;
+  }
+}
+
 async function verifyAccounts(
   deps: Deps,
   x: string,
   hint: Account | undefined,
   signal: AbortSignal,
-): Promise<{ claimIds: string[]; qualifyingIds: string[] }> {
+  loadProof: () => Promise<PublicationProof | null>,
+): Promise<{ claimIds: string[]; qualifyingIds: string[]; proof: PublicationProof | null }> {
   const now = deps.now();
   const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
   const current: { id: string; account: Account }[] = [];
@@ -179,18 +212,35 @@ async function verifyAccounts(
       stale.set(key, c.account);
     }
   }
-  const toCheck = new Map<string, { account: Account; known: boolean }>();
-  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, { account, known: true });
+  let proof: PublicationProof | null = null;
+  const toCheck = new Map<string, Account>();
+  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
   if (hint && !freshAccounts.has(accountKey(hint))) {
-    toCheck.set(accountKey(hint), { account: hint, known: stale.has(accountKey(hint)) });
+    toCheck.set(accountKey(hint), hint);
   }
 
-  for (const { account, known } of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
-    const r = await checkClaim(account, x, deps, signal);
+  for (const account of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
+    let r = await checkClaim(account, x, deps, signal);
+    let provenAt: Date | null = null;
+    // An expired claim still covers a publication timestamped before expiry.
+    if (r.kind === "invalid" && r.detail === "claim.expired") {
+      const candidate = await loadProof();
+      const atProof = candidate && (await checkClaim(account, x, deps, signal, candidate.at));
+      if (atProof?.kind === "verified") {
+        r = atProof;
+        proof = candidate;
+        provenAt = candidate!.at;
+      }
+    }
     if (r.kind === "verified") {
       const rec = await deps.db.call<{ ok: boolean; claim_id: number | string; account: Account }>(
         "record_account_claim",
-        [sqlArg.bytea(r.claim), sqlArg.bytea(r.signature), sqlArg.timestamptz(deps.now())],
+        [
+          sqlArg.bytea(r.claim),
+          sqlArg.bytea(r.signature),
+          sqlArg.timestamptz(deps.now()),
+          sqlArg.timestamptz(provenAt),
+        ],
       );
       if (isRefusal(rec)) {
         // A blocked account refuses the request; expiry or revocation only means no association.
@@ -198,7 +248,7 @@ async function verifyAccounts(
         continue;
       }
       current.push({ id: String(rec.claim_id), account: rec.account });
-    } else if (known && (r.kind === "missing" || r.kind === "invalid")) {
+    } else if (claimGone(r)) {
       await deps.db.call("record_account_check_failure", [
         sqlArg.text(x),
         sqlArg.text(account.type),
@@ -213,7 +263,7 @@ async function verifyAccounts(
   for (const c of current) ids.set(c.id, c.account);
   const claimIds = [...ids.keys()];
   const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
-  return { claimIds, qualifyingIds };
+  return { claimIds, qualifyingIds, proof };
 }
 
 async function verifyAndRecord(
@@ -295,7 +345,11 @@ async function verifyAndRecord(
   const keys = (meta.metadata.citations ?? []).map((c) => c.targetKey);
 
   // Step 5: associations.
-  const { claimIds, qualifyingIds } = await verifyAccounts(deps, x, request.account, signal);
+  let proofLoad: Promise<PublicationProof | null> | undefined;
+  const { claimIds, qualifyingIds, proof } = await verifyAccounts(deps, x, request.account, signal, () => {
+    proofLoad ??= readProof(deps, first.pub, signature);
+    return proofLoad;
+  });
 
   // Steps 6-7.
   const r = await deps.db.call<SubmissionResult>("record_submission", [
@@ -310,6 +364,7 @@ async function verifyAndRecord(
     sqlArg.bigintArray(qualifyingIds),
     sqlArg.textArray(keys),
     sqlArg.inet(ip),
+    sqlArg.jsonb(proof?.record ?? null),
   ]);
   if (isRefusal(r)) throw refusalError(r);
   deps.log.info("submission_recorded", { status: r.status, http_status: r.http_status, reason: r.reason ?? null });

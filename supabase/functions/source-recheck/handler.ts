@@ -2,15 +2,23 @@
  * Scheduled worker: recheck registered locations (`source_recheck` jobs from
  * mirror-failure reports and `schedule_source_rechecks`). Each job repeats the
  * SCI §6.1 and §6.4 checks for one descriptor and records the server status
- * with `record_location_check`. Blocked sources are not contacted.
+ * with `record_location_check`. Blocked sources are not contacted. Jobs with a
+ * `key_x` instead check that a lapsed claim is still hosted.
  */
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, sqlArg } from "../_shared/db.ts";
 import { checkBlocks, cronRequest } from "../_shared/guards.ts";
 import { ApiError, jsonResponse, serveJson } from "../_shared/http.ts";
 import { LIMITS } from "../_shared/policy.ts";
-import { completeCheck, type LocationStatus, openOne, PublicationRejected } from "../_shared/retrieval.ts";
-import { isDigest } from "../_shared/sci.ts";
+import {
+  checkClaim,
+  claimGone,
+  completeCheck,
+  type LocationStatus,
+  openOne,
+  PublicationRejected,
+} from "../_shared/retrieval.ts";
+import { type Account, isDigest } from "../_shared/sci.ts";
 
 export interface WorkerOptions {
   readonly budgetMs?: number;
@@ -19,7 +27,7 @@ export interface WorkerOptions {
 
 interface Job {
   id: string;
-  input: { publication_id?: string; descriptor?: string };
+  input: { publication_id?: string; descriptor?: string; key_x?: string; account?: Account; expires?: string };
   lease_token: string;
 }
 
@@ -36,7 +44,27 @@ async function check(deps: Deps, id: string, descriptor: string): Promise<{ stat
   }
 }
 
+async function processClaimJob(deps: Deps, job: Job, x: string): Promise<string> {
+  const { account, expires } = job.input as { account: Account; expires: string };
+  const signal = AbortSignal.timeout(LIMITS.verificationTimeoutMs);
+  // Checked as of just before expiry, so that expiry itself is not a failure.
+  const r = await checkClaim(account, x, deps, signal, new Date(Date.parse(expires) - 1000));
+  const gone = claimGone(r);
+  if (gone) {
+    await deps.db.call("record_account_check_failure", [
+      sqlArg.text(x),
+      sqlArg.text(account.type),
+      sqlArg.text(account.id),
+      sqlArg.timestamptz(deps.now()),
+    ]);
+  }
+  await deps.db.call("complete_job", [sqlArg.bigint(job.id), sqlArg.uuid(job.lease_token), sqlArg.jsonb({ gone })]);
+  deps.log.info("claim_rechecked", { gone });
+  return gone ? "claim_gone" : "claim_ok";
+}
+
 async function processJob(deps: Deps, job: Job): Promise<string> {
+  if (typeof job.input.key_x === "string") return await processClaimJob(deps, job, job.input.key_x);
   const { publication_id: id, descriptor } = job.input;
   const done = (result: unknown) =>
     deps.db.call("complete_job", [sqlArg.bigint(job.id), sqlArg.uuid(job.lease_token), sqlArg.jsonb(result)]);

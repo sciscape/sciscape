@@ -1,8 +1,9 @@
 import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
 import { createHandler } from "../../../functions/submit-publication/handler.ts";
 import { createHandler as revocationHandler } from "../../../functions/submit-key-revocation/handler.ts";
+import { createHandler as recheckHandler } from "../../../functions/source-recheck/handler.ts";
 import { sqlArg } from "../../../functions/_shared/db.ts";
-import { buildCanonicalZip } from "../../../functions/_shared/sci.ts";
+import { buildCanonicalZip, sha256 } from "../../../functions/_shared/sci.ts";
 import { SKIP_DB } from "../helpers/db.ts";
 import {
   buildBundle,
@@ -16,6 +17,7 @@ import {
 } from "../helpers/fixtures.ts";
 import {
   bundleUrl,
+  cronRequest,
   freshIp,
   type Harness,
   hostDomainClaim,
@@ -46,6 +48,122 @@ function qualifying(h: Harness, bundle: TestBundle, seed = CORPUS_SEED, expires 
   const descriptor = publishArchive(h.hosts, "archive.test", bundle);
   hostDomainClaim(h.hosts, "lab.example", signClaim(seed, { type: "domain", id: "lab.example" }, expires));
   return { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } };
+}
+
+function lapsedClaim(h: Harness, expires: Date) {
+  const bundle = corpusMinimal();
+  const descriptor = publishArchive(h.hosts, "archive.test", bundle, { entry: true });
+  h.hosts.set(`https://archive.test/files/${bundle.id}/manifest.json.sig.tsr`, fixture("timestamp/one.tsr"));
+  hostDomainClaim(h.hosts, "lab.example", signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, expires));
+  return { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } };
+}
+
+Deno.test(
+  "an expired claim admits a publication timestamped before expiry and retains the proof",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const r = await submit(h, lapsedClaim(h, new Date("2026-11-07T13:00:00Z")));
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+      assertEquals(r.body.status, "accepted");
+      const count = await h.deps.db.call<number>("timestamp_proof_count", [
+        sqlArg.bytea(sha256(corpusMinimal().signature)),
+      ]);
+      assertEquals(count, 1);
+    }),
+);
+
+Deno.test(
+  "an expired claim does not admit a publication timestamped after expiry",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const r = await submit(h, lapsedClaim(h, new Date("2026-11-07T11:00:00Z")));
+      assertEquals(r.status, 200, JSON.stringify(r.body));
+      assertEquals(r.body.reason, "no_qualifying_association");
+    }),
+);
+
+const LAPSED = new Date("2026-11-07T13:00:00Z");
+
+function removeHostedClaim(h: Harness, expires = LAPSED): void {
+  const { x } = signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, expires);
+  h.hosts.delete(`https://lab.example/.well-known/sci/keys/${x}.json`);
+  h.hosts.delete(`https://lab.example/.well-known/sci/keys/${x}.json.sig`);
+}
+
+async function recheckClaims(h: Harness) {
+  await h.tdb.admin`update sciscape_private.account_claims set checked_at = now() - interval '8 days'
+    where account_id = 'lab.example'`;
+  await h.tdb.admin`select sciscape_private.schedule_source_rechecks('7 days')`;
+  const res = await recheckHandler(() => h.deps)(cronRequest("source-recheck"));
+  assertEquals(res.status, 200);
+  return await res.json();
+}
+
+async function claimInvalidated(h: Harness): Promise<boolean> {
+  const [row] = await h.tdb.admin`select bool_or(invalidated_at is not null) as v
+    from sciscape_private.account_claims where account_id = 'lab.example'`;
+  return row.v === true;
+}
+
+Deno.test(
+  "removing a lapsed claim ends it when the account is resubmitted",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const request = lapsedClaim(h, LAPSED);
+      assertEquals((await submit(h, request)).status, 201);
+      removeHostedClaim(h);
+      await submit(h, request);
+      assertEquals(await claimInvalidated(h), true);
+    }),
+);
+
+Deno.test(
+  "a later publication without a qualifying proof does not end a lapsed claim",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      assertEquals((await submit(h, lapsedClaim(h, LAPSED))).status, 201);
+      const later = await buildBundle({ seed: CORPUS_SEED, title: "After the claim lapsed" });
+      const r = await submit(h, {
+        id: later.id,
+        descriptors: [publishArchive(h.hosts, "later.test", later)],
+        account: { type: "domain", id: "lab.example" },
+      });
+      assertEquals(r.body.reason, "no_qualifying_association");
+      assertEquals(await claimInvalidated(h), false);
+    }),
+);
+
+Deno.test(
+  "the scheduled recheck keeps a hosted lapsed claim and ends a removed one",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      assertEquals((await submit(h, lapsedClaim(h, LAPSED))).status, 201);
+      assertEquals((await recheckClaims(h)).claim_ok, 1);
+      assertEquals(await claimInvalidated(h), false);
+      removeHostedClaim(h);
+      assertEquals((await recheckClaims(h)).claim_gone, 1);
+      assertEquals(await claimInvalidated(h), true);
+    }),
+);
+
+for (const status of [429, 408]) {
+  Deno.test(
+    `a ${status} on the claim signature does not end a lapsed claim`,
+    opts,
+    () =>
+      withHarness(async (h) => {
+        assertEquals((await submit(h, lapsedClaim(h, LAPSED))).status, 201);
+        const { x } = signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, LAPSED);
+        h.hosts.set(`https://lab.example/.well-known/sci/keys/${x}.json.sig`, () => new Response("", { status }));
+        assertEquals((await recheckClaims(h)).claim_ok, 1);
+        assertEquals(await claimInvalidated(h), false);
+      }),
+  );
 }
 
 Deno.test(

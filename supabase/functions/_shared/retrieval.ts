@@ -153,6 +153,15 @@ async function getBytes(
   }
 }
 
+function isTransient(status: number): boolean {
+  return status >= 500 || status === 429 || status === 408;
+}
+
+/** The claim is gone or broken. Expiry alone is not a failure: lapsed claims still cover earlier work. */
+export function claimGone(r: ClaimCheck): boolean {
+  return r.kind === "missing" || (r.kind === "invalid" && r.detail !== "claim.expired");
+}
+
 /**
  * Retrieve and verify a key claim from the account's hosting location.
  * Domain claims refuse redirects (DESIGN "Qualifying associations"); other
@@ -163,6 +172,7 @@ export async function checkClaim(
   x: string,
   deps: Pick<Deps, "fetch" | "now">,
   signal?: AbortSignal,
+  at?: Date,
 ): Promise<ClaimCheck> {
   try {
     checkAccountMethod(account);
@@ -180,13 +190,15 @@ export async function checkClaim(
       continue;
     }
     if (json.status !== 200) {
-      if (json.status >= 500 || json.status === 429 || json.status === 408) unavailable = true;
+      if (isTransient(json.status)) unavailable = true;
       lastDetail = `claim.http_${json.status}`;
       continue;
     }
     const sig = await getBytes(deps.fetch, loc.sig, 64, redirect, signal);
     if ("error" in sig || sig.status !== 200) {
-      if (("error" in sig && sig.error === "network") || ("status" in sig && sig.status >= 500)) unavailable = true;
+      if (("error" in sig && sig.error === "network") || ("status" in sig && isTransient(sig.status))) {
+        unavailable = true;
+      }
       lastDetail = "claim.signature_not_found";
       continue;
     }
@@ -194,7 +206,7 @@ export async function checkClaim(
       verifyClaim(json.body, sig.body, {
         expectedPublicKeyX: x,
         requestedAccount: account,
-        now: deps.now(),
+        now: at ?? deps.now(),
         knownRevocation: false, // the database refuses claims of revoked keys
         retrievedFromAccountLocation: true,
       });
