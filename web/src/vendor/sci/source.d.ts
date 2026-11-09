@@ -11,4 +11,9 @@ export declare function bytesSource(bytes: Uint8Array): ByteSource;
 export declare function blobSource(blob: Blob): ByteSource;
 /** Read an entire source (caller must have checked the size against a budget). */
 export declare function readAll(source: ByteSource): Promise<Uint8Array>;
+/** Cache at most two 4 MiB blocks for a sequential full verification pass.
+ * The verifier still sees every byte, including ZIP headers and directory data.
+ * Single-file readers should use the underlying source without this read-ahead.
+ */
+export declare function verificationSource(source: ByteSource): ByteSource;
 //# sourceMappingURL=source.d.ts.map

@@ -12,7 +12,7 @@ import { type ArchiveDescriptor, type IndexDescriptor } from './descriptors.ts';
 import { type CheckResult, type SciIssue } from './errors.ts';
 import { type Manifest } from './manifest.ts';
 import { type Metadata } from './metadata.ts';
-import type { ByteSource } from './source.ts';
+import { type ByteSource } from './source.ts';
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export interface RetrievalOptions {
     /** `fetch` implementation (default `globalThis.fetch`). Inject to enforce outbound policy or mock. */
@@ -50,7 +50,9 @@ export declare function checkKeyAssociation(account: Account, x: string, opts?: 
  * A {@link ByteSource} over a `bundle_url` using single-range requests (§8.2). If the server
  * ignores ranges or hides `Content-Range`, falls back to one bounded full download.
  */
-export declare function httpRangeSource(url: string, opts?: RetrievalOptions): Promise<ByteSource>;
+export declare function httpRangeSource(url: string, opts?: RetrievalOptions & {
+    readonly expectedSize?: number;
+}): Promise<ByteSource>;
 export interface RetrievalAttempt {
     readonly descriptor: string;
     readonly route?: 'entry' | 'bundle';
