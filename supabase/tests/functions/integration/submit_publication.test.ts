@@ -84,6 +84,70 @@ Deno.test(
     }),
 );
 
+for (const route of ["entry", "bundle", "fallback"]) {
+  Deno.test(`current claim imports ${route} archive timestamp during admission`, opts, () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const descriptor = publishArchive(h.hosts, "archive.test", bundle, { entry: route !== "bundle" });
+      const entry = `https://archive.test/files/${bundle.id}/manifest.json.sig.tsr`;
+      const sidecar = `https://archive.test/bundles/${bundle.id}.tsr`;
+      if (route === "fallback") h.hosts.set(entry, "invalid timestamp");
+      h.hosts.set(route === "entry" ? entry : sidecar, fixture("timestamp/one.tsr"));
+      hostDomainClaim(
+        h.hosts,
+        "lab.example",
+        signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, daysFromNow(30)),
+      );
+      const r = await submit(h, {
+        id: bundle.id,
+        descriptors: [descriptor],
+        account: { type: "domain", id: "lab.example" },
+      });
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+      assertEquals(r.body.status, "accepted");
+      const retained = await h.deps.db.call<Uint8Array>("timestamp_file", [sqlArg.text(bundle.id)]);
+      assertEquals([...retained], [...fixture("timestamp/one.tsr")]);
+    }));
+}
+
+Deno.test(
+  "resubmission discovers a later timestamp with a reused current claim and remains idempotent",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const request = qualifying(h, bundle);
+      const first = await submit(h, request);
+      assertEquals(first.status, 201);
+      h.hosts.set(`https://archive.test/bundles/${bundle.id}.tsr`, fixture("timestamp/one.tsr"));
+      for (let i = 0; i < 2; i++) {
+        const r = await submit(h, request);
+        assertEquals(r.status, 200);
+        assertEquals(r.body.accepted_at, first.body.accepted_at);
+        assertEquals(
+          await h.deps.db.call<number>("timestamp_proof_count", [sqlArg.bytea(sha256(bundle.signature))]),
+          1,
+        );
+      }
+    }),
+);
+
+Deno.test(
+  "invalid optional timestamps do not prevent admission or suppress the timestamp job",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const request = qualifying(h, bundle);
+      h.hosts.set(`https://archive.test/bundles/${bundle.id}.tsr`, "not a timestamp");
+      const r = await submit(h, request);
+      assertEquals(r.status, 201);
+      assertEquals(await h.deps.db.call<number>("timestamp_proof_count", [sqlArg.bytea(sha256(bundle.signature))]), 0);
+      const [{ n }] = await h.tdb.admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
+      assertEquals(n, 1);
+    }),
+);
+
 const LAPSED = new Date("2026-11-07T13:00:00Z");
 
 function removeHostedClaim(h: Harness, expires = LAPSED): void {

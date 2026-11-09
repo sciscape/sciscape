@@ -10,9 +10,10 @@
  * 6-7. `record_submission` locks key and publication state, rechecks blocks,
  *      revocation, claim expiry, and admission, and registers locations.
  *
- * Only the manifest, signature, and sci.json bytes leave this module (to the
- * database). Publication contents are never logged.
+ * Only the manifest, signature, sci.json, and verified timestamp proof bytes
+ * leave this module (to the database). Publication contents are never logged.
  */
+import { type PublicationProof, readArchiveProof } from "../_shared/archive-timestamp.ts";
 import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
@@ -35,21 +36,19 @@ import {
   openOne,
   PublicationRejected,
 } from "../_shared/retrieval.ts";
-import { trustOptions, trustResult, tsaLabel } from "../_shared/timestamps.ts";
 import { checkVerificationSignal, releaseVerificationLease, verificationLease } from "../_shared/verification-lease.ts";
 import {
   type Account,
-  earliestVerifiedTime,
   evaluateBaseline,
+  fromHex,
   isDisplayCandidate,
   type Manifest,
   type Metadata,
   parseSubmissionRequest,
   type RemotePublication,
+  sha256,
   type SubmissionRequest,
-  toHex,
   toIssue,
-  verifyTimestampFile,
   zipSizeOf,
 } from "../_shared/sci.ts";
 
@@ -173,33 +172,6 @@ async function failWithoutRecord(
     throw new ApiError(503, "source_unavailable", "No submitted location could be retrieved", true);
   }
   throw new ApiError(422, "no_verified_location", "No submitted location passed verification");
-}
-
-interface PublicationProof {
-  at: Date;
-  /** Earliest verified proof, committed with the admission (`record_submission`). */
-  record: Record<string, unknown>;
-}
-
-/** The publication's timestamp sidecar and earliest trusted time (SCI §6.6, §6.8), if any. */
-async function readProof(deps: Deps, pub: RemotePublication, signature: Uint8Array): Promise<PublicationProof | null> {
-  try {
-    const file = await pub.fetchTimestampSidecar();
-    if (!file) return null;
-    const result = await verifyTimestampFile(file, signature, trustOptions(deps.config.timestampTrust, deps.now()));
-    const at = earliestVerifiedTime(result);
-    const p = result.proofs.find((q) => q.result === "verified" && q.genTime === at);
-    if (!at || !p) return null;
-    const record = {
-      proof: toHex(file.slice(p.offset, p.offset + p.bytes)),
-      gen_time: at,
-      tsa: tsaLabel(p),
-      trust_result: trustResult(deps, p),
-    };
-    return { at: new Date(at), record };
-  } catch {
-    return null;
-  }
 }
 
 async function verifyAccounts(
@@ -360,10 +332,14 @@ async function verifyAndRecord(
 
   // Step 5: associations.
   let proofLoad: Promise<PublicationProof | null> | undefined;
-  const { claimIds, qualifyingIds, proof } = await verifyAccounts(deps, x, request.account, signal, () => {
-    proofLoad ??= readProof(deps, first.pub, signature);
+  const loadProof = () => {
+    proofLoad ??= readArchiveProof(deps, first.pub, signature, signal);
     return proofLoad;
-  });
+  };
+  const { claimIds, qualifyingIds } = await verifyAccounts(deps, x, request.account, signal, loadProof);
+  // Discover optional proofs even when the author's claim is current or reused.
+  // The same verified result also supplies evidence for an expired claim.
+  const proof = await loadProof();
 
   // Steps 6-7.
   checkVerificationSignal(signal);
@@ -382,6 +358,23 @@ async function verifyAndRecord(
     sqlArg.jsonb(proof?.record ?? null),
   ]);
   if (isRefusal(r)) throw refusalError(r);
+  // New admissions commit the proof atomically above. Existing publications
+  // return early from record_submission; a repeat can discover a later sidecar.
+  if (r.status === "accepted" && r.http_status === 200 && proof) {
+    try {
+      await deps.db.call("record_timestamp_proof", [
+        sqlArg.bytea(sha256(signature)),
+        sqlArg.bytea(fromHex(proof.record.proof)),
+        sqlArg.timestamptz(proof.at),
+        sqlArg.text(proof.record.tsa),
+        sqlArg.text("submission"),
+        sqlArg.jsonb(proof.record.trust_result),
+      ]);
+    } catch {
+      // Admission already committed. A later submission may retry retention.
+      deps.log.error("archive_timestamp_retention_failed", { id });
+    }
+  }
   deps.log.info("submission_recorded", { status: r.status, http_status: r.http_status, reason: r.reason ?? null });
   const body: Record<string, unknown> = {
     id,
