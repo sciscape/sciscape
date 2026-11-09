@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { catalogParams, decodeCursor, encodeCursor, type Filters, parseHomeQuery } from '../../src/cursor.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { catalogParams, decodeCursor, encodeCursor, type Filters, parseHomeQuery, SORTS, type Sort } from '../../src/cursor.ts';
 import { catalogRow, Harness, ID_A, KEY_X } from '../helpers.ts';
 
 const POS = { accepted_at: '2026-11-07T12:00:00.123456+00:00', id: ID_A };
@@ -96,6 +96,7 @@ describe('cursor encoding', () => {
 });
 
 describe('GET /', () => {
+  afterEach(() => vi.restoreAllMocks());
   it('renders rows, totals, sidebar, and a crawlable next link; unfiltered latest is indexable', async () => {
     const h = new Harness();
     h.sb.catalog.publications = () => ({ body: rows(21) });
@@ -116,7 +117,7 @@ describe('GET /', () => {
     const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&') ?? '';
     expect(next).toMatch(/^\/\?cursor=/);
     h.sb.catalog.publications = (p) => {
-      expect(p.get('or')).toContain(`id.lt.${(19).toString(16).padStart(64, '0')}`);
+      if (!p.get('id')?.startsWith('in.')) expect(p.get('or')).toContain(`id.lt.${(19).toString(16).padStart(64, '0')}`);
       return { body: rows(3) };
     };
     const page2 = await h.call(next);
@@ -184,16 +185,171 @@ describe('GET /', () => {
     expect(res.headers.get('Retry-After')).toBe('30');
   });
 
+  it.each(Object.keys(SORTS) as Sort[])('bounds display lookups and preserves page order/cursors for %s', async (sort) => {
+    const h = new Harness();
+    const column = SORTS[sort].column;
+    const selected = rows(21).map((row, i) => ({
+      id: row.id,
+      accepted_at: row.accepted_at,
+      ...(column ? { [column]: 100 - i } : {}),
+    }));
+    h.sb.catalog.publications = (p) => {
+      if (!p.get('id')?.startsWith('in.')) {
+        expect(p.get('select')).toBe(`id,accepted_at${column ? `,${column}` : ''}`);
+        expect(p.get('search_text')).toBe('plfts(simple).neural');
+        expect(p.get('limit')).toBe('21');
+        return { body: selected };
+      }
+      expect(p.get('id')).toBe(`in.(${selected.map((row) => row.id).join(',')})`);
+      expect(p.get('limit')).toBe('21');
+      expect(p.get('select')).toContain('abstract');
+      // Details may arrive in a different order, with updated citation counts.
+      return {
+        body: rows(21)
+          .reverse()
+          .map((row) => ({ ...row, ...(column ? { [column]: 999 } : {}) })),
+      };
+    };
+    const response = await h.call(`/?q=neural${sort === 'latest' ? '' : `&sort=${sort}`}`);
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body.match(/<article class="pub"/g)).toHaveLength(20);
+    expect(body.indexOf(`data-id="${selected[0]?.id}"`)).toBeLessThan(body.indexOf(`data-id="${selected[1]?.id}"`));
+    const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
+    expect(decodeCursor(cursor, { q: 'neural' }, sort)).toEqual({
+      accepted_at: POS.accepted_at,
+      id: selected[19]?.id,
+      ...(column ? { count: 81 } : {}),
+    });
+  });
+
+  it('omits rows removed from the public view between page selection and detail lookup', async () => {
+    const h = new Harness();
+    const selected = rows(2);
+    h.sb.catalog.publications = (p) => ({ body: p.get('id')?.startsWith('in.') ? selected.slice(1) : selected });
+    const body = await (await h.call('/')).text();
+    expect(body).not.toContain(`data-id="${selected[0]?.id}"`);
+    expect(body).toContain(`data-id="${selected[1]?.id}"`);
+  });
+
+  it.each(Object.keys(SORTS) as Sort[])('keeps continuation after moderation removes rows for %s', async (sort) => {
+    const column = SORTS[sort].column;
+    for (const removed of ['first', 'sentinel', 'all']) {
+      const h = new Harness();
+      const selected = rows(21).map((row, i) => ({ ...row, ...(column ? { [column]: 100 - i } : {}) }));
+      const remaining = removed === 'all' ? [] : removed === 'first' ? selected.slice(1) : selected.slice(0, 20);
+      h.sb.catalog.publications = (p) => ({ body: p.get('id')?.startsWith('in.') ? remaining : selected });
+      const response = await h.call(sort === 'latest' ? '/' : `/?sort=${sort}`);
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body.match(/<article class="pub"/g) ?? []).toHaveLength(remaining.length);
+      expect(body).toContain('id="more"');
+      const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
+      const position = removed === 'sentinel' ? 19 : 20;
+      expect(decodeCursor(cursor, {}, sort)).toEqual({
+        accepted_at: POS.accepted_at,
+        id: selected[position]?.id,
+        ...(column ? { count: 100 - position } : {}),
+      });
+      if (removed === 'all') expect(body).toContain('Continue to the next page.');
+      h.sb.catalog.publications = () => ({ body: [] });
+      const next = `/?${sort === 'latest' ? '' : `sort=${sort}&`}cursor=${cursor}`;
+      expect(await (await h.call(next)).text()).not.toContain('id="more"');
+    }
+  });
+
+  it('preserves prefix filtering on the candidate read', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = (p) => {
+      if (p.get('id')?.startsWith('in.')) {
+        expect(p.get('id')).toBe(`in.(${ID_A})`);
+        return { body: [catalogRow(ID_A)] };
+      }
+      expect(p.get('id')).toBe('like.aaaa*');
+      expect(p.get('select')).toBe('id,accepted_at');
+      expect(p.get('order')).toBe('accepted_at.desc,id.desc');
+      return { body: [catalogRow(ID_A)] };
+    };
+    const response = await h.call('/?prefix=aaaa');
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(`data-id="${ID_A}"`);
+    expect(h.sb.catalogCalls('publications')).toHaveLength(2);
+  });
+
+  it('does not load details for an empty page or interpolate malformed IDs', async () => {
+    const h = new Harness();
+    expect((await h.call('/')).status).toBe(200);
+    expect(h.sb.catalogCalls('publications')).toHaveLength(1);
+    const bad = new Harness();
+    bad.sb.catalog.publications = () => ({ body: [{ id: 'bad),id.neq.x', accepted_at: POS.accepted_at }] });
+    expect((await bad.call('/')).status).toBe(503);
+    expect(bad.sb.catalogCalls('publications')).toHaveLength(1);
+  });
+
+  it('keeps publications visible when optional totals fail', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A)] });
+    h.sb.catalog.totals = () => ({ status: 500 });
+    const response = await h.call('/');
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain(`data-id="${ID_A}"`);
+    expect(body).not.toContain('Temporarily unavailable');
+    expect(body).not.toContain('0 Publications');
+  });
+
+  it('does not cache a totals-less page and restores counts on the next successful read', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A)] });
+    h.sb.catalog.totals = () => ({ status: 500 });
+    const degraded = await h.call('/');
+    expect(degraded.status).toBe(200);
+    expect(degraded.headers.get('Cache-Control')).toBe('no-store');
+    expect(h.cache.store.size).toBe(0);
+    h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
+    const recovered = await h.call('/');
+    expect(await recovered.text()).toContain('42 Publications');
+    const cached = await h.call('/');
+    expect(cached.headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.catalogCalls('publications')).toHaveLength(4);
+  });
+
+  it.each(['candidates', 'details', 'non-array', 'invalid-ids'])('logs a safe phase for %s failure', async (failure) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = new Harness();
+    h.sb.catalog.publications = (p) => {
+      if (failure === 'non-array') return { body: { secret: 'private response body' } };
+      if (failure === 'invalid-ids') return { body: [{ id: 'private malformed ID' }] };
+      if (failure === 'candidates' || p.get('id')?.startsWith('in.')) return { status: 500, body: { secret: 'private response body' } };
+      return { body: [catalogRow(ID_A)] };
+    };
+    expect((await h.call('/?q=private+search+text')).status).toBe(503);
+    expect(log).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ phase: failure === 'details' ? 'details' : 'candidates' }),
+    );
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).not.toContain('private');
+    expect(logged).not.toContain(h.env.SUPABASE_ANON_KEY);
+    expect(logged).not.toContain(h.env.SCISCAPE_GATEWAY_SECRET);
+  });
+
+  it('returns an error instead of an empty catalog when the detail lookup fails', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = (p) => (p.get('id')?.startsWith('in.') ? { status: 500 } : { body: [catalogRow(ID_A)] });
+    expect((await h.call('/')).status).toBe(503);
+  });
+
   it('serves cached pages until cache versions change', async () => {
     const h = new Harness();
     h.sb.catalog.publications = () => ({ body: rows(1) });
     await h.call('/');
     await h.call('/');
-    expect(h.sb.catalogCalls('publications')).toHaveLength(1);
+    expect(h.sb.catalogCalls('publications')).toHaveLength(2);
     h.sb.rpc.cache_versions = () => ({
       body: { moderation_event_id: 9, latest_admission_at: null, latest_revocation_at: null, latest_claim_check_at: null },
     });
     await h.call('/');
-    expect(h.sb.catalogCalls('publications')).toHaveLength(2);
+    expect(h.sb.catalogCalls('publications')).toHaveLength(4);
   });
 });

@@ -31,7 +31,8 @@ export function cacheKey(origin: string, tag: string, name: string): Request {
 
 /**
  * Serve `name` from the cache under `tag`, or produce and store it. Only `200` responses are
- * stored. The response returned to the client always carries `clientCacheControl`.
+ * stored unless the producer marks them `no-store`. That directive also reaches the client.
+ * Other responses carry `clientCacheControl`.
  */
 export async function cached(
   deps: Deps,
@@ -56,14 +57,15 @@ export async function cached(
     }
   }
   const response = await produce();
-  if (cache && response.status === 200) {
+  const noStore = /(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('Cache-Control') ?? '');
+  if (cache && response.status === 200 && !noStore) {
     const stored = response.clone();
     const headers = new Headers(stored.headers);
     headers.set('Cache-Control', `public, max-age=${ttlSeconds}`);
     ctx.waitUntil(cache.put(key, new Response(stored.body, { status: 200, headers })).catch(() => undefined));
   }
   const headers = new Headers(response.headers);
-  headers.set('Cache-Control', clientCacheControl);
+  headers.set('Cache-Control', noStore ? 'no-store' : clientCacheControl);
   return new Response(response.body, { status: response.status, headers });
 }
 
