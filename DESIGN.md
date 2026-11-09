@@ -486,8 +486,6 @@ Generate shards from the catalog's current visibility rule, excluding all public
 
 ### Publisher display names
 
-SCI claim schema 0.1 accepts an optional publisher `name`; protocol name validation remains in the vendored SCI library. The publication format and admission rules are unchanged.
+SCI claim schema 0.1 accepts an optional publisher `name`, using title character rules with an 80-code-point limit. Validation remains in the vendored SCI library.
 
-The catalog exposes `publisher_names` separately from protocol account objects. Each entry contains `account` and `name`, selected from the most recently checked current claim for that key-account pair (claim row ID breaks ties). A newer nameless claim removes the displayed name; expired, invalidated, and revoked claims supply no current name. Admission-time evidence is retained unchanged.
-
-Catalog cards and publication pages show names as escaped, bidirectionally isolated plain text beside the associated account. Browser verification shows a name and note only after verifying the hosted claim. Notes are context, never fallback names. Names are self-declared publisher labels, not proof of personal authorship or independently verified real-world identity, and never participate in identity matching or account grouping. Without a name, existing account and key labels remain.
+The catalog's `publisher_names` field uses the most recently checked current claim for each key-account pair (claim row ID breaks ties). A newer nameless claim removes the name. Cards and publication pages show escaped, bidirectionally isolated names beside their accounts; browser verification shows names and notes after verifying the hosted claim.
