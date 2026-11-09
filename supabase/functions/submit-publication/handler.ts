@@ -180,7 +180,7 @@ async function verifyAccounts(
   hint: Account | undefined,
   signal: AbortSignal,
   loadProof: () => Promise<PublicationProof | null>,
-): Promise<{ claimIds: string[]; qualifyingIds: string[]; proof: PublicationProof | null }> {
+): Promise<{ claimIds: string[]; qualifyingIds: string[] }> {
   const now = deps.now();
   const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
   const current: { id: string; account: Account }[] = [];
@@ -195,7 +195,6 @@ async function verifyAccounts(
       stale.set(key, c.account);
     }
   }
-  let proof: PublicationProof | null = null;
   const toCheck = new Map<string, Account>();
   for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
   if (hint && !freshAccounts.has(accountKey(hint))) {
@@ -211,7 +210,6 @@ async function verifyAccounts(
       const atProof = candidate && (await checkClaim(account, x, deps, signal, candidate.at));
       if (atProof?.kind === "verified") {
         r = atProof;
-        proof = candidate;
         provenAt = candidate!.at;
       }
     }
@@ -246,7 +244,7 @@ async function verifyAccounts(
   for (const c of current) ids.set(c.id, c.account);
   const claimIds = [...ids.keys()];
   const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
-  return { claimIds, qualifyingIds, proof };
+  return { claimIds, qualifyingIds };
 }
 
 async function verifyAndRecord(

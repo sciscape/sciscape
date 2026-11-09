@@ -21,12 +21,16 @@ export function archiveTimestampUrls(pub: Pick<RemotePublication, "descriptor" |
   if (entry) urls.push(entry);
   const bundle = routes.bundle(pub.descriptor, pub.digest);
   if (bundle) {
-    const url = new URL(bundle);
-    // Local SCI archives store <id>.tsr beside <id>.zip. Do not guess for
-    // extensionless download APIs; preserve any query on the expanded route.
-    if (url.pathname.endsWith(".zip")) {
-      url.pathname = url.pathname.slice(0, -4) + ".tsr";
-      urls.push(url.toString());
+    try {
+      const url = new URL(bundle);
+      // Local SCI archives store <id>.tsr beside <id>.zip. Do not guess for
+      // extensionless download APIs; preserve any query on the expanded route.
+      if (url.pathname.endsWith(".zip")) {
+        url.pathname = url.pathname.slice(0, -4) + ".tsr";
+        urls.push(url.toString());
+      }
+    } catch {
+      // A malformed optional bundle route must not discard a usable entry URL.
     }
   }
   return [...new Set(urls)];
@@ -120,7 +124,7 @@ export async function readArchiveProof(
         record: {
           proof: toHex(file.slice(proof.offset, proof.offset + proof.bytes)),
           gen_time: proof.genTime!,
-          tsa: tsaLabel(proof),
+          tsa: tsaLabel(proof) || "unknown",
           trust_result: trustResult(deps, proof),
         },
       };

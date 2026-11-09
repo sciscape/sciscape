@@ -690,3 +690,53 @@ Deno.test("request validation and gateway authentication", opts, () =>
     assertEquals(refused.status, 403);
     assertEquals(refused.body.error.reason, "requester_blocked");
   }));
+
+Deno.test(
+  "repeat timestamp retention failure preserves the committed success response",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const request = qualifying(h, bundle);
+      const first = await submit(h, request);
+      h.hosts.set(`https://archive.test/bundles/${bundle.id}.tsr`, fixture("timestamp/one.tsr"));
+      const brokenDb = {
+        ...h.deps.db,
+        call: (fn: string, args?: Parameters<typeof h.deps.db.call>[1]) => {
+          if (fn === "record_timestamp_proof") throw new Error("temporary database failure");
+          return h.deps.db.call(fn, args);
+        },
+      } as typeof h.deps.db;
+      const res = await createHandler(() => ({ ...h.deps, db: brokenDb }))(
+        jsonRequest("submit-publication", request, freshIp()),
+      );
+      assertEquals(res.status, 200);
+      assertEquals((await res.json()).accepted_at, first.body.accepted_at);
+      assertEquals((await submit(h, request)).body.status, "accepted");
+      assertEquals(await h.deps.db.call<number>("timestamp_proof_count", [sqlArg.bytea(sha256(bundle.signature))]), 1);
+    }),
+);
+
+Deno.test(
+  "broken first archive bundle route does not block optional entry proof from admission",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const bundle = corpusMinimal();
+      const first = publishArchive(h.hosts, "first.test", bundle, { entry: true });
+      h.hosts.set(
+        first,
+        JSON.stringify({
+          schema: "sci-archive/0.1",
+          entry_url: "https://first.test/files/{id}/{+path}",
+          bundle_url: "https://first.test:99999/bundles/{id}.zip",
+        }),
+      );
+      h.hosts.set(`https://first.test/files/${bundle.id}/manifest.json.sig.tsr`, fixture("timestamp/one.tsr"));
+      const request = qualifying(h, bundle);
+      request.descriptors.unshift(first);
+      const r = await submit(h, request);
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+      assertEquals(await h.deps.db.call<number>("timestamp_proof_count", [sqlArg.bytea(sha256(bundle.signature))]), 1);
+    }),
+);

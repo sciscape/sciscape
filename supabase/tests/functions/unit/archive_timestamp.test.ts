@@ -120,3 +120,39 @@ Deno.test("parent cancellation does not start a fallback fetch", async () => {
   assertEquals(await readArchiveProof(d, pub, bundle.signature, parent.signal), null);
   assertEquals(calls, 1);
 });
+
+Deno.test("malformed optional bundle URL preserves a usable entry timestamp", async () => {
+  const broken = {
+    ...pub,
+    descriptor: descriptor({
+      schema: "sci-archive/0.1",
+      entry_url: "https://archive.test/files/{id}/{+path}",
+      bundle_url: "https://archive.test:99999/bundles/{id}.zip",
+    }),
+  };
+  assertEquals(archiveTimestampUrls(broken), [urls[0]]);
+  const d = deps(() => Promise.resolve(new Response(fixture("timestamp/one.tsr"))));
+  assert(await readArchiveProof(d, broken, bundle.signature, new AbortController().signal));
+});
+
+Deno.test("declared oversized sidecar is cancelled before reading and falls back", async () => {
+  let cancelled = false;
+  const d = deps((url) =>
+    Promise.resolve(
+      url === urls[0]
+        ? new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          {
+            headers: { "content-length": String(LIMITS.timestampFileBytes + 1) },
+          },
+        )
+        : new Response(fixture("timestamp/one.tsr")),
+    )
+  );
+  assert(await readArchiveProof(d, pub, bundle.signature, new AbortController().signal));
+  assert(cancelled);
+});
