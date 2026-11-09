@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { parseReaderParams } from '../../src/routes/reader.ts';
 import { readerPath, resolveArchiveInput } from '../../src/shared/ids.ts';
 
-const domain = 'https://longshelf.azaho.org/.well-known/sci/archive.json';
+const domain = 'https://archive.example.org/.well-known/sci/archive.json';
 const github = 'https://raw.githubusercontent.com/lab/research/main/sci/archive.json';
 const hf = 'https://huggingface.co/datasets/lab/research/resolve/main/sci/archive.json';
 
 describe('archive input discovery', () => {
   it.each([
-    ['longshelf.azaho.org', domain],
-    ['longshelf.azaho.org/', domain],
-    ['https://longshelf.azaho.org', domain],
-    [' https://longshelf.azaho.org/ ', domain],
+    ['archive.example.org', domain],
+    ['archive.example.org/', domain],
+    ['https://archive.example.org', domain],
+    [' https://archive.example.org/ ', domain],
     [domain, domain],
     ['https://example.org/custom.json?version=2#descriptor', 'https://example.org/custom.json?version=2#descriptor'],
     ['example.org/custom.json', 'https://example.org/custom.json'],

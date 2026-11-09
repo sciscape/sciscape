@@ -38,7 +38,7 @@ describe('/reader', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it.each(['longshelf.azaho.org', 'https://longshelf.azaho.org/', 'github.com/lab/archive', 'hf.co/datasets/lab/archive'])(
+  it.each(['archive.example.org', 'https://archive.example.org/', 'github.com/lab/archive', 'hf.co/datasets/lab/archive'])(
     'accepts shorthand archive %s',
     async (input) => {
       const h = new Harness();
@@ -49,7 +49,7 @@ describe('/reader', () => {
 
   it('rejects duplicate archives expressed in different forms', async () => {
     const h = new Harness();
-    const res = await h.call(`/reader?sha=${ID_A}&archive=longshelf.azaho.org&archive=https://longshelf.azaho.org/`);
+    const res = await h.call(`/reader?sha=${ID_A}&archive=archive.example.org&archive=https://archive.example.org/`);
     expect(res.status).toBe(400);
     expect(h.sb.requests).toHaveLength(0);
   });
