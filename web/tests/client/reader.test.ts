@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failureReason, openRemote, readerFetch } from '../../src/client/model.ts';
-import { Reader } from '../../src/client/reader.ts';
+import { Reader, readerParams } from '../../src/client/reader.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1, SITE } from './bundle.ts';
 
 const CORPUS = '/Users/andrii/Research/SCI/sciscape/sci-dev/protocol/test-vectors/0.1/publication/minimal-baseline/bundle.zip';
@@ -139,6 +139,45 @@ describe('local ZIP path', () => {
 });
 
 describe('online path', () => {
+  it.each([
+    ['archive.test', 'https://archive.test/.well-known/sci/archive.json'],
+    ['https://archive.test/', 'https://archive.test/.well-known/sci/archive.json'],
+    ['github.com/lab/research', 'https://raw.githubusercontent.com/lab/research/main/sci/archive.json'],
+    ['hf.co/datasets/lab/research', 'https://huggingface.co/datasets/lab/research/resolve/main/sci/archive.json'],
+  ])('discovers and verifies an archive from the URL parameter %s', async (input, descriptor) => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Discovered', abstract: 'A' } });
+    const net = mockNet(bundle, {
+      [descriptor]: () => Response.json({ schema: 'sci-archive/0.1', entry_url: 'https://archive.test/p/{id}/{+path}' }),
+    });
+    const { app, reader } = setup(net.fetch);
+    const params = readerParams(`?sha=${bundle.id}&archive=${encodeURIComponent(input)}`);
+    await reader.openOnline(bundle.id, params.archives);
+    expect(net.calls[0]?.url).toBe(descriptor);
+    expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
+    expect(net.calls.some((call) => call.url.includes('/sources'))).toBe(false);
+  });
+
+  it('reports a missing descriptor and keeps the shorthand editable', async () => {
+    const net = vi.fn(async () => new Response(null, { status: 404 }));
+    const { app, reader } = setup(net);
+    reader.showInputs(MINIMAL_ID, 'Open a publication');
+    const input = app.querySelector<HTMLInputElement>('#online-archive');
+    if (!input) throw new Error('missing archive input');
+    input.value = 'missing.example';
+    expect(input.checkValidity()).toBe(true);
+    expect(net).not.toHaveBeenCalled();
+    const form = input.closest('form');
+    const submit = new Event('submit', { cancelable: true });
+    form?.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(false);
+    await reader.openOnline(MINIMAL_ID, [input.value]);
+    expect(net.mock.calls).toHaveLength(1);
+    expect(app.querySelector('.reader-status')?.textContent).toContain('Check the archive URL');
+    expect(app.textContent).toContain('https://missing.example/.well-known/sci/archive.json');
+    expect(app.querySelector<HTMLInputElement>('#online-archive')?.value).toBe('missing.example');
+    expect(app.querySelector('.reader-inputs details')?.hasAttribute('open')).toBe(true);
+  });
+
   it('offers only a concise message and archive ZIP link for a blocked download', async () => {
     const bundle = makeBundle({
       readme: 'See [data](files/data.csv).',

@@ -101,7 +101,7 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
         'Publication not found',
         html`<p>Sciscape has no record of publication <code class="mono">${id}</code>.</p>
 <p>If you have its archive descriptor or a local ZIP, you can verify and read it in the browser: <a href="${readerPath(id)}">open the reader</a>.</p>
-<form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive descriptor URL</label><input id="archive" name="archive" type="url" required placeholder="https://…/sci/archive.json" pattern="https://.*"><button type="submit">Read from archive</button></form>`,
+<form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive domain, repository, or descriptor URL</label><input id="archive" name="archive" type="text" required placeholder="archive.example.org or https://github.com/owner/repo" spellcheck="false"><button type="submit">Read from archive</button></form>`,
       );
     case 'blocked':
       return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on Sciscape.</p>`);

@@ -3,12 +3,12 @@ import type { Config, Deps } from '../env.ts';
 import { html } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse } from '../http.ts';
-import { checkArchiveUrl, DIGEST_RE, MAX_READER_ARCHIVES } from '../shared/ids.ts';
+import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
 export type ReaderParams = { sha: string | null; archives: string[] } | { error: string };
 
-/** Validate `/reader` parameters: only `sha` (once) and repeated HTTPS `archive`. */
+/** Validate `/reader` parameters: only `sha` (once) and repeated `archive` inputs. */
 export function parseReaderParams(params: URLSearchParams): ReaderParams {
   let sha: string | null = null;
   const archives: string[] = [];
@@ -18,9 +18,10 @@ export function parseReaderParams(params: URLSearchParams): ReaderParams {
       if (!DIGEST_RE.test(value)) return { error: 'sha must be a bare publication digest: 64 lowercase hexadecimal characters.' };
       sha = value;
     } else if (name === 'archive') {
-      if (checkArchiveUrl(value) === null) return { error: 'archive must be an absolute HTTPS archive descriptor URL.' };
-      if (archives.includes(value)) return { error: 'Each archive URL may appear only once.' };
-      archives.push(value);
+      const descriptor = resolveArchiveInput(value);
+      if (descriptor === null) return { error: 'Enter an archive domain, GitHub or Hugging Face repository, or HTTPS descriptor URL.' };
+      if (archives.includes(descriptor)) return { error: 'Each archive URL may appear only once.' };
+      archives.push(descriptor);
       if (archives.length > MAX_READER_ARCHIVES) return { error: `At most ${MAX_READER_ARCHIVES} archive URLs are accepted.` };
     } else {
       return { error: 'Unsupported parameter. The reader accepts only sha and archive.' };
