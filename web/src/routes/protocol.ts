@@ -1,0 +1,22 @@
+/** `GET /api/protocol`: the SCI specification used by this release. */
+import { html } from '../html/html.ts';
+import { GITHUB_ICON, page } from '../html/layout.ts';
+import { renderProtocol } from '../html/protocol.ts';
+import { PINNED_PROTOCOL_URL } from '../shared/protocol.ts';
+import source from '../vendor/protocol/README.md';
+
+const content = renderProtocol(source);
+
+export function protocolPage(origin: string, assetVersion: string): string {
+  return page({
+    title: 'SCI protocol · Sciscape',
+    description: 'The SCI protocol specification used by this Sciscape release.',
+    canonical: `${origin}/api/protocol`,
+    page: 'docs',
+    assetVersion,
+    body: html`<article id="content" class="docs protocol">
+<p class="protocol-source"><a href="${PINNED_PROTOCOL_URL}">${GITHUB_ICON}<span>View on GitHub</span></a></p>
+<div class="readme">${content}</div>
+</article>`,
+  });
+}

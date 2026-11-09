@@ -43,18 +43,31 @@ describe('service discovery', () => {
     expect(Object.keys(d)).toHaveLength(16);
   });
 
-  it('redirects to the vendored SCI revision without requiring backend configuration', async () => {
+  it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {
     const source = JSON.parse(readFileSync(new URL('../../src/vendor/sci/SOURCE.json', import.meta.url), 'utf8'));
     const target = `${source.repository}/blob/${source.commit}/protocol/README.md`;
     const h = new Harness();
-    h.env = {};
+    h.env = { PUBLIC_ORIGIN: ORIGIN };
     for (const method of ['GET', 'HEAD']) {
       const res = await h.call('/api/protocol', { method });
-      expect(res.status).toBe(302);
-      expect(res.headers.get('Location')).toBe(target);
+      expect(res.status).toBe(200);
+      expect(res.headers.has('Location')).toBe(false);
+      expect(res.headers.get('Content-Type')).toContain('text/html');
       expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
       expectCors(res);
-      expect(await res.text()).toBe('');
+      const body = await res.text();
+      if (method === 'HEAD') {
+        expect(body).toBe('');
+      } else {
+        expect(body).toContain(`<a href="${target}"><svg`);
+        expect(body).toContain('View on GitHub');
+        expect(body).toContain('<h1 id="sci">SCI</h1>');
+        expect(body.indexOf('View on GitHub')).toBeLessThan(body.indexOf('<h1 id="sci">'));
+        expect(body).toContain('<h3 id="21-baseline-publications">');
+        expect(body).toContain('<table>');
+        expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/api/protocol">`);
+        expect(body).not.toContain('<script');
+      }
     }
     const rejected = await h.call('/api/protocol', { method: 'POST' });
     expect(rejected.status).toBe(405);

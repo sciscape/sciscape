@@ -28,7 +28,7 @@ function routeDocs(origin: string): RouteDoc[] {
       method: 'GET',
       path: '/api/protocol',
       summary: 'SCI protocol used by this Sciscape release.',
-      details: html`<p><code>302</code> redirect to the protocol Markdown on GitHub at the same commit as Sciscape’s vendored SCI library. The destination updates when the library pin changes.</p>`,
+      details: html`<p>Rendered HTML of the protocol bundled at the same commit as Sciscape’s vendored SCI library, with a link to that revision on GitHub. The document updates when the library pin changes.</p>`,
     },
     {
       method: 'GET',

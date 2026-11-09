@@ -10,6 +10,7 @@
   "name": "sciscape-dev",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   "workers_dev": false,
   "alias": {
     "@sci/core": "./src/vendor/sci/sci.bundle.js"

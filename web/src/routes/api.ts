@@ -11,9 +11,9 @@ import {
   setCors,
 } from '../http.ts';
 import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
-import { PINNED_PROTOCOL_URL } from '../shared/protocol.ts';
 import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
 import { policyPage } from './policy.ts';
+import { protocolPage } from './protocol.ts';
 
 const READ = ['GET', 'HEAD'] as const;
 
@@ -49,14 +49,12 @@ export function descriptorRoute(request: Request, origin: string): Response {
   return readOnly(request) ?? jsonResponse(indexDescriptor(origin), 200, 'public, max-age=300');
 }
 
-export function protocolRoute(request: Request): Response {
-  return (
-    readOnly(request) ??
-    new Response(null, {
-      status: 302,
-      headers: apiHeaders({ Location: PINNED_PROTOCOL_URL, 'Cache-Control': 'public, max-age=300' }),
-    })
-  );
+export function protocolRoute(request: Request, origin: string, assetVersion: string): Response {
+  const early = readOnly(request);
+  if (early) return early;
+  const response = htmlResponse(protocolPage(origin, assetVersion), { cacheControl: 'public, max-age=300' });
+  setCors(response.headers);
+  return response;
 }
 
 export function policyRoute(request: Request, origin: string, assetVersion: string): Response {

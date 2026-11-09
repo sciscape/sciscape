@@ -204,6 +204,12 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 .docs .route h3{font-size:14px;font-weight:550;margin:0 0 6px}
 .docs .method{font:600 11px/1 ui-monospace,monospace;background:#eef2f5;padding:3px 6px;border-radius:3px;margin-right:4px}
 .docs pre{overflow-x:auto;white-space:pre}
+.protocol{overflow-wrap:anywhere}
+.protocol-source{margin:0 0 28px;padding:0 0 18px;border-bottom:1px solid var(--border)}
+.protocol-source a{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+.protocol-source svg{flex-shrink:0}
+.protocol :is(h1,h2,h3,h4){scroll-margin-top:24px}
+.protocol :is(th,td){overflow-wrap:normal;vertical-align:top}
 @media(max-width:760px){.input-grid{grid-template-columns:1fr}.filter-row{grid-template-columns:minmax(0,1fr) auto}#filters #sort{grid-row:1;grid-column:2}#filters #key,#filters #domain{grid-column:1/-1;height:34px;padding:7px 8px;font-size:12px;border-left-color:transparent;border-top-color:var(--border)}}
 
 /* Shared publication/reader composition: article first, supporting tools at right. */

@@ -80,7 +80,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       return htmlMethodCheck(request) ?? jsonResponse({ commit: assetVersionOf(env) }, 200, 'no-store');
     }
     if (path === '/api/policy') return policyRoute(request, publicOrigin(env), assetVersionOf(env));
-    if (path === '/api/protocol') return protocolRoute(request);
+    if (path === '/api/protocol') return protocolRoute(request, publicOrigin(env), assetVersionOf(env));
     if (path === '/api/docs') {
       if (request.method === 'OPTIONS') return optionsResponse(request, ['GET', 'HEAD']);
       if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD', 'OPTIONS']);

@@ -70,7 +70,7 @@ Publish these routes, parameters, examples, and response contracts. Link to the 
 
 ### `GET /api/protocol`
 
-Redirect with HTTP `302` to `protocol/README.md` on GitHub at the repository and commit pinned in `web/src/vendor/sci/SOURCE.json`. This shows the protocol used by the deployed SCI library and follows future pin updates. Support `GET`, `HEAD`, and CORS preflight; cache the redirect for five minutes. Protocol links in the site, policy, and API reference use this endpoint, preserving section fragments.
+Render the protocol Markdown bundled from the repository and commit pinned in `web/src/vendor/sci/SOURCE.json`, using Sciscape’s documentation layout. Place a GitHub icon and source link to that exact revision above the Markdown. The vendoring script updates and checks the document alongside the library; serving the page requires no upstream fetch. Support `GET`, `HEAD`, and CORS preflight; cache the page for five minutes. Protocol links in the site, policy, and API reference use this endpoint, preserving section fragments. Relative document links resolve against the pinned GitHub source.
 
 ## Publication submission and lookup
 
