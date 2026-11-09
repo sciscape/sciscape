@@ -74,7 +74,11 @@ export SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}"
 # CI can keep the password in one secret and the pooler host in a public variable.
 # Construct the URL only in memory; local operators can still supply DATABASE_URL.
 export SUPABASE_PROJECT_REF
-if [[ -z "${DATABASE_URL:-}" && -n "${SUPABASE_DB_HOST:-}" ]]; then
+needs_database=0
+for target in "${targets[@]}"; do
+  case "${target}" in migrations|cron) needs_database=1 ;; esac
+done
+if [[ "${needs_database}" -eq 1 && -z "${DATABASE_URL:-}" && -n "${SUPABASE_DB_HOST:-}" ]]; then
   require_var SUPABASE_DB_PASSWORD
   export SUPABASE_DB_HOST
   DATABASE_URL="$(python3 - <<'PYURL'

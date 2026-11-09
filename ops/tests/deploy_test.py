@@ -70,6 +70,11 @@ sys.exit(int(os.environ.get('TEST_EXIT', '0')))
             self.assertNotIn('gateway-test-secret', result.stdout + result.stderr)
             self.assertNotIn('anon-test-key', result.stdout + result.stderr)
 
+    def test_worker_only_does_not_require_database_credentials(self):
+        self.env['SUPABASE_DB_HOST'] = 'aws-0-us-east-1.pooler.supabase.com'
+        self.env.pop('SUPABASE_DB_PASSWORD', None)
+        self.assertEqual(self.deploy('worker').returncode, 0)
+
     def test_all_targets_validated_before_worker_mutation(self):
         self.env.pop('DATABASE_URL', None)
         result = self.deploy('worker', 'cron')
