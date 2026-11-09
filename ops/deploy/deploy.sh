@@ -112,8 +112,8 @@ deploy_migrations() {
   require_var SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN
   [[ "${dry_run}" -eq 1 ]] || require_cmd supabase
   log "migrations -> ${SUPABASE_PROJECT_REF}"
-  run supabase --workdir "${root}" link --project-ref "${SUPABASE_PROJECT_REF}" --password "${SUPABASE_DB_PASSWORD}"
-  run supabase --workdir "${root}" db push --linked --yes
+  run supabase --workdir "${root}" link --project-ref "${SUPABASE_PROJECT_REF}"
+  run supabase --workdir "${root}" db push --remote="${SUPABASE_PROJECT_REF}" --yes
 }
 
 deploy_functions() {
@@ -127,7 +127,7 @@ deploy_functions() {
     found=1
     log "function ${name} -> ${SUPABASE_PROJECT_REF}"
     # verify_jwt and other settings come from supabase/config.toml.
-    run supabase --workdir "${root}" functions deploy "${name}" --project-ref "${SUPABASE_PROJECT_REF}" --use-api
+    run supabase --workdir "${root}" functions deploy "${name}" --remote="${SUPABASE_PROJECT_REF}" --use-api --yes
   done
   [[ "${found}" -eq 1 ]] || log "no functions under supabase/functions; skipped"
 }
