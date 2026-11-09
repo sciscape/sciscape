@@ -124,7 +124,7 @@ fi
 echo "== cron queue guards"
 migrated_db cron_guard
 # Run the actual scheduled commands without requiring hosted extensions locally.
-python3 - "${ops}/deploy/cron.sql" "${work}/schedules.sql" <<'PY'
+python3 - "${ops}/deploy/cron.sql" "${work}/schedules.sql" "${work}/extensions.sql" <<'PY'
 import pathlib
 import re
 import sys
@@ -133,7 +133,15 @@ sql = pathlib.Path(sys.argv[1]).read_text()
 schedules = re.findall(r"select cron\.schedule\(.*?\$job\$\);", sql, re.S)
 assert len(schedules) == 3, "expected all three production schedules"
 pathlib.Path(sys.argv[2]).write_text("\n".join(schedules))
+extensions = re.findall(r"do \$extensions\$.*?\$extensions\$;", sql, re.S)
+assert len(extensions) == 1, "expected extension bootstrap block"
+# Exercise the same bootstrap with standard local extensions instead of hosted ones.
+bootstrap = extensions[0].replace('pg_cron', 'hstore').replace('pg_net', 'pg_trgm').replace('supabase_vault', 'pgcrypto')
+pathlib.Path(sys.argv[3]).write_text(bootstrap)
 PY
+prepare_database cron_extensions
+psql_q cron_extensions -v extensions_file="${work}/extensions.sql" -f "${here}/cron_extensions_test.sql"
+pass "extension bootstrap installs once and skips repeat DDL hooks"
 psql_q cron_guard -v schedules_file="${work}/schedules.sql" -f "${here}/cron_test.sql"
 pass "cron only invokes workers for due work or expired leases"
 

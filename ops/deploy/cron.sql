@@ -4,11 +4,22 @@
 -- Enables the hosted pg_cron, pg_net, and Vault integrations idempotently. The cron secret is stored in Vault, never in Git.
 -- psql variables: functions_url, cron_secret.
 
-create extension if not exists pg_cron with schema pg_catalog;
-grant usage on schema cron to postgres;
-grant all privileges on all tables in schema cron to postgres;
-create extension if not exists pg_net with schema extensions;
-create extension if not exists supabase_vault;
+-- Even CREATE EXTENSION IF NOT EXISTS runs hosted DDL hooks. Re-running the
+-- pg_cron permission hook can fail on dependent grants. Skip the statement
+-- entirely when installed, and leave managed extension privileges to Supabase.
+do $extensions$
+begin
+  if not exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') then
+    create extension pg_cron with schema pg_catalog;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then
+    create extension pg_net with schema extensions;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_extension where extname = 'supabase_vault') then
+    create extension supabase_vault;
+  end if;
+end
+$extensions$;
 
 select set_config('sciscape.functions_url', :'functions_url', false) as ignored \gset
 \unset ignored
