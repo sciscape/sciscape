@@ -227,7 +227,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
 }
 
 export const LIST_COLUMNS =
-  'id,public_key,title,abstract,categories,display,accepted_at,admission_accounts,current_accounts,revoked,descriptors,citing_publications';
+  'id,public_key,title,abstract,categories,display,accepted_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications';
 
 /** PostgREST parameters for one catalog page (PAGE_SIZE + 1 rows to detect more). */
 export function catalogParams(query: HomeQuery): [string, string][] {

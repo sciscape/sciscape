@@ -25,7 +25,7 @@ const INCOMING_PAGE = 50;
 /** Non-catalog SCI citation targets whose state is resolved individually (subrequest budget). */
 const MAX_TARGET_STATE_LOOKUPS = 25;
 const PUBLICATION_COLUMNS =
-  'id,public_key,title,abstract,categories,keywords,display,accepted_at,admission_accounts,current_accounts,association_checked_at,revoked,descriptors,source_status,citing_publications';
+  'id,public_key,title,abstract,categories,keywords,display,accepted_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications';
 
 type PageState = 'catalog' | 'lookup_only' | 'unknown' | 'blocked';
 
@@ -362,7 +362,7 @@ ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of
 <dt>Key revocation</dt><dd>${row.revoked === true ? html`<span class="revoked">Revoked (verified revocation known to Sciscape)</span>` : 'No revocation known to Sciscape'}</dd>
 <dt>Account associations</dt><dd>${
       statuses.length
-        ? html`<ul class="plain-list">${statuses.map((s) => html`<li>${accountBadges([s])} <span class="small">${statusLabel(s)}</span></li>`)}</ul>`
+        ? html`<ul class="plain-list">${statuses.map((s) => html`<li>${accountBadges([s], row.publisher_names)} <span class="small">${statusLabel(s)}</span></li>`)}</ul>`
         : 'None'
     }${typeof row.association_checked_at === 'string' ? html`<div class="small">Last checked ${formatTime(row.association_checked_at)}</div>` : ''}</dd>
 <dt>Admitted</dt><dd><time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></dd>

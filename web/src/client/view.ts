@@ -385,6 +385,9 @@ export class PublicationRenderer {
     if (!checks.length) box.append(h('p', { className: 'small', text: 'No account to check.' }));
     for (const c of checks) {
       const name = `${c.account.type}:${c.account.id}`;
+      if (c.verified && c.name)
+        box.append(h('p', {}, h('span', { text: 'Publisher: ' }), h('bdi', { text: c.name }), h('span', { text: ` · ${name}` })));
+      if (c.verified && c.note) box.append(h('p', { className: 'small', text: c.note }));
       box.append(
         c.verified
           ? h('p', { className: 'small ok', text: `${name}: verified (claim expires ${c.expires})` })
