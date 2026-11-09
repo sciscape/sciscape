@@ -21,6 +21,7 @@ Serve this descriptor at `https://sciscape.io/.well-known/sci/index.json`:
   "docs_url": "https://sciscape.io/api/docs",
 
   "api_schema": "sciscape-api/0.1",
+  "protocol_url": "https://sciscape.io/api/protocol",
   "revocation_url": "https://sciscape.io/api/submit/key_revocation",
   "timestamp_submit_url": "https://sciscape.io/api/submit/timestamp",
   "report_url": "https://sciscape.io/api/submit/report",
@@ -66,6 +67,10 @@ An association must pass [SCI protocol §6.6](https://github.com/azaho/sci-dev/b
 ### `GET /api/docs`
 
 Publish these routes, parameters, examples, and response contracts. Link to the protocol and CLI instructions.
+
+### `GET /api/protocol`
+
+Render the protocol Markdown bundled from the repository and commit pinned in `web/src/vendor/sci/SOURCE.json`, using Sciscape’s documentation layout. Place a GitHub icon and source link to that exact revision above the Markdown. Include a collapsible Contents panel below the source link, inside the same horizontal dividers. Keep it closed by default; when opened, show a hierarchical outline of sections and subsections generated from the headings and linked to their page fragments. The vendoring script updates and checks the document alongside the library; serving the page requires no upstream fetch. Support `GET`, `HEAD`, and CORS preflight; cache the page for five minutes. Protocol links in the site, policy, and API reference use this endpoint, preserving section fragments. Relative document links resolve against the pinned GitHub source.
 
 ## Publication submission and lookup
 

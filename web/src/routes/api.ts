@@ -13,6 +13,7 @@ import {
 import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
 import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
 import { policyPage } from './policy.ts';
+import { protocolPage } from './protocol.ts';
 
 const READ = ['GET', 'HEAD'] as const;
 
@@ -33,6 +34,7 @@ export function indexDescriptor(origin: string): Record<string, string> {
     policy_url: `${origin}/api/policy`,
     docs_url: `${origin}/api/docs`,
     api_schema: 'sciscape-api/0.1',
+    protocol_url: `${origin}/api/protocol`,
     revocation_url: `${origin}/api/submit/key_revocation`,
     timestamp_submit_url: `${origin}/api/submit/timestamp`,
     report_url: `${origin}/api/submit/report`,
@@ -45,6 +47,14 @@ export function indexDescriptor(origin: string): Record<string, string> {
 
 export function descriptorRoute(request: Request, origin: string): Response {
   return readOnly(request) ?? jsonResponse(indexDescriptor(origin), 200, 'public, max-age=300');
+}
+
+export function protocolRoute(request: Request, origin: string, assetVersion: string): Response {
+  const early = readOnly(request);
+  if (early) return early;
+  const response = htmlResponse(protocolPage(origin, assetVersion), { cacheControl: 'public, max-age=300' });
+  setCors(response.headers);
+  return response;
 }
 
 export function policyRoute(request: Request, origin: string, assetVersion: string): Response {

@@ -72,4 +72,16 @@ for target in "${targets[@]}"; do
     echo "vendored @sci/core $commit -> ${target#"$repo_root"/}"
   fi
 done
+# The public protocol page must describe the same revision as the library.
+protocol="$repo_root/web/src/vendor/protocol/README.md"
+git -C "$src" show "$commit:protocol/README.md" > "$work/protocol.md"
+if ((check)); then
+  if ! cmp -s "$work/protocol.md" "$protocol"; then
+    echo "vendored SCI protocol differs from $commit: $protocol" >&2
+    status=1
+  fi
+else
+  mkdir -p "$(dirname "$protocol")"
+  cp "$work/protocol.md" "$protocol"
+fi
 exit $status

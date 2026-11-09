@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ANON, Harness, ID_A, KEY_X, ORIGIN, SECRET } from '../helpers.ts';
 
@@ -38,7 +39,42 @@ describe('service discovery', () => {
     expect(d.revocation_lookup_url).toBe(`${ORIGIN}/api/keys/{x}/revocation/{file}`);
     expect(d.reader_url).toBe(`${ORIGIN}/reader?sha={id}`);
     expect(d.catalog_schema).toBe('sciscape_catalog_v1');
-    expect(Object.keys(d)).toHaveLength(15);
+    expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
+    expect(Object.keys(d)).toHaveLength(16);
+  });
+
+  it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {
+    const source = JSON.parse(readFileSync(new URL('../../src/vendor/sci/SOURCE.json', import.meta.url), 'utf8'));
+    const target = `${source.repository}/blob/${source.commit}/protocol/README.md`;
+    const h = new Harness();
+    h.env = { PUBLIC_ORIGIN: ORIGIN };
+    for (const method of ['GET', 'HEAD']) {
+      const res = await h.call('/api/protocol', { method });
+      expect(res.status).toBe(200);
+      expect(res.headers.has('Location')).toBe(false);
+      expect(res.headers.get('Content-Type')).toContain('text/html');
+      expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
+      expectCors(res);
+      const body = await res.text();
+      if (method === 'HEAD') {
+        expect(body).toBe('');
+      } else {
+        expect(body).toContain(`<a href="${target}"><svg`);
+        expect(body).toContain('View protocol specification on GitHub');
+        expect(body).toContain('<h1 id="sci">SCI</h1>');
+        expect(body.indexOf('View protocol specification on GitHub')).toBeLessThan(body.indexOf('<h1 id="sci">'));
+        expect(body).toContain('<h3 id="21-baseline-publications">');
+        expect(body).toContain('<table>');
+        expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/api/protocol">`);
+        expect(body).not.toContain('<script');
+      }
+    }
+    const rejected = await h.call('/api/protocol', { method: 'POST' });
+    expect(rejected.status).toBe(405);
+    expect(rejected.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+    expect(rejected.headers.has('Location')).toBe(false);
+    expectCors(rejected);
+    expect(h.sb.requests).toHaveLength(0);
   });
 
   it('serves readable HTML policy and docs with CORS', async () => {
@@ -51,6 +87,7 @@ describe('service discovery', () => {
     const p = await policy.text();
     expect(p).toContain('<h1>Admission policy</h1>');
     expect(p).toContain('baseline publications');
+    expect(p).toContain('href="/api/protocol#21-baseline-publications"');
     expect(p).toContain('At most 4 proofs');
     expect(p).toContain('rel="stylesheet" href="/assets/style.css?v=');
     expect(p).not.toContain('<script');
@@ -62,7 +99,8 @@ describe('service discovery', () => {
     expect(docs.headers.get('Access-Control-Allow-Origin')).toBe('*');
     const text = await docs.text();
     expect(text).toContain('/api/submit/publication');
-    expect(text).toContain('protocol/README.md');
+    expect(text).toContain('href="/api/protocol"');
+    expect(text).toContain('<code>/api/protocol</code>');
     expect(text).toContain('cli/DESIGN.md');
     expect((await h.call('/api/policy', { method: 'POST' })).status).toBe(405);
   });
@@ -91,6 +129,7 @@ describe('CORS preflight and security headers', () => {
     '/.well-known/sci/index.json',
     '/api/policy',
     '/api/docs',
+    '/api/protocol',
     `/api/publications/${ID_A}/sources`,
     `/api/publications/${ID_A}/timestamps`,
     `/api/keys/${KEY_X}/revocation/revocation.json`,

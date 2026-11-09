@@ -13,7 +13,16 @@ import {
   setCors,
   textResponse,
 } from './http.ts';
-import { catalogRoute, descriptorRoute, policyRoute, revocationRoute, sourcesRoute, submitRoute, timestampsRoute } from './routes/api.ts';
+import {
+  catalogRoute,
+  descriptorRoute,
+  policyRoute,
+  protocolRoute,
+  revocationRoute,
+  sourcesRoute,
+  submitRoute,
+  timestampsRoute,
+} from './routes/api.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { publicationRoute } from './routes/publication.ts';
@@ -71,6 +80,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       return htmlMethodCheck(request) ?? jsonResponse({ commit: assetVersionOf(env) }, 200, 'no-store');
     }
     if (path === '/api/policy') return policyRoute(request, publicOrigin(env), assetVersionOf(env));
+    if (path === '/api/protocol') return protocolRoute(request, publicOrigin(env), assetVersionOf(env));
     if (path === '/api/docs') {
       if (request.method === 'OPTIONS') return optionsResponse(request, ['GET', 'HEAD']);
       if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD', 'OPTIONS']);

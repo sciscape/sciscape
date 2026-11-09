@@ -26,6 +26,12 @@ function routeDocs(origin: string): RouteDoc[] {
     },
     {
       method: 'GET',
+      path: '/api/protocol',
+      summary: 'SCI protocol used by this Sciscape release.',
+      details: html`<p>Rendered HTML of the protocol bundled at the same commit as Sciscape’s vendored SCI library, with a link to that revision on GitHub. The document updates when the library pin changes.</p>`,
+    },
+    {
+      method: 'GET',
       path: '/api/publications/{id}/sources',
       summary: 'Publication lookup (SCI protocol §8.1.1), including registered publications outside the catalog.',
       details: html`<pre><code>GET ${origin}/api/publications/${id}/sources
