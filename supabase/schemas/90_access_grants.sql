@@ -38,6 +38,8 @@ grant usage on schema sciscape_private to service_role, sciscape_operator;
 grant execute on function
   sciscape_private.setting(text),
   sciscape_private.acquire_verification_lock(text, integer),
+  sciscape_private.renew_verification_lock(text, uuid, integer),
+  sciscape_private.record_verification_location_check(uuid, text, text, text, text, timestamptz),
   sciscape_private.release_verification_lock(text, uuid),
   sciscape_private.check_request_blocks(text, inet, text[], jsonb, text),
   sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, jsonb),

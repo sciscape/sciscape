@@ -13,7 +13,7 @@ export const LIMITS = {
   submissionBodyBytes: 16 * 1024,
   /** Descriptors per submission (operational limit, 413 when exceeded). */
   descriptorsPerSubmission: 10,
-  /** Wall-clock budget for one submission's network verification; below the 180 s lock TTL. */
+  /** Wall-clock budget for network verification; the short ownership lease is renewed while active. */
   verificationTimeoutMs: 150_000,
   /** Per outbound request. */
   outboundRequestTimeoutMs: 30_000,

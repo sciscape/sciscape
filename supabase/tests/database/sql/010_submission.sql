@@ -14,6 +14,12 @@ begin
   b := sciscape_private.acquire_verification_lock(p.id, 60);
   perform t.eq((b ->> 'acquired')::boolean, false, 'second lock refused');
   perform t.assert((b ->> 'retry_after_seconds')::int between 1 and 60, 'retry_after_seconds in range');
+  perform t.eq((a ->> 'ttl_seconds')::int, 60, 'owner knows lease duration');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, gen_random_uuid(), 5), false, 'foreign owner cannot renew');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid, 5), true, 'live owner can renew');
+  b := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((b ->> 'acquired')::boolean, false, 'renewed lease excludes another verifier');
+  perform t.assert((b ->> 'retry_after_seconds')::int between 1 and 5, 'short retry hint');
 
   -- Wrong token cannot save.
   r := sciscape_private.record_submission(gen_random_uuid(), p.id, p.manifest, p.signature, p.sci_json, 'v1',
@@ -24,14 +30,44 @@ begin
 
   -- Expired lock: owner can no longer save, another worker takes over.
   update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = p.id;
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'expired owner cannot renew');
   r := sciscape_private.record_submission((a ->> 'owner_token')::uuid, p.id, p.manifest, p.signature, p.sci_json, 'v1',
          '[{"descriptor":"https://a.example/archive.json"}]');
   perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'expired owner refused');
   b := sciscape_private.acquire_verification_lock(p.id, 60);
   perform t.eq((b ->> 'acquired')::boolean, true, 'expired lock taken over');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'old owner cannot renew after takeover');
   perform t.eq(sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'old owner cannot release');
   perform t.eq(sciscape_private.release_verification_lock(p.id, (b ->> 'owner_token')::uuid), true, 'owner releases');
   perform t.eq((select count(*) from sciscape_private.publications where id = p.id), 0::bigint, 'nothing saved without lock');
+end $$;
+
+-- Rolling deployments preserve long legacy leases; failure writes are fenced.
+do $$
+declare
+  p t.pub := t.make_pub('lease-failure', 'k-lease-failure');
+  a jsonb;
+  b jsonb;
+  r jsonb;
+  d text := 'https://archive.example/.well-known/sci/archive.json';
+begin
+  perform t.submit(p);
+  a := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((a ->> 'ttl_seconds')::int, 180, 'old handler retains the long default after migration');
+  perform sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid);
+  a := sciscape_private.acquire_verification_lock(p.id, (sciscape_private.setting('submissions') ->> 'verification_lease_seconds')::int);
+  perform t.eq((a ->> 'ttl_seconds')::int, 5, 'new handler opts into five-second leases');
+  r := sciscape_private.record_verification_location_check(gen_random_uuid(), p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'foreign failure write refused');
+  update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = p.id;
+  r := sciscape_private.record_verification_location_check((a ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'expired failure write refused');
+  b := sciscape_private.acquire_verification_lock(p.id, 5);
+  r := sciscape_private.record_verification_location_check((a ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'displaced failure write refused');
+  perform t.eq((select status from sciscape_private.locations where publication_id = p.id and descriptor = d), 'ok', 'good location unchanged by stale failures');
+  r := sciscape_private.record_verification_location_check((b ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'real failure', now());
+  perform t.eq((r ->> 'ok')::boolean, true, 'current owner may record a failure');
 end $$;
 
 -- Without an association: locations_recorded / no_qualifying_association;
