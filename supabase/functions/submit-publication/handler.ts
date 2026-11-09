@@ -226,7 +226,12 @@ async function verifyAccounts(
     if (r.kind === "verified") {
       const rec = await deps.db.call<{ ok: boolean; claim_id: number | string; account: Account }>(
         "record_account_claim",
-        [sqlArg.bytea(r.claim), sqlArg.bytea(r.signature), sqlArg.timestamptz(deps.now()), sqlArg.timestamptz(provenAt)],
+        [
+          sqlArg.bytea(r.claim),
+          sqlArg.bytea(r.signature),
+          sqlArg.timestamptz(deps.now()),
+          sqlArg.timestamptz(provenAt),
+        ],
       );
       if (isRefusal(rec)) {
         // A blocked account refuses the request; expiry or revocation only means no association.
