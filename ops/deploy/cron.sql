@@ -38,6 +38,8 @@ select set_config('sciscape.cron_secret', '', false);
 
 -- Timestamp jobs: every minute. The function paces FreeTSA requests through
 -- sciscape_private.rate_limit_take('tsa:freetsa.org', 1000).
+-- Only invoke workers for due work or expired leases (including final-attempt
+-- leases that claim_jobs must mark dead). Workers still own claiming/locking.
 select cron.schedule('sciscape-timestamp-jobs', '* * * * *', $job$
   select net.http_post(
     url := (select decrypted_secret from vault.decrypted_secrets where name = 'sciscape_functions_url') || '/timestamp-jobs',
@@ -46,6 +48,12 @@ select cron.schedule('sciscape-timestamp-jobs', '* * * * *', $job$
       'X-Sciscape-Cron-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sciscape_cron_secret')),
     body := '{}'::jsonb,
     timeout_milliseconds := 55000)
+  where exists (
+    select 1 from sciscape_private.jobs j
+    where j.kind = 'timestamp'
+      and ((j.state = 'pending' and j.next_attempt_at <= now())
+        or (j.state = 'running' and j.lease_expires_at <= now()))
+  )
 $job$);
 
 -- Source rechecks (reports and periodic rechecks): every 5 minutes.
@@ -57,6 +65,12 @@ select cron.schedule('sciscape-source-recheck', '*/5 * * * *', $job$
       'X-Sciscape-Cron-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sciscape_cron_secret')),
     body := '{}'::jsonb,
     timeout_milliseconds := 55000)
+  where exists (
+    select 1 from sciscape_private.jobs j
+    where j.kind = 'source_recheck'
+      and ((j.state = 'pending' and j.next_attempt_at <= now())
+        or (j.state = 'running' and j.lease_expires_at <= now()))
+  )
 $job$);
 
 -- Maintenance: prune idle rate-limit buckets, schedule weekly source rechecks.
