@@ -27,6 +27,7 @@ import {
 } from "../_shared/policy.ts";
 import {
   checkClaim,
+  claimGone,
   completeCheck,
   type FetchTracker,
   type LocationFailure,
@@ -34,7 +35,7 @@ import {
   openOne,
   PublicationRejected,
 } from "../_shared/retrieval.ts";
-import { retainVerifiedProofs, trustOptions } from "../_shared/timestamps.ts";
+import { trustOptions, trustResult, tsaLabel } from "../_shared/timestamps.ts";
 import {
   type Account,
   earliestVerifiedTime,
@@ -45,7 +46,7 @@ import {
   parseSubmissionRequest,
   type RemotePublication,
   type SubmissionRequest,
-  type TimestampFileResult,
+  toHex,
   toIssue,
   verifyTimestampFile,
   zipSizeOf,
@@ -164,9 +165,9 @@ async function failWithoutRecord(deps: Deps, id: string, failures: LocationEntry
 }
 
 interface PublicationProof {
-  file: Uint8Array;
-  result: TimestampFileResult;
   at: Date;
+  /** Earliest verified proof, committed with the admission (`record_submission`). */
+  record: Record<string, unknown>;
 }
 
 /** The publication's timestamp sidecar and earliest trusted time (SCI §6.6, §6.8), if any. */
@@ -176,7 +177,15 @@ async function readProof(deps: Deps, pub: RemotePublication, signature: Uint8Arr
     if (!file) return null;
     const result = await verifyTimestampFile(file, signature, trustOptions(deps.config.timestampTrust, deps.now()));
     const at = earliestVerifiedTime(result);
-    return at ? { file, result, at: new Date(at) } : null;
+    const p = result.proofs.find((q) => q.result === "verified" && q.genTime === at);
+    if (!at || !p) return null;
+    const record = {
+      proof: toHex(file.slice(p.offset, p.offset + p.bytes)),
+      gen_time: at,
+      tsa: tsaLabel(p),
+      trust_result: trustResult(deps, p),
+    };
+    return { at: new Date(at), record };
   } catch {
     return null;
   }
@@ -204,13 +213,13 @@ async function verifyAccounts(
     }
   }
   let proof: PublicationProof | null = null;
-  const toCheck = new Map<string, { account: Account; known: boolean }>();
-  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, { account, known: true });
+  const toCheck = new Map<string, Account>();
+  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
   if (hint && !freshAccounts.has(accountKey(hint))) {
-    toCheck.set(accountKey(hint), { account: hint, known: stale.has(accountKey(hint)) });
+    toCheck.set(accountKey(hint), hint);
   }
 
-  for (const { account, known } of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
+  for (const account of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
     let r = await checkClaim(account, x, deps, signal);
     let provenAt: Date | null = null;
     // An expired claim still covers a publication timestamped before expiry.
@@ -239,7 +248,7 @@ async function verifyAccounts(
         continue;
       }
       current.push({ id: String(rec.claim_id), account: rec.account });
-    } else if (known && (r.kind === "missing" || r.kind === "invalid")) {
+    } else if (claimGone(r)) {
       await deps.db.call("record_account_check_failure", [
         sqlArg.text(x),
         sqlArg.text(account.type),
@@ -355,16 +364,10 @@ async function verifyAndRecord(
     sqlArg.bigintArray(qualifyingIds),
     sqlArg.textArray(keys),
     sqlArg.inet(ip),
-    sqlArg.timestamptz(proof?.at ?? null),
+    sqlArg.jsonb(proof?.record ?? null),
   ]);
   if (isRefusal(r)) throw refusalError(r);
   deps.log.info("submission_recorded", { status: r.status, http_status: r.http_status, reason: r.reason ?? null });
-  if (proof && r.status === "accepted") {
-    // Evidence for the admission; failing to keep it must not undo a committed admission.
-    await retainVerifiedProofs(deps, proof.file, proof.result, signature, "submission").catch(() => {
-      deps.log.error("proof_retention_failed", {});
-    });
-  }
   const body: Record<string, unknown> = {
     id,
     status: r.status,

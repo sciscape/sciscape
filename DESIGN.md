@@ -91,7 +91,7 @@ Repeat submissions can reuse a successful location check unless the location is 
 
 Without a qualifying association, register locations only. An absent, expired, unverifiable, or unavailable claim does not prevent location registration.
 
-An expired claim still qualifies when the account hint names it, it is still hosted, and a trusted timestamp sidecar proves the publication existed before `expires` (SCI protocol §6.6). Retain that proof with the admission.
+An expired claim still qualifies when the account hint names it, it is still hosted, and a trusted timestamp sidecar proves the publication existed before `expires` (SCI protocol §6.6). Commit that proof in the admission transaction. Recheck fully lapsed claims on the source-recheck schedule; a missing or broken claim ends its display.
 
 Revocation alone permits location registration but prevents new catalog admission under [SCI protocol §5.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#53-key-revocation). A key block rejects both.
 

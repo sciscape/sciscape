@@ -15,7 +15,7 @@ create function sciscape_private.record_submission(
   p_qualifying_claim_ids bigint[] default '{}',
   p_citation_target_keys text[] default '{}',
   p_requester_ip inet default null,
-  p_proven_at timestamptz default null
+  p_proof jsonb default null
 )
 returns jsonb
 language plpgsql
@@ -24,6 +24,8 @@ set search_path = ''
 as $$
 declare
   v_now timestamptz := now();
+  v_proven_at timestamptz := (p_proof ->> 'gen_time')::timestamptz;
+  v_stored jsonb;
   v_manifest jsonb;
   v_meta jsonb;
   v_x text;
@@ -214,7 +216,7 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_qualifying_ids)
      and c.key_x = v_x
-     and c.expires_at > least(v_now, p_proven_at)
+     and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null;
   if v_qualifying is null then
     return jsonb_build_object('ok', true, 'http_status', 200, 'id', p_id, 'status', 'locations_recorded',
@@ -246,9 +248,18 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_claim_ids)
      and c.key_x = v_x
-     and c.expires_at > least(v_now, p_proven_at)
+     and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null
   on conflict do nothing;
+
+  -- The proof that qualified an expired claim commits with the admission.
+  if p_proof is not null then
+    v_stored := sciscape_private.record_timestamp_proof(sha256(p_signature), decode(p_proof ->> 'proof', 'hex'),
+      v_proven_at, p_proof ->> 'tsa', 'submission', coalesce(p_proof -> 'trust_result', '{}'::jsonb));
+    if (v_stored ->> 'ok')::boolean is not true then
+      raise exception using errcode = '22023', message = 'timestamp proof was not retained';
+    end if;
+  end if;
 
   perform sciscape_private.enqueue_job('timestamp', 'timestamp:' || p_id,
     jsonb_build_object('publication_id', p_id, 'signature_sha256', encode(sha256(p_signature), 'hex')));
@@ -329,10 +340,61 @@ begin
 end
 $$;
 
-revoke all on function sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, timestamptz) from public, anon, authenticated, service_role;
-grant execute on function sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, timestamptz) to service_role;
+revoke all on function sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, jsonb) from public, anon, authenticated, service_role;
+grant execute on function sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, jsonb) to service_role;
 revoke all on function sciscape_private.record_account_claim(bytea, bytea, timestamptz, timestamptz) from public, anon, authenticated, service_role;
 grant execute on function sciscape_private.record_account_claim(bytea, bytea, timestamptz, timestamptz) to service_role;
+
+create or replace function sciscape_private.schedule_source_rechecks(p_older_than interval default '7 days', p_limit integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer := 0;
+  v_loc record;
+  v_claim record;
+begin
+  for v_loc in
+    select l.publication_id, l.descriptor
+      from sciscape_private.locations l
+     where l.last_checked_at < now() - p_older_than
+     order by l.last_checked_at
+     limit p_limit
+  loop
+    perform sciscape_private.enqueue_job('source_recheck', 'source_recheck:' || v_loc.publication_id || ':' || v_loc.descriptor,
+      jsonb_build_object('publication_id', v_loc.publication_id, 'descriptor', v_loc.descriptor), true);
+    v_count := v_count + 1;
+  end loop;
+
+  -- A fully lapsed claim still credits publications admitted under it, so
+  -- check that it is still hosted. Stamped here so a dead host is not retried every run.
+  for v_claim in
+    select c.key_x, c.account_type, c.account_id, max(c.expires_at) as expires_at
+      from sciscape_private.account_claims c
+     where c.invalidated_at is null
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = c.key_x)
+     group by c.key_x, c.account_type, c.account_id
+    having max(c.expires_at) <= now()
+       and max(c.checked_at) < now() - p_older_than
+       and bool_or(exists (select 1 from sciscape_private.admission_claims ac where ac.claim_id = c.id))
+     order by max(c.checked_at)
+     limit p_limit
+  loop
+    update sciscape_private.account_claims c
+       set checked_at = now()
+     where c.key_x = v_claim.key_x and c.account_type = v_claim.account_type and c.account_id = v_claim.account_id
+       and c.invalidated_at is null;
+    perform sciscape_private.enqueue_job('source_recheck',
+      'claim_recheck:' || v_claim.key_x || ':' || v_claim.account_type || ':' || v_claim.account_id,
+      jsonb_build_object('key_x', v_claim.key_x, 'expires', v_claim.expires_at,
+        'account', jsonb_build_object('type', v_claim.account_type, 'id', v_claim.account_id)), true);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end
+$$;
 
 create or replace view sciscape_catalog_v1.publications with (security_barrier = true) as
 select p.id,

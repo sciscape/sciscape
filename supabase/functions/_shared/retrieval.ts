@@ -153,6 +153,11 @@ async function getBytes(
   }
 }
 
+/** The claim is gone or broken. Expiry alone is not a failure: lapsed claims still cover earlier work. */
+export function claimGone(r: ClaimCheck): boolean {
+  return r.kind === "missing" || (r.kind === "invalid" && r.detail !== "claim.expired");
+}
+
 /**
  * Retrieve and verify a key claim from the account's hosting location.
  * Domain claims refuse redirects (DESIGN "Qualifying associations"); other

@@ -91,7 +91,7 @@ export function accountStatuses(admission: readonly Account[], current: readonly
 
 export function statusLabel(s: AccountStatus): string {
   if (s.atAdmission && s.current) return 'verified at admission and currently';
-  if (s.atAdmission) return 'affiliated at publication; not currently verified';
+  if (s.atAdmission) return 'verified at admission; not currently verified';
   return 'currently verified; not at admission';
 }
 

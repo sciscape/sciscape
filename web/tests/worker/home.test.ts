@@ -141,7 +141,7 @@ describe('GET /', () => {
     expect(body).toContain('datetime="2026-11-07T12:00:00.123Z"');
     expect(body).toContain(`href="/?key=${KEY_X}"`);
     expect(body).toContain('href="/?domain=lab.example"');
-    expect(body).toContain('affiliated at publication; not currently verified');
+    expect(body).toContain('verified at admission; not currently verified');
     expect(body).toContain('href="/?scheme=arxiv&amp;code=cs.LG"');
     expect(body).toContain('data-sci-path="files/fig.PNG"');
     expect(body).toContain('data-sci-descriptors="[&quot;https://archive.example/.well-known/sci/archive.json&quot;]"');

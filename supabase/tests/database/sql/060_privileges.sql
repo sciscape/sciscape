@@ -42,10 +42,10 @@ begin
   perform t.assert(not has_schema_privilege('anon', 'sciscape_private', 'usage'), 'anon has no private schema usage');
   perform t.assert(not has_schema_privilege('authenticated', 'sciscape_private', 'usage'), 'authenticated has no private schema usage');
   perform t.assert(has_function_privilege('anon', 'sciscape_worker_v1.lookup_sources(text)', 'execute'), 'anon executes worker API');
-  perform t.assert(has_function_privilege('service_role', 'sciscape_private.record_submission(uuid,text,bytea,bytea,bytea,text,jsonb,bigint[],bigint[],text[],inet,timestamptz)', 'execute'), 'service_role executes record_submission');
+  perform t.assert(has_function_privilege('service_role', 'sciscape_private.record_submission(uuid,text,bytea,bytea,bytea,text,jsonb,bigint[],bigint[],text[],inet,jsonb)', 'execute'), 'service_role executes record_submission');
   perform t.assert(not has_function_privilege('service_role', 'sciscape_private.block(text,text,text,text)', 'execute'), 'service_role cannot block');
   perform t.assert(has_function_privilege('sciscape_operator', 'sciscape_private.block(text,text,text,text)', 'execute'), 'operator can block');
-  perform t.assert(not has_function_privilege('sciscape_operator', 'sciscape_private.record_submission(uuid,text,bytea,bytea,bytea,text,jsonb,bigint[],bigint[],text[],inet,timestamptz)', 'execute'), 'operator cannot submit');
+  perform t.assert(not has_function_privilege('sciscape_operator', 'sciscape_private.record_submission(uuid,text,bytea,bytea,bytea,text,jsonb,bigint[],bigint[],text[],inet,jsonb)', 'execute'), 'operator cannot submit');
 end $$;
 
 -- Role-switched behavior.
