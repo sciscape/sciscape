@@ -36,6 +36,7 @@ import {
   PublicationRejected,
 } from "../_shared/retrieval.ts";
 import { trustOptions, trustResult, tsaLabel } from "../_shared/timestamps.ts";
+import { verificationLease } from "../_shared/verification-lease.ts";
 import {
   type Account,
   earliestVerifiedTime,
@@ -272,9 +273,9 @@ async function verifyAndRecord(
   request: SubmissionRequest,
   allowed: readonly string[],
   lockToken: string,
+  signal: AbortSignal,
 ): Promise<Response> {
   const id = request.id;
-  const signal = AbortSignal.timeout(LIMITS.verificationTimeoutMs);
   const results = new Map<string, LocationEntry>();
   const reusable = new Map<string, boolean>();
   for (const d of allowed) {
@@ -352,6 +353,7 @@ async function verifyAndRecord(
   });
 
   // Steps 6-7.
+  signal.throwIfAborted();
   const r = await deps.db.call<SubmissionResult>("record_submission", [
     sqlArg.uuid(lockToken),
     sqlArg.text(id),
@@ -395,19 +397,25 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
   });
 
   const lock = await deps.db.call<
-    { acquired: true; owner_token: string } | { acquired: false; retry_after_seconds: number }
+    { acquired: true; owner_token: string; ttl_seconds: number } | { acquired: false; retry_after_seconds: number }
   >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(null)]);
   if (!lock.acquired) {
     throw new ApiError(429, "verification_busy", "Another submission of this publication is being verified", true, {
       retryAfterSeconds: lock.retry_after_seconds,
     });
   }
+  const lease = verificationLease(deps.db, request.id, lock.owner_token, lock.ttl_seconds ?? 5);
+  const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(LIMITS.verificationTimeoutMs)]);
   try {
-    return await verifyAndRecord(deps, ip, request, allowed, lock.owner_token);
+    const response = await verifyAndRecord(deps, ip, request, allowed, lock.owner_token, signal);
+    lease.check();
+    return response;
   } catch (error) {
+    lease.check();
     if (error instanceof PublicationRejected) throw rejectedError(error.issue);
     throw error;
   } finally {
+    await lease.stop();
     try {
       await deps.db.call("release_verification_lock", [sqlArg.text(request.id), sqlArg.uuid(lock.owner_token)]);
     } catch {

@@ -340,6 +340,55 @@ Deno.test("busy verification lock: 429 with Retry-After", opts, () =>
     assert(Number(r.headers.get("retry-after")) >= 1);
   }));
 
+for (const lose of [false, true]) {
+  Deno.test(
+    `slow submission ${lose ? "aborts after lease loss" : "renews its lease"}`,
+    opts,
+    () =>
+      withHarness(async (h) => {
+        await h.tdb
+          .admin`update sciscape_private.settings set value = jsonb_set(value, '{verification_lock_seconds}', '1') where key = 'submissions'`;
+        const request = qualifying(h, corpusMinimal());
+        let first = true;
+        let aborted = false;
+        const deps = {
+          ...h.deps,
+          fetch: async (url: string, init?: RequestInit) => {
+            if (first) {
+              first = false;
+              if (lose) {
+                await h.tdb
+                  .admin`update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = ${request.id}`;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 1300));
+              aborted = init?.signal?.aborted ?? false;
+              init?.signal?.throwIfAborted();
+            }
+            return h.deps.fetch(url, init);
+          },
+        };
+        const r = await submit({ ...h, deps }, request);
+        assertEquals(r.status, lose ? 409 : 201, JSON.stringify(r.body));
+        assertEquals(aborted, lose);
+        if (lose) {
+          assertEquals(r.body.error.code, "verification_lock_lost");
+          assertEquals(r.body.error.retryable, true);
+          assertEquals(r.headers.get("retry-after"), "1");
+          const rows = await h.tdb
+            .admin`select count(*)::int as n from sciscape_private.publications`;
+          assertEquals(rows[0].n, 0);
+        }
+        const locks = await h.tdb
+          .admin`select count(*)::int as n from sciscape_private.verification_locks`;
+        assertEquals(
+          locks[0].n,
+          0,
+          "lease released on both success and failure",
+        );
+      }),
+  );
+}
+
 Deno.test("per-IP rate limit before verification: 429", opts, () =>
   withHarness(async (h) => {
     const request = qualifying(h, corpusMinimal());

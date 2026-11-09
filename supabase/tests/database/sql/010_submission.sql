@@ -14,6 +14,12 @@ begin
   b := sciscape_private.acquire_verification_lock(p.id, 60);
   perform t.eq((b ->> 'acquired')::boolean, false, 'second lock refused');
   perform t.assert((b ->> 'retry_after_seconds')::int between 1 and 60, 'retry_after_seconds in range');
+  perform t.eq((a ->> 'ttl_seconds')::int, 60, 'owner knows lease duration');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, gen_random_uuid(), 5), false, 'foreign owner cannot renew');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid, 5), true, 'live owner can renew');
+  b := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((b ->> 'acquired')::boolean, false, 'renewed lease excludes another verifier');
+  perform t.assert((b ->> 'retry_after_seconds')::int between 1 and 5, 'short retry hint');
 
   -- Wrong token cannot save.
   r := sciscape_private.record_submission(gen_random_uuid(), p.id, p.manifest, p.signature, p.sci_json, 'v1',
@@ -24,11 +30,13 @@ begin
 
   -- Expired lock: owner can no longer save, another worker takes over.
   update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = p.id;
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'expired owner cannot renew');
   r := sciscape_private.record_submission((a ->> 'owner_token')::uuid, p.id, p.manifest, p.signature, p.sci_json, 'v1',
          '[{"descriptor":"https://a.example/archive.json"}]');
   perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'expired owner refused');
   b := sciscape_private.acquire_verification_lock(p.id, 60);
   perform t.eq((b ->> 'acquired')::boolean, true, 'expired lock taken over');
+  perform t.eq(sciscape_private.renew_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'old owner cannot renew after takeover');
   perform t.eq(sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid), false, 'old owner cannot release');
   perform t.eq(sciscape_private.release_verification_lock(p.id, (b ->> 'owner_token')::uuid), true, 'owner releases');
   perform t.eq((select count(*) from sciscape_private.publications where id = p.id), 0::bigint, 'nothing saved without lock');
