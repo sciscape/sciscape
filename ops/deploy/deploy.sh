@@ -71,10 +71,29 @@ export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-}"
 export SCISCAPE_GATEWAY_SECRET="${SCISCAPE_GATEWAY_SECRET:-}"
 export SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}"
 
+# CI can keep the password in one secret and the pooler host in a public variable.
+# Construct the URL only in memory; local operators can still supply DATABASE_URL.
+export SUPABASE_PROJECT_REF
+if [[ -z "${DATABASE_URL:-}" && -n "${SUPABASE_DB_HOST:-}" ]]; then
+  require_var SUPABASE_DB_PASSWORD
+  export SUPABASE_DB_HOST
+  DATABASE_URL="$(python3 - <<'PYURL'
+import os
+from urllib.parse import quote
+host = os.environ['SUPABASE_DB_HOST']
+if not host or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in host):
+    raise SystemExit('SUPABASE_DB_HOST must be a hostname')
+user = 'postgres.' + os.environ['SUPABASE_PROJECT_REF']
+password = quote(os.environ['SUPABASE_DB_PASSWORD'], safe='')
+print(f'postgresql://{user}:{password}@{host}:5432/postgres?sslmode=require')
+PYURL
+  )"
+fi
+
 # Validate every target before making any remote change.
 for target in "${targets[@]}"; do
   case "${target}" in
-    migrations) require_var SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN ;;
+    migrations) require_var DATABASE_URL ;;
     functions) require_var SUPABASE_ACCESS_TOKEN ;;
     worker) require_var CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SCISCAPE_GATEWAY_SECRET SUPABASE_ANON_KEY ;;
     cron) require_var DATABASE_URL SCISCAPE_CRON_SECRET ;;
@@ -91,7 +110,8 @@ run() {
     local arg out=()
     for arg in "$@"; do
       case "${arg}" in
-        "${SUPABASE_DB_PASSWORD:-\$unset}"|"${SCISCAPE_GATEWAY_SECRET:-\$unset}"|"${SUPABASE_ANON_KEY:-\$unset}"|"${SCISCAPE_CRON_SECRET:-\$unset}") out+=("***") ;;
+        "--remote=${DATABASE_URL:-\$unset}") out+=("--remote=***") ;;
+        "${SUPABASE_DB_PASSWORD:-\$unset}"|"${SCISCAPE_GATEWAY_SECRET:-\$unset}"|"${SUPABASE_ANON_KEY:-\$unset}"|"${SCISCAPE_CRON_SECRET:-\$unset}"|"${DATABASE_URL:-\$unset}") out+=("***") ;;
         *) out+=("${arg}") ;;
       esac
     done
@@ -109,11 +129,11 @@ deploy_check() {
 }
 
 deploy_migrations() {
-  require_var SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN
+  require_var DATABASE_URL
   [[ "${dry_run}" -eq 1 ]] || require_cmd supabase
   log "migrations -> ${SUPABASE_PROJECT_REF}"
-  run supabase --workdir "${root}" link --project-ref "${SUPABASE_PROJECT_REF}"
-  run supabase --workdir "${root}" db push --remote="${SUPABASE_PROJECT_REF}" --yes
+  # An explicit session-pooler URL avoids CLI discovery permissions and IPv6-only hosts.
+  run supabase --workdir "${root}" db push --remote="${DATABASE_URL}" --yes
 }
 
 deploy_functions() {

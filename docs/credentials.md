@@ -18,8 +18,8 @@ organization IDs are already configured as non-secret variables.
 | --- | --- | --- | --- | --- |
 | Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (temporary value) | Creates the separate Supabase project and configures it | SCI organization; 7 days from creation | Owner created and saved in GitHub on 2026-11-08 (Pacific); 7-day expiry selected |
 | Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` (replaces bootstrap value) | Ongoing Terraform updates and Edge Function deployments | Only the new Sciscape project; choose a longer lifetime and record its actual expiry below | Create after project exists |
-| Sciscape production Cloudflare | `CLOUDFLARE_API_TOKEN` | Uploads Worker/assets/secrets, attaches its domain, manages Terraform-owned DNS and checkpoint bucket | Selected Cloudflare account for Workers/R2; only sciscape.io for zone permissions | Not created |
-| Sciscape production Terraform state | `R2_STATE_ACCESS_KEY_ID` + `R2_STATE_SECRET_ACCESS_KEY` | Reads/writes Terraform state and its lock file | Object Read & Write on **sciscape-tfstate-production only** | Not created |
+| Sciscape production deployment | `CLOUDFLARE_API_TOKEN` | Uploads Worker/assets/secrets, attaches its domain, manages Terraform-owned DNS and checkpoint bucket | Selected Cloudflare account for Workers/R2; only sciscape.io for zone permissions; prepared expiry **2027-11-08** | Owner created and saved in GitHub on 2026-11-08 (Pacific) |
+| Sciscape production Terraform state | `R2_STATE_ACCESS_KEY_ID` + `R2_STATE_SECRET_ACCESS_KEY` | Reads/writes Terraform state and its lock file | Object Read & Write on **sciscape-tfstate-production only**; 1-year lifetime selected | Owner created and saved both fields in GitHub on 2026-11-08 (Pacific) |
 
 Record exact expiry dates from each provider after creation. Update this table after each token is
 saved. “7 days” applies only to the broader bootstrap token: replace it with the
@@ -65,7 +65,8 @@ Prepare a token limited to the account containing sciscape.io:
 - Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**.
 
 Workers and R2 permissions are account-wide, not scoped to one Worker. Zone
-permissions must not include the other domains. The R2 **state object** token is
+permissions must not include the other domains. The private `sciscape-tfstate-production` bucket was created on 2026-11-08
+(Pacific), with public access disabled. The R2 **state object** token is
 separate and restricted to the state bucket. Do not use the Global API Key.
 
 [Cloudflare token settings](https://dash.cloudflare.com/profile/api-tokens)
@@ -75,10 +76,14 @@ separate and restricted to the state bucket. Do not use the Global API Key.
 | GitHub secret | Purpose | Also used/stored in |
 | --- | --- | --- |
 | `SUPABASE_DB_PASSWORD` | Initial and current Postgres administrator password | Supabase database; Terraform state contains initial creation value |
-| `DATABASE_URL` | Password-bearing session-pooler connection URL, with `sslmode=require` | Cron installation from CI; use the **new** project, port 5432 |
 | `SUPABASE_ANON_KEY` | Public client key for read-only catalog access; not the service-role key | Cloudflare Worker binding |
 | `SCISCAPE_GATEWAY_SECRET` | Authenticates Worker → Supabase Edge Functions | Same value in Worker and Supabase function secrets; Terraform state |
 | `SCISCAPE_CRON_SECRET` | Authenticates database cron → Supabase Edge Functions | Same value in functions and database Vault; Terraform state |
+
+The non-secret variable `SUPABASE_DB_HOST` holds the new project's session-pooler
+hostname. Deploy constructs its connection URL in memory from that host, project
+ref, and `SUPABASE_DB_PASSWORD`; no second copy of the password is needed in a
+`DATABASE_URL` GitHub secret. Local operators can still provide a full URL.
 
 Use independent random values for password, gateway, and cron. The browser
 reader never receives the gateway or cron secret. R2 state is private because
@@ -95,8 +100,8 @@ it contains sensitive Terraform resource values, including these shared secrets.
 - **R2 state credentials:** replace both `R2_STATE_*` secrets, verify an
   Infrastructure plan can read/lock state, then revoke the old pair. Do not delete
   the state bucket. Losing state access blocks Terraform management.
-- **Database password:** change it in Supabase, update both `SUPABASE_DB_PASSWORD`
-  and the encoded password in `DATABASE_URL`. API-token rotation is unrelated.
+- **Database password:** change it in Supabase, update `SUPABASE_DB_PASSWORD`
+  in GitHub (and any full connection URLs kept separately for local operations). API-token rotation is unrelated.
 - **Gateway/cron secret:** update the matching GitHub secret, apply Infrastructure
   to update function secrets, then run Deploy `all` to update the Worker/Vault.
   Coordinate this sequence because requests/jobs may fail during the mismatch.

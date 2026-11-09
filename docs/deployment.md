@@ -50,13 +50,13 @@ R2 S3 state credentials are separate from the Cloudflare API token.
 | `CLOUDFLARE_ZONE_ID` | sciscape.io zone ID |
 | `SUPABASE_ORGANIZATION_ID` | SCI organization slug (`xdfboiossyngmsadwjvb`) |
 | `SUPABASE_PROJECT_REF` | Terraform's new project output, after bootstrap |
+| `SUPABASE_DB_HOST` | New project's session-pooler hostname from Connect → Session pooler |
 
 | Environment secrets | Purpose |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Terraform and Wrangler |
 | `SUPABASE_ACCESS_TOKEN` | Terraform and Supabase CLI |
 | `SUPABASE_DB_PASSWORD` | New project's initial/current Postgres password |
-| `DATABASE_URL` | New project's PostgreSQL session-pooler URL with password and `sslmode=require` |
 | `SUPABASE_ANON_KEY` | New project's public anon key for PostgREST, **not** the service-role key |
 | `SCISCAPE_GATEWAY_SECRET` | Same random secret in Supabase functions and Worker |
 | `SCISCAPE_CRON_SECRET` | Same random secret in functions and database Vault |
@@ -66,10 +66,13 @@ R2 S3 state credentials are separate from the Cloudflare API token.
 Generate independent strong random database/gateway/cron secrets. Preserve them
 in the operator's secret store. Terraform uses the same secret values as Deploy;
 do not generate new ones on every run. Database password rotation is managed
-through Supabase, then reflected in both password and connection URL secrets.
-Use the dashboard's **session pooler** (port 5432) for `DATABASE_URL`: hosted
-GitHub runners may not reach the direct database's IPv6-only address. URL-encode
-special password characters. Do not use the transaction pooler for cron setup.
+through Supabase, then reflected in `SUPABASE_DB_PASSWORD`.
+Use the dashboard's **session pooler hostname** (port 5432) for
+`SUPABASE_DB_HOST`: hosted GitHub runners may not reach the direct database's
+IPv6-only address. The script builds the password-bearing URL in memory from
+that hostname, project ref, and password, encodes special characters, and requires
+TLS. Do not use the transaction pooler. Local operators may still supply a full
+`DATABASE_URL` instead.
 
 ## Bootstrap production
 
@@ -78,14 +81,14 @@ special password characters. Do not use the transaction pooler for cron setup.
    its own state backend. State holds sensitive values; no public access.
 2. Merge the deployment changes. Configure the GitHub production environment
    with account/org IDs and the credentials above, except project ref, anon key,
-   and database URL (those only exist after the project is created). Leave
+   and session-pooler hostname (those only exist after the project is created). Leave
    `SCISCAPE_AUTO_DEPLOY` unset.
 3. Run **Infrastructure → plan**, with **Attach sciscape.io disabled**. Verify it
    creates `sciscape-production` on Micro in `us-east-1`, not a second `sci` or a
    test project. Then run **Infrastructure → apply**, still with attachment off.
 4. Copy the new `supabase_project_ref` output to the GitHub environment variable.
-   Obtain its anon key and session-pooler connection URL from Supabase and set
-   the remaining environment secrets. Do not reuse the existing SCI project's
+   Obtain its anon key and session-pooler hostname from Supabase; store the
+   anon key as a secret and the hostname as `SUPABASE_DB_HOST`. Do not reuse the existing SCI project's
    URL or keys.
 5. Run **Deploy**, with **bootstrap enabled**. This forces a full code upload,
    without public smoke checks while DNS is unattached. No local secrets file is

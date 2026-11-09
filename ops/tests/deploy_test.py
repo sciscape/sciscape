@@ -78,16 +78,33 @@ sys.exit(int(os.environ.get('TEST_EXIT', '0')))
         self.assertFalse((self.work / 'call.json').exists())
 
     def test_pinned_cli_uses_explicit_remote_targets(self):
-        self.env.update(SUPABASE_ACCESS_TOKEN='test-token', SUPABASE_DB_PASSWORD='test-password')
+        self.env.update(SUPABASE_ACCESS_TOKEN='test-token', SUPABASE_DB_PASSWORD='test-password',
+                        SUPABASE_DB_HOST='aws-0-us-east-1.pooler.supabase.com')
         (self.repo / 'supabase/functions/example').mkdir(parents=True)
         (self.repo / 'supabase/functions/example/index.ts').write_text('export {};')
         self.commit()
         result = self.deploy('migrations', 'functions', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('db push --remote=' + 'a' * 20 + ' --yes', result.stdout)
+        self.assertIn('db push --remote=*** --yes', result.stdout)
         self.assertIn('functions deploy example --remote=' + 'a' * 20 + ' --use-api --yes', result.stdout)
         self.assertNotIn('--linked', result.stdout)
         self.assertNotIn('test-password', result.stdout)
+
+    def test_pooler_url_is_encoded_and_missing_connection_fails_before_mutation(self):
+        self.fake('supabase', """import json, os, pathlib, sys
+pathlib.Path(os.environ['TEST_LOG']).write_text(json.dumps(sys.argv[1:]))
+""")
+        self.env.pop('DATABASE_URL', None)
+        self.env.pop('SUPABASE_DB_HOST', None)
+        self.assertNotEqual(self.deploy('worker', 'migrations').returncode, 0)
+        self.assertFalse((self.work / 'call.json').exists())
+        self.env.update(SUPABASE_DB_PASSWORD='a@b/c:#', SUPABASE_DB_HOST='aws-0-us-east-1.pooler.supabase.com')
+        result = self.deploy('migrations')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads((self.work / 'call.json').read_text())
+        url = next(arg.split('=', 1)[1] for arg in args if arg.startswith('--remote='))
+        self.assertEqual(url, 'postgresql://postgres.' + 'a' * 20 + ':a%40b%2Fc%3A%23@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require')
+        self.assertNotIn('a%40b', result.stdout + result.stderr)
 
     def test_environment_inputs_and_project_ref_guarded(self):
         self.assertNotEqual(self.deploy('worker', '--env-file', '/tmp/unused').returncode, 0)
