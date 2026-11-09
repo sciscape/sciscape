@@ -153,6 +153,10 @@ async function getBytes(
   }
 }
 
+function isTransient(status: number): boolean {
+  return status >= 500 || status === 429 || status === 408;
+}
+
 /** The claim is gone or broken. Expiry alone is not a failure: lapsed claims still cover earlier work. */
 export function claimGone(r: ClaimCheck): boolean {
   return r.kind === "missing" || (r.kind === "invalid" && r.detail !== "claim.expired");
@@ -186,13 +190,15 @@ export async function checkClaim(
       continue;
     }
     if (json.status !== 200) {
-      if (json.status >= 500 || json.status === 429 || json.status === 408) unavailable = true;
+      if (isTransient(json.status)) unavailable = true;
       lastDetail = `claim.http_${json.status}`;
       continue;
     }
     const sig = await getBytes(deps.fetch, loc.sig, 64, redirect, signal);
     if ("error" in sig || sig.status !== 200) {
-      if (("error" in sig && sig.error === "network") || ("status" in sig && sig.status >= 500)) unavailable = true;
+      if (("error" in sig && sig.error === "network") || ("status" in sig && isTransient(sig.status))) {
+        unavailable = true;
+      }
       lastDetail = "claim.signature_not_found";
       continue;
     }

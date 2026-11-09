@@ -92,6 +92,15 @@ function removeHostedClaim(h: Harness, expires = LAPSED): void {
   h.hosts.delete(`https://lab.example/.well-known/sci/keys/${x}.json.sig`);
 }
 
+async function recheckClaims(h: Harness) {
+  await h.tdb.admin`update sciscape_private.account_claims set checked_at = now() - interval '8 days'
+    where account_id = 'lab.example'`;
+  await h.tdb.admin`select sciscape_private.schedule_source_rechecks('7 days')`;
+  const res = await recheckHandler(() => h.deps)(cronRequest("source-recheck"));
+  assertEquals(res.status, 200);
+  return await res.json();
+}
+
 async function claimInvalidated(h: Harness): Promise<boolean> {
   const [row] = await h.tdb.admin`select bool_or(invalidated_at is not null) as v
     from sciscape_private.account_claims where account_id = 'lab.example'`;
@@ -134,21 +143,28 @@ Deno.test(
   () =>
     withHarness(async (h) => {
       assertEquals((await submit(h, lapsedClaim(h, LAPSED))).status, 201);
-      const recheck = async () => {
-        await h.tdb.admin`update sciscape_private.account_claims set checked_at = now() - interval '8 days'
-          where account_id = 'lab.example'`;
-        await h.tdb.admin`select sciscape_private.schedule_source_rechecks('7 days')`;
-        const res = await recheckHandler(() => h.deps)(cronRequest("source-recheck"));
-        assertEquals(res.status, 200);
-        return await res.json();
-      };
-      assertEquals((await recheck()).claim_ok, 1);
+      assertEquals((await recheckClaims(h)).claim_ok, 1);
       assertEquals(await claimInvalidated(h), false);
       removeHostedClaim(h);
-      assertEquals((await recheck()).claim_gone, 1);
+      assertEquals((await recheckClaims(h)).claim_gone, 1);
       assertEquals(await claimInvalidated(h), true);
     }),
 );
+
+for (const status of [429, 408]) {
+  Deno.test(
+    `a ${status} on the claim signature does not end a lapsed claim`,
+    opts,
+    () =>
+      withHarness(async (h) => {
+        assertEquals((await submit(h, lapsedClaim(h, LAPSED))).status, 201);
+        const { x } = signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, LAPSED);
+        h.hosts.set(`https://lab.example/.well-known/sci/keys/${x}.json.sig`, () => new Response("", { status }));
+        assertEquals((await recheckClaims(h)).claim_ok, 1);
+        assertEquals(await claimInvalidated(h), false);
+      }),
+  );
+}
 
 Deno.test(
   "accepted with a qualifying domain claim; repeat is idempotent and reuses checks",
