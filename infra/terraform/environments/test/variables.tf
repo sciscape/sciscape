@@ -42,3 +42,9 @@ variable "cron_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "attach_domains" {
+  description = "Attach the custom domain after the Worker has been deployed at least once."
+  type        = bool
+  default     = false
+}

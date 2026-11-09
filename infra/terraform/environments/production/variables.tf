@@ -22,7 +22,7 @@ variable "supabase_region" {
 variable "supabase_instance_size" {
   description = "Supabase compute size."
   type        = string
-  default     = "small"
+  default     = "micro"
 }
 
 variable "database_password" {
@@ -41,4 +41,10 @@ variable "cron_secret" {
   description = "Cron-to-function shared secret (TF_VAR_cron_secret)."
   type        = string
   sensitive   = true
+}
+
+variable "attach_domains" {
+  description = "Attach the custom domain after the Worker has been deployed at least once."
+  type        = bool
+  default     = false
 }

@@ -27,11 +27,11 @@ ops/deploy/deploy.sh production all --yes
 
 Targets: `check` (migrations vs schemas), `migrations` (`supabase db push`),
 `functions` (`supabase functions deploy` for each `supabase/functions/*`
-folder not starting with `_`), `worker` (`wrangler deploy --env <env>` and the
-Worker secret), `cron` (`psql -f ops/deploy/cron.sql`), `all`.
+folder not starting with `_`), `worker` (`wrangler deploy --env <env>` including its
+secrets atomically), `cron` (`psql -f ops/deploy/cron.sql`), `all`.
 
 The script refuses a dirty working tree (including untracked files), requires
-`--yes` for production, and reads secrets only from an environment file outside
+`--yes` for production, and reads secrets from an environment file outside
 the repository, default `~/.config/sciscape/<env>.env` (mode 600):
 
 ```sh
@@ -39,7 +39,8 @@ SCISCAPE_ENVIRONMENT=test            # must match the ENV argument
 SUPABASE_PROJECT_REF=...
 SUPABASE_ACCESS_TOKEN=...
 SUPABASE_DB_PASSWORD=...
-DATABASE_URL=postgresql://postgres:...@db.<ref>.supabase.co:5432/postgres
+SUPABASE_DB_HOST=aws-...pooler.supabase.com  # session pooler, port 5432
+# Alternatively, supply a complete DATABASE_URL for a local/operator deploy.
 CLOUDFLARE_API_TOKEN=...
 CLOUDFLARE_ACCOUNT_ID=...
 SCISCAPE_GATEWAY_SECRET=...          # same value as TF_VAR_gateway_secret
@@ -47,9 +48,18 @@ SCISCAPE_CRON_SECRET=...             # same value as TF_VAR_cron_secret
 SUPABASE_ANON_KEY=...                # public anon key, uploaded as a Worker secret
 ```
 
-Order for a release: `check`, `migrations`, `functions`, `worker`. Migrations
+For CI, `--from-env` reads the same keys from the process environment instead.
+The two input modes are mutually exclusive. All required variables are checked
+before any remote change.
+
+Order for a release: `check`, `migrations`, `functions`, `cron`, `worker`. Migrations
 must stay compatible with the previously deployed functions and Worker until
 those are released. Infrastructure changes go through Terraform, not this script.
+
+See [deployment automation and bootstrap](../docs/deployment.md). `select-target.sh`
+compares with the last successfully smoke-tested release; missing history causes a
+full release. `smoke.py ORIGIN COMMIT` checks the running Worker revision, database
+catalog, discovery document, home page, and reader without writing data.
 
 ## Back up
 
