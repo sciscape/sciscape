@@ -50,7 +50,9 @@ export declare function checkKeyAssociation(account: Account, x: string, opts?: 
  * A {@link ByteSource} over a `bundle_url` using single-range requests (§8.2). If the server
  * ignores ranges or hides `Content-Range`, falls back to one bounded full download.
  */
-export declare function httpRangeSource(url: string, opts?: RetrievalOptions): Promise<ByteSource>;
+export declare function httpRangeSource(url: string, opts?: RetrievalOptions & {
+    readonly expectedSize?: number;
+}): Promise<ByteSource>;
 export interface RetrievalAttempt {
     readonly descriptor: string;
     readonly route?: 'entry' | 'bundle';

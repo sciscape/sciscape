@@ -7427,11 +7427,29 @@ function parseContentRange(v) {
 }
 async function httpRangeSource(url, opts = {}) {
   const b = resolveBudget(opts.budget);
-  const probe = await fetchBytes(url, opts, Math.max(22, b.maxTotalBytes), { headers: { Range: "bytes=0-0" } });
+  const expectedSize = opts.expectedSize;
+  if (expectedSize !== void 0) {
+    if (!Number.isSafeInteger(expectedSize) || expectedSize < 0) throw new RangeError("Invalid expected ZIP size");
+    if (expectedSize > b.maxTotalBytes) incomplete("budget.total_bytes", "\xA76", "Bundle exceeds the local verification budget");
+  }
+  const sizeMismatch = () => fail("zip.size_formula", "\xA72.1", "ZIP size differs from the signed manifest");
+  const checkSize = (size) => {
+    if (expectedSize !== void 0 && size !== expectedSize) sizeMismatch();
+  };
+  const initialBytes = async (maxBytes, init = {}) => {
+    try {
+      return await fetchBytes(url, opts, expectedSize ?? maxBytes, init);
+    } catch (error) {
+      if (expectedSize !== void 0 && error instanceof SciError && error.issue.code === "budget.response_bytes") sizeMismatch();
+      throw error;
+    }
+  };
+  const probe = await initialBytes(Math.max(22, b.maxTotalBytes), { headers: { Range: "bytes=0-0" } });
   const cr = probe.status === 206 ? parseContentRange(probe.headers.get("content-range")) : null;
   if (probe.status === 200 || probe.status === 206 && !cr) {
     let full = probe.body;
-    if (probe.status === 206) full = requireOk(await fetchBytes(url, opts, b.maxTotalBytes), url);
+    if (probe.status === 206) full = requireOk(await initialBytes(b.maxTotalBytes), url);
+    checkSize(full.length);
     return {
       size: full.length,
       read(offset, length) {
@@ -7442,6 +7460,7 @@ async function httpRangeSource(url, opts = {}) {
   }
   if (probe.status !== 206 || !cr) incomplete("transport.status", "\xA76", `Unexpected HTTP status ${probe.status}`, { path: url });
   const total = cr.total;
+  checkSize(total);
   if (total > b.maxTotalBytes) incomplete("budget.total_bytes", "\xA76", "Bundle exceeds the local verification budget", { observed: total });
   const cached = probe.body;
   if (cached.length !== cr.end - cr.start + 1) incomplete("transport.range", "\xA78.2", "Range response length mismatch", { path: url });
@@ -7494,7 +7513,7 @@ var Remote = class {
         const expectedSize = zipSizeOf(this.manifest.bytes.length, this.signature.length, this.manifest.files);
         const b = resolveBudget(this.#opts.budget);
         if (expectedSize > b.maxTotalBytes) incomplete("budget.total_bytes", "\xA76", "Bundle exceeds the local verification budget");
-        const source = await httpRangeSource(url, { ...this.#opts, budget: { ...b, maxTotalBytes: expectedSize } });
+        const source = await httpRangeSource(url, { ...this.#opts, expectedSize });
         if (source.size !== expectedSize) fail("zip.size_formula", "\xA72.1", "ZIP size differs from the signed manifest");
         const dir = await readZipDirectory(source, resolveBudget(this.#opts.budget).maxEntries);
         return { source, dir };
