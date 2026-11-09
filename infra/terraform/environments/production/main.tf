@@ -6,7 +6,7 @@ module "sciscape" {
   cloudflare_account_id = var.cloudflare_account_id
   cloudflare_zone_id    = var.cloudflare_zone_id
   worker_name           = "sciscape"
-  hostnames             = ["sciscape.io"]
+  hostnames             = var.attach_domains ? ["sciscape.io"] : []
   manage_zone_records   = true
 
   supabase_organization_id = var.supabase_organization_id

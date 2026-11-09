@@ -3,3 +3,6 @@ cloudflare_account_id    = "<cloudflare_account_id>"
 cloudflare_zone_id       = "<sciscape.io zone id>"
 supabase_organization_id = "<supabase org slug>"
 supabase_region          = "us-east-1"
+
+# Set true after the first Worker upload; retain true on subsequent applies.
+attach_domains = false

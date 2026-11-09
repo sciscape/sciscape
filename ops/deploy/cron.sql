@@ -1,12 +1,19 @@
 -- Supabase Cron schedules for the scheduled Edge Functions and database
 -- maintenance. Applied by `ops/deploy/deploy.sh ENV cron`; idempotent.
 --
--- Requires the pg_cron, pg_net, and Vault integrations (enable in the
--- Supabase dashboard). The cron secret is stored in Vault, never in Git.
+-- Enables the hosted pg_cron, pg_net, and Vault integrations idempotently. The cron secret is stored in Vault, never in Git.
 -- psql variables: functions_url, cron_secret.
 
-select set_config('sciscape.functions_url', :'functions_url', false);
-select set_config('sciscape.cron_secret', :'cron_secret', false);
+create extension if not exists pg_cron with schema pg_catalog;
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+create extension if not exists pg_net with schema extensions;
+create extension if not exists supabase_vault;
+
+select set_config('sciscape.functions_url', :'functions_url', false) as ignored \gset
+\unset ignored
+select set_config('sciscape.cron_secret', :'cron_secret', false) as ignored \gset
+\unset ignored
 
 do $$
 declare

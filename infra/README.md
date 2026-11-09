@@ -25,7 +25,7 @@ Each resource and setting has exactly one owner.
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
 | Zone-apex DNS records (SPF `-all`, DMARC reject, null MX) | Terraform, production root only |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
-| Worker code, `wrangler.jsonc` vars, static assets, Worker secret `SCISCAPE_GATEWAY_SECRET` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
+| Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
 | R2 bucket `sciscape-checkpoints-<env>` | Terraform |
 | R2 Terraform state buckets and their API tokens | Manual bootstrap (one-time) |
 | Supabase project, compute size, region | Terraform |
@@ -42,27 +42,19 @@ tool as `SCISCAPE_GATEWAY_SECRET` (Worker side). Rotate both together.
 
 ## First-time setup
 
-1. Create the Cloudflare zone and two private R2 buckets for state
-   (`sciscape-tfstate-production`, `sciscape-tfstate-test`), each with its own
-   R2 API token. Never put state in Git.
-2. Deploy the Worker once with wrangler (custom domains attach to an existing
-   script): `ops/deploy/deploy.sh <env> worker`.
-3. In `infra/terraform/environments/<env>`:
+Start with **production only**: a dedicated `sciscape-production` Supabase Micro
+project in the SCI organization. The test root is optional and creates a
+separately billed project if applied. Do not import the existing SCI project.
 
-   ```sh
-   cp backend.hcl.example backend.hcl            # fill in the account ID
-   cp terraform.tfvars.example terraform.tfvars  # IDs only, no secrets
-   export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # R2 state token
-   export CLOUDFLARE_API_TOKEN=... SUPABASE_ACCESS_TOKEN=...
-   export TF_VAR_database_password=... TF_VAR_gateway_secret=... TF_VAR_cron_secret=...
-   terraform init -backend-config=backend.hcl
-   terraform plan -out plan.tfplan
-   terraform apply plan.tfplan
-   ```
+Follow [the deployment runbook](../docs/deployment.md) for account credentials,
+GitHub environments, first deployment, and subsequent releases. Terraform first
+creates the project with `attach_domains=false`; after the Worker upload, apply
+with `attach_domains=true` and keep that value in subsequent applies. This avoids
+the circular dependency between an existing Worker and its Supabase project.
 
-4. Apply migrations and deploy functions: `ops/deploy/deploy.sh <env> migrations functions cron`.
-
-`supabase_project` and the checkpoint bucket have `prevent_destroy`.
+`supabase_project` and the checkpoint bucket have `prevent_destroy`. Terraform
+state contains credentials: keep the R2 state bucket private and never upload
+plans as public CI artifacts.
 
 ## Checks
 

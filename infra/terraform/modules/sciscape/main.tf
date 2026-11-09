@@ -57,7 +57,7 @@ resource "supabase_edge_function_secrets" "this" {
 # --- Cloudflare -----------------------------------------------------------------
 
 # The Worker script is uploaded by wrangler; custom domains attach to it by name.
-# Deploy the Worker once (ops/deploy) before the first apply.
+# Bootstrap with no hostnames, then upload the Worker before attaching domains.
 resource "cloudflare_workers_custom_domain" "this" {
   for_each = toset(var.hostnames)
 

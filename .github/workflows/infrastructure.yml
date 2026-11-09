@@ -1,0 +1,72 @@
+name: Infrastructure
+run-name: Terraform ${{ inputs.action }} (production)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [plan, apply]
+        default: plan
+        description: Plan only, or plan and apply this main commit
+      attach_domains:
+        type: boolean
+        default: true
+        description: Attach sciscape.io (disable only for the initial project bootstrap)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sciscape-production
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    defaults:
+      run:
+        working-directory: infra/terraform/environments/production
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_cloudflare_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+      TF_VAR_supabase_organization_id: ${{ vars.SUPABASE_ORGANIZATION_ID }}
+      TF_VAR_database_password: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      TF_VAR_gateway_secret: ${{ secrets.SCISCAPE_GATEWAY_SECRET }}
+      TF_VAR_cron_secret: ${{ secrets.SCISCAPE_CRON_SECRET }}
+      TF_VAR_attach_domains: ${{ inputs.attach_domains }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.17.1
+      - name: Initialize private R2 state
+        run: |
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY"
+          test -n "$TF_VAR_cloudflare_account_id" && test -n "$TF_VAR_cloudflare_zone_id"
+          test -n "$TF_VAR_supabase_organization_id" && test -n "$TF_VAR_database_password"
+          test -n "$TF_VAR_gateway_secret" && test -n "$TF_VAR_cron_secret"
+          test -n "$SUPABASE_ACCESS_TOKEN" && test -n "$CLOUDFLARE_API_TOKEN"
+          sed "s/<cloudflare_account_id>/$TF_VAR_cloudflare_account_id/g" backend.hcl.example > "$RUNNER_TEMP/backend.hcl"
+          terraform init -lockfile=readonly -backend-config="$RUNNER_TEMP/backend.hcl"
+      - run: terraform validate
+      - name: Plan
+        run: terraform plan -lock-timeout=5m -out="$RUNNER_TEMP/production.tfplan"
+      - name: Apply the plan
+        if: inputs.action == 'apply'
+        run: terraform apply -lock-timeout=5m "$RUNNER_TEMP/production.tfplan"
+      - name: Project outputs
+        if: inputs.action == 'apply'
+        run: terraform output
+      - name: Remove local plan
+        if: always()
+        run: rm -f "$RUNNER_TEMP/production.tfplan" "$RUNNER_TEMP/backend.hcl"

@@ -16,6 +16,16 @@ async function errorBody(res: Response): Promise<{ code: string; message: string
 }
 
 describe('service discovery', () => {
+  it('reports the running release without caching or exposing bindings', async () => {
+    const h = new Harness();
+    h.env.SCISCAPE_COMMIT = 'a'.repeat(40);
+    const res = await h.call('/api/version');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ commit: 'a'.repeat(40) });
+    expect((await h.call('/api/version', { method: 'POST' })).status).toBe(405);
+    expect(await (await h.call('/api/version', { method: 'HEAD' })).text()).toBe('');
+  });
+
   it('serves the index descriptor from PUBLIC_ORIGIN', async () => {
     const h = new Harness();
     const res = await h.call('/.well-known/sci/index.json');

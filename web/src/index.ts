@@ -2,7 +2,17 @@
 import { type Config, ConfigError, type Deps, type Env, type ExecutionContextLike, loadConfig, publicOrigin } from './env.ts';
 import { html } from './html/html.ts';
 import { messagePage } from './html/layout.ts';
-import { forHead, htmlResponse, jsonError, methodNotAllowed, optionsResponse, serviceUnavailable, setCors, textResponse } from './http.ts';
+import {
+  forHead,
+  htmlResponse,
+  jsonError,
+  jsonResponse,
+  methodNotAllowed,
+  optionsResponse,
+  serviceUnavailable,
+  setCors,
+  textResponse,
+} from './http.ts';
 import { catalogRoute, descriptorRoute, policyRoute, revocationRoute, sourcesRoute, submitRoute, timestampsRoute } from './routes/api.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
@@ -57,6 +67,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/.well-known/sci/index.json') return descriptorRoute(request, publicOrigin(env));
 
   if (path.startsWith('/api/')) {
+    if (path === '/api/version') {
+      return htmlMethodCheck(request) ?? jsonResponse({ commit: assetVersionOf(env) }, 200, 'no-store');
+    }
     if (path === '/api/policy') return policyRoute(request, publicOrigin(env));
     if (path === '/api/docs') {
       if (request.method === 'OPTIONS') return optionsResponse(request, ['GET', 'HEAD']);

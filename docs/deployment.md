@@ -1,0 +1,128 @@
+# Deploying Sciscape
+
+Production is `sciscape.io` on Cloudflare Workers and a **separate Supabase Micro
+project** (`sciscape-production`) in the existing SCI organization. No test
+project is needed for the initial launch. SQL, function, and browser checks run
+in GitHub Actions without a paid staging project.
+
+## Routine changes
+
+- **UI:** PR → Checks → merge → Checks on main → Deploy → release smoke checks.
+  Only the Worker and assets are published. No database or Terraform apply.
+- **Backend:** the same process also applies migrations, deploys functions, and
+  updates cron before publishing the Worker. Keep migrations compatible with the
+  previous code; a multi-service release is not atomic.
+- **Infrastructure:** PR → merge → manually run Infrastructure with `plan`,
+  inspect the plan, then run `apply` for that same main commit. Apply makes a
+  fresh plan, so inspect its output as well. Keep “Attach sciscape.io” enabled
+  after bootstrap. The database and checkpoint bucket cannot be destroyed by
+  Terraform without removing their protection in code.
+
+Deploy only runs after successful Checks on the current main commit. Automatic
+releases are opt-in via the repository variable `SCISCAPE_AUTO_DEPLOY=true`.
+A manual Deploy can choose `auto` or `all`; both require passing Checks.
+Releases compare against the last successful run whose release smoke step
+actually executed. Skipped/failed runs are not a deployment baseline. Missing or
+non-ancestor history triggers a full release, so intervening backend changes
+are not lost when a later PR only changes the UI.
+
+Infrastructure and releases share a concurrency group. Avoid running local
+cloud deploys while either workflow is active. Terraform also locks remote state.
+
+## Credentials and GitHub configuration
+
+Create the GitHub environment **production**. All secrets stay in that environment
+and the operator's secret store, never in Git. Restrict environment deployment
+branches to `main` where the GitHub plan supports it. Workflow guards enforce
+main even without environment protection. Use a Cloudflare token limited to the
+Sciscape account/zone (Workers Scripts edit, account settings read as required
+by Wrangler, Workers Routes edit, DNS edit, Zone read, and R2 storage edit for
+Terraform). Use a Supabase access token with access to the SCI organization.
+R2 S3 state credentials are separate from the Cloudflare API token.
+
+| Environment variables (not secret) | Value |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | Account containing sciscape.io |
+| `CLOUDFLARE_ZONE_ID` | sciscape.io zone ID |
+| `SUPABASE_ORGANIZATION_ID` | SCI organization slug (`xdfboiossyngmsadwjvb`) |
+| `SUPABASE_PROJECT_REF` | Terraform's new project output, after bootstrap |
+
+| Environment secrets | Purpose |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Terraform and Wrangler |
+| `SUPABASE_ACCESS_TOKEN` | Terraform and Supabase CLI |
+| `SUPABASE_DB_PASSWORD` | New project's initial/current Postgres password |
+| `DATABASE_URL` | New project's PostgreSQL session-pooler URL with password and `sslmode=require` |
+| `SUPABASE_ANON_KEY` | New project's public anon key for PostgREST, **not** the service-role key |
+| `SCISCAPE_GATEWAY_SECRET` | Same random secret in Supabase functions and Worker |
+| `SCISCAPE_CRON_SECRET` | Same random secret in functions and database Vault |
+| `R2_STATE_ACCESS_KEY_ID` | S3 access key scoped to the production state bucket |
+| `R2_STATE_SECRET_ACCESS_KEY` | Corresponding S3 secret |
+
+Generate independent strong random database/gateway/cron secrets. Preserve them
+in the operator's secret store. Terraform uses the same secret values as Deploy;
+do not generate new ones on every run. Database password rotation is managed
+through Supabase, then reflected in both password and connection URL secrets.
+Use the dashboard's **session pooler** (port 5432) for `DATABASE_URL`: hosted
+GitHub runners may not reach the direct database's IPv6-only address. URL-encode
+special password characters. Do not use the transaction pooler for cron setup.
+
+## Bootstrap production
+
+1. Create the private R2 state bucket `sciscape-tfstate-production` and its S3
+   credentials. Terraform owns the optional checkpoint bucket but cannot create
+   its own state backend. State holds sensitive values; no public access.
+2. Merge the deployment changes. Configure the GitHub production environment
+   with account/org IDs and the credentials above, except project ref, anon key,
+   and database URL (those only exist after the project is created). Leave
+   `SCISCAPE_AUTO_DEPLOY` unset.
+3. Run **Infrastructure → plan**, with **Attach sciscape.io disabled**. Verify it
+   creates `sciscape-production` on Micro in `us-east-1`, not a second `sci` or a
+   test project. Then run **Infrastructure → apply**, still with attachment off.
+4. Copy the new `supabase_project_ref` output to the GitHub environment variable.
+   Obtain its anon key and session-pooler connection URL from Supabase and set
+   the remaining environment secrets. Do not reuse the existing SCI project's
+   URL or keys.
+5. For the first code upload, use the local script from a clean checkout of
+   tested main (Node 22, `npm ci` in `web`, Supabase CLI 3.0.0, Python 3, psql).
+   Put the keys listed in [ops/README.md](../ops/README.md) in a mode-600 file
+   outside the repository, then run:
+
+   ```sh
+   ops/deploy/deploy.sh production migrations functions cron worker --yes
+   ```
+
+   The deploy script derives `SUPABASE_URL` from the project reference and uploads
+   Worker secrets with the code, including on its first deployment. Functions
+   deploy via the API without Docker. Cron setup enables pg_cron, pg_net, and Vault.
+6. Run **Infrastructure → plan**, then **apply**, with **Attach sciscape.io on**.
+   The existing Worker can now receive the custom domain. No workers.dev domain
+   is enabled. Retain `attach_domains=true` in any local Terraform configuration.
+7. Run **Deploy → all** to establish the first CI release and check HTTPS,
+   the actual deployed commit, database reads, discovery, home, and reader.
+   Exercise one real publication submission and its reader manually before
+   announcing launch; the read-only smoke check does not prove every write flow.
+8. Set repository variable **`SCISCAPE_AUTO_DEPLOY=true`**. Subsequent merges
+   deploy automatically. Check Supabase cron history and configure backups before
+   relying on the catalog: see [operations](../ops/README.md). This workflow does
+   not yet schedule off-provider backups or perform a hosted restore drill.
+
+The Infrastructure workflow creates a plan in the ephemeral runner, applies
+that plan when requested, and deletes it. It never publishes secret-bearing
+state/plan artifacts. For local Terraform use the environment root's
+`backend.hcl.example` and `terraform.tfvars.example`, with secrets in environment
+variables. Terraform >=1.10 is required for S3 state locking; CI pins 1.17.1.
+
+## Failure and rollback
+
+Failed deploys remain failed even if some services updated; the next automatic
+release includes all changes since the last fully successful one. Inspect logs
+and retry **Deploy → all** after correcting configuration. Do not reset database
+migration history or automatically run down migrations. Prefer a revert/fix PR
+with compatible code. An emergency Worker rollback may be done in Cloudflare,
+but follow it with a checked fix/revert and a full release before relying on
+incremental deployment selection again.
+
+The `/api/version` endpoint reports only the running commit and is not a database
+health check. The release smoke script separately reads the public catalog.
+Terraform does not import or modify the existing SCI Supabase project.

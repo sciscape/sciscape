@@ -51,8 +51,8 @@ policy = "per_worker"
 deno_version = 2
 
 # Edge Function secrets for local runs come from supabase/functions/.env
-# (git-ignored). Remote secrets are set by ops/deploy/deploy.sh from an
-# environment file outside the repository. Required names:
+# (git-ignored). Remote secrets are managed by Terraform from the operator
+# secret store. Required names:
 #   SCISCAPE_GATEWAY_SECRET  shared secret the Worker sends in X-Sciscape-Gateway-Secret
 #   SCISCAPE_CRON_SECRET     shared secret pg_cron sends to scheduled workers
 #   SUPABASE_DB_URL          provided by the platform; functions connect directly
