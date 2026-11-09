@@ -11,8 +11,10 @@ import {
   fetchPublicationTimestamps,
   fetchRevocation,
   type IndexDescriptor,
+  type Instant,
   lookupPublicationSources,
   parseIndexDescriptor,
+  parseRfc3339,
   type SciIssue,
   type TimestampFileResult,
   toIssue,
@@ -80,25 +82,75 @@ export async function checkRevocation(index: IndexDescriptor, x: string, fetchFn
 }
 
 export type AssociationResult =
-  | { account: Account; verified: true; expires: string; name?: string; note?: string }
+  | { account: Account; verified: true; expires: string; publicationTimestamp?: string; name?: string; note?: string }
   | { account: Account; verified: false; issue: SciIssue };
+
+function compareInstants(a: Instant, b: Instant): number {
+  return a.seconds - b.seconds || a.nanos - b.nanos;
+}
 
 export async function checkAssociation(
   account: Account,
   x: string,
   fetchFn: FetchLike,
-  knownRevocation: boolean,
+  revocation: RevocationResult,
+  timestamps: readonly TimestampCheck[] = [],
 ): Promise<AssociationResult> {
-  const result = await captureAsync(() => checkKeyAssociation(account, x, { fetch: fetchFn, knownRevocation }));
+  if (revocation.status === 'error')
+    return {
+      account,
+      verified: false,
+      issue: { ...revocation.issue, message: `Cannot verify association: revocation check failed. ${revocation.issue.message}` },
+    };
+  if (revocation.status === 'revoked')
+    return {
+      account,
+      verified: false,
+      issue: { code: 'claim.key_revoked', outcome: 'invalid', requirement: '§6.6', message: 'The key has a known verified revocation' },
+    };
+  let result = await captureAsync(() => checkKeyAssociation(account, x, { fetch: fetchFn }));
+  let publicationTimestamp: string | undefined;
+  if (result.outcome !== 'valid' && result.issues[0]?.code === 'claim.expired') {
+    // Only results verified against this publication's signature may supply a time.
+    const earliest = timestamps
+      .flatMap((check) => check.result?.proofs ?? [])
+      .flatMap((proof) => {
+        const at = proof.result === 'verified' && proof.genTime ? parseRfc3339(proof.genTime) : null;
+        return at && proof.genTime ? [{ at, text: proof.genTime }] : [];
+      })
+      .sort((a, b) => compareInstants(a.at, b.at))[0];
+    if (earliest) {
+      const atPublication = await captureAsync(() =>
+        checkKeyAssociation(account, x, {
+          fetch: fetchFn,
+          now: new Date(earliest.at.seconds * 1000 + Math.floor(earliest.at.nanos / 1_000_000)),
+        }),
+      );
+      if (atPublication.outcome === 'valid') {
+        // Date rounds down to milliseconds; enforce the strict boundary at full precision.
+        if (compareInstants(earliest.at, atPublication.value.expiresAt) < 0) {
+          result = atPublication;
+          publicationTimestamp = earliest.text;
+        }
+      } else result = atPublication;
+    }
+  }
   if (result.outcome === 'valid')
     return {
       account,
       verified: true,
       expires: result.value.expires,
+      ...(publicationTimestamp ? { publicationTimestamp } : {}),
       ...(result.value.name ? { name: result.value.name } : {}),
       ...(result.value.note ? { note: result.value.note } : {}),
     };
   const issue = result.issues[0] ?? toIssue(new Error('Association check failed'));
+  if (issue.code === 'claim.expired')
+    return {
+      account,
+      verified: false,
+      issue: { ...issue, message: 'Claim is still hosted, but no verified publication timestamp before its expiry is available' },
+    };
   return { account, verified: false, issue };
 }
 

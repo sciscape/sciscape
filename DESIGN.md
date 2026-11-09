@@ -287,6 +287,8 @@ Local ZIP input performs no network requests by default. Fetch associations, rev
 
 Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
 
+For an expired, still-hosted claim, the browser can show “verified for this publication” when it verifies the hosted claim and a trusted publication timestamp strictly before expiry. Show the timestamp and expiry alongside the publisher name. Keep this separate from current affiliation and catalog admission evidence. A missing or invalid claim, a revoked key, an unavailable revocation check, or no qualifying timestamp cannot receive this status. Apply the same checks to `/p/` and network-enabled `/reader` input.
+
 ### `GET /`
 
 Use the [sci.azaho.org catalog](https://sci.azaho.org/), reviewed on 2026-11-07, as the initial visual and interaction reference.

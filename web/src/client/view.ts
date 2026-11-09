@@ -381,18 +381,27 @@ export class PublicationRenderer {
     } else {
       box.append(h('p', { className: 'small', text: 'Not in the Sciscape catalog: no admission-time evidence.' }));
     }
-    box.append(h('p', { className: 'data-label', text: 'Checked by your browser now (SCI §6.6)' }));
+    box.append(h('p', { className: 'data-label', text: 'Checked by your browser (SCI §6.6)' }));
     if (!checks.length) box.append(h('p', { className: 'small', text: 'No account to check.' }));
     for (const c of checks) {
       const name = `${c.account.type}:${c.account.id}`;
       if (c.verified && c.name)
         box.append(h('p', {}, h('span', { text: 'Publisher: ' }), h('bdi', { text: c.name }), h('span', { text: ` · ${name}` })));
       if (c.verified && c.note) box.append(h('p', { className: 'small', text: c.note }));
-      box.append(
-        c.verified
-          ? h('p', { className: 'small ok', text: `${name}: verified (claim expires ${c.expires})` })
-          : h('p', { className: 'small warn', text: `${name}: not verified — ${c.issue.message} (${c.issue.outcome})` }),
-      );
+      if (c.verified && c.publicationTimestamp) {
+        box.append(
+          h('p', { className: 'small ok', text: `${name}: verified for this publication` }),
+          h('p', {
+            className: 'small',
+            text: `Claim remains hosted. The verified publication timestamp (${c.publicationTimestamp}) precedes the claim’s expiry (${c.expires}).`,
+          }),
+        );
+      } else
+        box.append(
+          c.verified
+            ? h('p', { className: 'small ok', text: `${name}: verified (claim expires ${c.expires})` })
+            : h('p', { className: 'small warn', text: `${name}: not verified — ${c.issue.message} (${c.issue.outcome})` }),
+        );
     }
     this.slot('Account associations', box);
   }
