@@ -60,9 +60,9 @@ describe('service discovery', () => {
         expect(body).toBe('');
       } else {
         expect(body).toContain(`<a href="${target}"><svg`);
-        expect(body).toContain('View on GitHub');
+        expect(body).toContain('View protocol specification on GitHub');
         expect(body).toContain('<h1 id="sci">SCI</h1>');
-        expect(body.indexOf('View on GitHub')).toBeLessThan(body.indexOf('<h1 id="sci">'));
+        expect(body.indexOf('View protocol specification on GitHub')).toBeLessThan(body.indexOf('<h1 id="sci">'));
         expect(body).toContain('<h3 id="21-baseline-publications">');
         expect(body).toContain('<table>');
         expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/api/protocol">`);
