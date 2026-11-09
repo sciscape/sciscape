@@ -56,17 +56,23 @@ export class Supabase {
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
       });
     } catch (error) {
-      throw new UpstreamError(`fetch failed: ${error instanceof Error ? error.name : 'error'}`);
+      throw this.readError(url, profile, `fetch failed: ${error instanceof Error ? error.name : 'error'}`);
     }
     if (response.status !== 200) {
       await response.body?.cancel();
-      throw new UpstreamError(`PostgREST returned ${response.status}`, response.status);
+      throw this.readError(url, profile, `PostgREST returned ${response.status}`, response.status);
     }
     try {
       return await response.json();
     } catch {
-      throw new UpstreamError('PostgREST returned invalid JSON');
+      throw this.readError(url, profile, 'PostgREST returned invalid JSON');
     }
+  }
+
+  private readError(url: string, profile: string, reason: string, status = 0): UpstreamError {
+    // Log the failing operation without request headers, query values, or response bodies.
+    console.error('sciscape upstream read failed', { path: new URL(url).pathname, profile, status, reason });
+    return new UpstreamError(reason, status);
   }
 
   /** `GET /rest/v1/rpc/<fn>?args` under sciscape_worker_v1. */
