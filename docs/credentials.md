@@ -10,14 +10,18 @@ owner's password manager if desired; GitHub secrets cannot be read back.
 [GitHub → sciscape → production environment](https://github.com/azaho/sciscape/settings/environments/26663340412/edit)
 → **Environment secrets → Add environment secret**. Use the exact name below.
 The environment allows deployments from `main` only. Its account, zone, and
-organization IDs are already configured as non-secret variables.
+organization IDs are already configured as non-secret variables. Production uses
+the separate Supabase project `sciscape-production` (`afmvmcjlepvwizmxbnik`, Micro,
+`us-east-1`), created on 2026-11-08 (Pacific). Its project reference and session
+pooler `aws-0-us-east-1.pooler.supabase.com` are configured in GitHub; the public
+anon key is stored as `SUPABASE_ANON_KEY`.
 
 ## Tokens
 
 | Provider label | GitHub secret | What it does | Scope / expiry | Status |
 | --- | --- | --- | --- | --- |
-| Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (temporary value) | Creates the separate Supabase project and configures it | SCI organization; 7 days from creation | Owner created and saved in GitHub on 2026-11-08 (Pacific); 7-day expiry selected |
-| Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` (replaces bootstrap value) | Ongoing Terraform updates and Edge Function deployments | Only the new Sciscape project; choose a longer lifetime and record its actual expiry below | Create after project exists |
+| Sciscape Terraform bootstrap | `SUPABASE_ACCESS_TOKEN` (previous value) | Created the separate Supabase project and configured it | SCI organization; expires **2026-11-15** | Replaced in GitHub on 2026-11-08 (Pacific); revoke after replacement passes Terraform and full Deploy |
+| Sciscape production deployment | `SUPABASE_ACCESS_TOKEN` | Ongoing Terraform updates and Edge Function deployments | Only `sciscape-production`; expires **2027-11-07** | Owner created and saved in GitHub on 2026-11-08 (Pacific); Terraform plan passed with this token |
 | Sciscape production deployment | `CLOUDFLARE_API_TOKEN` | Uploads Worker/assets/secrets, attaches its domain, manages Terraform-owned DNS and checkpoint bucket | Selected Cloudflare account for Workers/R2; only sciscape.io for zone permissions; prepared expiry **2027-11-08** | Owner created and saved in GitHub on 2026-11-08 (Pacific) |
 | Sciscape production Terraform state | `R2_STATE_ACCESS_KEY_ID` + `R2_STATE_SECRET_ACCESS_KEY` | Reads/writes Terraform state and its lock file | Object Read & Write on **sciscape-tfstate-production only**; 1-year lifetime selected | Owner created and saved both fields in GitHub on 2026-11-08 (Pacific) |
 
@@ -46,9 +50,9 @@ the pinned provider supplies the desired compute size in project creation.
 Changing compute size later needs Add-ons Read-write; grant it explicitly only
 when that change is wanted. Other permissions remain None.
 
-After creation, prepare the ongoing token with resource access **Project → SCI
-→ sciscape-production**, retaining the project permissions above and omitting
-Organization Projects. The CLI may request an additional project-specific read
+The ongoing token uses resource access **Project → SCI → sciscape-production**,
+retaining the project permissions above and omitting Organization Projects.
+The CLI may request an additional project-specific read
 permission for connection/branch discovery; inspect the actual error before
 adding one. Database migrations authenticate with the database password, not a
 PAT database-write grant. Retrieve the public anon key in the dashboard manually.
