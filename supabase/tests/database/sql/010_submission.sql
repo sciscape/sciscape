@@ -42,6 +42,34 @@ begin
   perform t.eq((select count(*) from sciscape_private.publications where id = p.id), 0::bigint, 'nothing saved without lock');
 end $$;
 
+-- Rolling deployments preserve long legacy leases; failure writes are fenced.
+do $$
+declare
+  p t.pub := t.make_pub('lease-failure', 'k-lease-failure');
+  a jsonb;
+  b jsonb;
+  r jsonb;
+  d text := 'https://archive.example/.well-known/sci/archive.json';
+begin
+  perform t.submit(p);
+  a := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((a ->> 'ttl_seconds')::int, 180, 'old handler retains the long default after migration');
+  perform sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid);
+  a := sciscape_private.acquire_verification_lock(p.id, (sciscape_private.setting('submissions') ->> 'verification_lease_seconds')::int);
+  perform t.eq((a ->> 'ttl_seconds')::int, 5, 'new handler opts into five-second leases');
+  r := sciscape_private.record_verification_location_check(gen_random_uuid(), p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'foreign failure write refused');
+  update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = p.id;
+  r := sciscape_private.record_verification_location_check((a ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'expired failure write refused');
+  b := sciscape_private.acquire_verification_lock(p.id, 5);
+  r := sciscape_private.record_verification_location_check((a ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'lost', now());
+  perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'displaced failure write refused');
+  perform t.eq((select status from sciscape_private.locations where publication_id = p.id and descriptor = d), 'ok', 'good location unchanged by stale failures');
+  r := sciscape_private.record_verification_location_check((b ->> 'owner_token')::uuid, p.id, d, 'unreachable', 'real failure', now());
+  perform t.eq((r ->> 'ok')::boolean, true, 'current owner may record a failure');
+end $$;
+
 -- Without an association: locations_recorded / no_qualifying_association;
 -- no metadata retained; later admission after establishing a claim.
 do $$

@@ -347,7 +347,7 @@ for (const lose of [false, true]) {
     () =>
       withHarness(async (h) => {
         await h.tdb
-          .admin`update sciscape_private.settings set value = jsonb_set(value, '{verification_lock_seconds}', '1') where key = 'submissions'`;
+          .admin`update sciscape_private.settings set value = jsonb_set(value, '{verification_lease_seconds}', '1') where key = 'submissions'`;
         const request = qualifying(h, corpusMinimal());
         let first = true;
         let aborted = false;
@@ -388,6 +388,83 @@ for (const lose of [false, true]) {
       }),
   );
 }
+
+Deno.test(
+  "committed submission keeps success even if a renewal fails before its response",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      await h.tdb
+        .admin`update sciscape_private.settings set value = jsonb_set(value, '{verification_lease_seconds}', '1') where key = 'submissions'`;
+      const request = qualifying(h, corpusMinimal());
+      let committed = false;
+      const db = {
+        ...h.deps.db,
+        call: async <T>(name: string, args?: Parameters<typeof h.deps.db.call>[1]): Promise<T> => {
+          if (name === "renew_verification_lock" && committed) return false as T;
+          const result = await h.deps.db.call<T>(name, args);
+          if (name === "record_submission") {
+            committed = true;
+            await new Promise((r) => setTimeout(r, 1300));
+          }
+          return result;
+        },
+      };
+      const r = await submit({ ...h, deps: { ...h.deps, db } }, request);
+      assert(committed);
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+    }),
+);
+
+Deno.test("lost lease never downgrades a registered location", opts, () =>
+  withHarness(async (h) => {
+    const request = qualifying(h, corpusMinimal());
+    assertEquals((await submit(h, request)).status, 201);
+    const before = await h.tdb
+      .admin`select status, last_checked_at from sciscape_private.locations where publication_id = ${request.id}`;
+    await h.tdb
+      .admin`update sciscape_private.settings set value = jsonb_set(value, '{verification_lease_seconds}', '1') where key = 'submissions'`;
+    const deps = {
+      ...h.deps,
+      fetch: async (_url: string, init?: RequestInit): Promise<Response> => {
+        await h.tdb
+          .admin`update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = ${request.id}`;
+        await new Promise((r) => setTimeout(r, 1200));
+        init?.signal?.throwIfAborted();
+        throw new Error("expected lease abort");
+      },
+    };
+    const r = await submit({ ...h, deps }, request);
+    assertEquals(r.status, 409, JSON.stringify(r.body));
+    const after = await h.tdb
+      .admin`select status, last_checked_at from sciscape_private.locations where publication_id = ${request.id}`;
+    assertEquals(after, before);
+  }));
+
+Deno.test(
+  "new handler keeps the legacy path against pre-migration database responses",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      await h.tdb
+        .admin`update sciscape_private.settings set value = value - 'verification_lease_seconds' where key = 'submissions'`;
+      const request = qualifying(h, corpusMinimal());
+      const db = {
+        ...h.deps.db,
+        call: async <T>(name: string, args?: Parameters<typeof h.deps.db.call>[1]): Promise<T> => {
+          assert(name !== "renew_verification_lock");
+          const result = await h.deps.db.call<T>(name, args);
+          if (name === "acquire_verification_lock") {
+            assertEquals(args?.[1]?.value, null);
+            delete (result as { ttl_seconds?: number }).ttl_seconds;
+          }
+          return result;
+        },
+      };
+      const r = await submit({ ...h, deps: { ...h.deps, db } }, request);
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+    }),
+);
 
 Deno.test("per-IP rate limit before verification: 429", opts, () =>
   withHarness(async (h) => {

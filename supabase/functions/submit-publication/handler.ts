@@ -36,7 +36,7 @@ import {
   PublicationRejected,
 } from "../_shared/retrieval.ts";
 import { trustOptions, trustResult, tsaLabel } from "../_shared/timestamps.ts";
-import { verificationLease } from "../_shared/verification-lease.ts";
+import { checkVerificationSignal, releaseVerificationLease, verificationLease } from "../_shared/verification-lease.ts";
 import {
   type Account,
   earliestVerifiedTime,
@@ -147,17 +147,27 @@ function parseRequest(body: Uint8Array): SubmissionRequest {
 }
 
 /** Without bytes to record: persist failures of registered locations, then refuse. */
-async function failWithoutRecord(deps: Deps, id: string, failures: LocationEntry[]): Promise<never> {
+async function failWithoutRecord(
+  deps: Deps,
+  id: string,
+  failures: LocationEntry[],
+  signal: AbortSignal,
+  token?: string,
+): Promise<never> {
+  checkVerificationSignal(signal);
   for (const f of failures) {
     if (f.status === "ok") continue;
+    checkVerificationSignal(signal);
     // Returns 404 for descriptors that were never registered; nothing to update.
-    await deps.db.call("record_location_check", [
+    const result = await deps.db.call(token ? "record_verification_location_check" : "record_location_check", [
+      ...(token ? [sqlArg.uuid(token)] : []),
       sqlArg.text(id),
       sqlArg.text(f.descriptor),
       sqlArg.text(f.status),
       sqlArg.text(f.detail ?? null),
       sqlArg.timestamptz(f.checked_at ?? deps.now()),
     ]);
+    if (isRefusal(result) && result.error.code === "verification_lock_lost") throw refusalError(result);
   }
   if (failures.some((f) => f.status === "unreachable")) {
     throw new ApiError(503, "source_unavailable", "No submitted location could be retrieved", true);
@@ -274,6 +284,7 @@ async function verifyAndRecord(
   allowed: readonly string[],
   lockToken: string,
   signal: AbortSignal,
+  fencedFailures: boolean,
 ): Promise<Response> {
   const id = request.id;
   const results = new Map<string, LocationEntry>();
@@ -298,7 +309,9 @@ async function verifyAndRecord(
     }
     fail(d, r.failure);
   }
-  if (!first) return await failWithoutRecord(deps, id, [...results.values()]);
+  if (!first) {
+    return await failWithoutRecord(deps, id, [...results.values()], signal, fencedFailures ? lockToken : undefined);
+  }
   const manifest = first.pub.manifest;
   const signature = first.pub.signature;
   const x = manifest.publicKey.x;
@@ -337,7 +350,7 @@ async function verifyAndRecord(
     } catch (error) {
       const issue = toIssue(error);
       if (issue.outcome !== "incomplete") throw rejectedError(issue);
-      return await failWithoutRecord(deps, id, [...results.values()]);
+      return await failWithoutRecord(deps, id, [...results.values()], signal, fencedFailures ? lockToken : undefined);
     }
     const b = baselineFromManifest(manifest, signature.length, (meta.metadata.display ?? []).map((d) => d.path));
     if (!b.baseline) throw notBaseline(b.unmet);
@@ -353,7 +366,7 @@ async function verifyAndRecord(
   });
 
   // Steps 6-7.
-  signal.throwIfAborted();
+  checkVerificationSignal(signal);
   const r = await deps.db.call<SubmissionResult>("record_submission", [
     sqlArg.uuid(lockToken),
     sqlArg.text(id),
@@ -396,31 +409,38 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
     ...(request.account ? { account: request.account } : {}),
   });
 
+  // New settings opt this handler into short renewable leases. Older code
+  // still acquires the unchanged long default during migration/rollback.
+  const settings = await deps.settings.get<{ verification_lease_seconds?: number }>("submissions");
+  const configured = settings?.verification_lease_seconds;
+  const ttl = typeof configured === "number" && Number.isInteger(configured) && configured >= 1 && configured <= 900
+    ? configured
+    : null;
+  const acquiredAt = performance.now();
   const lock = await deps.db.call<
-    { acquired: true; owner_token: string; ttl_seconds: number } | { acquired: false; retry_after_seconds: number }
-  >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(null)]);
+    { acquired: true; owner_token: string; ttl_seconds?: number } | { acquired: false; retry_after_seconds: number }
+  >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(ttl)]);
   if (!lock.acquired) {
     throw new ApiError(429, "verification_busy", "Another submission of this publication is being verified", true, {
       retryAfterSeconds: lock.retry_after_seconds,
     });
   }
-  const lease = verificationLease(deps.db, request.id, lock.owner_token, lock.ttl_seconds ?? 5);
-  const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(LIMITS.verificationTimeoutMs)]);
+  const lease = ttl !== null && lock.ttl_seconds !== undefined
+    ? verificationLease(deps.db, request.id, lock.owner_token, lock.ttl_seconds, acquiredAt)
+    : undefined;
+  const signal = AbortSignal.any([...(lease ? [lease.signal] : []), AbortSignal.timeout(LIMITS.verificationTimeoutMs)]);
   try {
-    const response = await verifyAndRecord(deps, ip, request, allowed, lock.owner_token, signal);
-    lease.check();
-    return response;
+    checkVerificationSignal(signal);
+    // A successful database save is authoritative: its transaction checked and
+    // held the ownership fence, even if a queued renewal timed out meanwhile.
+    return await verifyAndRecord(deps, ip, request, allowed, lock.owner_token, signal, lock.ttl_seconds !== undefined);
   } catch (error) {
-    lease.check();
+    checkVerificationSignal(signal);
     if (error instanceof PublicationRejected) throw rejectedError(error.issue);
     throw error;
   } finally {
-    await lease.stop();
-    try {
-      await deps.db.call("release_verification_lock", [sqlArg.text(request.id), sqlArg.uuid(lock.owner_token)]);
-    } catch {
-      // The lock expires on its own; the response stands.
-    }
+    lease?.stop();
+    await releaseVerificationLease(deps.db, request.id, lock.owner_token);
   }
 }
 

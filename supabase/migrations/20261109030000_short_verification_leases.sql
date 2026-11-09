@@ -1,7 +1,7 @@
--- Short renewable verification leases. Preserve operator-customized durations.
+-- Opt new handlers into short leases without changing older workers' defaults.
 update sciscape_private.settings
-   set value = jsonb_set(value, '{verification_lock_seconds}', '5'::jsonb)
- where key = 'submissions' and value ->> 'verification_lock_seconds' = '180';
+   set value = value || '{"verification_lease_seconds": 5}'::jsonb
+ where key = 'submissions' and not (value ? 'verification_lease_seconds');
 
 create or replace function sciscape_private.acquire_verification_lock(p_id text, p_ttl_seconds integer default null)
 returns jsonb
@@ -11,7 +11,7 @@ set search_path = ''
 as $$
 declare
   v_now timestamptz := clock_timestamp();
-  v_ttl integer := coalesce(p_ttl_seconds, (sciscape_private.setting('submissions') ->> 'verification_lock_seconds')::integer, 5);
+  v_ttl integer := coalesce(p_ttl_seconds, (sciscape_private.setting('submissions') ->> 'verification_lock_seconds')::integer, 180);
   v_token uuid := gen_random_uuid();
   v_row sciscape_private.verification_locks%rowtype;
 begin
@@ -46,7 +46,7 @@ as $$
 declare
   v_now timestamptz;
   v_expires timestamptz;
-  v_ttl integer := coalesce(p_ttl_seconds, (sciscape_private.setting('submissions') ->> 'verification_lock_seconds')::integer, 5);
+  v_ttl integer := coalesce(p_ttl_seconds, (sciscape_private.setting('submissions') ->> 'verification_lease_seconds')::integer, 5);
 begin
   if v_ttl not between 1 and 900 then
     raise exception using errcode = '22023', message = 'lock ttl must be 1..900 seconds';
@@ -66,5 +66,29 @@ begin
 end
 $$;
 
+-- Submission failure writes need the same ownership fence as successful saves.
+create or replace function sciscape_private.record_verification_location_check(
+  p_lock_token uuid, p_id text, p_descriptor text, p_status text, p_detail text, p_checked_at timestamptz
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_expires timestamptz;
+begin
+  select l.expires_at into v_expires from sciscape_private.verification_locks l
+   where l.publication_id = p_id and l.owner_token = p_lock_token
+   for update;
+  if v_expires is null or v_expires <= clock_timestamp() then
+    return sciscape_private.api_error(409, 'verification_lock_lost', 'Verification lease lost; retry submission', true);
+  end if;
+  return sciscape_private.record_location_check(p_id, p_descriptor, p_status, p_detail, p_checked_at);
+end
+$$;
+
 revoke all on function sciscape_private.renew_verification_lock(text, uuid, integer) from public, anon, authenticated;
 grant execute on function sciscape_private.renew_verification_lock(text, uuid, integer) to service_role;
+revoke all on function sciscape_private.record_verification_location_check(uuid, text, text, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function sciscape_private.record_verification_location_check(uuid, text, text, text, text, timestamptz) to service_role;

@@ -5,7 +5,13 @@ import { ApiError } from "./http.ts";
  * A failed/hung renewal aborts retrieval. A dead isolate stops renewing, so a
  * retry can take over after the short lease instead of waiting three minutes.
  */
-export function verificationLease(db: Db, id: string, token: string, ttlSeconds: number) {
+export function verificationLease(
+  db: Db,
+  id: string,
+  token: string,
+  ttlSeconds: number,
+  acquiredAt = performance.now(),
+) {
   const controller = new AbortController();
   const lost = () =>
     controller.abort(
@@ -15,12 +21,14 @@ export function verificationLease(db: Db, id: string, token: string, ttlSeconds:
     );
   const ttlMs = ttlSeconds * 1000;
   let stopped = false;
-  let pending: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let deadline = setTimeout(lost, ttlMs);
+  const remaining = ttlMs - (performance.now() - acquiredAt);
+  let deadline = setTimeout(lost, Math.max(0, remaining));
+  if (remaining <= 0) lost();
   const schedule = () => {
+    if (stopped || controller.signal.aborted) return;
     timer = setTimeout(() => {
-      pending = renew();
+      void renew();
     }, Math.min(1000, ttlMs / 3));
   };
   const renew = async () => {
@@ -33,13 +41,16 @@ export function verificationLease(db: Db, id: string, token: string, ttlSeconds:
         sqlArg.uuid(token),
         sqlArg.integer(ttlSeconds),
       ]);
+      if (stopped) return;
       if (!ok) lost();
       if (stopped || controller.signal.aborted) return;
       clearTimeout(deadline);
       deadline = setTimeout(lost, Math.max(0, ttlMs - (performance.now() - started)));
       schedule();
     } catch {
-      lost();
+      // A transient transport error does not prove ownership was lost. Retry
+      // within the existing deadline; never extend it without a confirmed renewal.
+      schedule();
     }
   };
   schedule();
@@ -48,11 +59,35 @@ export function verificationLease(db: Db, id: string, token: string, ttlSeconds:
     check() {
       controller.signal.throwIfAborted();
     },
-    async stop() {
+    stop() {
       stopped = true;
       clearTimeout(timer);
       clearTimeout(deadline);
-      await pending;
+      // Do not await a stuck DB call. A late result cannot reschedule; database
+      // token/expiry checks prevent renewal after release, expiry, or takeover.
     },
   };
+}
+
+export function checkVerificationSignal(signal: AbortSignal): void {
+  if (!signal.aborted) return;
+  if (signal.reason instanceof ApiError) throw signal.reason;
+  throw new ApiError(503, "verification_timeout", "Verification timed out; retry submission", true, {
+    retryAfterSeconds: 1,
+  });
+}
+
+/** Cleanup is best effort and must not hold a result behind a stuck database. */
+export async function releaseVerificationLease(db: Db, id: string, token: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      db.call("release_verification_lock", [sqlArg.text(id), sqlArg.uuid(token)]).catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 250);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
