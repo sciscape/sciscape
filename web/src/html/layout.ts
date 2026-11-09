@@ -2,7 +2,7 @@
 import { html, type SafeHtml } from './html.ts';
 
 export const SCI_REPO = 'https://github.com/azaho/sci-dev';
-export const PROTOCOL_URL = 'https://github.com/azaho/sci-dev/blob/main/protocol/README.md';
+export const PROTOCOL_URL = '/api/protocol';
 export const CLI_URL = 'https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md';
 export const INSTALL_COMMAND =
   'uv tool install --with "pysci @ git+https://github.com/azaho/sci-dev#subdirectory=python" "sci-cli @ git+https://github.com/azaho/sci-dev#subdirectory=cli"';
@@ -80,7 +80,7 @@ sci submit ./campaign --to ${origin} \\
   --archive ${archive} \\
   --account domain lab.example</code></pre>
 <p>Host the claim files at the locations <code>sci claim</code> prints. Catalog admission requires a current claim for a registrable domain; without one, Sciscape still registers your hosted locations for lookup and reading.</p>
-<p><a href="/api/policy">Admission policy</a> · <a href="/api/docs">API</a> · <a href="/reader">Open a local ZIP</a></p>
+<p><a href="/api/policy">Admission policy</a> · <a href="/api/docs">API</a> · <a href="${PROTOCOL_URL}">SCI protocol</a> · <a href="/reader">Open a local ZIP</a></p>
 </section>
 <div class="sidebar-notes">
 <p>Publications are licensed by their publishers; baseline publications carry the <a href="${PROTOCOL_URL}#21-baseline-publications">SCI baseline license</a>. A signature establishes integrity, not correctness or rights ownership.</p>

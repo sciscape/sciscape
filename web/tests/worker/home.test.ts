@@ -108,6 +108,7 @@ describe('GET /', () => {
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
     expect(body).toContain('sci keygen');
+    expect(body).toContain('<a href="/api/protocol">SCI protocol</a>');
     expect(body).toContain('sci publish ./campaign --to https://github.com/OWNER/REPO');
     expect(body).toContain('uv tool install --with &quot;pysci @ git+https://github.com/azaho/sci-dev#subdirectory=python&quot;');
     expect(body).toContain('<link rel="canonical" href="https://sciscape.test/">');

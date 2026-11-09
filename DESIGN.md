@@ -21,6 +21,7 @@ Serve this descriptor at `https://sciscape.io/.well-known/sci/index.json`:
   "docs_url": "https://sciscape.io/api/docs",
 
   "api_schema": "sciscape-api/0.1",
+  "protocol_url": "https://sciscape.io/api/protocol",
   "revocation_url": "https://sciscape.io/api/submit/key_revocation",
   "timestamp_submit_url": "https://sciscape.io/api/submit/timestamp",
   "report_url": "https://sciscape.io/api/submit/report",
@@ -66,6 +67,10 @@ An association must pass [SCI protocol §6.6](https://github.com/azaho/sci-dev/b
 ### `GET /api/docs`
 
 Publish these routes, parameters, examples, and response contracts. Link to the protocol and CLI instructions.
+
+### `GET /api/protocol`
+
+Redirect with HTTP `302` to `protocol/README.md` on GitHub at the repository and commit pinned in `web/src/vendor/sci/SOURCE.json`. This shows the protocol used by the deployed SCI library and follows future pin updates. Support `GET`, `HEAD`, and CORS preflight; cache the redirect for five minutes. Protocol links in the site, policy, and API reference use this endpoint, preserving section fragments.
 
 ## Publication submission and lookup
 
