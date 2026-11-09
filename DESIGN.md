@@ -483,3 +483,9 @@ Return a sitemap index listing the current `/sitemaps/publications-<part>.xml` s
 ### `GET /sitemaps/publications-<part>.xml`
 
 Generate shards from the catalog's current visibility rule, excluding all publications affected by [operator blocks](#operator-blocks). Limit shards to 50,000 canonical URLs and 50 MB uncompressed. Regenerate affected shards after block changes; do not serve outdated cached shards.
+
+### Publisher display names
+
+SCI claim schema 0.1 accepts an optional publisher `name`, using title character rules with an 80-code-point limit. Validation remains in the vendored SCI library.
+
+The catalog's `publisher_names` field uses the most recently checked current claim for each key-account pair (claim row ID breaks ties). A newer nameless claim removes the name. Cards and publication pages show escaped, bidirectionally isolated names beside their accounts; browser verification shows names and notes after verifying the hosted claim.

@@ -80,7 +80,7 @@ export async function checkRevocation(index: IndexDescriptor, x: string, fetchFn
 }
 
 export type AssociationResult =
-  | { account: Account; verified: true; expires: string }
+  | { account: Account; verified: true; expires: string; name?: string; note?: string }
   | { account: Account; verified: false; issue: SciIssue };
 
 export async function checkAssociation(
@@ -90,7 +90,14 @@ export async function checkAssociation(
   knownRevocation: boolean,
 ): Promise<AssociationResult> {
   const result = await captureAsync(() => checkKeyAssociation(account, x, { fetch: fetchFn, knownRevocation }));
-  if (result.outcome === 'valid') return { account, verified: true, expires: result.value.expires };
+  if (result.outcome === 'valid')
+    return {
+      account,
+      verified: true,
+      expires: result.value.expires,
+      ...(result.value.name ? { name: result.value.name } : {}),
+      ...(result.value.note ? { note: result.value.note } : {}),
+    };
   const issue = result.issues[0] ?? toIssue(new Error('Association check failed'));
   return { account, verified: false, issue };
 }

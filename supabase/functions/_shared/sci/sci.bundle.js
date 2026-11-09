@@ -4631,7 +4631,7 @@ function parseClaim(bytes, signature, budget) {
   if (bytes.length > b.maxJsonBytes) incomplete("budget.json_bytes", "\xA76", "Claim exceeds the local size budget");
   const value = parseJsonBytes(bytes, { maxDepth: b.maxJsonDepth, path: "claim" });
   const obj = checkRecordSchema(value, SCHEMAS.claim, "\xA75.2.1", "claim");
-  checkFields(obj, ["schema", "public_key", "account", "expires"], ["note"], "\xA75.2.1");
+  checkFields(obj, ["schema", "public_key", "account", "expires"], ["note", "name"], "\xA75.2.1");
   const { jwk, bytes: keyBytes } = parsePublicJwk(obj.get("public_key"), "/public_key");
   const account = parseAccount(obj.get("account"));
   let note;
@@ -4641,12 +4641,28 @@ function parseClaim(bytes, signature, budget) {
     checkText(n, { controls: true, nonblank: true, maxCodePoints: 2500, path: "/note", requirement: "\xA75.2.1, \xA74.2" });
     note = n;
   }
+  let name;
+  if (obj.has("name")) {
+    const n = obj.get("name");
+    if (typeof n !== "string") fail("claim.name", "\xA75.2.1", "name must be a string", { path: "/name" });
+    checkText(n, { nonblank: true, maxCodePoints: 80, path: "/name", requirement: "\xA75.2.1" });
+    name = n;
+  }
   const expires = obj.get("expires");
   if (typeof expires !== "string") fail("claim.expires", "\xA75.2.1", "expires must be a string", { path: "/expires" });
   const expiresAt = parseRfc3339(expires);
   if (!expiresAt) fail("claim.expires", "\xA75.2.1", "expires must be an RFC 3339 date-time", { path: "/expires", observed: expires });
   verifyEd25519(keyBytes, bytes, signature, "claim.json.sig");
-  return { publicKey: jwk, publicKeyBytes: keyBytes, account, ...note !== void 0 ? { note } : {}, expires, expiresAt, bytes };
+  return {
+    publicKey: jwk,
+    publicKeyBytes: keyBytes,
+    account,
+    ...note !== void 0 ? { note } : {},
+    ...name !== void 0 ? { name } : {},
+    expires,
+    expiresAt,
+    bytes
+  };
 }
 function verifyClaim(bytes, signature, options) {
   const claim = parseClaim(bytes, signature, options.budget);

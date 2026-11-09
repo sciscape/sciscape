@@ -13,6 +13,7 @@ export interface Claim {
     readonly publicKeyBytes: Uint8Array;
     readonly account: Account;
     readonly note?: string;
+    readonly name?: string;
     readonly expires: string;
     readonly expiresAt: Instant;
     readonly bytes: Uint8Array;
