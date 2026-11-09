@@ -18,6 +18,7 @@ export interface MarkdownIt {
 }
 export interface Token {
   type: string;
+  tag: string;
   content: string;
   children: Token[] | null;
   attrGet(name: string): string | null;

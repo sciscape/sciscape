@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { renderProtocol } from '../../src/html/protocol.ts';
+import { protocolPage } from '../../src/routes/protocol.ts';
 import { PINNED_PROTOCOL_URL } from '../../src/shared/protocol.ts';
 import source from '../../src/vendor/protocol/README.md';
 
 describe('protocol Markdown', () => {
   it('resolves every section link and pins relative file links', () => {
-    const doc = new DOMParser().parseFromString(renderProtocol(source).value, 'text/html');
+    const doc = new DOMParser().parseFromString(renderProtocol(source).body.value, 'text/html');
     const fragments = [...doc.querySelectorAll('a[href^="#"]')];
     expect(fragments.length).toBeGreaterThan(20);
     for (const link of fragments) {
@@ -21,11 +22,35 @@ describe('protocol Markdown', () => {
   it('escapes raw HTML and unsafe links while retaining code, tables, and unique headings', () => {
     const output = renderProtocol(
       `# Same\n\n# Same\n\n<script>alert(1)</script>\n\n<a href="javascript:alert(1)">bad</a>\n\n[bad](javascript:alert(1))\n\n![image](https://example.org/image.png)\n\n| Field | Value |\n| --- | --- |\n| x | a<br><br>b |\n\n\`\`\`json\n{"ok":true}\n\`\`\``,
-    ).value;
+    ).body.value;
     const doc = new DOMParser().parseFromString(output, 'text/html');
     expect(doc.querySelector('script, img, a[href^="javascript:"]')).toBeNull();
     expect(doc.querySelector('pre code')?.textContent).toContain('{"ok":true}');
     expect(doc.querySelectorAll('td br')).toHaveLength(2);
     expect([...doc.querySelectorAll('h1')].map((heading) => heading.id)).toEqual(['same', 'same-1']);
+  });
+
+  it('renders a compact contents list with links to every main section', () => {
+    const doc = new DOMParser().parseFromString(protocolPage('https://sciscape.test', 'test'), 'text/html');
+    const links = [...doc.querySelectorAll('nav[aria-label="Protocol table of contents"] a')];
+    const headings = [...doc.querySelectorAll('.readme h2')];
+    expect(links).toHaveLength(10);
+    expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
+    for (const link of links) {
+      const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
+      expect(target?.tagName).toBe('H2');
+      expect(target?.textContent).toBe(link.textContent);
+    }
+    expect(doc.querySelector('.protocol-source > a + nav')).not.toBeNull();
+  });
+
+  it('uses the same unique IDs for contents and headings and omits subsections', () => {
+    const rendered = renderProtocol('## Same\n\n### Subsection\n\n## Same');
+    expect(rendered.sections).toEqual([
+      { id: 'same', text: 'Same' },
+      { id: 'same-1', text: 'Same' },
+    ]);
+    const doc = new DOMParser().parseFromString(rendered.body.value, 'text/html');
+    for (const section of rendered.sections) expect(doc.getElementById(section.id)?.textContent).toBe(section.text);
   });
 });

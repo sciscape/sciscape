@@ -12,10 +12,11 @@ markdown.renderer.rules.html_inline = (tokens, index) => {
 };
 markdown.renderer.rules.html_block = (tokens, index) => escapeHtml(tokens[index]?.content ?? '');
 
-export function renderProtocol(source: string): SafeHtml {
+export function renderProtocol(source: string): { body: SafeHtml; sections: { id: string; text: string }[] } {
   const env = {};
   const tokens = markdown.parse(source, env);
   const ids = new Set<string>();
+  const sections: { id: string; text: string }[] = [];
   function rewriteLinks(tokens: Token[]): void {
     for (const token of tokens) {
       const href = token.type === 'link_open' ? token.attrGet('href') : null;
@@ -35,7 +36,8 @@ export function renderProtocol(source: string): SafeHtml {
     for (let suffix = 1; ids.has(id); suffix++) id = `${slug}-${suffix}`;
     ids.add(id);
     token.attrSet('id', id);
+    if (token.tag === 'h2') sections.push({ id, text });
   }
   rewriteLinks(tokens);
-  return new SafeHtml(markdown.renderer.render(tokens, markdown.options, env));
+  return { body: new SafeHtml(markdown.renderer.render(tokens, markdown.options, env)), sections };
 }

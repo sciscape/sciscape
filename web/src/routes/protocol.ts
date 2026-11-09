@@ -15,8 +15,13 @@ export function protocolPage(origin: string, assetVersion: string): string {
     page: 'docs',
     assetVersion,
     body: html`<article id="content" class="docs protocol">
-<p class="protocol-source"><a href="${PINNED_PROTOCOL_URL}">${GITHUB_ICON}<span>View protocol specification on GitHub</span></a></p>
-<div class="readme">${content}</div>
+<div class="protocol-source">
+<a href="${PINNED_PROTOCOL_URL}">${GITHUB_ICON}<span>View protocol specification on GitHub</span></a>
+<nav class="protocol-contents" aria-label="Protocol table of contents">
+<ul>${content.sections.map((section) => html`<li><a href="#${section.id}">${section.text}</a></li>`)}</ul>
+</nav>
+</div>
+<div class="readme">${content.body}</div>
 </article>`,
   });
 }
