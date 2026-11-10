@@ -32,12 +32,8 @@ describe('publisher names', () => {
     for (const path of ['/', `/p/${ID_A}`]) {
       const body = await (await h.call(path)).text();
       expect(body).toContain('Andrii Zahorodnii</bdi>');
-      if (path === '/') {
-        expect(body).toContain('<span class="account-domain">(<a href="/?domain=lab.example">lab.example</a>)</span>');
-        expect(body).not.toContain('domain:lab.example');
-      } else {
-        expect(body).toContain('domain:lab.example');
-      }
+      expect(body).toContain('<span class="account-domain">(<a href="/?domain=lab.example">lab.example</a>)</span>');
+      expect(body).not.toContain('domain:lab.example');
     }
   });
 });

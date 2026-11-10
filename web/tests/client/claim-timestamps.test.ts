@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { sha256, signEd25519, verifyZipBundle } from '@sci/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Reader } from '../../src/client/reader.ts';
+import { PublicationRenderer } from '../../src/client/view.ts';
 import { DESCRIPTOR, mockNet, SITE, type TestBundle } from './bundle.ts';
 
 // The conformance TSA is trusted only in this test; production keeps the FreeTSA anchor.
@@ -23,7 +24,10 @@ vi.mock('../../src/client/trust/freetsa.ts', async () => {
 
 const fixture = (path: string) =>
   new Uint8Array(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../supabase/tests/functions/fixtures', path)));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 async function open(mode: 'reader' | 'publication', source: 'index' | 'archive', proof = 'one.tsr') {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -57,18 +61,22 @@ async function open(mode: 'reader' | 'publication', source: 'index' | 'archive',
     [`https://lab.example/.well-known/sci/keys/${x}.json.sig`]: () => new Response(signature as Uint8Array<ArrayBuffer>),
     [proofUrl]: () => new Response(fixture(`timestamp/${proof}`)),
   });
-  document.body.innerHTML = '<section id="reader-app"></section>';
+  document.body.innerHTML =
+    mode === 'publication'
+      ? '<article class="publication"><span data-publication-time>Catalog time</span><section id="reader-app"></section><aside data-reader-sidebar></aside></article>'
+      : '<section id="reader-app"></section>';
+  const associations = vi.spyOn(PublicationRenderer.prototype, 'showAssociations');
   const app = document.querySelector<HTMLElement>('#reader-app');
   if (!app) throw new Error('Missing reader app');
   const reader = new Reader({ app, mode, origin: SITE, fetch: net.fetch });
   await reader.openOnline(bundle.id, [DESCRIPTOR]);
-  await vi.waitFor(() => expect(app.querySelector('.evidence')?.textContent).toContain('Checked by your browser'));
-  return app;
+  await vi.waitFor(() => expect(associations).toHaveBeenCalled());
+  return app.closest<HTMLElement>('.publication') ?? app;
 }
 
 describe('browser timestamp-based affiliation', () => {
   it.each([
-    ['publication', 'index'],
+    ['reader', 'index'],
     ['reader', 'archive'],
   ] as const)('verifies %s affiliation using a real %s timestamp', async (mode, source) => {
     const app = await open(mode, source);
@@ -85,10 +93,25 @@ describe('browser timestamp-based affiliation', () => {
   });
 
   it('does not verify affiliation with a timestamp for a different signature', async () => {
-    const app = await open('publication', 'index', 'wrong-imprint.tsr');
+    const app = await open('reader', 'index', 'wrong-imprint.tsr');
     const evidence = app.querySelector('.evidence');
     expect(evidence?.textContent).toContain('Claim is still hosted, but no verified publication timestamp before its expiry is available');
     expect(evidence?.textContent).not.toContain('verified for this publication');
     expect(evidence?.querySelector('bdi')).toBeNull();
+  });
+
+  it('shows the compact publication timestamp indicator only after a real proof verifies', async () => {
+    const page = await open('publication', 'index');
+    const mark = page.querySelector<HTMLElement>('.timestamp-verified');
+    expect(mark).not.toBeNull();
+    expect(mark?.title).toContain('Timestamp verified in your browser');
+    expect(page.querySelector('time')?.dateTime).toMatch(/^2026-11-07T/);
+    expect(page.querySelector('.evidence')).toBeNull();
+  });
+
+  it('does not show a publication timestamp checkmark for a different signature', async () => {
+    const page = await open('publication', 'index', 'wrong-imprint.tsr');
+    expect(page.querySelector('.timestamp-verified')).toBeNull();
+    expect(page.querySelector('[data-publication-time]')?.textContent).toBe('Catalog time');
   });
 });

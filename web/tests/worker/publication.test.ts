@@ -54,9 +54,11 @@ describe('/p/{id} states', () => {
     expect(body).toContain('spikes · decoding');
     expect(body).toContain(`<link rel="canonical" href="https://sciscape.test/p/${ID_A}">`);
     expect(body).toContain('application/ld+json');
-    expect(body).toContain('Catalog data');
+    expect(body).not.toContain('Catalog data');
+    expect(body).not.toContain('Publication record');
+    expect(body).not.toContain('Public catalog entries on Sciscape.');
     expect(body).toContain(KEY_X);
-    expect(body).toContain('domain:lab.example');
+    expect(body).toContain('lab.example');
     // Catalog target linked by title; lookup-only to the reader; blocked unavailable; unknown as text.
     expect(body).toContain(`<a href="/p/${ID_B}">Cited target</a>`);
     expect(body).toContain(`href="/reader?sha=${ID_C}"`);

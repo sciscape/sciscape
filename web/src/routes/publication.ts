@@ -8,16 +8,19 @@ import {
   asAccounts,
   asCategories,
   asStrings,
+  CHECK_ICON,
   categoryLinks,
+  FLAG_ICON,
   keyX,
+  LINK_ICON,
+  QUOTE_ICON,
   signerLink,
-  statusLabel,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
-import { citationLink, DIGEST_RE, PAGE_PREFIX_RE, publicationPath, readerPath, safeExternalUrl } from '../shared/ids.ts';
+import { archiveLabel, citationLink, DIGEST_RE, PAGE_PREFIX_RE, publicationPath, readerPath, safeExternalUrl } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 import { unavailable } from './home.ts';
 
@@ -25,7 +28,7 @@ const INCOMING_PAGE = 50;
 /** Non-catalog SCI citation targets whose state is resolved individually (subrequest budget). */
 const MAX_TARGET_STATE_LOOKUPS = 25;
 const PUBLICATION_COLUMNS =
-  'id,public_key,title,abstract,categories,keywords,display,accepted_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications';
+  'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications';
 
 type PageState = 'catalog' | 'lookup_only' | 'unknown' | 'blocked';
 
@@ -53,7 +56,7 @@ export async function publicationRoute(
   ctx: ExecutionContextLike,
 ): Promise<Response> {
   if (DIGEST_RE.test(segment)) return exactRoute(url, segment, config, deps, ctx);
-  if (PAGE_PREFIX_RE.test(segment)) return prefixRoute(segment, config, deps);
+  if (PAGE_PREFIX_RE.test(segment)) return prefixRoute(url, segment, config, deps);
   const hint = /^[0-9a-f]{1,11}$/.test(segment)
     ? html`<p>Prefixes need at least 12 hexadecimal characters. Shorter prefixes can be searched in the catalog: <a href="/?prefix=${segment}">/?prefix=${segment}</a>.</p>`
     : html`<p>Publication links use the full 64-character lowercase hexadecimal publication ID, or a prefix of 12–63 characters.</p>`;
@@ -161,7 +164,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
   if (link.kind === 'sci') {
     const info = targets.get(link.id);
     if (info?.state === 'catalog') {
-      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a> <span class="target mono">${target}</span>`;
+      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>`;
     } else if (info?.state === 'lookup_only') {
       main = html`<a class="target mono" href="${readerPath(link.id)}">${target}</a> <span class="muted">registered outside the catalog · open in reader</span>`;
     } else if (info?.state === 'blocked') {
@@ -177,9 +180,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
     main = html`<span class="target">${target}</span>`;
   }
   const relations = relationsText(row.relations);
-  return html`<li class="citation">${relations ? html`<span class="relation">${relations}</span>` : ''}${main}${
-    typeof row.reason === 'string' ? html`<p>${row.reason}</p>` : ''
-  }</li>`;
+  return html`<li class="citation" title="${typeof row.reason === 'string' ? row.reason : ''}">${relations ? html`<span class="relation">${relations}</span>` : ''}${main}</li>`;
 }
 
 async function renderCatalogPage(
@@ -272,6 +273,8 @@ function renderPublication(
   const categories = asCategories(row.categories);
   const keywords = asStrings(row.keywords);
   const x = keyX(row.public_key);
+  const provenAt = isoTime(row.proven_at);
+  const citingCount = Number(row.citing_publications) || 0;
   const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
   const canonical = `${config.origin}${publicationPath(id)}`;
   const descriptors = asStrings(row.descriptors);
@@ -285,7 +288,7 @@ function renderPublication(
     abstract,
     identifier: `sha256:${id}`,
     isAccessibleForFree: true,
-    datePublished: isoTime(row.accepted_at) || undefined,
+    datePublished: provenAt || undefined,
     publisher: { '@type': 'Organization', name: 'Sciscape', url: config.origin },
   };
   if (keywords.length) jsonLd.keywords = keywords;
@@ -318,17 +321,15 @@ function renderPublication(
     scripts: ['/assets/reader.js'],
     assetVersion: config.assetVersion,
     head: jsonLdScript(jsonLd),
-    body: html`<a class="back" href="/">← All publications</a>
-<article id="content" class="publication" data-sci-id="${id}">
-<div class="publication-heading">
-${categoryLinks(categories)}
-<h1>${title}</h1>
-<p class="abstract">${abstract}</p>
-${keywords.length ? html`<p class="keywords">${keywords.join(' · ')}</p>` : ''}
-<div class="dates"><span>Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></span><span>${plural(incomingCount, 'citing publication', 'citing publications')}</span><button type="button" class="report-link" data-report-id="${id}">Report</button></div>
-</div>
+    body: html`<article id="content" class="publication" data-sci-id="${id}">
 <div class="layout reader-layout">
 <section>
+<div class="publication-heading">
+<h1>${title}</h1>
+<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a></div>
+<p class="abstract">${abstract}</p>
+${keywords.length || categories.length ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
+</div>
 <section id="reader-app" class="reader" data-sci-mode="publication" data-sci-id="${id}" aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
@@ -336,17 +337,14 @@ ${keywords.length ? html`<p class="keywords">${keywords.join(' · ')}</p>` : ''}
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>
 <section class="citations-section" id="cited-by"><div class="section-heading"><h2>Cited by</h2><span class="muted">${plural(incomingCount, 'publication', 'publications')}</span></div>
-<p class="small">Public catalog entries on Sciscape.</p>
 ${
   incoming.length
-    ? html`<ul class="citation-list">${incoming.map((c) => {
+    ? html`<ol class="citation-list">${incoming.map((c) => {
         const source = typeof c.source_id === 'string' ? c.source_id : '';
         const info = sources.get(source);
         const relations = relationsText(c.relations);
-        return html`<li class="citation">${relations ? html`<span class="relation">${relations}</span>` : ''}<a href="${publicationPath(source)}">${info?.title ?? source}</a>${
-          typeof c.reason === 'string' ? html`<p>${c.reason}</p>` : ''
-        }</li>`;
-      })}</ul>`
+        return html`<li class="citation" title="${typeof c.reason === 'string' ? c.reason : ''}"><a href="${publicationPath(source)}">${info?.title ?? source}</a>${relations ? html` <span class="relation incoming-relation">${relations}</span>` : ''}</li>`;
+      })}</ol>`
     : html`<p class="small">${continuation ? 'No more incoming citations.' : 'No incoming citations on Sciscape.'}</p>`
 }
 ${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing publications</a></p>` : ''}
@@ -355,30 +353,19 @@ ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of
 </section>
 <aside class="record reader-sidebar" aria-label="Publication details">
 <div data-reader-sidebar></div>
-<section><h2>Publication record</h2><p class="data-label">Catalog data</p>
-<dl>
-<dt>Publication ID</dt><dd class="mono">${id}</dd>
-<dt>Signer</dt><dd>${signerLink(x)}${x ? html`<div class="mono small">${x}</div>` : ''}</dd>
-<dt>Key revocation</dt><dd>${row.revoked === true ? html`<span class="revoked">Revoked (verified revocation known to Sciscape)</span>` : 'No revocation known to Sciscape'}</dd>
-<dt>Account associations</dt><dd>${
-      statuses.length
-        ? html`<ul class="plain-list">${statuses.map((s) => html`<li>${accountBadges([s], row.publisher_names)} <span class="small">${statusLabel(s)}</span></li>`)}</ul>`
-        : 'None'
-    }${typeof row.association_checked_at === 'string' ? html`<div class="small">Last checked ${formatTime(row.association_checked_at)}</div>` : ''}</dd>
-<dt>Admitted</dt><dd><time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></dd>
-<dt>Registered sources</dt><dd>${
-      descriptors.length
-        ? html`<ul class="plain-list sources">${descriptors.map((d) => {
-            const status = sourceStatus.find((s) => s.descriptor === d)?.status;
-            const href = safeExternalUrl(d);
-            return html`<li>${href?.startsWith('https:') ? html`<a class="mono small" href="${href}" rel="nofollow noopener noreferrer">${d}</a>` : html`<span class="mono small">${d}</span>`}${
-              typeof status === 'string' && status !== 'ok' ? html` <span class="small muted">(${status})</span>` : ''
-            }</li>`;
-          })}</ul>`
-        : 'None currently available'
-    }</dd>
-</dl>
-<p class="small">Command line: <code>sci pull sha256:${id}</code></p>
+<section class="publication-sources"><h2>Sources</h2>
+${
+  descriptors.length
+    ? html`<ul class="plain-list sources">${descriptors.map((d) => {
+        const status = sourceStatus.find((s) => s.descriptor === d)?.status;
+        const href = safeExternalUrl(d);
+        return html`<li>${href?.startsWith('https:') ? html`<a href="${href}" title="${d}" rel="nofollow noopener noreferrer">${archiveLabel(d)}</a>` : html`<span class="mono small">${d}</span>`}${
+          typeof status === 'string' && status !== 'ok' ? html` <span class="small muted">(${status})</span>` : ''
+        }</li>`;
+      })}</ul>`
+    : 'None currently available'
+}
+<p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
 </section>
 </aside>
 </div>
@@ -387,7 +374,7 @@ ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of
 }
 
 /** `/p/{prefix}`: never cached, never indexed, uniqueness rechecked per request. */
-async function prefixRoute(prefix: string, config: Config, deps: Deps): Promise<Response> {
+async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps): Promise<Response> {
   const headers = noindexHeaders();
   const sb = new Supabase(config, deps);
   let result: unknown;
@@ -417,7 +404,7 @@ async function prefixRoute(prefix: string, config: Config, deps: Deps): Promise<
     .slice(0, 20);
   const hasMore = o.has_more === true;
   if (matches.length === 1 && !hasMore) {
-    return redirect(publicationPath((matches[0] as { id: string }).id), 302, { ...headers, 'Cache-Control': 'no-store' });
+    return redirect(publicationPath((matches[0] as { id: string }).id) + url.search, 302, { ...headers, 'Cache-Control': 'no-store' });
   }
   if (matches.length === 0) {
     return htmlResponse(

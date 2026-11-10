@@ -8,7 +8,8 @@
  */
 import type { Account, FetchLike, IndexDescriptor } from '@sci/core';
 import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
-import { button, errorMessage, h } from './dom.ts';
+import { shortenPublicationUrl, wireCopyLinks } from './copy-link.ts';
+import { button, errorMessage, h, link } from './dom.ts';
 import { openRemote, readerFetch, remoteView, type SourceFailure, type VerifiedView, verifyLocalZip } from './model.ts';
 import {
   type AssociationResult,
@@ -73,6 +74,10 @@ export class Reader {
   /** Local ZIP input and the online form. */
   showInputs(expectedId: string | null, heading = 'Read another way', archiveInput = ''): void {
     this.inputs.replaceChildren();
+    if (this.ctx.mode === 'publication') {
+      if (this.status.classList.contains('problem') && expectedId) this.inputs.append(link('Open in reader', `/reader?sha=${expectedId}`));
+      return;
+    }
     const file = h('input', { attrs: { type: 'file', accept: '.zip,application/zip', id: 'local-zip' } });
     const expected = h('input', {
       attrs: {
@@ -242,9 +247,9 @@ export class Reader {
       const cors = outcome.failures.some((f) => f.reason === 'fetch_failed');
       this.setStatus(
         cors
-          ? 'Could not retrieve the publication in the browser. The host may not allow cross-origin access; download the ZIP and open it locally below.'
+          ? 'Could not retrieve the publication in the browser. The host may not allow cross-origin access; open it in the reader using a local ZIP.'
           : explicit
-            ? 'Could not read from the supplied archive. Check the archive URL below: its descriptor may be missing or invalid, or it may not contain this publication.'
+            ? 'Could not read from the supplied archive. Check the archive URL: its descriptor may be missing or invalid, or it may not contain this publication.'
             : 'No source provided a verifiable copy of this publication.',
         'problem',
       );
@@ -393,13 +398,17 @@ export function readerParams(search: string): { sha: string | null; archives: st
 export function startReader(): void {
   localizeTimes(document);
   wireReportButtons(document);
+  wireCopyLinks(document);
   const app = document.getElementById('reader-app');
   if (!app) return;
   const mode = app.dataset.sciMode === 'publication' ? 'publication' : 'reader';
   const reader = new Reader({ app, mode, origin: location.origin, fetch: readerFetch() });
   if (mode === 'publication') {
     const id = app.dataset.sciId ?? '';
-    if (DIGEST_RE.test(id)) void reader.openOnline(id, []);
+    if (DIGEST_RE.test(id)) {
+      void shortenPublicationUrl(id);
+      void reader.openOnline(id, []);
+    }
     return;
   }
   const { sha, archives } = readerParams(location.search);

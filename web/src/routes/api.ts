@@ -151,3 +151,25 @@ export async function revocationRoute(request: Request, x: string, file: string,
     throw error;
   }
 }
+
+/** Check short-link uniqueness across every publicly resolvable publication, without caching. */
+export async function shortLinkRoute(request: Request, id: string, config: () => Config, deps: Deps): Promise<Response> {
+  const early = readOnly(request);
+  if (early) return early;
+  if (!DIGEST_RE.test(id)) return jsonError(400, 'invalid_id', 'Publication IDs are 64 lowercase hexadecimal characters');
+  const prefix = id.slice(0, 12);
+  try {
+    const result = (await new Supabase(config(), deps).rpc('prefix_lookup', { prefix })) as {
+      matches?: unknown;
+      has_more?: unknown;
+    } | null;
+    if (!result || !Array.isArray(result.matches) || typeof result.has_more !== 'boolean')
+      return serviceUnavailable('Prefix lookup temporarily unavailable');
+    const match = result.matches[0] as { id?: unknown } | undefined;
+    const unique = result.matches.length === 1 && result.has_more === false && match?.id === id;
+    return jsonResponse({ path: unique ? `/p/${prefix}` : null }, 200, 'no-store');
+  } catch (error) {
+    if (error instanceof UpstreamError) return serviceUnavailable('Prefix lookup temporarily unavailable');
+    throw error;
+  }
+}
