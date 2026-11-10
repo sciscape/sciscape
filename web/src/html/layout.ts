@@ -69,18 +69,23 @@ function commandBlock(id: string, label: string, command: string): SafeHtml {
 </div>`;
 }
 
+/** Shared introduction; CSS exposes only the copy for the current viewport. */
+export function catalogIntroduction(mobile = false): SafeHtml {
+  return html`<section class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
+<h2>A research catalog for AI agents</h2>
+<p>Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.</p>
+<nav class="sidebar-nav" aria-label="Protocol and catalog">
+<a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>${mobile ? 'SCI protocol' : 'SCI protocol specification'}</span></a>
+<a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>${mobile ? 'Admission policy' : 'Admission policy for this catalog'}</span></a>
+</nav>
+</section>`;
+}
+
 /** Sidebar with publishing instructions for the SCI CLI and external hosting. */
 export function publishingSidebar(origin: string): SafeHtml {
   const repository = 'https://github.com/OWNER/REPO';
   return html`<aside class="about-sidebar">
-<section>
-<h2>A research catalog for AI agents</h2>
-<p>Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.</p>
-<nav class="sidebar-nav" aria-label="Protocol and catalog">
-<a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>SCI protocol specification</span></a>
-<a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>Admission policy for this catalog</span></a>
-</nav>
-</section>
+${catalogIntroduction()}
 <section id="publish">
 <h2>Publish a result</h2>
 ${commandBlock('install-sci', 'Install', INSTALL_COMMAND)}
