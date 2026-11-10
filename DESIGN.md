@@ -349,6 +349,8 @@ Already retained identical proofs count as successful repeat submissions. If no 
 
 Use [SCI protocol §8.1.3](https://github.com/azaho/sci-dev/blob/main/protocol/README.md#813-timestamp-lookup) with `Content-Type: application/octet-stream`.
 
+During publication submission, try the first archive with a verified manifest's `entry_url` for `manifest.json.sig.tsr`, then the sibling `.tsr` of a `.zip` `bundle_url` if the entry proof is absent or unusable. Preserve the bundle route's query string; do not infer a sibling for extensionless routes. Limit each of the two lookups to two seconds and 256 KiB, with the existing proof-count and trust limits. Retain the earliest verified, storage-bounded proof in the first usable sidecar, bound to the exact publication signature. Missing, invalid, untrusted, oversized, or unavailable sidecars do not prevent admission. New admissions commit the proof atomically; repeat submissions can discover and retain a sidecar that appeared later without changing `accepted_at`.
+
 Implement SCI protocol §6.5 timestamp acquisition through durable jobs committed with admission. Retry transient failures under the published trust policy.
 
 Use [FreeTSA](https://www.freetsa.org/index_en.php) at `https://freetsa.org/tsr` as the default TSA for these jobs, with its [CA certificate](https://freetsa.org/files/cacert.pem) explicitly configured as a timestamp trust anchor. Operators may configure another endpoint and trust anchors; verify all proofs under SCI protocol §6.8. Respect FreeTSA's [usage policy](https://www.freetsa.org/freetsa.html), including its limit of one request per second per IP address.
