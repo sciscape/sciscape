@@ -4,6 +4,7 @@
  */
 import { openPublication } from '@sci/core';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
+import { wireCopyCommands } from './copy-command.ts';
 import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage, sizeFigure } from './images.ts';
 import { readerFetch } from './model.ts';
@@ -215,6 +216,7 @@ function wireFilters(): void {
 }
 
 export function startHome(): void {
+  wireCopyCommands(document);
   enhanceRows(document);
   wireLoadMore();
   wireFilters();

@@ -1,6 +1,6 @@
 # Sciscape
 
-Website and index service for [SCI](https://github.com/azaho/sci-dev) publications, deployed at `https://sciscape.io/`.
+Website and index service for [SCI](https://github.com/azaho/sci) publications, deployed at `https://sciscape.io/`.
 
 Sciscape verifies externally hosted publications, registers their locations, and keeps a searchable catalog of admitted publications. It stores no publication bundles or README copies; external archives keep the bundles, and the browser reader fetches and verifies them directly. [DESIGN.md](DESIGN.md) specifies the service behavior and API.
 
@@ -12,7 +12,7 @@ Sciscape verifies externally hosted publications, registers their locations, and
 | [`ops/`](ops/README.md) | Deployment, backup, restore, and vendoring scripts |
 | [`docs/data.md`](docs/data.md) | Records, database contract, export format, and migration rules |
 
-The SCI protocol library is vendored from `azaho/sci-dev` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. The protocol Markdown is bundled in `web/src/vendor/protocol/README.md` and rendered at `/api/protocol`. Update both with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
+The SCI protocol library is vendored from `azaho/sci` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. The protocol Markdown is bundled in `web/src/vendor/protocol/README.md` and rendered at `/api/protocol`. Update both with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
 
 ## Local setup
 

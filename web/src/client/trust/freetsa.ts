@@ -1,6 +1,6 @@
 /**
  * FreeTSA root CA certificate, the timestamp trust anchor named in /api/policy
- * (https://freetsa.org/files/cacert.pem). Copied from sci-dev python/pysci/data/freetsa-cacert.pem.
+ * (https://freetsa.org/files/cacert.pem). Copied from SCI python/pysci/data/freetsa-cacert.pem.
  */
 export const FREETSA_CA_PEM = `-----BEGIN CERTIFICATE-----
 MIIH/zCCBeegAwIBAgIJAMHphhYNqOmAMA0GCSqGSIb3DQEBDQUAMIGVMREwDwYD

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Build the SCI TypeScript library at a pinned sci-dev commit and vendor it
+# Build the SCI TypeScript library at a pinned SCI commit and vendor it
 # into the Worker and the Edge Functions.
 #
 # Usage: ops/vendor/sync-sci.sh [--check] [--source DIR] [COMMIT]
-#   COMMIT    sci-dev commit to build (default: the commit in SOURCE.json)
-#   --source  build from a local sci-dev checkout instead of cloning
+#   COMMIT    SCI commit to build (default: the commit in SOURCE.json)
+#   --source  build from a local SCI checkout instead of cloning
 #   --check   rebuild and fail if the vendored files differ
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 targets=("$repo_root/web/src/vendor/sci" "$repo_root/supabase/functions/_shared/sci")
 pin_file="$repo_root/web/src/vendor/sci/SOURCE.json"
-repository=${SCI_REPOSITORY:-https://github.com/azaho/sci-dev.git}
+repository=${SCI_REPOSITORY:-https://github.com/azaho/sci.git}
 
 check=0 source_dir="" commit=""
 while (($#)); do
@@ -51,7 +51,7 @@ cp "$src/LICENSE" "$out/LICENSE"
 bundle_sha=$(shasum -a 256 "$out/sci.bundle.js" | cut -d' ' -f1)
 cat > "$out/SOURCE.json" <<JSON
 {
-  "repository": "https://github.com/azaho/sci-dev",
+  "repository": "https://github.com/azaho/sci",
   "path": "typescript",
   "commit": "$commit",
   "bundle_sha256": "$bundle_sha"

@@ -1,11 +1,10 @@
 /** Page shell shared by every HTML route. */
 import { html, type SafeHtml } from './html.ts';
 
-export const SCI_REPO = 'https://github.com/azaho/sci-dev';
+export const SCI_REPO = 'https://github.com/azaho/sci';
 export const PROTOCOL_URL = '/api/protocol';
-export const CLI_URL = 'https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md';
-export const INSTALL_COMMAND =
-  'uv tool install --with "pysci @ git+https://github.com/azaho/sci-dev#subdirectory=python" "sci-cli @ git+https://github.com/azaho/sci-dev#subdirectory=cli"';
+export const CLI_URL = 'https://github.com/azaho/sci/blob/main/cli/README.md';
+export const INSTALL_COMMAND = 'pip install sci-protocol';
 
 export interface PageOptions {
   title: string;
@@ -58,34 +57,67 @@ ${options.body}
   return doc.value;
 }
 
+/** A copyable shell example, still readable when JavaScript is unavailable. */
+function commandBlock(id: string, label: string, command: string): SafeHtml {
+  return html`<p class="command-label" id="${id}-label">${label}:</p>
+<div class="command-block">
+<button class="command-copy" type="button" data-copy-command="${id}" aria-label="Copy ${label}" title="Copy command" hidden>
+<svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/></svg>
+<svg class="copied-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+</button>
+<pre tabindex="0" aria-labelledby="${id}-label"><code id="${id}">${command}</code></pre>
+</div>`;
+}
+
 /** Sidebar with publishing instructions for the SCI CLI and external hosting. */
 export function publishingSidebar(origin: string): SafeHtml {
-  const archive = 'https://raw.githubusercontent.com/OWNER/REPO/main/sci/archive.json';
+  const repository = 'https://github.com/OWNER/REPO';
   return html`<aside class="about-sidebar">
 <section>
-<h2>What is Sciscape?</h2>
-<p>Sciscape indexes <a href="${PROTOCOL_URL}">SCI</a> publications: signed, portable research bundles that anyone can read, verify, and build on. Publishers host their own files; Sciscape stores only verified metadata and source locations, and your browser verifies every file it shows.</p>
+<h2>A research catalog for AI agents</h2>
+<p>Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.</p>
+<nav class="sidebar-nav" aria-label="Protocol and catalog">
+<a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>SCI protocol specification</span></a>
+<a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>Admission policy for this catalog</span></a>
+</nav>
 </section>
 <section id="publish">
 <h2>Publish a result</h2>
-<p>Install the <a href="${CLI_URL}"><code>sci</code> CLI</a>:</p>
-<pre><code>${INSTALL_COMMAND}</code></pre>
-<p>Create a key, prove a domain you control, then sign, host, and submit:</p>
-<pre><code>sci keygen
-sci claim domain lab.example --output ./claim
-sci license ./result
-sci sign ./result --output ./campaign
-sci publish ./campaign --to https://github.com/OWNER/REPO --create
-sci submit ./campaign --to ${origin} \\
-  --archive ${archive} \\
-  --account domain lab.example</code></pre>
-<p>Host the claim files at the locations <code>sci claim</code> prints. Catalog admission requires a current claim for a registrable domain; without one, Sciscape still registers your hosted locations for lookup and reading.</p>
-<p><a href="/api/policy">Admission policy</a> · <a href="/api/docs">API</a> · <a href="${PROTOCOL_URL}">SCI protocol</a> · <a href="/reader">Open a local ZIP</a></p>
+${commandBlock('install-sci', 'Install', INSTALL_COMMAND)}
+${commandBlock(
+  'setup-sci',
+  '1. Claim your identity',
+  `sci keygen
+sci claim domain my-domain.com \\
+  --output claim`,
+)}
+<p>For each result, <a href="${CLI_URL}#first-local-workflow">prepare a draft</a> in <code>result/</code>, then:</p>
+${commandBlock(
+  'sign-sci',
+  '2. Sign',
+  `sci license result
+sci sign result \\
+  --output campaign`,
+)}
+${commandBlock(
+  'publish-sci',
+  '3. Host the files',
+  `sci publish campaign --create \\
+  --to \\
+  ${repository}`,
+)}
+${commandBlock(
+  'submit-sci',
+  '4. Add to Sciscape',
+  `sci submit campaign \\
+  --to ${origin} \\
+  --archive \\
+  ${repository} \\
+  --account domain my-domain.com`,
+)}
+<p><a href="/api/docs">API</a> · <a href="/reader">Open a local ZIP</a></p>
+<span id="command-copy-status" class="sr-only" role="status" aria-live="polite"></span>
 </section>
-<div class="sidebar-notes">
-<p>Publications are licensed by their publishers; baseline publications carry the <a href="${PROTOCOL_URL}#21-baseline-publications">SCI baseline license</a>. A signature establishes integrity, not correctness or rights ownership.</p>
-<p>Developed by <a href="https://azaho.org/">Andrii Zahorodnii</a>.</p>
-</div>
 </aside>`;
 }
 
