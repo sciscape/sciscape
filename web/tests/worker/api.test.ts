@@ -101,7 +101,7 @@ describe('service discovery', () => {
     expect(text).toContain('/api/submit/publication');
     expect(text).toContain('href="/api/protocol"');
     expect(text).toContain('<code>/api/protocol</code>');
-    expect(text).toContain('cli/DESIGN.md');
+    expect(text).toContain('cli/README.md');
     expect((await h.call('/api/policy', { method: 'POST' })).status).toBe(405);
   });
 

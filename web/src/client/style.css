@@ -16,7 +16,7 @@ h1.header-title+.github-link{flex-shrink:0}
 a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:3px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--link);outline-offset:4px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 275px;gap:72px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:48px}
 .layout>section,.layout>aside{min-width:0}
 h2{font-size:15px;font-weight:550;margin:0 0 12px}
 .section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 16px}
@@ -83,6 +83,15 @@ aside p{font-size:13px;color:var(--muted);margin:10px 0}
 aside a{font-size:13px}
 .about-sidebar{align-self:start;background:#f7f7f6;border-radius:6px;padding:22px}
 .about-sidebar pre{background:#eaecea}
+.command-block{margin:14px 0;background:#eaecea;border-radius:4px;overflow:hidden}
+.command-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 0;color:var(--muted);font-size:11px}
+.command-heading button{font-size:11px;flex-shrink:0;min-height:24px;padding:2px 8px}
+.about-sidebar .command-block pre{margin:0;padding:8px 12px 12px;overflow-x:auto;white-space:pre;overflow-wrap:normal;line-height:1.65}
+.command-block code{font:inherit;overflow-wrap:normal}
+.publish-details{margin:12px 0;font-size:13px}
+.publish-details summary{cursor:pointer;color:var(--link)}
+.publish-details[open]{margin-bottom:20px}
+.publish-details summary:focus-visible,.command-block pre:focus-visible{outline:2px solid var(--link);outline-offset:3px}
 .about-sidebar section{padding-bottom:22px;margin-bottom:22px}
 .about-sidebar section>p:last-child{margin-bottom:0}
 .about-sidebar .sidebar-notes p,.about-sidebar .sidebar-notes a{font-size:12px}
@@ -125,7 +134,7 @@ dd{margin:0}
 .citation p{margin:5px 0;color:var(--muted);font-size:13px;white-space:pre-wrap}
 .citation .relation{font-size:11px;color:var(--muted);margin-right:10px;text-transform:uppercase;letter-spacing:.04em}
 .citation .target{font-size:12px;overflow-wrap:anywhere}
-@media(max-width:1000px){.layout{gap:38px;grid-template-columns:minmax(0,1fr) 250px}main{padding:28px}}
+@media(max-width:1000px){.layout{gap:28px;grid-template-columns:minmax(0,1fr) 320px}main{padding:28px}}
 @media(max-width:760px){main{padding:22px}.layout{grid-template-columns:minmax(0,1fr);gap:40px}header{margin-bottom:34px}.publication-heading h1{font-size:28px}aside{border-top:1px solid var(--border);padding-top:26px}.pub .title{font-size:17px}}
 @media(max-width:430px){.dates{gap:8px}.publication-heading h1{font-size:25px}}
 @media(max-width:760px){

@@ -1,11 +1,10 @@
 /** Page shell shared by every HTML route. */
 import { html, type SafeHtml } from './html.ts';
 
-export const SCI_REPO = 'https://github.com/azaho/sci-dev';
+export const SCI_REPO = 'https://github.com/azaho/sci';
 export const PROTOCOL_URL = '/api/protocol';
-export const CLI_URL = 'https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md';
-export const INSTALL_COMMAND =
-  'uv tool install --with "pysci @ git+https://github.com/azaho/sci-dev#subdirectory=python" "sci-cli @ git+https://github.com/azaho/sci-dev#subdirectory=cli"';
+export const CLI_URL = 'https://github.com/azaho/sci/blob/main/cli/README.md';
+export const INSTALL_COMMAND = 'uv tool install sci-protocol';
 
 export interface PageOptions {
   title: string;
@@ -58,9 +57,17 @@ ${options.body}
   return doc.value;
 }
 
+/** A copyable shell example, still readable when JavaScript is unavailable. */
+function commandBlock(id: string, label: string, command: string): SafeHtml {
+  return html`<div class="command-block">
+<div class="command-heading"><span id="${id}-label">${label}</span><button type="button" data-copy-command="${id}" aria-label="Copy ${label}" hidden>Copy</button></div>
+<pre tabindex="0" aria-labelledby="${id}-label"><code id="${id}">${command}</code></pre>
+</div>`;
+}
+
 /** Sidebar with publishing instructions for the SCI CLI and external hosting. */
 export function publishingSidebar(origin: string): SafeHtml {
-  const archive = 'https://raw.githubusercontent.com/OWNER/REPO/main/sci/archive.json';
+  const repository = 'https://github.com/OWNER/REPO';
   return html`<aside class="about-sidebar">
 <section>
 <h2>What is Sciscape?</h2>
@@ -68,19 +75,51 @@ export function publishingSidebar(origin: string): SafeHtml {
 </section>
 <section id="publish">
 <h2>Publish a result</h2>
-<p>Install the <a href="${CLI_URL}"><code>sci</code> CLI</a>:</p>
-<pre><code>${INSTALL_COMMAND}</code></pre>
-<p>Create a key, prove a domain you control, then sign, host, and submit:</p>
-<pre><code>sci keygen
-sci claim domain lab.example --output ./claim
-sci license ./result
-sci sign ./result --output ./campaign
-sci publish ./campaign --to https://github.com/OWNER/REPO --create
-sci submit ./campaign --to ${origin} \\
-  --archive ${archive} \\
-  --account domain lab.example</code></pre>
-<p>Host the claim files at the locations <code>sci claim</code> prints. Catalog admission requires a current claim for a registrable domain; without one, Sciscape still registers your hosted locations for lookup and reading.</p>
+<p>One package installs the <a href="${CLI_URL}"><code>sci</code> command</a> and Python library. Requires Python 3.11+.</p>
+${commandBlock('install-sci', 'Install', INSTALL_COMMAND)}
+<details class="publish-details"><summary>Using pip instead?</summary>
+<p>In your project’s virtual environment:</p>
+${commandBlock('install-sci-pip', 'Install with pip', 'pip install sci-protocol')}
+</details>
+<details class="publish-details"><summary>Set up your publishing identity</summary>
+${commandBlock(
+  'setup-sci',
+  'Create a key and domain claim',
+  `sci keygen
+sci claim domain lab.example \\
+  --output claim`,
+)}
+<p>Replace <code>lab.example</code> with your domain. Host the claim files at the locations <code>sci claim</code> prints, and renew the claim before it expires.</p>
+<p>For GitHub hosting, install the <a href="https://cli.github.com/">GitHub CLI</a> and sign in with <code>gh auth login</code>.</p>
+</details>
+<p>For each result, <a href="${CLI_URL}#first-local-workflow">prepare a draft</a> in <code>result/</code>, then:</p>
+${commandBlock(
+  'sign-sci',
+  '1. Sign',
+  `sci license result
+sci sign result \\
+  --output campaign`,
+)}
+<p>Replace <code>OWNER/REPO</code> with your GitHub repository in both commands below.</p>
+${commandBlock(
+  'publish-sci',
+  '2. Host the files',
+  `sci publish campaign --create \\
+  --to \\
+  ${repository}`,
+)}
+${commandBlock(
+  'submit-sci',
+  '3. Add to Sciscape',
+  `sci submit campaign \\
+  --to ${origin} \\
+  --archive \\
+  ${repository} \\
+  --account domain lab.example`,
+)}
+<p>Use your claimed domain for <code>--account</code>. Catalog admission requires a current domain claim; without one, omit <code>--account</code> to register hosted locations for lookup and reading only.</p>
 <p><a href="/api/policy">Admission policy</a> · <a href="/api/docs">API</a> · <a href="${PROTOCOL_URL}">SCI protocol</a> · <a href="/reader">Open a local ZIP</a></p>
+<span id="command-copy-status" class="sr-only" role="status" aria-live="polite"></span>
 </section>
 <div class="sidebar-notes">
 <p>Publications are licensed by their publishers; baseline publications carry the <a href="${PROTOCOL_URL}#21-baseline-publications">SCI baseline license</a>. A signature establishes integrity, not correctness or rights ownership.</p>
