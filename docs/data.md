@@ -215,3 +215,7 @@ restored with `block_events`.
   alongside v1.
 - Data backfills belong in migrations only when they are deterministic and fast;
   otherwise use a job.
+
+### Proven publication time
+
+The public catalog exposes `publications.proven_at`, the minimum `timestamp_proofs.gen_time` joined on the SHA-256 of the publication signature. The retention boundary accepts only trusted, verified proofs; no client-declared or admission time is substituted. Null means no proof is retained. New proofs change `cache_versions.latest_timestamp_proof_id`. This display field does not change admission-based feed ordering. Apply migration `20261110170000_catalog_proven_time.sql` before deploying the homepage that selects this field.

@@ -2,7 +2,7 @@
  * Edge cache for rendered pages and sitemaps.
  *
  * Every cache key embeds a tag derived from `cache_versions()` (latest moderation event,
- * admission, revocation, and claim check). Any of those changes yields new keys, so cached
+ * admission, revocation, claim check, and retained timestamp proof). Any of those changes yields new keys, so cached
  * content that might expose a newly blocked publication is never served again. If the
  * versions cannot be read, callers answer `503` (current moderation state unavailable).
  */
@@ -20,6 +20,7 @@ export async function cacheTag(sb: Supabase): Promise<string> {
     o.latest_admission_at ?? null,
     o.latest_revocation_at ?? null,
     o.latest_claim_check_at ?? null,
+    o.latest_timestamp_proof_id ?? 0,
   ]);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material)));
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');

@@ -56,9 +56,12 @@ export function categoryLinks(categories: readonly Category[]): SafeHtml {
   if (!categories.length) return html``;
   return html`<div class="categories">${categories.map((c, i) => {
     const label = categoryLabel(c.scheme, c.code);
-    const text = label ? `${c.code} · ${label}` : c.scheme === 'arxiv' ? c.code : `${c.scheme}: ${c.code}`;
+    const text = label ? label : c.scheme === 'arxiv' ? c.code : `${c.scheme}: ${c.code}`;
     const href = categoryHref(c);
-    return href ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" title="${c.scheme}">${text}</a>` : html`<span>${text}</span>`;
+    const link = href
+      ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" title="${c.scheme}: ${c.code}">${text}</a>`
+      : html`<span>${text}</span>`;
+    return html`<span class="category-item">${i ? html`<span class="category-separator" aria-hidden="true">·</span>` : ''}${link}</span>`;
   })}</div>`;
 }
 
@@ -96,11 +99,16 @@ export function statusLabel(s: AccountStatus): string {
 }
 
 /** Account associations with their verification status (catalog data). */
-export function accountBadges(statuses: readonly AccountStatus[], publisherNames: unknown = []): SafeHtml {
+export function accountBadges(
+  statuses: readonly AccountStatus[],
+  publisherNames: unknown = [],
+  compact = false,
+  x: string | null = null,
+): SafeHtml {
   const names = Array.isArray(publisherNames) ? publisherNames : [];
   if (!statuses.length) return html``;
   return html`<span class="accounts">${statuses.map((s) => {
-    const name = `${s.account.type}:${s.account.id}`;
+    const name = compact && s.account.type === 'domain' ? s.account.id : `${s.account.type}:${s.account.id}`;
     const named = names.find((n: unknown) => {
       if (!n || typeof n !== 'object') return false;
       const v = n as { account?: Account; name?: unknown };
@@ -112,15 +120,28 @@ export function accountBadges(statuses: readonly AccountStatus[], publisherNames
         [...v.name].length <= 80
       );
     }) as { name: string } | undefined;
-    const publisher = named
-      ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi> · `
+    const publisherName = named
+      ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`
       : html``;
+    const publisher = named
+      ? compact && x
+        ? html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">${publisherName}</a>`
+        : publisherName
+      : compact && x
+        ? signerLink(x)
+        : html``;
     const cls = s.current ? 'account current' : 'account lapsed';
     const label = statusLabel(s);
     const inner =
       s.account.type === 'domain' ? html`<a href="/?domain=${encodeURIComponent(s.account.id)}">${name}</a>` : html`<span>${name}</span>`;
-    return html`<span class="${cls}" title="${label}">${publisher}${inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
+    return html`<span class="${cls}" title="${label}">${publisher}${named || (compact && x) ? (compact ? html` <span class="account-domain">(${inner})</span>` : html` · ${inner}`) : inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
   })}</span>`;
 }
 
 export const QUOTE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7v7c0 4-2 6-6 7l-1-2c3-1 4-2 4-5H3V5zm11 0h7v7c0 4-2 6-6 7l-1-2c3-1 4-2 4-5h-4V5z"/></svg>`;
+
+export const FLAG_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4m0 0c5-4 9 4 14 0v11c-5 4-9-4-14 0"/></svg>`;
+
+export const LINK_ICON = html`<svg class="copy-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
+
+export const CHECK_ICON = html`<svg class="copy-check-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>`;

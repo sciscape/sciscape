@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogParams, decodeCursor, encodeCursor, type Filters, parseHomeQuery, SORTS, type Sort } from '../../src/cursor.ts';
-import { catalogRow, Harness, ID_A, KEY_X } from '../helpers.ts';
+import { catalogRow, Harness, ID_A, KEY_X, ORIGIN } from '../helpers.ts';
 
 const POS = { accepted_at: '2026-11-07T12:00:00.123456+00:00', id: ID_A };
 
@@ -134,19 +134,44 @@ describe('GET /', () => {
           display: [{ path: 'files/data.csv' }, { path: 'files/fig.PNG', caption: 'Figure 1' }],
           current_accounts: [],
           citing_publications: 7,
+          proven_at: '2026-11-06T10:00:00Z',
         }),
       ],
     });
     const body = await (await h.call('/')).text();
     expect(body).toContain(`<a class="title" href="/p/${ID_A}">`);
+    expect(body).toContain(`data-copy-url="${ORIGIN}/p/${ID_A.slice(0, 12)}"`);
     expect(body).toContain('7 citations');
-    expect(body).toContain('datetime="2026-11-07T12:00:00.123Z"');
+    expect(body).toContain('by <time datetime="2026-11-06T10:00:00.000Z"');
+    expect(body).not.toContain('datetime="2026-11-07T12:00:00.123Z"');
     expect(body).toContain(`href="/?key=${KEY_X}"`);
     expect(body).toContain('href="/?domain=lab.example"');
     expect(body).toContain('verified at admission; not currently verified');
     expect(body).toContain('href="/?scheme=arxiv&amp;code=cs.LG"');
     expect(body).toContain('data-sci-path="files/fig.PNG"');
     expect(body).toContain('data-sci-descriptors="[&quot;https://archive.example/.well-known/sci/archive.json&quot;]"');
+  });
+
+  it.each([undefined, null, '', 'invalid date'])('omits the byline time without a valid retained proof: %s', async (proven_at) => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { proven_at })] });
+    const body = await (await h.call('/')).text();
+    expect(body).not.toContain('<time');
+    expect(body).not.toContain('class="pub-date"');
+  });
+
+  it('refreshes the displayed proof time after a timestamp proof is retained', async () => {
+    const h = new Harness();
+    let proven_at: string | null = null;
+    let proofId = 0;
+    h.sb.rpc.cache_versions = () => ({ body: { moderation_event_id: 1, latest_timestamp_proof_id: proofId } });
+    h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { proven_at })] });
+    expect(await (await h.call('/')).text()).not.toContain('<time');
+    proven_at = '2026-11-01T01:02:03Z';
+    proofId = 1;
+    const updated = await h.call('/');
+    expect(await updated.text()).toContain('by <time datetime="2026-11-01T01:02:03.000Z"');
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
   });
 
   it('filtered and cited views send noindex and preserve filters in links', async () => {

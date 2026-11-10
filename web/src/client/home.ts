@@ -4,6 +4,7 @@
  */
 import { openPublication } from '@sci/core';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
+import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage } from './images.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
@@ -167,6 +168,7 @@ function observePreviews(root: ParentNode): void {
 function enhanceRows(root: ParentNode): void {
   localizeTimes(root);
   wireReportButtons(root);
+  wireCopyLinks(root);
   for (const summary of Array.from(root.querySelectorAll<HTMLElement>('.pub .summary'))) enhanceAbstract(summary);
   observePreviews(root);
 }

@@ -47,7 +47,9 @@ select p.id,
                                  or exists (select 1 from sciscape_private.admission_claims ac
                                              where ac.publication_id = p.id and ac.claim_id = c.id))
                           order by c.account_type, c.account_id, (c.expires_at > now()) desc, c.checked_at desc, c.id desc) n
-                  where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names
+                  where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names,
+       (select min(t.gen_time) from sciscape_private.timestamp_proofs t
+         where t.signature_sha256 = sha256(p.signature)) as proven_at
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
   join sciscape_private.signing_keys k on k.x = p.key_x
@@ -66,6 +68,7 @@ comment on view sciscape_catalog_v1.publications is
 comment on column sciscape_catalog_v1.publications.id is 'Publication digest (SCI protocol 8.1.1).';
 comment on column sciscape_catalog_v1.publications.public_key is 'Signer public JWK from the verified manifest.';
 comment on column sciscape_catalog_v1.publications.accepted_at is 'First catalog admission time.';
+comment on column sciscape_catalog_v1.publications.proven_at is 'Earliest retained trusted RFC 3161 gen_time for this publication signature; null without a retained proof. Establishes existence by this time, not authorship or creation time.';
 comment on column sciscape_catalog_v1.publications.admission_accounts is 'Distinct account objects verified at admission.';
 comment on column sciscape_catalog_v1.publications.current_accounts is 'Distinct account objects currently verified (SCI protocol 6.6).';
 comment on column sciscape_catalog_v1.publications.publisher_names is 'Display names from the most recently checked current claim per key-account pair, else the lapsed claim this publication was admitted under; not identity identifiers or proof of authorship.';
@@ -260,7 +263,8 @@ as $$
     'moderation_event_id', coalesce((select max(b.id) from sciscape_private.block_events b), 0),
     'latest_admission_at', (select max(p.accepted_at) from sciscape_private.publications p),
     'latest_revocation_at', (select max(r.verified_at) from sciscape_private.revocations r),
-    'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c))
+    'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c),
+    'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.
