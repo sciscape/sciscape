@@ -29,7 +29,7 @@ import {
   signerLink,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
-import { messagePage, page, publishingSidebar } from '../html/layout.ts';
+import { catalogIntroduction, messagePage, page, publishingSidebar } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
@@ -281,7 +281,8 @@ function renderHome(
     heading,
     scripts: ['/assets/home.js'],
     assetVersion: config.assetVersion,
-    body: html`<div class="layout">
+    body: html`${catalogIntroduction(true)}
+<div class="layout">
 <section id="content">
 ${filterForm(query)}
 <div id="publications">${list}</div>

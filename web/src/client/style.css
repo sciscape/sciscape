@@ -88,6 +88,17 @@ aside a{font-size:13px}
 .sidebar-nav{display:grid;gap:10px;margin:18px 0 0}
 .sidebar-nav a{display:flex;align-items:flex-start;gap:9px;font-weight:550;line-height:1.5;padding:3px 0}
 .sidebar-nav svg{flex-shrink:0;margin-top:1px}
+.catalog-intro-mobile{display:none}
+@media(max-width:760px){
+  body[data-page=feed] header{margin-bottom:24px}
+  .about-sidebar .catalog-intro{display:none}
+  .catalog-intro-mobile{display:block;padding:14px 16px;margin:0 0 24px;background:#f7f7f6;border-radius:8px}
+  .catalog-intro-mobile h2{margin:0 0 7px;font-size:15px}
+  .catalog-intro-mobile p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+  .catalog-intro-mobile .sidebar-nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+  .catalog-intro-mobile .sidebar-nav a{align-items:center;gap:6px;min-height:30px;font-size:12px}
+  .catalog-intro-mobile .sidebar-nav svg{width:16px;height:16px;margin:0}
+}
 .command-label{margin:18px 0 6px}
 .command-block{position:relative;margin:0 0 18px;background:#fff;border-radius:4px}
 .command-copy{position:absolute;top:7px;right:5px;width:28px;height:28px;padding:6px;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px}
