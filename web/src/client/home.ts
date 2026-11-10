@@ -5,7 +5,7 @@
 import { openPublication } from '@sci/core';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
 import { wireCopyLinks } from './copy-link.ts';
-import { renderableImage } from './images.ts';
+import { renderableImage, sizeFigure } from './images.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
 import { localizeTimes } from './time.ts';
@@ -116,6 +116,7 @@ export async function loadPreview(thumbnail: HTMLElement, fetchFn = readerFetch(
     }
     const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
     const img = document.createElement('img');
+    sizeFigure(img, bytes);
     img.alt = thumbnail.dataset.sciAlt ?? 'Publication figure';
     img.decoding = 'async';
     const toggle = document.createElement('button');

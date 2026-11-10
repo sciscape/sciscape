@@ -7,7 +7,10 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:preview');
   URL.revokeObjectURL = vi.fn();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function row(id: string, path: string, descriptors: string[]): HTMLElement {
   document.body.innerHTML = `<article class="pub"><div class="pub-body with-figure"><div class="pub-text"><p class="summary"><span class="abstract-text"></span></p></div><div class="pub-thumbnail" aria-busy="true"></div></div></article>`;
@@ -36,7 +39,8 @@ describe('home page script', () => {
     expect(p.textContent).toContain('Sentence number 29');
   });
 
-  it('loads the first display image through verified retrieval', async () => {
+  it.each([1, 1.5, 2, 3])('loads the original verified figure with a width cap at %sx density', async (density) => {
+    vi.stubGlobal('devicePixelRatio', density);
     const bundle = makeBundle({
       readme: 'x',
       sci: { title: 't', abstract: 'a', display: [{ path: 'files/fig.png' }] },
@@ -46,6 +50,10 @@ describe('home page script', () => {
     const t = row(bundle.id, 'files/fig.png', [DESCRIPTOR]);
     await loadPreview(t, net.fetch);
     expect(t.querySelector('img')?.getAttribute('src')).toBe('blob:preview');
+    expect(t.querySelector('img')?.style.getPropertyValue('--figure-width')).toBe(`${1 / density}px`);
+    vi.stubGlobal('devicePixelRatio', density * 2);
+    window.dispatchEvent(new Event('resize'));
+    expect(t.querySelector('img')?.style.getPropertyValue('--figure-width')).toBe(`${1 / density}px`);
     expect(net.calls.some((c) => c.url.endsWith('/files/fig.png'))).toBe(true);
   });
 

@@ -58,3 +58,13 @@ export function renderableImage(bytes: Uint8Array): 'image/png' | 'image/jpeg' |
   if (!dims || dims.width === 0 || dims.height === 0 || dims.width * dims.height > MAX_IMAGE_PIXELS) return null;
   return type;
 }
+
+/** Set a display-width cap for an already validated figure, without changing its bytes.
+ * Capture density once: subsequent browser zoom must still enlarge the figure.
+ */
+export function sizeFigure(img: HTMLImageElement, bytes: Uint8Array): void {
+  const dimensions = imageDimensions(bytes);
+  if (!dimensions) return;
+  const density = Math.max(1, window.devicePixelRatio || 1);
+  img.style.setProperty('--figure-width', `${dimensions.width / density}px`);
+}
