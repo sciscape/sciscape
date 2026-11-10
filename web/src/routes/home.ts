@@ -31,7 +31,7 @@ import {
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { messagePage, page, publishingSidebar } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
-import { categoryLabel, SUBJECT_GROUPS } from '../shared/categories.ts';
+import { categoryLabel } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
@@ -147,27 +147,10 @@ async function loadTotals(sb: Supabase): Promise<Totals | null> {
   return Number.isFinite(publications) && Number.isFinite(citations) ? { publications, citations } : null;
 }
 
-function subjectSelect(filters: Filters): SafeHtml {
-  const selected = filters.scheme !== undefined && filters.code !== undefined ? `${filters.scheme}:${filters.code}` : '';
-  let known = selected === '';
-  const groups = SUBJECT_GROUPS.map(
-    (g) =>
-      html`<optgroup label="${g.label}">${g.categories.map(([code, label]) => {
-        const value = `${g.scheme}:${code}`;
-        if (value === selected) known = true;
-        return html`<option value="${value}"${value === selected ? html` selected` : ''}>${code} · ${label}</option>`;
-      })}</optgroup>`,
-  );
-  const extra =
-    !known && filters.scheme !== undefined && filters.code !== undefined
-      ? html`<option value="${selected}" selected>${filters.scheme}: ${filters.code}</option>`
-      : '';
-  return html`<label for="subject" class="sr-only">Subject</label><select id="subject" name="subject"><option value="">All subjects</option>${extra}${groups}</select>`;
-}
-
 function sortSelect(sort: Sort): SafeHtml {
   return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[]).map(
-    (s) => html`<option value="${s}"${s === sort ? html` selected` : ''}>${SORTS[s].label}</option>`,
+    (s) =>
+      html`<option value="${s}"${s === sort ? html` selected` : ''}>${s === 'latest' ? 'Newest' : s === 'cited' ? 'Most cited' : `Cited · ${s.slice(5)}`}</option>`,
   )}</select>`;
 }
 
@@ -175,18 +158,20 @@ function filterForm(query: HomeQuery): SafeHtml {
   const f = query.filters;
   return html`<form id="filters" role="search" method="get" action="/">
 <label class="search-label" for="search">Search publications</label>
+<div class="search-main">
 <div class="search-row">
-<input id="search" name="q" type="search" placeholder="Search titles, abstracts, and keywords" maxlength="300" value="${f.q ?? ''}">
-<button class="filter-button" type="submit">Search</button>
+<svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+<input id="search" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
+<button class="search-action" type="submit">Search</button>
+<div class="search-sort">${sortSelect(query.sort)}</div>
 </div>
-<div class="filter-row">
-${subjectSelect(f)}
-<label for="key" class="sr-only">Signer key</label>
-<input id="key" name="key" placeholder="Signer key x (optional)" maxlength="43" autocomplete="off" spellcheck="false" value="${f.key ?? ''}">
-<label for="domain" class="sr-only">Domain</label>
-<input id="domain" name="domain" placeholder="Domain (optional)" maxlength="253" autocomplete="off" spellcheck="false" value="${f.domain ?? ''}">
-${sortSelect(query.sort)}
+<div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
+<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to add a subject, domain, or signer key filter.</p>
+${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
+${f.domain !== undefined ? html`<input type="hidden" name="domain" value="${f.domain}">` : ''}
+${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
+${activeFilters(f, query.sort)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 </form>`;
 }
@@ -202,15 +187,23 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     }
     return `/${homeSearch(copy, sort)}`;
   };
-  if (f.prefix !== undefined) items.push(html`<a href="${without('prefix')}" title="Remove filter">ID prefix ${f.prefix} ×</a>`);
+  if (f.prefix !== undefined) items.push(html`<a href="${without('prefix')}" aria-label="Remove ID prefix filter">ID: ${f.prefix} ×</a>`);
   if (f.scheme !== undefined && f.code !== undefined) {
     const label = categoryLabel(f.scheme, f.code);
-    items.push(html`<a href="${without('scheme')}" title="Remove filter">${f.scheme}: ${f.code}${label ? ` (${label})` : ''} ×</a>`);
+    items.push(
+      html`<a href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}">Subject: ${label || f.code}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
   }
-  if (f.domain !== undefined) items.push(html`<a href="${without('domain')}" title="Remove filter">domain ${f.domain} ×</a>`);
-  if (f.key !== undefined) items.push(html`<a href="${without('key')}" title="Remove filter">key ${f.key} ×</a>`);
+  if (f.domain !== undefined)
+    items.push(
+      html`<a href="${without('domain')}" aria-label="Remove domain filter">Domain: ${f.domain}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+  if (f.key !== undefined)
+    items.push(
+      html`<a href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
   if (!items.length) return html``;
-  return html`<p class="active-filters">Filters: ${items}</p>`;
+  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" href="/${homeSearch(f.q ? { q: f.q } : {}, sort)}">Clear all</a></div>`;
 }
 
 function excerptSafeAbstract(value: unknown): string {
@@ -291,7 +284,6 @@ function renderHome(
     body: html`<div class="layout">
 <section id="content">
 ${filterForm(query)}
-${activeFilters(query.filters, query.sort)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="next">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}

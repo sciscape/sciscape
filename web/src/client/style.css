@@ -27,16 +27,31 @@ button:disabled{opacity:.5;cursor:wait}
 input,select{background:#fff;border:1px solid var(--border);border-radius:4px;color:var(--text);padding:10px 12px;font:inherit;min-width:0}
 input[type=search]{display:block;width:100%}
 .search-label,.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-#filters{border:1px solid #dfe3e6;border-radius:7px;padding:0 10px 5px}
-#filters input,#filters select{background:transparent;border-color:transparent;border-radius:0}
-#filters input:focus,#filters select:focus,#filters button:focus{outline:none}
-.search-row{display:flex;gap:10px;border-bottom:1px solid var(--border)}
-.search-row input{flex:1}
-.search-row button{flex-shrink:0}
-.filter-row{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.5fr) auto;gap:10px;margin-top:5px}
-#sort{max-width:145px}
-.filter-row input,.filter-row select{width:100%;padding:3px 8px;font-size:12px;line-height:1.4;height:26px}
-.filter-button{padding:7px 12px;border:1px solid transparent;border-radius:4px}
+/* A single search row; selected filters appear only when needed. */
+#filters{--search-inset:12px;border:1px solid #dce1e5;border-radius:9px;background:#fff}
+.search-main{position:relative}
+.search-row{display:flex;align-items:center;gap:10px;padding:3px var(--search-inset);min-height:46px}
+.search-icon{flex:none;color:#7b8790}
+#filters #search{flex:1;min-width:0;padding:8px 0;border:0;border-radius:3px;background:transparent;font-size:16px;line-height:24px}
+#filters #search:focus{outline:none}
+.search-main:focus-within{box-shadow:inset 0 0 0 2px #365b7855;border-radius:8px}
+.search-action{flex:none;padding:5px 3px;min-height:34px;font-size:13px;color:var(--link);background:transparent;border:0;border-radius:0}
+.search-action:hover{text-decoration:underline}
+.search-sort{flex:none;display:flex;align-items:center;border-left:1px solid var(--border);padding-left:8px}
+#filters #sort{width:auto;max-width:134px;min-height:32px;padding:3px 0 3px 3px;border:0;background:transparent;font-size:12px;color:var(--muted)}
+#filters .active-filters{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:0;padding:5px var(--search-inset);border-top:1px solid var(--border)}
+.active-filters a{display:inline-flex;align-items:center;gap:6px;min-height:26px;max-width:100%;padding:2px 7px;border-radius:5px;background:#eef3f6;color:var(--link);font-size:12px;overflow-wrap:anywhere}
+.chip-remove{flex:none;font-size:16px;line-height:1;color:#73828d}
+.active-filters .clear-filters{background:none;color:var(--muted);padding-inline:5px}
+.search-suggestions{position:absolute;left:-1px;right:-1px;top:calc(100% + 2px);z-index:5;background:white;border:1px solid #dce1e5;border-radius:7px;box-shadow:0 8px 24px #16293818;padding:5px;max-height:330px;overflow:auto}
+.search-suggestions .suggestion{display:flex;align-items:center;gap:10px;min-height:39px;padding:7px 9px;border-radius:4px;font-size:13px;color:var(--text);cursor:pointer}
+.search-suggestions .suggestion:hover,.search-suggestions .suggestion[aria-selected=true]{background:#eef3f7}
+.suggestion-icon{width:18px;height:18px;flex:none;color:#73828d}
+.suggestion-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-suggestions small{margin-left:auto;flex:none;color:var(--muted);font-size:11px}
+.suggestion-text{border-bottom:1px solid var(--border);margin-bottom:4px}
+@media(max-width:480px){#filters{--search-inset:10px}.search-row{gap:7px}.search-sort{padding-left:5px}#filters #sort{max-width:108px}.search-suggestions .suggestion{min-height:42px}.search-suggestions small{font-size:10px}}
+@media(max-width:350px){.search-icon{display:none}.search-row{gap:5px}#filters{--search-inset:8px}}
 #publications{padding-top:16px}
 .pub{padding:18px 0;border-bottom:1px solid var(--border)}
 .pub .title{display:block;color:var(--text);font-size:18px;line-height:1.5;font-weight:500;letter-spacing:-.15px;margin:0 0 4.5px}
@@ -114,11 +129,6 @@ dd{margin:0}
 @media(max-width:760px){main{padding:22px}.layout{grid-template-columns:minmax(0,1fr);gap:40px}header{margin-bottom:34px}.publication-heading h1{font-size:28px}aside{border-top:1px solid var(--border);padding-top:26px}.pub .title{font-size:17px}}
 @media(max-width:430px){.dates{gap:8px}.publication-heading h1{font-size:25px}}
 @media(max-width:760px){
-  .search-row{gap:4px}
-  .search-row input{padding:10px 8px;font-size:16px}
-  .search-row .filter-button{padding:8px 4px;min-height:44px}
-  .filter-row{grid-template-columns:minmax(0,1fr) auto;gap:0 8px;margin-top:0}
-  .filter-row select{height:34px;padding:7px 4px}
   .pub-body.with-figure{grid-template-columns:minmax(0,1fr);gap:0}
   .with-figure .pub-text{display:contents}
   .with-figure .summary{grid-row:1}
@@ -144,9 +154,6 @@ h1.header-title{margin:0 12px 0 18px}
 .account.lapsed{opacity:.75}
 .lapsed-mark{color:var(--orange);margin-left:1px}
 .revoked{color:var(--orange);font-size:12px}
-.active-filters{font-size:12px;color:var(--muted);margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px 14px;overflow-wrap:anywhere}
-.filter-row{grid-template-columns:minmax(100px,1.2fr) minmax(0,1.2fr) minmax(0,1fr) auto}
-#filters #key,#filters #domain,#filters #sort{border-left-color:#e4e7e9}
 a.more{text-align:center;width:max-content;max-width:100%}
 .pager-start{text-align:center;font-size:12px}
 .pub-thumbnail.failed{display:flex;align-items:center;justify-content:center;min-height:60px}
@@ -217,7 +224,7 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 @media(max-width:760px){.protocol-contents details > ol{columns:1}}
 .protocol :is(h1,h2,h3,h4){scroll-margin-top:24px}
 .protocol :is(th,td){overflow-wrap:normal;vertical-align:top}
-@media(max-width:760px){.input-grid{grid-template-columns:1fr}.filter-row{grid-template-columns:minmax(0,1fr) auto}#filters #sort{grid-row:1;grid-column:2}#filters #key,#filters #domain{grid-column:1/-1;height:34px;padding:7px 8px;font-size:12px;border-left-color:transparent;border-top-color:var(--border)}}
+@media(max-width:760px){.input-grid{grid-template-columns:1fr}}
 
 /* Shared publication/reader composition: article first, supporting tools at right. */
 .reader-page,.publication,.reader-output,.verified-publication{min-width:0}

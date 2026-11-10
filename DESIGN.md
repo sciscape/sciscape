@@ -301,23 +301,27 @@ For an expired, still-hosted claim, the browser can show “verified for this pu
 
 Use the [sci.azaho.org catalog](https://sci.azaho.org/), reviewed on 2026-11-07, as the initial visual and interaction reference.
 
-Keep its compact header with publication and citation totals, filter bar, publication rows, and publishing sidebar. Stack the layout on narrow screens. Adapt the sidebar instructions to the [SCI CLI](https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md) and external hosting.
+Keep its compact header with publication and citation totals, compact search bar, publication rows, and publishing sidebar. Stack the layout on narrow screens. Adapt the sidebar instructions to the [SCI CLI](https://github.com/azaho/sci-dev/blob/main/cli/DESIGN.md) and external hosting.
 
 Each row shows a linked title, citation count, admission time, signer, expandable abstract, category links, and an expandable image preview. Use `/p/<id>` links and `public_key.x` for the signer filter. Show verified account associations with their status. Category links select the exact scheme and code.
 
 Render metadata and pagination links in HTML. Load previews in browser JavaScript through the reader's retrieval and verification code. Use the first supported image in `display`; image failure must not hide the publication row.
 
-Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. Keep search, grouped subject selection, publisher filtering, and sort controls; add a domain filter. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
+Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. Support the form’s combined `subject=<scheme>:<code>` parameter as well as existing subject links. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
+
+Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
+
+Choosing a structured suggestion consumes the input as that filter: replace that filter, preserve the other structured filters and sort, and clear the text query (`q`). To combine text with structured filters, select the filters first, then enter the text query. Clear all removes structured filters while preserving the text query and sort. Show removable chips only for active filters, with a clear-all action. General search continues to match title, abstract, and keywords; do not add author lookups.
 
 The optional `prefix` filters catalog IDs by 1–63 lowercase hexadecimal characters.
 
 | `sort` | Label | Order |
 | --- | --- | --- |
-| `latest` (default) | Newest first | Admission time |
+| `latest` (default) | Newest | Admission time |
 | `cited` | Most cited | All-time incoming citation count |
-| `cited24h` | Most cited (24h) | Incoming citations from publications admitted within 24 hours |
-| `cited48h` | Most cited (48h) | Incoming citations from publications admitted within 48 hours |
-| `cited7d` | Most cited (7d) | Incoming citations from publications admitted within seven days |
+| `cited24h` | Cited · 24h | Incoming citations from publications admitted within 24 hours |
+| `cited48h` | Cited · 48h | Incoming citations from publications admitted within 48 hours |
+| `cited7d` | Cited · 7d | Incoming citations from publications admitted within seven days |
 
 Sort descending, with admission time and ID as tie-breakers. Show the selected period's citation count in each row.
 
