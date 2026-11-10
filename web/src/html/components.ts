@@ -61,7 +61,7 @@ export function categoryLinks(categories: readonly Category[]): SafeHtml {
     const link = href
       ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" title="${c.scheme}: ${c.code}">${text}</a>`
       : html`<span>${text}</span>`;
-    return html`<span class="category-item">${i ? html`<span class="category-separator" aria-hidden="true">·</span>` : ''}${link}</span>`;
+    return html`<span class="category-item">${i ? html`<span class="category-separator" aria-hidden="true"> · </span>` : ''}${link}</span>`;
   })}</div>`;
 }
 

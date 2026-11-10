@@ -8,6 +8,7 @@ import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
 import { reportButton } from './reports.ts';
+import { localizeTimes } from './time.ts';
 
 const MAX_INLINE_TEXT = 1024 * 1024;
 
@@ -54,21 +55,18 @@ export class PublicationRenderer {
   async render(): Promise<void> {
     this.root.replaceChildren();
     const sidebar = this.options.sidebar ?? h('aside', { className: 'reader-sidebar' });
-    sidebar.replaceChildren(this.verificationSection());
-    const metadata = this.metadataSection();
+    sidebar.replaceChildren();
+    if (this.options.mode === 'reader') sidebar.append(this.verificationSection());
     if (this.options.mode === 'reader') {
+      const metadata = this.metadataSection();
       if (this.options.heading) this.options.heading.replaceChildren(metadata);
       else this.root.append(metadata);
-    } else sidebar.append(metadata);
+    }
     const display = h('section', { className: 'display-items' });
     this.root.append(display);
     this.root.append(this.readmeSection());
-    sidebar.append(this.evidenceSection(), this.licenseSection());
+    if (this.options.mode === 'reader') sidebar.append(this.evidenceSection(), this.licenseSection());
     if (this.options.mode === 'reader') this.root.append(this.citationsSection());
-    else
-      sidebar.append(
-        h('details', { className: 'verified-citations' }, h('summary', { text: 'Verified citations' }), this.citationsSection()),
-      );
     sidebar.append(this.filesSection());
     if (!this.options.sidebar) this.root.append(sidebar);
     await this.renderDisplay(display);
@@ -300,18 +298,21 @@ export class PublicationRenderer {
     for (const node of this.downloads.get(path) ?? []) {
       node.replaceChildren();
       if (state === 'failed') {
+        if (node.classList.contains('file-tree-download'))
+          node.append(h('span', { className: 'file-name', text: node.dataset.label ?? path }));
         node.append(
           this.zipFallback('Couldn’t retrieve only this file from available archives. The file may still be in the full publication ZIP.'),
         );
       } else {
         const action = button(
-          state === 'fetching' ? 'Fetching and verifying…' : (node.dataset.label ?? 'Download'),
+          state === 'fetching' ? `${node.dataset.label ?? 'File'} · verifying…` : (node.dataset.label ?? 'Download'),
           () => void this.open(path),
           'download',
         );
         action.disabled = state === 'fetching';
         node.append(action);
-        if (state === 'verified') node.append(h('span', { className: 'small', text: ' · Verified' }));
+        if (state === 'verified' && !node.classList.contains('file-tree-download'))
+          node.append(h('span', { className: 'small', text: ' · Verified' }));
       }
     }
   }
@@ -423,6 +424,27 @@ export class PublicationRenderer {
   }
 
   showTimestamps(checks: TimestampCheck[]): void {
+    if (this.options.mode === 'publication') {
+      const slot = this.options.sidebar?.closest('.publication')?.querySelector<HTMLElement>('[data-publication-time]');
+      if (!slot) return;
+      const proof = checks
+        .flatMap((check) => check.result?.proofs ?? [])
+        .filter((p) => p.result === 'verified' && p.genTime && Number.isFinite(Date.parse(p.genTime)))
+        .sort((a, b) => Date.parse(a.genTime ?? '') - Date.parse(b.genTime ?? ''))[0];
+      if (!proof?.genTime) return;
+      const detail = `Timestamp verified in your browser: ${proof.genTime}. Trust anchor: FreeTSA root CA.`;
+      const mark = h('span', {
+        className: 'timestamp-verified',
+        text: '✓',
+        attrs: { role: 'img', tabindex: '0', title: detail, 'aria-label': detail },
+      });
+      slot.replaceChildren(
+        h('span', { className: 'meta-separator', text: '·', attrs: { 'aria-hidden': 'true' } }),
+        h('span', {}, 'by ', h('time', { attrs: { datetime: proof.genTime } }), mark),
+      );
+      localizeTimes(slot);
+      return;
+    }
     const box = h('div');
     if (!checks.some((c) => c.result || c.issue))
       box.append(h('p', { className: 'small', text: 'No timestamp proof found (this does not prove that none exists).' }));
@@ -504,7 +526,46 @@ export class PublicationRenderer {
     return section;
   }
 
+  private fileTreeSection(): HTMLElement {
+    const list = h('ul', { className: 'file-tree' });
+    const folders = new Map<string, HTMLUListElement>([['', list]]);
+    const folder = (path: string): HTMLUListElement => {
+      const existing = folders.get(path);
+      if (existing) return existing;
+      const split = path.lastIndexOf('/');
+      const parent = folder(split < 0 ? '' : path.slice(0, split));
+      const name = path.slice(split + 1);
+      const children = h('ul');
+      parent.append(
+        h('li', { className: 'file-folder' }, h('details', { attrs: { open: '' } }, h('summary', { text: `${name}/` }), children)),
+      );
+      folders.set(path, children);
+      return children;
+    };
+    for (const [path, entry] of [...this.view.manifest.files].sort(([a], [b]) => a.localeCompare(b))) {
+      const split = path.lastIndexOf('/');
+      const action = this.downloadButton(path, path.slice(split + 1));
+      action.classList.add('file-tree-download');
+      this.updateDownloads(path);
+      folder(split < 0 ? '' : path.slice(0, split)).append(
+        h('li', { className: 'file-leaf' }, action, h('span', { className: 'file-size', text: formatBytes(entry.bytes) })),
+      );
+    }
+    return h(
+      'section',
+      { className: 'files-section' },
+      h(
+        'div',
+        { className: 'section-heading' },
+        h('h2', { text: 'Files' }),
+        h('span', { className: 'muted', text: String(this.view.manifest.files.size) }),
+      ),
+      list,
+    );
+  }
+
   private filesSection(): HTMLElement {
+    if (this.options.mode === 'publication') return this.fileTreeSection();
     const table = h(
       'table',
       { className: 'files' },

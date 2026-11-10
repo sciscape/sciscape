@@ -180,3 +180,22 @@ export function firstPreviewImage(display: unknown): DisplayItemLike | null {
   }
   return null;
 }
+
+/** Human-readable aliases only for standard archive descriptor locations. Links keep the exact URL. */
+export function archiveLabel(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash) return value;
+    if (url.hostname === 'raw.githubusercontent.com') {
+      const match = /^\/([^/]+)\/([^/]+)\/main\/sci\/archive\.json$/.exec(url.pathname);
+      if (match) return `github.com/${match[1]}/${match[2]}`;
+    }
+    if (url.hostname === 'huggingface.co' || url.hostname === 'hf.co') {
+      const match = /^\/((?:(?:datasets|spaces)\/)?[^/]+\/[^/]+)\/(?:raw|resolve)\/main\/sci\/archive\.json$/.exec(url.pathname);
+      if (match) return `huggingface.co/${match[1]}`;
+    }
+    return value;
+  } catch {
+    return value;
+  }
+}

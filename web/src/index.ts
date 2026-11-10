@@ -20,6 +20,7 @@ import {
   policyRoute,
   protocolRoute,
   revocationRoute,
+  shortLinkRoute,
   sourcesRoute,
   submitRoute,
   timestampsRoute,
@@ -100,6 +101,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);
     if (catalog) return catalogRoute(request, url, catalog[1] ?? '', config, deps);
+    const shortLink = /^\/api\/publications\/([^/]+)\/short-link$/.exec(path);
+    if (shortLink) return shortLinkRoute(request, shortLink[1] ?? '', config, deps);
     const sources = /^\/api\/publications\/([^/]+)\/sources$/.exec(path);
     if (sources) return sourcesRoute(request, sources[1] ?? '', config, deps);
     const timestamps = /^\/api\/publications\/([^/]+)\/timestamps$/.exec(path);

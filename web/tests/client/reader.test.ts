@@ -212,6 +212,32 @@ describe('online path', () => {
     alert.mockRestore();
   });
 
+  it('preserves a file-tree filename and ZIP fallback when the individual file cannot be retrieved', async () => {
+    const bundle = makeBundle({
+      readme: 'Article text',
+      sci: { title: 'Fallback', abstract: 'A' },
+      files: { 'files/data.csv': new TextEncoder().encode('x') },
+    });
+    const zipUrl = 'https://archive.test/publication.zip';
+    const net = mockNet(bundle, {
+      [DESCRIPTOR]: () =>
+        Response.json({ schema: 'sci-archive/0.1', entry_url: 'https://archive.test/p/{id}/{+path}', bundle_url: zipUrl }),
+      [`https://archive.test/p/${bundle.id}/files/data.csv`]: () => new Response(null, { status: 404 }),
+      [zipUrl]: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const { app, reader } = setup(net.fetch, 'publication');
+    await reader.openOnline(bundle.id, [DESCRIPTOR]);
+    const file = Array.from(app.querySelectorAll<HTMLButtonElement>('.file-tree button')).find((b) => b.textContent === 'data.csv');
+    const row = file?.closest('.file-leaf');
+    file?.click();
+    await vi.waitFor(() => expect(row?.querySelector('.zip-fallback a')?.getAttribute('href')).toBe(zipUrl));
+    expect(row?.querySelector('.file-name')?.textContent).toBe('data.csv');
+    expect(row?.querySelector('.zip-fallback')?.textContent).toContain('Couldn’t retrieve only this file');
+    expect(row?.querySelector('.file-size')?.textContent).toBe('1 B');
+  });
+
   it('fetches only displayed files until complete verification is requested', async () => {
     const bundle = makeBundle({
       readme: 'Hello',
@@ -257,12 +283,14 @@ describe('online path', () => {
     const { app, reader } = setup(net.fetch, 'publication');
     await reader.openOnline(bundle.id, []);
     expect(net.calls[1]?.url).toBe(`${SITE}/api/publications/${bundle.id}/sources`);
-    expect(app.querySelector('.verdict')?.textContent).toBe('Displayed files verified');
-    // Publication mode: verified metadata collapsed, catalog metadata stays on the page.
-    expect(app.querySelector('details.metadata summary')?.textContent).toBe('Verified metadata (sci.json)');
+    expect(app.querySelector('.verdict')).toBeNull();
+    // Publication mode keeps catalog metadata in the header.
+    expect(app.querySelector('details.metadata')).toBeNull();
+    expect(app.querySelector('.file-tree')).not.toBeNull();
+    expect(app.querySelector('.reader-inputs')?.textContent).toBe('');
   });
 
-  it('CORS/network failure offers a local ZIP; mirror reports carry only id, descriptor, and reason', async () => {
+  it('CORS/network failure links to the reader; mirror reports carry only id, descriptor, and reason', async () => {
     const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Blocked by CORS', abstract: 'A' } });
     const net = mockNet(bundle, {
       [DESCRIPTOR]: () => {
@@ -271,8 +299,9 @@ describe('online path', () => {
     });
     const { app, reader } = setup(net.fetch, 'publication');
     await reader.openOnline(bundle.id, []);
-    expect(app.querySelector('.reader-status')?.textContent).toContain('open it locally');
-    expect(app.querySelector('#local-zip')).not.toBeNull();
+    expect(app.querySelector('.reader-status')?.textContent).toContain('local ZIP');
+    expect(app.querySelector('#local-zip')).toBeNull();
+    expect(app.querySelector(`a[href="/reader?sha=${bundle.id}"]`)).not.toBeNull();
     const report = Array.from(app.querySelectorAll('button')).find((b) => b.textContent === 'Report this mirror');
     expect(report).toBeDefined();
     report?.click();

@@ -21,7 +21,7 @@ export function wireCopyLinks(root: ParentNode): void {
     const reset = (): void => {
       clearTimeout(resetTimer);
       action.classList.remove('is-copied');
-      action.title = title;
+      action.title = action.dataset.copyTitle ?? title;
     };
     action.addEventListener('click', async () => {
       const url = action.dataset.copyUrl;
@@ -44,5 +44,26 @@ export function wireCopyLinks(root: ParentNode): void {
         copying = false;
       }
     });
+  }
+}
+
+/** Use a fresh, global prefix lookup, including lookup-only publications. Never guess uniqueness. */
+export async function shortenPublicationUrl(id: string): Promise<void> {
+  try {
+    const response = await fetch(`/api/publications/${id}/short-link`, { cache: 'no-store' });
+    if (!response.ok) return;
+    const result = (await response.json()) as { path?: unknown };
+    const shortPath = `/p/${id.slice(0, 12)}`;
+    if (result.path !== shortPath || location.pathname !== `/p/${id}`) return;
+    const url = new URL(location.href);
+    url.pathname = shortPath;
+    history.replaceState(history.state, '', url);
+    for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy-url]')) {
+      button.dataset.copyUrl = `${location.origin}${shortPath}`;
+      button.dataset.copyTitle = 'Copy short publication link';
+      if (!button.classList.contains('is-copied')) button.title = 'Copy short publication link';
+    }
+  } catch {
+    // A failed or ambiguous lookup leaves the complete, reliable URL in place.
   }
 }
