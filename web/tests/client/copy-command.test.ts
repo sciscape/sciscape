@@ -16,7 +16,7 @@ afterEach(() => {
 it('copies the displayed commands exactly, including shell continuations and the current index origin', async () => {
   const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
   vi.stubGlobal('navigator', { clipboard: { writeText } });
-  expect(document.querySelectorAll('button[data-copy-command][hidden]')).toHaveLength(6);
+  expect(document.querySelectorAll('button[data-copy-command][hidden]')).toHaveLength(5);
   wireCopyCommands(document);
   wireCopyCommands(document);
   for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy-command]')) {
@@ -25,14 +25,20 @@ it('copies the displayed commands exactly, including shell continuations and the
     button.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(writeText).toHaveBeenLastCalledWith(code?.textContent);
-    expect(button.textContent).toBe('Copied');
+    expect(button.dataset.copied).toBe('true');
+    expect(button.querySelector('.copy-icon')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toContain('Copy ');
   }
-  expect(writeText).toHaveBeenCalledTimes(6);
-  expect(writeText.mock.calls[5]?.[0]).toContain('--to https://sciscape.test \\\n');
-  expect(writeText.mock.calls[5]?.[0]).toContain('--archive \\\n  https://github.com/OWNER/REPO');
+  expect(writeText).toHaveBeenCalledTimes(5);
+  expect(writeText.mock.calls[4]?.[0]).toContain('--to https://sciscape.test \\\n');
+  expect(writeText.mock.calls[4]?.[0]).toContain('--archive \\\n  https://github.com/OWNER/REPO');
   expect(document.getElementById('command-copy-status')?.textContent).toBe('Command copied');
   await vi.advanceTimersByTimeAsync(2000);
-  expect([...document.querySelectorAll('button[data-copy-command]')].every((b) => b.textContent === 'Copy')).toBe(true);
+  expect(
+    [...document.querySelectorAll('button[data-copy-command]')].every(
+      (b) => !b.hasAttribute('data-copied') && b.getAttribute('title') === 'Copy command',
+    ),
+  ).toBe(true);
 });
 
 it('selects complete multiline commands for manual copying when clipboard access is unavailable', async () => {

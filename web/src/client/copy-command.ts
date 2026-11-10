@@ -15,15 +15,18 @@ export function wireCopyCommands(root: ParentNode): void {
       if (status) status.textContent = '';
       try {
         await navigator.clipboard.writeText(text);
-        button.textContent = 'Copied';
+        button.dataset.copied = 'true';
+        button.title = 'Copied';
         if (status) status.textContent = 'Command copied';
         clearTimeout(timer);
         timer = setTimeout(() => {
-          button.textContent = 'Copy';
+          delete button.dataset.copied;
+          button.title = 'Copy command';
         }, 2000);
       } catch {
         clearTimeout(timer);
-        button.textContent = 'Copy';
+        delete button.dataset.copied;
+        button.title = 'Copy command';
         code.closest('pre')?.focus();
         const range = document.createRange();
         range.selectNodeContents(code);

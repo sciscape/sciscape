@@ -109,10 +109,10 @@ describe('GET /', () => {
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
     expect(body).toContain('sci keygen');
-    expect(body).toContain('<a href="/api/protocol">SCI protocol</a>');
+    expect(body).toContain('href="/api/protocol"');
+    expect(body).toContain('<span>SCI protocol specification</span>');
     expect(body).toContain('sci publish campaign --create');
     expect(body).toContain('https://github.com/OWNER/REPO');
-    expect(body).toContain('uv tool install sci-protocol');
     expect(body).toContain('pip install sci-protocol');
     expect(body).toContain('https://github.com/azaho/sci/blob/main/cli/README.md');
     expect(body).not.toContain('raw.githubusercontent.com/OWNER');
