@@ -1,3 +1,5 @@
+import { ANZSRC_FOR_2020 } from './anzsrc-for-2020.ts';
+
 /**
  * Subject choices for the catalog filter: the arXiv category taxonomy (scheme `arxiv`,
  * SCI protocol §4.1). Category links and filters work for any scheme and code; this list only
@@ -222,5 +224,6 @@ for (const group of SUBJECT_GROUPS) {
 }
 
 export function categoryLabel(scheme: string, code: string): string | undefined {
+  if (scheme === 'anzsrc-for-2020') return Object.hasOwn(ANZSRC_FOR_2020, code) ? ANZSRC_FOR_2020[code] : undefined;
   return LABELS.get(`${scheme}\u0000${code}`);
 }

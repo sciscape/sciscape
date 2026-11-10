@@ -100,3 +100,24 @@ begin
   perform t.eq(sciscape_private.rebuild_derived(), 0, 'derived data consistent');
   perform t.assert((sciscape_private.cache_versions() ->> 'latest_admission_at') is not null, 'cache versions');
 end $$;
+
+-- Proven time is the earliest retained proof for this exact signature, never admission time.
+do $$
+declare
+  publication t.pub := t.admit('proven-time', 'k-proven-time');
+  other t.pub := t.admit('other-proof', 'k-other-proof');
+  admitted timestamptz;
+  before_proof bigint;
+begin
+  select accepted_at into admitted from sciscape_catalog_v1.publications where id = publication.id;
+  perform t.assert((select proven_at is null from sciscape_catalog_v1.publications where id = publication.id), 'no proof means null');
+  before_proof := (sciscape_private.cache_versions() ->> 'latest_timestamp_proof_id')::bigint;
+  perform sciscape_private.record_timestamp_proof(sha256(publication.signature), '\x3011', '2026-11-05T12:00:00Z', 'Test TSA', 'job');
+  perform t.assert((sciscape_private.cache_versions() ->> 'latest_timestamp_proof_id')::bigint > before_proof, 'new proof invalidates cache');
+  perform sciscape_private.record_timestamp_proof(sha256(publication.signature), '\x3012', '2026-11-01T01:02:03Z', 'Test TSA', 'submission');
+  perform sciscape_private.record_timestamp_proof(sha256(other.signature), '\x3013', '2020-01-01T00:00:00Z', 'Test TSA', 'job');
+  perform t.eq((select proven_at from sciscape_catalog_v1.publications where id = publication.id), '2026-11-01T01:02:03Z'::timestamptz, 'earliest proof for exact signature');
+  perform t.eq((select accepted_at from sciscape_catalog_v1.publications where id = publication.id), admitted, 'admission time unchanged');
+  perform sciscape_private.block('publication', publication.id, 'test', 'op');
+  perform t.eq((select count(*) from sciscape_catalog_v1.publications where id = publication.id), 0::bigint, 'proof does not expose blocked record');
+end $$;
