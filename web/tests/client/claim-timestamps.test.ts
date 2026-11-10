@@ -66,11 +66,19 @@ async function open(mode: 'reader' | 'publication', source: 'index' | 'archive',
       ? '<article class="publication"><span data-publication-time>Catalog time</span><section id="reader-app"></section><aside data-reader-sidebar></aside></article>'
       : '<section id="reader-app"></section>';
   const associations = vi.spyOn(PublicationRenderer.prototype, 'showAssociations');
+  const timestamps = vi.spyOn(PublicationRenderer.prototype, 'showTimestamps');
   const app = document.querySelector<HTMLElement>('#reader-app');
   if (!app) throw new Error('Missing reader app');
   const reader = new Reader({ app, mode, origin: SITE, fetch: net.fetch });
   await reader.openOnline(bundle.id, [DESCRIPTOR]);
-  await vi.waitFor(() => expect(associations).toHaveBeenCalled());
+  if (mode === 'publication') {
+    await vi.waitFor(() => expect(timestamps).toHaveBeenCalled());
+    expect(associations).not.toHaveBeenCalled();
+    expect(net.calls.some((call) => call.url.startsWith('https://lab.example/'))).toBe(false);
+    expect(net.calls.some((call) => call.url.includes('/api/keys/') || call.url.includes('/api/catalog/'))).toBe(false);
+  } else {
+    await vi.waitFor(() => expect(associations).toHaveBeenCalled());
+  }
   return app.closest<HTMLElement>('.publication') ?? app;
 }
 

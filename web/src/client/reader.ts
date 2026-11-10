@@ -328,15 +328,24 @@ export class Reader {
   async onlineChecks(renderer: PublicationRenderer): Promise<void> {
     const view = renderer.view;
     const x = view.manifest.publicKey.x;
-    renderer.setPending();
+    const timestampsOnly = this.ctx.mode === 'publication';
+    if (!timestampsOnly) renderer.setPending();
     let index: IndexDescriptor;
     try {
       index = await this.getIndex();
     } catch (error) {
       const issue = { code: 'index.unavailable', outcome: 'incomplete' as const, requirement: '§8.1', message: errorMessage(error) };
-      renderer.showRevocation({ status: 'error', issue }, null);
-      renderer.showAssociations(null, [], errorMessage(error));
+      if (!timestampsOnly) {
+        renderer.showRevocation({ status: 'error', issue }, null);
+        renderer.showAssociations(null, [], errorMessage(error));
+      }
       renderer.showTimestamps([{ source: 'index', result: null, issue }]);
+      return;
+    }
+    // Publication bylines use catalog identity evidence; do not fetch publisher claims
+    // or run checks whose results are only presented in the standalone reader.
+    if (timestampsOnly) {
+      renderer.showTimestamps(await this.timestampChecks(view, index));
       return;
     }
     const revocationP = checkRevocation(index, x, this.ctx.fetch);

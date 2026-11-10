@@ -57,8 +57,8 @@ export class PublicationRenderer {
     const sidebar = this.options.sidebar ?? h('aside', { className: 'reader-sidebar' });
     sidebar.replaceChildren();
     if (this.options.mode === 'reader') sidebar.append(this.verificationSection());
-    const metadata = this.metadataSection();
     if (this.options.mode === 'reader') {
+      const metadata = this.metadataSection();
       if (this.options.heading) this.options.heading.replaceChildren(metadata);
       else this.root.append(metadata);
     }
@@ -436,7 +436,7 @@ export class PublicationRenderer {
       const mark = h('span', {
         className: 'timestamp-verified',
         text: '✓',
-        attrs: { tabindex: '0', title: detail, 'aria-label': detail },
+        attrs: { role: 'img', tabindex: '0', title: detail, 'aria-label': detail },
       });
       slot.replaceChildren(
         h('span', { className: 'meta-separator', text: '·', attrs: { 'aria-hidden': 'true' } }),

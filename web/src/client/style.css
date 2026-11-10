@@ -59,9 +59,8 @@ input[type=search]{display:block;width:100%}
 .abstract-toggle{padding:0;color:var(--muted);white-space:nowrap}
 .pub-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3.5px 18px;color:var(--muted);font-size:12px;margin-bottom:6px}
 .pub-meta .identity{font:11px/1.7 ui-monospace,monospace}
-.categories{display:flex;flex-wrap:wrap;gap:8px 7px;font-size:12px;color:var(--muted)}
-.pub .categories{row-gap:4px}
-.categories .primary{color:var(--link)}
+.categories{font-size:12px;color:var(--muted)}
+.categories a{color:inherit}
 .more{display:block;margin:24px auto}
 aside section{padding:0 0 26px;margin:0 0 26px;border-bottom:1px solid var(--border)}
 aside section:last-child{border:0}
@@ -305,9 +304,9 @@ button.report-link{min-height:44px;min-width:44px}
 button.report-quiet{display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center;gap:4px;margin:0;padding:3px;min-height:22px;min-width:22px;color:#a34d4d;text-decoration:none;border-radius:4px}
 button.report-quiet svg{width:14px;height:14px}
 button.report-quiet:hover{color:#8f2929;background:#fbf2f2;text-decoration:none}
-.category-item{display:inline-flex;align-items:baseline;gap:7px;max-width:100%;min-width:0}
+.category-item{display:inline}
 .category-item a{overflow-wrap:anywhere}
-.category-separator{color:#969da2;flex:none}
+.category-separator{color:inherit}
 @media(pointer:coarse){button.report-quiet{position:relative}button.report-quiet::after{content:"";position:absolute;inset:-11px}}
 
 /* Keep category footers the same distance from the divider beside thumbnails. */
@@ -334,8 +333,7 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
 .publication-topics{color:var(--muted);font-size:12px;line-height:1.8}
 .publication-topics .keywords{margin:0}
 .publication-topics .categories{display:inline}
-.publication-topics .category-item+.category-item{margin-left:7px}
-.publication-topics .topic-separator{margin:0 7px;color:#969da2}
+.publication-topics .topic-separator{color:inherit}
 .publication-heading .pub-date:empty{display:none}
 .timestamp-verified{color:inherit;font-size:12px;cursor:help;margin-left:3px}
 .publication[data-sci-id] .citations-section{padding-top:18px;margin-top:26px}
