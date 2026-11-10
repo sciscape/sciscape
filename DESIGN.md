@@ -311,7 +311,7 @@ Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. S
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-Choosing a structured suggestion replaces that filter, preserves the other filters and sort, and clears the input. Show removable chips only for active filters, with a clear-all action. General search continues to match title, abstract, and keywords; do not add author lookups.
+Choosing a structured suggestion consumes the input as that filter: replace that filter, preserve the other structured filters and sort, and clear the text query (`q`). To combine text with structured filters, select the filters first, then enter the text query. Clear all removes structured filters while preserving the text query and sort. Show removable chips only for active filters, with a clear-all action. General search continues to match title, abstract, and keywords; do not add author lookups.
 
 The optional `prefix` filters catalog IDs by 1–63 lowercase hexadecimal characters.
 

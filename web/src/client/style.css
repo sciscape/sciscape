@@ -154,7 +154,6 @@ h1.header-title{margin:0 12px 0 18px}
 .account.lapsed{opacity:.75}
 .lapsed-mark{color:var(--orange);margin-left:1px}
 .revoked{color:var(--orange);font-size:12px}
-.active-filters{font-size:12px;color:var(--muted);margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px 14px;overflow-wrap:anywhere}
 a.more{text-align:center;width:max-content;max-width:100%}
 .pager-start{text-align:center;font-size:12px}
 .pub-thumbnail.failed{display:flex;align-items:center;justify-content:center;min-height:60px}

@@ -81,7 +81,7 @@ export function wireSearch(form: HTMLFormElement): void {
       option.id = `search-option-${index}`;
       option.className = `suggestion${match.field === 'q' ? ' suggestion-text' : ''}`;
       option.href = `/?${params}`;
-      option.role = 'option';
+      option.setAttribute('role', 'option');
       option.tabIndex = -1;
       option.setAttribute('aria-selected', 'false');
       option.innerHTML = `<svg class="suggestion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${ICONS[match.field]}</svg>`;
@@ -114,7 +114,10 @@ export function wireSearch(form: HTMLFormElement): void {
     } else if (event.key === 'Enter' && !suggestions.hidden && active >= 0) {
       event.preventDefault();
       options[active]?.click();
-    } else if (event.key === 'Escape' || event.key === 'Tab') hide();
+    } else if (event.key === 'Escape') {
+      if (!suggestions.hidden) event.preventDefault();
+      hide();
+    } else if (event.key === 'Tab') hide();
   });
   form.addEventListener('focusout', (event) => {
     const target = event.relatedTarget as Node | null;

@@ -57,6 +57,7 @@ describe('search suggestions', () => {
     input.dispatchEvent(new Event('input'));
     const textOption = document.querySelector<HTMLAnchorElement>('#search-option-0');
     if (!textOption) throw new Error('Missing text suggestion');
+    expect(textOption.getAttribute('role')).toBe('option');
     expect(Object.fromEntries(new URL(textOption.href).searchParams)).toEqual({
       subject: 'arxiv:cs.AI',
       domain: 'azaho.org',
@@ -75,8 +76,14 @@ describe('search suggestions', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     expect(input.getAttribute('aria-activedescendant')).toBe('search-option-1');
     expect(document.activeElement).toBe(input);
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const firstEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    input.dispatchEvent(firstEscape);
+    expect(firstEscape.defaultPrevented).toBe(true);
+    expect(input.value).toBe('neuro');
     expect(document.activeElement).toBe(input);
     expect(document.querySelector<HTMLElement>('#search-suggestions')?.hidden).toBe(true);
+    const secondEscape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    input.dispatchEvent(secondEscape);
+    expect(secondEscape.defaultPrevented).toBe(false);
   });
 });
