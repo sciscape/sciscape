@@ -65,6 +65,16 @@ export function renderableImage(bytes: Uint8Array): 'image/png' | 'image/jpeg' |
 export function sizeFigure(img: HTMLImageElement, bytes: Uint8Array): void {
   const dimensions = imageDimensions(bytes);
   if (!dimensions) return;
-  const density = Math.max(1, window.devicePixelRatio || 1);
-  img.style.setProperty('--figure-width', `${dimensions.width / density}px`);
+  // Beyond 2x, keep labels legible instead of shrinking further on dense phones.
+  const density = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const setWidth = (width: number): void => img.style.setProperty('--figure-width', `${width / density}px`);
+  setWidth(dimensions.width);
+  img.addEventListener(
+    'load',
+    () => {
+      // Decoded dimensions account for JPEG orientation, unlike the stored header.
+      if (img.naturalWidth > 0) setWidth(img.naturalWidth);
+    },
+    { once: true },
+  );
 }

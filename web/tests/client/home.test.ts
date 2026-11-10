@@ -50,10 +50,14 @@ describe('home page script', () => {
     const t = row(bundle.id, 'files/fig.png', [DESCRIPTOR]);
     await loadPreview(t, net.fetch);
     expect(t.querySelector('img')?.getAttribute('src')).toBe('blob:preview');
-    expect(t.querySelector('img')?.style.getPropertyValue('--figure-width')).toBe(`${1 / density}px`);
+    const img = t.querySelector('img') as HTMLImageElement;
+    expect(img.style.getPropertyValue('--figure-width')).toBe(`${1 / Math.min(2, density)}px`);
+    Object.defineProperty(img, 'naturalWidth', { value: 2 });
+    img.dispatchEvent(new Event('load'));
+    expect(img.style.getPropertyValue('--figure-width')).toBe(`${2 / Math.min(2, density)}px`);
     vi.stubGlobal('devicePixelRatio', density * 2);
     window.dispatchEvent(new Event('resize'));
-    expect(t.querySelector('img')?.style.getPropertyValue('--figure-width')).toBe(`${1 / density}px`);
+    expect(img.style.getPropertyValue('--figure-width')).toBe(`${2 / Math.min(2, density)}px`);
     expect(net.calls.some((c) => c.url.endsWith('/files/fig.png'))).toBe(true);
   });
 
