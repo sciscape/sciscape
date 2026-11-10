@@ -3,7 +3,7 @@ import { APPROVED_LICENSE_SHA256, BASELINE_LICENSE_SHA256, parseCitationTarget, 
 import { categoryLabel } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
-import { renderableImage } from './images.ts';
+import { renderableImage, sizeFigure } from './images.ts';
 import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
@@ -216,6 +216,7 @@ export class PublicationRenderer {
             const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
             this.objectUrls.push(url);
             const img = h('img', { attrs: { alt: item.caption ?? item.path, decoding: 'async' } });
+            sizeFigure(img, bytes);
             img.src = url;
             figure.append(img);
           } else {

@@ -58,3 +58,23 @@ export function renderableImage(bytes: Uint8Array): 'image/png' | 'image/jpeg' |
   if (!dims || dims.width === 0 || dims.height === 0 || dims.width * dims.height > MAX_IMAGE_PIXELS) return null;
   return type;
 }
+
+/** Set a display-width cap for an already validated figure, without changing its bytes.
+ * Capture density once: subsequent browser zoom must still enlarge the figure.
+ */
+export function sizeFigure(img: HTMLImageElement, bytes: Uint8Array): void {
+  const dimensions = imageDimensions(bytes);
+  if (!dimensions) return;
+  // Beyond 2x, keep labels legible instead of shrinking further on dense phones.
+  const density = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const setWidth = (width: number): void => img.style.setProperty('--figure-width', `${width / density}px`);
+  setWidth(dimensions.width);
+  img.addEventListener(
+    'load',
+    () => {
+      // Decoded dimensions account for JPEG orientation, unlike the stored header.
+      if (img.naturalWidth > 0) setWidth(img.naturalWidth);
+    },
+    { once: true },
+  );
+}

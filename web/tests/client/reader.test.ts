@@ -100,6 +100,7 @@ describe('local ZIP path', () => {
     expect(view).not.toBeNull();
     const img = app.querySelector('figure img') as HTMLImageElement;
     expect(img.getAttribute('src')).toBe('blob:test');
+    expect(img.style.getPropertyValue('--figure-width')).toBe('1px');
     expect(img.alt).toBe('Figure <1>');
     expect(app.querySelector('figcaption')?.textContent).toBe('Figure <1>');
     // HTML display item is never rendered, only offered for download.
