@@ -9,6 +9,7 @@ async function renderer() {
   const bundle = makeBundle({
     readme: 'Article text',
     sci: { title: 'Example', abstract: 'A' },
+    license: 'Example license',
     files: {
       'files/results/data.csv': new TextEncoder().encode('a,b\n1,2'),
     },
@@ -28,6 +29,16 @@ describe('compact publication view', () => {
     const { output, view, sidebar } = await renderer();
     expect(sidebar.querySelectorAll('.file-folder summary')).toHaveLength(2);
     expect(sidebar.querySelector('.file-folder')?.textContent).toContain('files/');
+    const root = sidebar.querySelector('.file-tree') as HTMLUListElement;
+    expect(Array.from(root.children, (row) => row.querySelector('button, summary')?.textContent)).toEqual([
+      'LICENSE',
+      'README.md',
+      'sci.json',
+      'files/',
+    ]);
+    const folders = sidebar.querySelectorAll<HTMLDetailsElement>('.file-folder details');
+    expect(folders[0]?.open).toBe(true);
+    expect(folders[1]?.open).toBe(false);
     expect(sidebar.querySelector('table')).toBeNull();
     expect(sidebar.textContent).not.toContain('SHA-256');
     const open = vi.spyOn(output, 'open').mockResolvedValue();

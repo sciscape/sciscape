@@ -537,12 +537,19 @@ export class PublicationRenderer {
       const name = path.slice(split + 1);
       const children = h('ul');
       parent.append(
-        h('li', { className: 'file-folder' }, h('details', { attrs: { open: '' } }, h('summary', { text: `${name}/` }), children)),
+        h(
+          'li',
+          { className: 'file-folder' },
+          h('details', { attrs: path === 'files' ? { open: '' } : {} }, h('summary', { text: `${name}/` }), children),
+        ),
       );
       folders.set(path, children);
       return children;
     };
-    for (const [path, entry] of [...this.view.manifest.files].sort(([a], [b]) => a.localeCompare(b))) {
+    const entries = [...this.view.manifest.files].sort(
+      ([a], [b]) => Number(a.includes('/')) - Number(b.includes('/')) || a.localeCompare(b),
+    );
+    for (const [path, entry] of entries) {
       const split = path.lastIndexOf('/');
       const action = this.downloadButton(path, path.slice(split + 1));
       action.classList.add('file-tree-download');
