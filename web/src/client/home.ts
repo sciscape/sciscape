@@ -8,6 +8,7 @@ import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage, sizeFigure } from './images.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
+import { wireSearch } from './search.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_CONCURRENT_PREVIEWS = 3;
@@ -207,7 +208,8 @@ function wireLoadMore(): void {
 function wireFilters(): void {
   const form = document.getElementById('filters') as HTMLFormElement | null;
   if (!form) return;
-  for (const id of ['subject', 'sort']) {
+  wireSearch(form);
+  for (const id of ['sort']) {
     document.getElementById(id)?.addEventListener('change', () => form.requestSubmit());
   }
 }

@@ -1,0 +1,126 @@
+/** A search combobox: plain text is always available; structured filters are explicit choices. */
+import { SUBJECT_GROUPS } from '../shared/categories.ts';
+import { isKeyX } from '../shared/ids.ts';
+
+export interface SearchSuggestion {
+  label: string;
+  kind: string;
+  field: 'q' | 'subject' | 'key' | 'domain';
+  value: string;
+}
+
+export function searchSuggestions(query: string): SearchSuggestion[] {
+  const text = query.trim();
+  if (!text) return [];
+  const suggestions: SearchSuggestion[] = [{ label: `Search for “${text}”`, kind: 'Text search', field: 'q', value: text }];
+  if (isKeyX(text as unknown)) {
+    suggestions.push({ label: `${text.slice(0, 8)}…${text.slice(-4)}`, kind: 'Signer key', field: 'key', value: text });
+    return suggestions;
+  }
+  const words = text.toLowerCase().split(/\s+/);
+  const subjects = SUBJECT_GROUPS.flatMap((group) =>
+    group.categories.flatMap(([code, label]) => {
+      const candidates = [
+        `${group.scheme}:${code}`.toLowerCase(),
+        ...`${code} ${label} ${group.label}`.toLowerCase().split(/[\s,()]+/),
+        ...code.toLowerCase().split(/[.-]/),
+      ];
+      return words.every((word) => candidates.some((candidate) => candidate.startsWith(word)))
+        ? [{ label, kind: `Subject · ${code}`, field: 'subject' as const, value: `${group.scheme}:${code}` }]
+        : [];
+    }),
+  ).slice(0, 5);
+  suggestions.push(...subjects);
+  // Domain-shaped subject codes deliberately offer both interpretations.
+  if (/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(text)) {
+    suggestions.push({ label: text.toLowerCase(), kind: 'Domain', field: 'domain', value: text.toLowerCase() });
+  }
+  return suggestions;
+}
+
+const ICONS = {
+  q: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  subject: '<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>',
+  domain: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
+} as const;
+
+export function wireSearch(form: HTMLFormElement): void {
+  const input = form.querySelector<HTMLInputElement>('#search');
+  const suggestions = form.querySelector<HTMLElement>('#search-suggestions');
+  if (!input || !suggestions) return;
+  let active = -1;
+  let options: HTMLAnchorElement[] = [];
+  const select = (index: number): void => {
+    active = index;
+    options.forEach((option, i) => {
+      option.setAttribute('aria-selected', String(i === active));
+    });
+    const option = options[active];
+    if (option) input.setAttribute('aria-activedescendant', option.id);
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const hide = (): void => {
+    suggestions.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    select(-1);
+  };
+  const render = (): void => {
+    suggestions.replaceChildren();
+    options = [];
+    const matches = searchSuggestions(input.value);
+    if (!matches.length) {
+      hide();
+      return;
+    }
+    for (const [index, match] of matches.entries()) {
+      const params = new URLSearchParams();
+      for (const [key, value] of new FormData(form)) if (typeof value === 'string' && value && key !== 'q') params.set(key, value);
+      params.set(match.field, match.value);
+      const option = document.createElement('a');
+      option.id = `search-option-${index}`;
+      option.className = `suggestion${match.field === 'q' ? ' suggestion-text' : ''}`;
+      option.href = `/?${params}`;
+      option.role = 'option';
+      option.tabIndex = -1;
+      option.setAttribute('aria-selected', 'false');
+      option.innerHTML = `<svg class="suggestion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${ICONS[match.field]}</svg>`;
+      const label = document.createElement('span');
+      label.className = 'suggestion-label';
+      label.textContent = match.label;
+      const kind = document.createElement('small');
+      kind.textContent = match.kind;
+      option.append(label, kind);
+      // Keep DOM focus in the combobox until the selected link navigates.
+      option.addEventListener('mousedown', (event) => event.preventDefault());
+      options.push(option);
+      suggestions.append(option);
+    }
+    select(-1);
+    suggestions.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('focus', render);
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (suggestions.hidden) render();
+      if (options.length) {
+        select(event.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1) : Math.max(active - 1, -1));
+        options[active]?.scrollIntoView?.({ block: 'nearest' });
+      }
+    } else if (event.key === 'Enter' && !suggestions.hidden && active >= 0) {
+      event.preventDefault();
+      options[active]?.click();
+    } else if (event.key === 'Escape' || event.key === 'Tab') hide();
+  });
+  form.addEventListener('focusout', (event) => {
+    const target = event.relatedTarget as Node | null;
+    if (target !== input && (!target || !suggestions.contains(target))) hide();
+  });
+  document.addEventListener('click', (event) => {
+    if (event.target !== input && !suggestions.contains(event.target as Node)) hide();
+  });
+}
