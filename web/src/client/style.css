@@ -84,31 +84,21 @@ aside p{font-size:13px;color:var(--muted);margin:10px 0}
 aside a{font-size:13px}
 .about-sidebar{position:relative;isolation:isolate;align-self:start;margin-right:16px;padding:0}
 .about-sidebar::after{content:"";position:absolute;z-index:-1;inset:-18px -16px;background:#f7f7f6;border-radius:8px;pointer-events:none}
-.about-sidebar pre{background:#fff}
 .sidebar-nav{display:grid;gap:10px;margin:18px 0 0}
 .sidebar-nav a{display:flex;align-items:flex-start;gap:9px;font-weight:550;line-height:1.5;padding:3px 0}
 .sidebar-nav svg{flex-shrink:0;margin-top:1px}
 .catalog-intro-mobile{display:none}
 @media(max-width:760px){
   body[data-page=feed] header{margin-bottom:24px}
-  .about-sidebar .catalog-intro{display:none}
+  .about-sidebar{display:none}
   .catalog-intro-mobile{display:block;padding:14px 16px;margin:0 0 24px;background:#f7f7f6;border-radius:8px}
+  .catalog-intro-mobile .main-agents-file{margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}
   .catalog-intro-mobile h2{margin:0 0 7px;font-size:15px}
   .catalog-intro-mobile p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
   .catalog-intro-mobile .sidebar-nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
   .catalog-intro-mobile .sidebar-nav a{align-items:center;gap:6px;min-height:30px;font-size:12px}
   .catalog-intro-mobile .sidebar-nav svg{width:16px;height:16px;margin:0}
 }
-.command-label{margin:18px 0 6px}
-.command-block{position:relative;margin:0 0 18px;background:#fff;border-radius:4px}
-.command-copy{position:absolute;top:7px;right:5px;width:28px;height:28px;padding:6px;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px}
-.command-copy:hover{color:var(--text);background:#f3f4f3}
-.command-copy .copied-icon{display:none}
-.command-copy[data-copied] .copy-icon{display:none}
-.command-copy[data-copied] .copied-icon{display:block;color:var(--green)}
-.about-sidebar .command-block pre{margin:0;padding:12px 38px 12px 12px;overflow-x:auto;white-space:pre;overflow-wrap:normal;line-height:1.65}
-.command-block code{font:inherit;overflow-wrap:normal}
-.command-block pre:focus-visible{outline:2px solid var(--link);outline-offset:3px}
 .about-sidebar section{border:0;padding-bottom:10px;margin-bottom:22px}
 .about-sidebar section>p:last-child{margin-bottom:0}
 .about-sidebar section:last-child{border:0;margin-bottom:0;padding-bottom:0}
