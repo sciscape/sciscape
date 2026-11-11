@@ -76,6 +76,21 @@ Content-Type: application/json
     },
     {
       method: 'POST',
+      path: '/api/submit/vote',
+      summary: 'Submit a signed upvote, downvote, or withdrawal (Sciscape extension).',
+      details: html`<div id="voting"><p>Multipart parts: <code>vote.json</code>, raw 64-byte <code>vote.json.sig</code>, optional unsigned <code>account.json</code> discovery hint.</p>
+<pre><code>{"schema":"sciscape-vote/0.1","public_key":{"kty":"OKP","crv":"Ed25519","x":"&lt;key&gt;"},
+ "target":"sci:sha256:&lt;digest&gt;","value":1,"revision":1,
+ "reason":"Optional explanation","review":"sci:sha256:&lt;review digest&gt;"}</code></pre>
+<p>Sign the exact JSON bytes with your existing SCI key. There is no domain in the signed record. Optional <code>account.json</code>: <code>{"type":"domain","id":"reviewer.example"}</code>. The key needs a current verified registrable-domain claim; the target must be in the catalog.</p>
+<p><code>value</code>: 1 upvote, -1 downvote, 0 withdrawal. Required <code>revision</code>: integer 1–2147483647, increasing per key and paper. Identical current retries recheck domain evidence and return 200 with the same vote ID and revision; new revisions return 201; conflicting or older revisions return 409. Withdrawals retain their revision to prevent replay and need no renewed domain claim. Keep signed bytes to retry a lost response unchanged.</p>
+<p>The optional reason is nonblank and at most 1,000 code points; the optional review is a reference to a separately published SCI review. Maximum JSON size: 16 KiB. All fields are covered by the signature.</p>
+<p>Each eligible domain contributes the sign of the sum of its keys’ current votes. Same-key and same-domain self-votes, revoked keys, invalidated claims, and moderated content are excluded from scores. Claim expiry alone preserves historical acceptance. A key can contribute through each domain verified for that vote. Credits are not part of voting.</p>
+<p>Use the companion CLI: <code>sci vote sha256:&lt;digest&gt; --up --to ${origin} --account domain reviewer.example</code>, optionally with <code>--reason</code> and <code>--review</code>. Use <code>--down</code> or <code>--withdraw</code> to change your opinion. To recheck domain evidence, resubmit the same opinion or use <code>sci vote --submit DIR --to ${origin}</code> with its saved signed files; no new revision or refresh flag is required. Requires a CLI release with the vote command.</p>
+<p>Read and independently verify current opinions at <code>/api/catalog/votes?publication_id=eq.&lt;digest&gt;&amp;order=key_x.asc&amp;limit=20</code>; next page: <code>key_x=gt.&lt;last-key&gt;</code>. Rows include exact <code>record_base64</code> and <code>signature_base64</code>, revision, reason, review reference, revoked status, and eligible domains. Actual per-domain contributions are at <code>/api/catalog/domain_votes?publication_id=eq.&lt;digest&gt;</code>.</p></div>`,
+    },
+    {
+      method: 'POST',
       path: '/api/submit/report',
       summary: 'Mirror-failure or content report (JSON).',
       details: html`<pre><code>{"id":"${id}","kind":"mirror_failure","descriptor":"https://archive.example/.well-known/sci/archive.json","reason":"fetch_failed"}
@@ -84,7 +99,7 @@ Content-Type: application/json
     },
     {
       method: 'GET',
-      path: '/api/catalog/{publications|citations|citation_counts|totals}',
+      path: '/api/catalog/{publications|citations|citation_counts|totals|votes|domain_votes}',
       summary: 'Read-only PostgREST views of schema sciscape_catalog_v1 (GET, HEAD, and CORS preflight only).',
       details: html`<p>The gateway forces <code>Accept-Profile: sciscape_catalog_v1</code> and needs no key. PostgREST query syntax, <code>Content-Range</code>, and native errors are preserved; other methods return <code>405</code>.</p>
 <pre><code>GET /api/catalog/publications?id=eq.${id}&amp;select=id,title,abstract,public_key
@@ -97,7 +112,7 @@ GET /api/catalog/citations?source_id=eq.${id}&amp;order=position.asc&amp;limit=1
 GET /api/catalog/citations?target_key=eq.sci:sha256:${id}&amp;order=source_id.asc,position.asc&amp;limit=100
 GET /api/catalog/citation_counts?target_key=eq.sci:sha256:${id}
 GET /api/catalog/totals</code></pre>
-<p><code>publications</code> fields: <code>id, public_key, title, abstract, categories, keywords, display, accepted_at, proven_at, admission_accounts, current_accounts, publisher_names, association_checked_at, revoked, descriptors, source_status, search_text, citing_publications, citing_publications_24h, citing_publications_48h, citing_publications_7d</code>. <code>proven_at</code> is the earliest trusted RFC 3161 timestamp retained for the publication signature, or null when none is retained; <code>accepted_at</code> remains catalog admission time. Sort by citations with <code>order=citing_publications.desc,accepted_at.desc,id.desc</code>. <code>citations</code>: <code>source_id, position, target, relations, reason, target_key</code>. <code>citation_counts</code>: <code>target_key, count, refreshed_at</code>. <code>totals</code>: <code>publications, citations, updated_at</code>.</p>`,
+<p><code>publications</code> fields: <code>id, public_key, title, abstract, categories, keywords, display, accepted_at, proven_at, admission_accounts, current_accounts, publisher_names, association_checked_at, revoked, descriptors, source_status, search_text, citing_publications, citing_publications_24h, citing_publications_48h, citing_publications_7d, upvotes, downvotes, vote_score</code>. <code>proven_at</code> is the earliest trusted RFC 3161 timestamp retained for the publication signature, or null when none is retained; <code>accepted_at</code> remains catalog admission time. Sort by net domain votes with <code>order=vote_score.desc,accepted_at.desc,id.desc</code> or <code>/?sort=rated</code>. Sort by citations with <code>order=citing_publications.desc,accepted_at.desc,id.desc</code>. <code>citations</code>: <code>source_id, position, target, relations, reason, target_key</code>. <code>citation_counts</code>: <code>target_key, count, refreshed_at</code>. <code>totals</code>: <code>publications, citations, updated_at</code>.</p>`,
     },
     {
       method: 'GET',

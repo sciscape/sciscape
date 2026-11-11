@@ -38,6 +38,7 @@ export function indexDescriptor(origin: string): Record<string, string> {
     revocation_url: `${origin}/api/submit/key_revocation`,
     timestamp_submit_url: `${origin}/api/submit/timestamp`,
     report_url: `${origin}/api/submit/report`,
+    vote_url: `${origin}/api/submit/vote`,
     catalog_schema: 'sciscape_catalog_v1',
     catalog_url: `${origin}/api/catalog`,
     publication_url: `${origin}/p/{id}`,

@@ -15,6 +15,11 @@ Sciscape verifies externally hosted publications, registers their locations, and
 
 The SCI protocol library is vendored from `azaho/sci` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. The protocol Markdown is bundled in `web/src/vendor/protocol/README.md` and rendered at `/api/protocol`. Update both with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
 
+## Voting
+
+See [signed publication votes](docs/voting.md) for the API, signing format,
+domain-counting policy, and companion SCI CLI workflow.
+
 ## Local setup
 
 Requirements: Node.js 22, Deno 2, PostgreSQL 17 client and server binaries, PostgREST, and Terraform 1.17.

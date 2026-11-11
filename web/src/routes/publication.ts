@@ -15,12 +15,22 @@ import {
   LINK_ICON,
   QUOTE_ICON,
   signerLink,
+  voteScore,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
-import { archiveLabel, citationLink, DIGEST_RE, PAGE_PREFIX_RE, publicationPath, readerPath, safeExternalUrl } from '../shared/ids.ts';
+import {
+  archiveLabel,
+  citationLink,
+  DIGEST_RE,
+  isKeyX,
+  PAGE_PREFIX_RE,
+  publicationPath,
+  readerPath,
+  safeExternalUrl,
+} from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 import { unavailable } from './home.ts';
 
@@ -28,7 +38,7 @@ const INCOMING_PAGE = 50;
 /** Non-catalog SCI citation targets whose state is resolved individually (subrequest budget). */
 const MAX_TARGET_STATE_LOOKUPS = 25;
 const PUBLICATION_COLUMNS =
-  'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications';
+  'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications,upvotes,downvotes';
 
 type PageState = 'catalog' | 'lookup_only' | 'unknown' | 'blocked';
 
@@ -74,6 +84,10 @@ function parseIncomingAfter(url: URL): { source: string; position: number } | nu
 }
 
 async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {
+  const votesAfter = url.searchParams.get('votes_after');
+  if (url.searchParams.getAll('votes_after').length > 1 || (votesAfter !== null && !isKeyX(votesAfter))) {
+    return message(config, 400, 'Invalid request', html`<p>Invalid vote pagination parameter.</p>`);
+  }
   const incomingAfter = parseIncomingAfter(url);
   if (incomingAfter === 'invalid') {
     return message(
@@ -111,10 +125,10 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
     case 'catalog':
       break;
   }
-  const name = `p/${id}${incomingAfter ? `?in_after=${incomingAfter.source}.${incomingAfter.position}` : ''}`;
+  const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}`;
   return cached(deps, ctx, cacheKey(config.origin, tag, name), config.htmlTtl, 'no-cache', async () => {
     try {
-      return await renderCatalogPage(sb, id, incomingAfter, config);
+      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter);
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config, 'This publication');
       throw error;
@@ -188,6 +202,7 @@ async function renderCatalogPage(
   id: string,
   incomingAfter: { source: string; position: number } | null,
   config: Config,
+  votesAfter: string | null,
 ): Promise<Response> {
   const incomingParams: [string, string][] = [
     ['select', 'source_id,position,relations,reason'],
@@ -201,7 +216,7 @@ async function renderCatalogPage(
       `(source_id.gt.${incomingAfter.source},and(source_id.eq.${incomingAfter.source},position.gt.${incomingAfter.position}))`,
     ]);
   }
-  const [rows, outgoing, incoming, counts] = await Promise.all([
+  const [rows, outgoing, incoming, counts, votes] = await Promise.all([
     sb.catalog('publications', [
       ['select', PUBLICATION_COLUMNS],
       ['id', `eq.${id}`],
@@ -217,6 +232,13 @@ async function renderCatalogPage(
     sb.catalog('citation_counts', [
       ['select', 'count'],
       ['target_key', `eq.sci:sha256:${id}`],
+    ]),
+    sb.catalog('votes', [
+      ['publication_id', `eq.${id}`],
+      ['select', 'id,key_x,value,revision,reason,review,revoked,eligible_domains,publisher_names'],
+      ['order', 'key_x.asc'],
+      ['limit', '21'],
+      ...(votesAfter ? [['key_x', `gt.${votesAfter}`] as [string, string]] : []),
     ]),
   ]);
   const row = rows[0];
@@ -249,11 +271,12 @@ async function renderCatalogPage(
     incomingVisible,
     incomingCount,
     incomingNext,
-    incomingAfter !== null,
+    incomingAfter !== null || votesAfter !== null,
     targets,
     sources,
+    votes,
   );
-  return htmlResponse(body, { noindex: incomingAfter !== null });
+  return htmlResponse(body, { noindex: incomingAfter !== null || votesAfter !== null });
 }
 
 function renderPublication(
@@ -266,6 +289,7 @@ function renderPublication(
   continuation: boolean,
   targets: Map<string, TargetInfo>,
   sources: Map<string, TargetInfo>,
+  votes: Record<string, unknown>[],
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -326,13 +350,14 @@ function renderPublication(
 <section>
 <div class="publication-heading">
 <h1>${title}</h1>
-<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a></div>
+<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><span class="publication-metrics"><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
 <p class="abstract">${abstract}</p>
 ${keywords.length || categories.length ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
 </div>
 <section id="reader-app" class="reader" data-sci-mode="publication" data-sci-id="${id}" aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
+${renderVotes(id, votes)}
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>
@@ -432,4 +457,40 @@ async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps)
     }),
     { status: 200, noindex: true, cacheControl: 'no-store' },
   );
+}
+
+function renderVotes(id: string, votes: Record<string, unknown>[]): SafeHtml {
+  const visible = votes.slice(0, 20);
+  const last = visible.at(-1);
+  return html`<section class="citations-section" id="votes"><div class="section-heading"><h2>Votes</h2><a class="small" href="/api/docs#voting">Add vote</a></div>
+${
+  visible.length
+    ? html`<ol class="citation-list vote-list">${visible.map((v) => {
+        const x = typeof v.key_x === 'string' ? v.key_x : '';
+        const domains = asStrings(v.eligible_domains);
+        const names = Array.isArray(v.publisher_names) ? v.publisher_names : [];
+        const named = names.find(
+          (n) =>
+            n &&
+            n.account?.type === 'domain' &&
+            domains.includes(n.account.id) &&
+            typeof n.name === 'string' &&
+            n.name.length > 0 &&
+            [...n.name].length <= 80,
+        );
+        const reviewer = named
+          ? html`<a href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}"><bdi>${named.name}</bdi></a>`
+          : signerLink(x);
+        const review = typeof v.review === 'string' && /^sci:sha256:[0-9a-f]{64}$/.test(v.review) ? v.review : null;
+        const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/gu, ' ').trim() : '';
+        const excerpt = truncate(reason, 160);
+        const label = v.value === 1 ? 'Upvote' : v.value === -1 ? 'Downvote' : 'Withdrawn';
+        const tone = v.value === 1 ? 'positive' : v.value === -1 ? 'negative' : 'neutral';
+        const status = v.revoked === true ? 'revoked' : v.value !== 0 && !domains.length ? 'not counted' : '';
+        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${domains.length ? html` <span class="vote-domains">(<bdi>${domains.join(', ')}</bdi>)</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
+      })}</ol>`
+    : html`<p class="small">No votes to show.</p>`
+}
+${votes.length > 20 && last && typeof last.key_x === 'string' ? html`<a class="more" href="/p/${id}?votes_after=${encodeURIComponent(last.key_x)}#votes" rel="next">More votes</a>` : ''}
+</section>`;
 }
