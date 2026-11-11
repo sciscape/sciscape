@@ -339,7 +339,7 @@ Sciscape owns the shell, navigation, security headers, canonical URL, routing, a
 
 Each issue covers every publication admitted since the previous issue (`metadata.covers`); tests check that windows chain. The bundled PDF is printed from the page with site links rewritten to https://sciscape.io; tests reject any PDF link that is not public https. Corrections are new publications that cite the original with `supersedes`; the registry selects the correction.
 
-The catalog sidebar previews the newest issue from its module metadata: portrait cover art and title linking to the issue page. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
+The catalog sidebar introduces Landscape with an “AI-curated journal” heading and previews the newest issue from its module metadata: portrait cover art and title linking to the issue page. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
 ## Revocations and timestamps
 

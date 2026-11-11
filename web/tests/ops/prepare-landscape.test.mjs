@@ -7,9 +7,13 @@ import { prepareLandscape, publisherName, validateEntries } from '../../scripts/
 
 let root;
 beforeEach(() => {
+  vi.stubEnv('LANDSCAPE_OFFLINE', '0');
   root = mkdtempSync(join(tmpdir(), 'prepare-landscape-'));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+});
 
 function fixture(source = 'throw new Error("publication code must not execute during preparation");') {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');

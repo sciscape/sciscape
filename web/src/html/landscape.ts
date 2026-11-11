@@ -42,9 +42,10 @@ export function landscapeCard(): SafeHtml {
   if (!entry) return html``;
   const { metadata } = entry.module;
   return html`<section class="landscape-card" aria-labelledby="landscape-card-title">
+<h2 id="landscape-card-title">AI-curated journal</h2>
 <a class="landscape-card-cover" href="/landscape">
 <img src="${issueAsset(entry, metadata.card)}" alt="" width="360" height="480">
-<span class="landscape-card-cover-text"><span class="landscape-card-kicker">${metadata.title}</span><span class="landscape-card-name" id="landscape-card-title">Landscape</span></span>
+<span class="landscape-card-cover-text"><span class="landscape-card-kicker">${metadata.title}</span><span class="landscape-card-name">Landscape</span></span>
 </a>
 </section>`;
 }
