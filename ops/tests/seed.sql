@@ -8,8 +8,13 @@ declare
     p_target_keys => array['sci:sha256:' || target.id]);
   blocked t.pub := t.admit('ops-blocked', 'k-ops-blocked', p_domain => 'evil.example');
   lookup t.pub := t.make_pub('ops-lookup', 'k-ops-lookup');
+  voter_claim bigint := t.add_claim('ops-voter', 'domain', 'reviewer.example');
   r jsonb;
 begin
+  perform sciscape_private.record_vote(convert_to(jsonb_build_object(
+    'schema', 'sciscape-vote/0.1', 'public_key', t.jwk('ops-voter'),
+    'target', 'sci:sha256:' || target.id, 'value', -1, 'revision', 1,
+    'reason', E'Vote reason, with\nmultiple lines')::text, 'UTF8'), t.sig('ops-voter'), array[voter_claim]);
   perform t.submit(lookup, array['https://a.example/archive.json', 'https://b.example/archive.json']);
   perform sciscape_private.record_location_check(lookup.id, 'https://b.example/archive.json', 'missing', '404');
   perform sciscape_private.record_revocation(t.revocation('k-ops-citing'), t.sig('ops-rev'));

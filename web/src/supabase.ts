@@ -7,7 +7,7 @@ import { apiHeaders, jsonError, serviceUnavailable } from './http.ts';
 
 export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
-export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals'] as const;
+export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals', 'votes', 'domain_votes'] as const;
 export type CatalogView = (typeof CATALOG_VIEWS)[number];
 type CatalogPhase = 'candidates' | 'details' | 'totals';
 
@@ -17,6 +17,7 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
   key_revocation: 'submit-key-revocation',
   timestamp: 'submit-timestamp',
   report: 'submit-report',
+  vote: 'submit-vote',
 };
 
 /** Largest request body forwarded to an Edge Function. */

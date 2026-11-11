@@ -222,7 +222,8 @@ begin
      group by c.key_x, c.account_type, c.account_id
     having max(c.expires_at) <= now()
        and max(c.checked_at) < now() - p_older_than
-       and bool_or(exists (select 1 from sciscape_private.admission_claims ac where ac.claim_id = c.id))
+       and bool_or(exists (select 1 from sciscape_private.admission_claims ac where ac.claim_id = c.id)
+         or exists (select 1 from sciscape_private.vote_claims vc where vc.claim_id = c.id))
      order by max(c.checked_at)
      limit p_limit
   loop

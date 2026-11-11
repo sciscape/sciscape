@@ -27,6 +27,7 @@ import {
   LINK_ICON,
   QUOTE_ICON,
   signerLink,
+  voteScore,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { catalogIntroduction, messagePage, page, publishingSidebar } from '../html/layout.ts';
@@ -150,7 +151,7 @@ async function loadTotals(sb: Supabase): Promise<Totals | null> {
 function sortSelect(sort: Sort): SafeHtml {
   return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[]).map(
     (s) =>
-      html`<option value="${s}"${s === sort ? html` selected` : ''}>${s === 'latest' ? 'Newest' : s === 'cited' ? 'Most cited' : `Cited · ${s.slice(5)}`}</option>`,
+      html`<option value="${s}"${s === sort ? html` selected` : ''}>${s === 'rated' ? 'Top rated' : s === 'latest' ? 'Newest' : s === 'cited' ? 'Most cited' : `Cited · ${s.slice(5)}`}</option>`,
   )}</select>`;
 }
 
@@ -219,7 +220,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
-  const column = SORTS[sort].column ?? 'citing_publications';
+  const column = sort === 'rated' ? 'citing_publications' : (SORTS[sort].column ?? 'citing_publications');
   const count = Number(row[column]) || 0;
   const countLabel = citationCountLabel(count, sort);
   const x = keyX(row.public_key);
@@ -232,7 +233,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
       : null;
   return html`<article class="pub" data-id="${id}">
-<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span></div>
+<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="publication-metrics"><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
 <div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by Sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
