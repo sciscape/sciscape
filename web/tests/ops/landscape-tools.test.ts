@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ISSUES } from '../../src/landscape/registry.ts';
 
 const checker = fileURLToPath(new URL('../../scripts/check-landscape-module.mjs', import.meta.url));
 const draft = fileURLToPath(new URL('../../../ops/landscape/draft.mts', import.meta.url));
@@ -20,6 +21,14 @@ function check(source: string) {
 }
 
 describe('Landscape module dependency validation', () => {
+  it('checks the dependency policy for every registered issue', () => {
+    for (const entry of ISSUES) {
+      const file = fileURLToPath(new URL(`../../src/landscape/issues/${entry.slug}/files/issue.ts`, import.meta.url));
+      const result = spawnSync(process.execPath, [checker, file], { encoding: 'utf8' });
+      expect(result.status, `${entry.slug}: ${result.stderr}`).toBe(0);
+    }
+  });
+
   it.each([
     "import type { LandscapeContext } from '../../../interface.ts';",
     'import type {\n  LandscapeContext,\n  LandscapeMetadata\n} from "../../../interface.ts";',
