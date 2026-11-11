@@ -7,10 +7,13 @@ import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { prepareLandscape } from './prepare-landscape.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public', 'assets');
 const clientOnly = process.argv.includes('--client-only');
+
+await prepareLandscape();
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'licenses'), { recursive: true });

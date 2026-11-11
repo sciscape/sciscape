@@ -1,55 +1,87 @@
 # Landscape issues
 
-Landscape (`/landscape`) is Sciscape's human-readable journal. Each issue is a signed SCI publication that carries its
-own TypeScript rendering module, `files/issue.ts`. Sciscape owns the document shell, navigation, security headers,
-canonical URL and asset serving, and renders the reviewed module beneath its navigation. Issues can each have their
-own layout and figures; there is no shared content schema.
+Landscape (`/landscape`) is Sciscape's human-readable journal. Each issue is a signed SCI publication carrying
+its own TypeScript rendering module, `files/issue.ts`, images and PDF. Sciscape supplies the document shell,
+navigation, security headers, canonical URL and rendering context. There is no separate content schema.
 
-## The module
+## Adding a published issue
 
-`files/issue.ts` exports `metadata` (title, date, description, coverage window, bundle paths of the PDF, banner and
-sidebar card, and filterable sections) and `renderIssue(context)`, and optionally `markdown({ siteUrl })` for the
-README and `citedPublications()` for `sci.json`. The interface is `web/src/landscape/interface.ts`.
+1. Publish and submit the complete issue to Sciscape. Its catalog record supplies archive descriptors and publisher
+   account information. The existing SCI publication format is unchanged.
+2. Add one entry to `web/landscape.mjs`, newest first:
 
-- Imports: only types from `../../../interface.ts` (multiline imports are supported). The importer uses the pinned
-  TypeScript parser in `web/node_modules`; run `cd web && npm ci` first. Runtime imports, re-exports, dynamic `import()`
-  and `require` are rejected without evaluating the source. This dependency check does not replace code review.
-- Everything dynamic comes from the context: `publicationId` (a bundle cannot contain its own ID), `authorName`
-  (reviewed credit from the registry, never inferred from a key), `assetUrl(path)`, `issueUrl(section)`, `section`
-  (`?field=`), `html` (escaping template tag: every dynamic value goes through it), `markdown`, and `figure`
-  (shared bars/units/stat helper).
-- Assets are bundle paths under `files/`, including subdirectories such as `files/figures/chart.svg`; Sciscape serves
-  them from `/landscape/<slug>/files/`. Path components use letters, digits, `.`, `_` and `-`, and cannot be `.` or `..`.
-  TypeScript source (`.ts`, `.tsx`, `.mts`, `.cts`, case-insensitive) is kept out of public assets.
-- Styling: reuse the `landscape-*` classes in `web/src/client/style.css`; the page CSP forbids inline styles, so size
-  figures with SVG attributes. Add any new classes in the same PR as the import.
-- Coverage: each issue covers every publication admitted since the previous issue (`covers.from` = previous
-  `covers.to`, exclusive; null for the first issue). Tests check the chain.
+   ```js
+   { slugs: ['2026-11-11', '2026-11'], publicationId: '<full 64-hex publication ID>' }
+   ```
 
-## Making an issue
+   The first slug is the canonical `YYYY-MM-DD` URL. Remaining slugs are optional aliases that redirect to it,
+   preserving query parameters and browser fragments. All slugs must be unique across issues. Most new issues
+   need just one slug; the first issue keeps its old monthly URL because its unchanged signed PDF links there.
+3. Run `cd web && npm ci && npm run landscape:prepare`. Review the downloaded `files/issue.ts` before approving
+   the registry change: a signature proves provenance, not permission to execute code. The dependency checker
+   only checks imports; it is not a sandbox. Compare the generated source with the previous pin when reviewing
+   a correction. No publication code is executed by preparation itself.
+4. Preview with `npm run dev`, validate with `npm run check`, and commit only the registry entry. Do not commit
+   or edit generated issue files. Deployment automatically performs the same preparation before bundling.
 
-1. Gather candidates admitted since the last issue:
-   `node ops/landscape/candidates.mjs --since <previous covers.to> --out /tmp/landscape-candidates`.
-2. Curate with agents (about three publications per busy field, plain-language headline, main result, why to read it,
-   optional figure whose numbers come only from the publication's title or abstract; a few independent guest essays).
-3. Write `web/src/landscape/issues/<slug>/files/issue.ts`, add a temporary registry entry, and preview with `npm run dev`.
-4. Art: `python3 ops/landscape/banner.py <assets>/banner.svg` and `--portrait <assets>/card.svg`; a `cover.png` for the
-   catalog preview. PDF: `python3 ops/landscape/print_pdf.py <preview>/landscape/<slug> <assets>/issue.pdf`, which
-   rewrites site links to https://sciscape.io and rejects any local link.
-5. Draft and publish: `npx tsx ops/landscape/draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>] [--readme <README.md>]`, then
-   `sci license`, `sci check`, `sci sign --output campaign`, `sci publish campaign --to <archive>`, and
-   `sci submit campaign --to https://sciscape.io --archive <archive> --account domain <domain>`.
-   `markdown()` is optional: pass `--readme` when supplying the issue text yourself. An explicit README takes precedence;
-   if neither is available, the tool stops before writing output. Assets are copied recursively with their directory
-   structure intact; keep source files outside the assets directory so they cannot overwrite `files/issue.ts`.
-6. Import the exact publication: `python3 ops/landscape/import.py <id> <slug> --archive <archive>`. It downloads and
-   verifies the bundle (`sci pull`, `sci verify`), checks the module's imports without executing it, and copies the
-   verified files: metadata and TypeScript source to `web/src/landscape/issues/<slug>/`, assets to `web/public/landscape/<slug>/files/`.
-   Never edit the copies (Biome skips them so formatting cannot change their bytes).
-7. Pin the registry entry (`slug`, `publicationId`, reviewed `authorName`, module import) in
-   `web/src/landscape/registry.ts`, run `cd web && npm run check`, and open a PR. Tests re-check offline that the
-   manifest digest equals the pinned ID, the signature verifies, and every imported file matches the manifest.
+## Build preparation
 
-The Worker never fetches or executes publication code at request time; a signature establishes provenance, not
-permission to run code. Corrections are new signed publications citing the original with `supersedes`; a reviewed
-registry update selects the correction, and the original stays addressable.
+`web/scripts/prepare-landscape.mjs` uses the repository's pinned SCI library, with no additional CLI dependency.
+It reads each publication's catalog record, downloads from its archive descriptors, and verifies the complete
+bundle against the pinned ID (manifest, signature, file inventory, hashes and SCI metadata). A cached ZIP is
+verified again on every build. It checks `files/issue.ts` without evaluating it, then generates:
+
+- `web/src/landscape/issues/<canonical-slug>/`: exact signed source and metadata, preserving relative type imports.
+- `web/public/landscape/<canonical-slug>/files/`: exact signed assets, including nested directories.
+- `web/src/landscape/generated.ts`: module imports and resolved publisher credits used by the Worker.
+
+All three locations and `web/.cache/landscape/` are ignored by Git. Removed issues are removed from generated
+output too. A download, verification or identity mismatch stops the build before replacing generated output;
+a failed build does not replace the running deployment. CI and deployment start from the small registry alone.
+
+Publisher names come from `publisher_names` for an associated account in Sciscape's catalog. The catalog
+publication ID and public key must match the verified bundle. Names fall back to an account identifier, then
+a shortened key. This is publisher credit, not proof of authorship. The name is injected as `context.authorName`
+for compatibility with existing signed modules. Each normal build refreshes catalog information; a name change
+appears after redeployment. There is no new database table or hand-maintained author-name field.
+
+For development without network access, first prepare online, then use `LANDSCAPE_OFFLINE=1 npm run dev`
+(or `npm run check`). `npm run landscape:prepare -- --offline` also works. Offline mode explicitly reuses the
+cached catalog snapshot and re-verifies cached bundle bytes. Normal builds fail on catalog outages rather than
+silently using stale identity. To recover from a corrupt cache, remove the affected ZIP in `web/.cache/landscape/`
+and prepare online again.
+
+The Worker renders the compiled module beneath the site shell and serves deployed assets. Visitors do not
+fetch or execute code from the publication archive, and requests do not need a catalog lookup. The publication's
+signed bytes are never rewritten, including when adding aliases or changing the site's canonical URL.
+
+## Module contract
+
+`files/issue.ts` exports `metadata` and `renderIssue(context)`, optionally `markdown({ siteUrl })` and
+`citedPublications()` for authoring. See `web/src/landscape/interface.ts`.
+
+- Only type-only imports from `../../../interface.ts` are allowed. The generated layout preserves this path.
+  Runtime imports, re-exports, dynamic `import()` and `require` are rejected by the TypeScript AST checker.
+- Context supplies the publication ID, publisher name, `assetUrl`, `issueUrl`, selected section, escaping `html`,
+  Markdown renderer, and figure helper. The publication cannot contain its own ID.
+- Assets use bundle paths under `files/`, including `files/figures/chart.svg`. Path components use letters, digits,
+  `.`, `_` and `-`, excluding `.` and `..`. TypeScript source variants are never placed in public assets.
+- Use the site's `landscape-*` styles; the CSP forbids inline styles. New shared styles need a site change.
+- Coverage windows (`metadata.covers`) chain from the preceding issue; tests check this along with provenance,
+  rendering, dependency policy and PDF links.
+
+## Optional authoring tools
+
+The scripts here help authors prepare a publication; they do not run during deployment and are not copied per
+issue. Keep authoring inputs outside the generated directories, which build preparation replaces.
+
+- `candidates.mjs --since <previous covers.to> --out <directory>` gathers catalog candidates.
+- `banner.py <output.svg>` (or `--portrait`) generates the original sunrise artwork; using it is optional.
+- `print_pdf.py <preview-url> <issue.pdf>` prints an author-provided preview with public links.
+- `draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>] [--readme <README.md>]` creates a draft
+  from reviewed local authoring code. It executes that module. Supply `--readme` if the optional `markdown()`
+  function is absent; an explicit README takes precedence. Nested assets retain their paths; keep source files
+  outside the assets directory. Publish the result with the SCI CLI.
+
+Corrections are new signed publications citing the original with `supersedes`; change the registry's pin after
+review. Claire's existing issue requires no changes or republication for this workflow.

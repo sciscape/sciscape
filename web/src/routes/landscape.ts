@@ -52,7 +52,10 @@ ${
 /** Returns null for an unknown issue so the caller can fall through to the 404 page. */
 export function landscapeRoute(url: URL, slug: string, origin: string, assetVersion: string): Response | null {
   const entry = landscapeIssue(slug);
-  if (!entry) return null;
+  if (!entry) {
+    const alias = ISSUES.find((candidate) => candidate.slugs.slice(1).includes(slug));
+    return alias ? new Response(null, { status: 308, headers: { Location: `${origin}${issuePath(alias)}${url.search}` } }) : null;
+  }
   return htmlResponse(landscapePage(origin, assetVersion, entry, url.searchParams.get('field') ?? ''), {
     cacheControl: 'public, max-age=300',
   });

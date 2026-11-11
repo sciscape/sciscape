@@ -1,6 +1,6 @@
 """Print a Landscape issue to PDF from a local preview, with links pointing at the public site.
 
-Usage: python3 ops/landscape/print_pdf.py http://127.0.0.1:8787/landscape/2026-11 web/public/landscape/landscape-2026-11.pdf
+Usage: python3 ops/landscape/print_pdf.py http://127.0.0.1:8787/landscape/2026-11-11 /tmp/issue.pdf
 Needs Playwright (pip install playwright && playwright install chromium) and a running `npm run dev` preview.
 
 A PDF printed from localhost would otherwise embed every relative link as http://127.0.0.1/..., which sends

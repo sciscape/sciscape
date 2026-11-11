@@ -35,6 +35,9 @@ describe('Landscape registry', () => {
   it('lists issues newest first with unique slugs, and chains coverage windows', () => {
     expect(ISSUES.length).toBeGreaterThan(0);
     expect(new Set(ISSUES.map((entry) => entry.slug)).size).toBe(ISSUES.length);
+    const slugs = ISSUES.flatMap((entry) => entry.slugs);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const entry of ISSUES) expect(entry.slug).toBe(entry.slugs[0]);
     const dates = ISSUES.map((entry) => entry.module.metadata.date);
     expect([...dates].sort().reverse()).toEqual(dates);
     expect(landscapeIssue('')).toBe(ISSUES[0]);
@@ -173,6 +176,14 @@ describe('Landscape sidebar card', () => {
 });
 
 describe('GET /landscape', () => {
+  it('preserves links in the unchanged first PDF through the original monthly URL', async () => {
+    const h = new Harness();
+    const response = await h.call('/landscape/2026-11?field=physics');
+    expect(response.status).toBe(308);
+    expect(response.headers.get('Location')).toBe(`${ORIGIN}/landscape/2026-11-11?field=physics`);
+    expect(landscapeIssue('2026-11-11')?.slug).toBe('2026-11-11');
+  });
+
   it('serves the newest issue and each issue by slug, without backend configuration', async () => {
     const h = new Harness();
     h.env = { PUBLIC_ORIGIN: ORIGIN };

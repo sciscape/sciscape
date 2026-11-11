@@ -18,3 +18,8 @@ supabase/.branches/
 crash.log
 backups/
 *.dump
+# Landscape publications are verified build inputs, never hand-edited source.
+web/.cache/landscape/
+web/src/landscape/issues/
+web/src/landscape/generated.ts
+web/public/landscape/

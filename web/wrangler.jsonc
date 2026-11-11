@@ -16,7 +16,8 @@
     "@sci/core": "./src/vendor/sci/sci.bundle.js"
   },
   "build": {
-    "command": "node scripts/build.mjs --client-only"
+    "command": "node scripts/build.mjs --client-only",
+    "watch_dir": ["src", "landscape.mjs", "scripts"]
   },
   "assets": {
     "directory": "./public",

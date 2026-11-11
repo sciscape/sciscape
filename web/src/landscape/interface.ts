@@ -2,7 +2,7 @@
  * The interface between Sciscape and a Landscape issue module.
  *
  * Each issue is a signed SCI publication whose `files/issue.ts` exports `metadata` and `renderIssue`. Sciscape imports the
- * verified bundle (`ops/landscape/import.py`), compiles the module into the Worker after review, and renders it under
+ * verified bundle at build time (`scripts/prepare-landscape.mjs`), compiles the module after review, and renders it under
  * the site shell. Modules may only `import type` from this file (path `../../../interface.ts` from
  * `issues/<slug>/files/issue.ts`); everything else they need arrives in `LandscapeContext`.
  */
@@ -50,7 +50,7 @@ export interface LandscapeMetadata {
 export interface LandscapeContext {
   /** The issue's verified publication digest (64 hex), for `/p/<id>` links and citations. */
   publicationId: string;
-  /** Reviewed publisher credit from the registry; never inferred from a signing key. */
+  /** Publisher name resolved from the catalog's account associations for the verified signing key. */
   authorName: string;
   /** Maps a verified bundle path (`files/...`) to its URL on this site. */
   assetUrl(path: string): string;
