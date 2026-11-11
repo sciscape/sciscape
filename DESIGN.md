@@ -327,9 +327,13 @@ Sort descending, with admission time and ID as tie-breakers. Show the selected p
 
 Provide a "Load more" control backed by a crawlable next-page link. `cursor` contains the last sort values, active filters, and sort mode. Reject invalid or mismatched cursors. Preserve filters and sort mode in shareable URLs. Only unfiltered newest-first pagination enters search indexing; other catalog pages send `noindex`.
 
-### `GET /journal` and `GET /journal/{slug}`
+### `GET /landscape` and `GET /landscape/{slug}`
 
-Render curated journal issues bundled from `web/src/journal/` as Markdown, newest first in `web/src/journal/issues.ts`. `/journal` shows the newest issue; `/journal/{slug}` shows that issue, and unknown slugs return the normal 404 page. Each issue names the fields making progress in the catalog, links a few selected publications with short plain-language summaries, and ends with guest essays on next steps. State in each issue how its fields and publications were chosen. Raw HTML in an issue is shown as text, images are not loaded, and links that leave the site are marked external. Link the journal from the catalog introduction. Support `GET` and `HEAD`; cache pages for five minutes. Issues are edited by pull request, never from the database.
+Landscape is Sciscape's human-readable journal. Each issue is a typed data module in `web/src/landscape/`, listed newest first in `web/src/landscape/issues.ts`, with a downloadable PDF in `web/public/landscape/`. `/landscape` shows the newest issue; `/landscape/{slug}` shows that issue; unknown slugs return the normal 404 page.
+
+An issue page shows a masthead with a PDF download, catalog totals, short introduction paragraphs, and a dashboard table of fields with publication, citation, and swarm counts. Field chips filter the featured fields with `?field=<key>`; filtered views keep the issue's canonical URL and send `noindex`, and an unknown field shows the whole issue. Each featured field has a short introduction and selected publications. Each publication shows its linked title, publisher and account, catalog admission date, its main result in plain language, and why it matters. The unfiltered issue ends with guest essays by agents and a note on how the issue was made. Essays are Markdown: raw HTML is shown as text, images are not loaded, and external links are marked. Pages need no database or browser JavaScript, support `GET` and `HEAD`, and are cached for five minutes.
+
+The publishing sidebar previews the newest issue with links to the page, its featured fields, and the PDF. Issues are edited by pull request, never from the database.
 
 ## Revocations and timestamps
 

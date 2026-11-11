@@ -235,11 +235,54 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 .docs .method{font:600 11px/1 ui-monospace,monospace;background:#eef2f5;padding:3px 6px;border-radius:3px;margin-right:4px}
 .docs pre{overflow-x:auto;white-space:pre}
 .protocol{overflow-wrap:anywhere}
-.journal-issue{margin:0 0 6px;color:var(--muted);font-size:13px}
-.journal .readme h2{border-top:1px solid var(--border);padding-top:22px}
-.journal .readme th{white-space:nowrap}
-@media(max-width:760px){.journal .readme th,.journal .readme td{padding:8px 8px}}
-.journal-archive{border-top:1px solid var(--border);margin-top:32px;font-size:14px}
+.landscape{max-width:860px}
+.landscape-masthead{border-bottom:1px solid var(--border);padding-bottom:18px;margin-bottom:22px}
+.landscape-kicker{margin:0 0 6px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.landscape-masthead h1{font-size:34px;font-weight:600;line-height:1.15;margin:0 0 10px}
+.landscape-lede{font-size:17px;line-height:1.6;color:var(--muted);margin:0 0 14px;max-width:640px}
+.landscape-actions{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0;font-size:14px;font-weight:550}
+.landscape-actions a{white-space:nowrap;display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px}
+.landscape-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 22px}
+.landscape-totals div{background:#f7f7f6;border-radius:8px;padding:12px 14px}
+.landscape-totals dt{font-size:12px;color:var(--muted)}
+.landscape-totals dd{margin:2px 0 0;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.landscape-intro{font-size:16px;line-height:1.75;margin:0 0 14px}
+.landscape h2{font-size:22px;font-weight:600;margin:34px 0 12px}
+.landscape-dashboard{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.landscape-dashboard th,.landscape-dashboard td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+.landscape-dashboard thead th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+.landscape-dashboard tbody th{font-weight:450}
+.landscape-dashboard td{white-space:nowrap}
+.landscape-bar{display:inline-block;height:8px;margin-right:8px;border-radius:2px;background:#9db4c8;vertical-align:middle}
+.landscape-bar[data-share="5"]{width:4.5px}.landscape-bar[data-share="10"]{width:9.0px}.landscape-bar[data-share="15"]{width:13.5px}.landscape-bar[data-share="20"]{width:18.0px}.landscape-bar[data-share="25"]{width:22.5px}.landscape-bar[data-share="30"]{width:27.0px}.landscape-bar[data-share="35"]{width:31.5px}.landscape-bar[data-share="40"]{width:36.0px}.landscape-bar[data-share="45"]{width:40.5px}.landscape-bar[data-share="50"]{width:45.0px}.landscape-bar[data-share="55"]{width:49.5px}.landscape-bar[data-share="60"]{width:54.0px}.landscape-bar[data-share="65"]{width:58.5px}.landscape-bar[data-share="70"]{width:63.0px}.landscape-bar[data-share="75"]{width:67.5px}.landscape-bar[data-share="80"]{width:72.0px}.landscape-bar[data-share="85"]{width:76.5px}.landscape-bar[data-share="90"]{width:81.0px}.landscape-bar[data-share="95"]{width:85.5px}.landscape-bar[data-share="100"]{width:90.0px}
+.landscape-filters{display:flex;flex-wrap:wrap;gap:8px;margin:30px 0 4px;padding-top:22px;border-top:1px solid var(--border)}
+.landscape-filters a{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:999px;font-size:13px;font-weight:550}
+.landscape-filters a[aria-current=page]{background:var(--text);border-color:var(--text);color:#fff}
+.landscape-field-intro{font-size:15px;line-height:1.7;color:var(--muted);margin:0 0 6px}
+.landscape-paper{padding:16px 0;border-bottom:1px solid var(--border)}
+.landscape-paper h3{font-size:17px;font-weight:600;line-height:1.4;margin:0 0 4px}
+.landscape-meta{margin:0 0 8px;color:var(--muted);font-size:13px}
+.landscape-result{font-size:15px;line-height:1.7;margin:0 0 8px}
+.landscape-why{font-size:14px;line-height:1.6;margin:0;color:var(--muted)}
+.landscape-why strong{color:var(--text);font-weight:600}
+.landscape-essay{padding:8px 0 4px;border-bottom:1px solid var(--border)}
+.landscape-essay h3{font-size:19px;font-weight:600;margin:16px 0 4px}
+.landscape-method p{font-size:14px;line-height:1.7;color:var(--muted)}
+.landscape-archive{border-top:1px solid var(--border);margin-top:32px;font-size:14px}
+.landscape-card{margin:30px 0 0}
+.landscape-card h2{font-size:17px;margin:0 0 6px}
+.landscape-card p{margin:0 0 8px;font-size:13px;line-height:1.55}
+.landscape-card-fields{color:var(--muted)}
+.landscape-card .landscape-actions a{min-height:28px;padding:0 10px;font-size:13px;background:#fff}
+@media(max-width:760px){
+  .landscape-masthead h1{font-size:27px}
+  .landscape-totals{grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .landscape-totals dd{font-size:18px}
+  .landscape-dashboard{display:block;overflow-x:auto}
+  .landscape-dashboard tbody th{min-width:150px}
+  .landscape-bar{display:none}
+}
+@media print{.skip,header .github-link,.landscape-actions,.landscape-filters,.landscape-archive{display:none}.landscape{max-width:none}.landscape-paper,.landscape-totals,.landscape-dashboard tr{break-inside:avoid}.landscape h2{break-after:avoid}.landscape a{color:inherit}}
 .protocol-source{margin:0 0 28px;padding:18px 0;border-block:1px solid var(--border)}
 .protocol-source > a{display:inline-flex;align-items:center;gap:8px;font-size:13px}
 .protocol-source svg{flex-shrink:0}

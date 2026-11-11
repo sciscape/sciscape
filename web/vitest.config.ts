@@ -9,9 +9,7 @@ export default defineConfig({
     {
       name: 'protocol-markdown',
       load(id) {
-        return id.endsWith('/src/vendor/protocol/README.md') || /\/src\/journal\/[^/]+\.md$/.test(id)
-          ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};`
-          : null;
+        return id.endsWith('/src/vendor/protocol/README.md') ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};` : null;
       },
     },
     {
