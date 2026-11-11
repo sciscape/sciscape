@@ -83,10 +83,13 @@ or withdrawal without an existing vote; 429 rate limit; 503 transient failure.
 For every current nonzero vote, retain the qualifying claim IDs verified at
 acceptance or an exact resubmission. Resubmitting the same signed record can
 attach renewed claims or newly discovered domains without changing the opinion.
-The API rechecks retained domain accounts, even when their previous claims have
-expired or been invalidated. An optional `account.json` hint gets first priority
-and discovers a new domain. Rechecks remain bounded to 16 accounts/120 seconds;
-other recent verified associations may be reused. Transient fetch failures do
+The API reuses recent valid checks and rechecks stale retained domain accounts,
+including expired or invalidated claims. Automatic fetch attempts are limited
+to once per hour per key/domain, across callers and publications. An optional `account.json` hint gets first priority
+and bypasses the background cooldown, allowing immediate recovery or discovery
+of a new domain. Rechecks remain bounded to 16 accounts/120 seconds;
+if that budget expires after obtaining qualifying evidence, submission can
+continue using that evidence. Transient fetch failures do
 not invalidate previously verified evidence; definitive removal/invalidity does.
 An exact retry with no qualifying claims still confirms the stored event, but
 does not establish current scoring eligibility. Older superseded records remain
@@ -96,6 +99,8 @@ Use the same `sci vote` command to resubmit an unchanged opinion, or
 `sci vote --submit DIR --to INDEX [--account domain NAME]` to preserve every signed
 field without reconstructing the command. Revisions change only for a changed
 opinion (or an explicitly chosen revision); no refresh flag is needed.
+Signed votes are public, so third parties can also resubmit them and refresh
+backend evidence, including domains that subsequently associate with the key.
 
 1. Exclude revoked keys and moderated keys/targets. Exclude an invalidated
    claim; ordinary expiry alone does not erase historical acceptance. The

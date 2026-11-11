@@ -21,6 +21,7 @@ import {
 } from "../_shared/sci.ts";
 
 const MAX_BYTES = 16 * 1024;
+const RECHECK_BACKOFF_MS = 60 * 60 * 1000;
 const RULES = {
   "vote.json": { required: true, maxBytes: MAX_BYTES },
   "vote.json.sig": { required: true, maxBytes: 64 },
@@ -95,13 +96,21 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     if (isQualifyingAccount(account)) {
       const k = accountKey(account);
       rechecks.set(k, account);
-      fresh.delete(k);
+      if (hint && k === accountKey(hint)) fresh.delete(k);
     }
   }
   for (const [k, account] of accounts) if (!rechecks.has(k)) rechecks.set(k, account);
   // A bounded budget, with a single optional discovery hint like publication submission.
   const signal = AbortSignal.timeout(120_000);
   for (const [k, account] of [...rechecks].filter(([k]) => !fresh.has(k)).slice(0, 16)) {
+    if (!hint || k !== accountKey(hint)) {
+      // Public signed bytes are replayable: bound background fetches across all IPs/papers.
+      const permit = await deps.db.call<{ allowed: boolean }>("rate_limit_take", [
+        sqlArg.text(`vote-recheck:${x}:${k}`),
+        sqlArg.integer(RECHECK_BACKOFF_MS),
+      ]);
+      if (!permit?.allowed) continue;
+    }
     const result = await checkClaim(account, x, deps, signal);
     if (result.kind === "verified") {
       const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>("record_account_claim", [
@@ -118,7 +127,10 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
         sqlArg.text(account.id),
       ]);
     }
-    if (signal.aborted) throw new ApiError(503, "verification_timeout", "Claim verification timed out", true);
+    if (signal.aborted) {
+      if (ids.size) break; // Slow historical accounts cannot veto already verified evidence.
+      throw new ApiError(503, "verification_timeout", "Claim verification timed out", true);
+    }
     fresh.add(k);
   }
   return [...ids];

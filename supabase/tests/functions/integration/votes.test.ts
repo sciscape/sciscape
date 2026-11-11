@@ -97,7 +97,10 @@ Deno.test(
       );
       const first = await send(1, 1, "reviewer.example");
       assertEquals(first.status, 201, await first.text());
+      const claimUrl = `https://reviewer.example/.well-known/sci/keys/${key.x}.json`;
+      const initialHits = h.hosts.hitCount(claimUrl);
       assertEquals((await send(1, 1)).status, 200, "exact retry is idempotent");
+      assertEquals(h.hosts.hitCount(claimUrl), initialHits, "public replay reuses a fresh claim");
       const outcomes = await Promise.all([send(1, 2), send(-1, 2)]);
       assertEquals(
         outcomes.map((r) => r.status).sort(),
@@ -170,6 +173,22 @@ Deno.test(
         "reviewer.example",
       ]);
       assertEquals(restored.id, stored.id);
+      // Failed background rechecks are cooled down across replaying IPs; hints can recover immediately.
+      await h.tdb
+        .admin`update sciscape_private.account_claims set invalidated_at = now() where key_x = ${key.x} and account_id = 'reviewer.example'`;
+      await h.tdb.admin`delete from sciscape_private.rate_limits where bucket like 'vote-recheck:%'`;
+      h.hosts.delete(claimUrl);
+      assertEquals((await send(-1, 3)).status, 200);
+      const failedHits = h.hosts.hitCount(claimUrl);
+      assertEquals((await send(-1, 3)).status, 200);
+      assertEquals(h.hosts.hitCount(claimUrl), failedHits, "invalidated account rechecks have a cooldown");
+      hostDomainClaim(
+        h.hosts,
+        "reviewer.example",
+        signClaim(seed, { type: "domain", id: "reviewer.example" }, daysFromNow(90)),
+      );
+      assertEquals((await send(-1, 3, "reviewer.example")).status, 200);
+      assertEquals(h.hosts.hitCount(claimUrl), failedHits + 1, "explicit hint bypasses background cooldown");
       const ip = freshIp();
       assertEquals((await send(-1, 3, undefined, paper.id, ip)).status, 200);
       assertEquals((await send(-1, 3, undefined, paper.id, ip)).status, 429);
