@@ -18,7 +18,7 @@ export interface ProtocolSection {
   children: ProtocolSection[];
 }
 
-export function renderProtocol(source: string): { body: SafeHtml; sections: ProtocolSection[] } {
+export function renderProtocol(source: string, baseUrl = PINNED_PROTOCOL_URL): { body: SafeHtml; sections: ProtocolSection[] } {
   const env = {};
   const tokens = markdown.parse(source, env);
   const ids = new Set<string>();
@@ -27,7 +27,7 @@ export function renderProtocol(source: string): { body: SafeHtml; sections: Prot
   function rewriteLinks(tokens: Token[]): void {
     for (const token of tokens) {
       const href = token.type === 'link_open' ? token.attrGet('href') : null;
-      if (href && !href.startsWith('#')) token.attrSet('href', new URL(href, PINNED_PROTOCOL_URL).href);
+      if (href && !href.startsWith('#')) token.attrSet('href', new URL(href, baseUrl).href);
       if (token.children) rewriteLinks(token.children);
     }
   }
