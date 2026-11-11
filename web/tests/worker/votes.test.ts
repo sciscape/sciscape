@@ -70,3 +70,16 @@ it('new votes invalidate cached totals and vote API routes use the existing gate
   expect((await h.call('/api/catalog/votes')).status).toBe(200);
   expect((await h.call('/api/catalog/domain_votes')).status).toBe(200);
 });
+
+it('attaching domain evidence invalidates cached pages without a new vote event', async () => {
+  const h = new Harness();
+  let claims = 1;
+  h.sb.rpc.cache_versions = () => ({ body: { ...DEFAULT_VERSIONS, vote_event_count: 1, vote_claim_count: claims } });
+  h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { upvotes: claims })] });
+  await h.call('/');
+  expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+  claims++;
+  const updated = await h.call('/');
+  expect(updated.headers.get('X-Sciscape-Cache')).not.toBe('hit');
+  expect(await updated.text()).toContain('Net score +2');
+});

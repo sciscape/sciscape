@@ -227,6 +227,10 @@ See [voting.md](voting.md) for the wire format and counting policy.
 its signature, qualifying claim IDs, and trusted requester IP. It locks the
 signing-key row, rechecks admission, revocation, blocks, claim ownership and
 expiry, and commits the event, evidence, and current pointer atomically.
+An exact current retry appends newly qualifying evidence without a new event
+or pointer change. `vote_account_hints(text, text)` supplies previously retained
+accounts for rechecking, even after expiry or invalidation.
 The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims`,
 and `current_votes` are permanent record tables included in both export formats.
-`cache_versions` adds `vote_event_count` and `latest_claim_invalidation_at`.
+`cache_versions` adds `vote_event_count`, `vote_claim_count`, and
+`latest_claim_invalidation_at`.

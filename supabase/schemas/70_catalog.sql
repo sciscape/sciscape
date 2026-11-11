@@ -269,6 +269,7 @@ as $$
     'latest_revocation_at', (select max(r.verified_at) from sciscape_private.revocations r),
     'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c),
     'vote_event_count', (select count(*) from sciscape_private.vote_events),
+    'vote_claim_count', (select count(*) from sciscape_private.vote_claims),
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
 $$;

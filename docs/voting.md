@@ -44,7 +44,7 @@ key's review. Sciscape stores no review bundle, only the reference.
 opinion. Sciscape checks the hosted signed claim and reuses recent verified
 claims for the key. Only registrable domains under the existing ICANN PSL
 policy qualify. GitHub, Hugging Face, and subdomain claims do not qualify.
-Up to 16 stale or hinted associations are fetched per request, with a 120-second
+Up to 16 retained, stale, or hinted associations are fetched per request, with a 120-second
 network-verification budget. Unknown domains cannot be discovered automatically;
 submit a hint when establishing a new key's association.
 
@@ -56,7 +56,9 @@ existing submissions interval (initially one request per second per IP).
 ## Revisions, retries, and withdrawals
 
 There is one current opinion per `(publication_id, key_x)`. A higher revision
-replaces it. The identical current record returns 200 without another event.
+replaces it. The identical current record rechecks domain evidence and returns
+200 without another vote event, ID, or revision. Newly verified qualifying
+claims are attached idempotently to that existing event; signed bytes stay unchanged.
 A different record with the same or lower revision returns 409 `vote_conflict`.
 The database serializes updates and key revocation on the signing-key row,
 including competing first votes. Gaps in revisions are allowed; signed votes
@@ -79,11 +81,21 @@ or withdrawal without an existing vote; 429 rate limit; 503 transient failure.
 ## Domain contributions
 
 For every current nonzero vote, retain the qualifying claim IDs verified at
-acceptance. Later discovery of another domain does not retrospectively multiply
-that event: the key must issue a new revision to include new evidence.
-Use `sci vote ID --up --refresh --account domain NAME` (omitted reason/review flags
-preserve their current values) to refresh an unchanged opinion after a domain association changes.
-An exact retry confirms storage of that event, not current scoring eligibility.
+acceptance or an exact resubmission. Resubmitting the same signed record can
+attach renewed claims or newly discovered domains without changing the opinion.
+The API rechecks retained domain accounts, even when their previous claims have
+expired or been invalidated. An optional `account.json` hint gets first priority
+and discovers a new domain. Rechecks remain bounded to 16 accounts/120 seconds;
+other recent verified associations may be reused. Transient fetch failures do
+not invalidate previously verified evidence; definitive removal/invalidity does.
+An exact retry with no qualifying claims still confirms the stored event, but
+does not establish current scoring eligibility. Older superseded records remain
+conflicts and cannot attach evidence or revive an earlier opinion.
+
+Use the same `sci vote` command to resubmit an unchanged opinion, or
+`sci vote --submit DIR --to INDEX [--account domain NAME]` to preserve every signed
+field without reconstructing the command. Revisions change only for a changed
+opinion (or an explicitly chosen revision); no refresh flag is needed.
 
 1. Exclude revoked keys and moderated keys/targets. Exclude an invalidated
    claim; ordinary expiry alone does not erase historical acceptance. The
@@ -137,7 +149,8 @@ PostgreSQL tables:
 - `vote_events`: immutable exact `bytea` JSON and signature, hash, target, key,
   revision, value, and server acceptance time. One row per accepted change.
 - `current_votes`: one pointer per key and target, including withdrawals.
-- `vote_claims`: immutable links to the domain evidence used for that event.
+- `vote_claims`: append-only links to domain evidence verified on acceptance or
+  resubmission. Duplicate links are ignored.
 
 All three are included in backups/checkpoints. Public views are read-only;
 only the verified Edge Function contract can write. Counts derive from current
@@ -151,7 +164,7 @@ without that capability.
 ## Initial scaling limits
 
 Scores are derived on reads, and the HTML cache uses the total accepted vote
-event count as part of its global version. This favors simple, consistent
+event and evidence-link counts as part of its global version. This favors simple, consistent
 results at initial catalog scale, but each new vote invalidates cached pages
 and the count/aggregation work grows with stored votes. Before high-volume
 voting, measure query plans and introduce transactionally maintained counters

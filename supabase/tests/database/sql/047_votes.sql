@@ -75,3 +75,33 @@ begin
   perform t.eq((select publisher_names from sciscape_catalog_v1.votes where publication_id = p.id),
     '[]'::jsonb, 'invalidated claim cannot supply reviewer name');
 end $$;
+
+-- Reusing signed bytes refreshes backend evidence, never the opinion or history.
+do $$
+declare
+  p t.pub := t.admit('retry-paper', 'retry-author');
+  c1 bigint := t.add_claim('retry-voter', 'domain', 'first-reviewer.example');
+  c2 bigint := t.add_claim('retry-voter', 'domain', 'second-reviewer.example');
+  borrowed bigint := t.add_claim('someone-else', 'domain', 'borrowed.example');
+  expired bigint := t.add_claim('retry-voter', 'domain', 'expired.example');
+  r jsonb;
+  original_id text;
+  before_claims bigint;
+begin
+  r := t.vote(p.id, 'retry-voter', 1, 1, array[c1]);
+  original_id := r ->> 'id';
+  before_claims := (sciscape_private.cache_versions() ->> 'vote_claim_count')::bigint;
+  update sciscape_private.account_claims set expires_at = now() - interval '1 day' where id = expired;
+  r := t.vote(p.id, 'retry-voter', 1, 1, array[c2, c2, borrowed, expired]);
+  perform t.eq(r ->> 'id', original_id, 'retry keeps vote id');
+  perform t.eq(r ->> 'created', 'false', 'retry creates no opinion');
+  perform t.eq((select count(*) from sciscape_private.vote_events where publication_id = p.id), 1::bigint, 'one event after refresh');
+  perform t.eq((select count(*) from sciscape_private.vote_claims where vote_id = original_id), 2::bigint, 'only own current domain evidence attached');
+  perform t.eq((select upvotes from sciscape_catalog_v1.publications where id = p.id), 2::bigint, 'new evidence changes score');
+  perform t.eq((sciscape_private.cache_versions() ->> 'vote_claim_count')::bigint, before_claims + 1, 'evidence attachment changes cache version');
+  perform t.vote(p.id, 'retry-voter', 1, 1, array[c2]);
+  perform t.eq((sciscape_private.cache_versions() ->> 'vote_claim_count')::bigint, before_claims + 1, 'duplicate evidence does not change version');
+  perform t.vote(p.id, 'retry-voter', 0, 2);
+  perform t.eq(t.vote(p.id, 'retry-voter', 1, 1, array[c2]) #>> '{error,code}', 'vote_conflict', 'old retry cannot revive withdrawn opinion');
+  perform t.assert(t.denied('anon', format('select sciscape_private.vote_account_hints(%L,%L)', p.id, t.key_x('retry-voter'))), 'recheck hints private');
+end $$;

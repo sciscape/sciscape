@@ -73,7 +73,7 @@ interface ReusableClaim {
   checked_at: string;
 }
 
-async function qualifyingClaims(deps: Deps, x: string, hint?: Account): Promise<string[]> {
+async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account): Promise<string[]> {
   const reusable = await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)]) ?? [];
   const ids = new Set<string>();
   const accounts = new Map<string, Account>();
@@ -86,10 +86,22 @@ async function qualifyingClaims(deps: Deps, x: string, hint?: Account): Promise<
       fresh.add(k);
     } else accounts.set(k, c.account);
   }
-  if (hint) accounts.set(accountKey(hint), hint);
+  const retained = await deps.db.call<Account[]>("vote_account_hints", [sqlArg.text(publicationId), sqlArg.text(x)]) ??
+    [];
+  // Recheck this opinion's retained accounts, including invalidated/expired claims.
+  // The explicit discovery hint gets first priority within the fetch budget.
+  const rechecks = new Map<string, Account>();
+  for (const account of [...(hint ? [hint] : []), ...retained]) {
+    if (isQualifyingAccount(account)) {
+      const k = accountKey(account);
+      rechecks.set(k, account);
+      fresh.delete(k);
+    }
+  }
+  for (const [k, account] of accounts) if (!rechecks.has(k)) rechecks.set(k, account);
   // A bounded budget, with a single optional discovery hint like publication submission.
   const signal = AbortSignal.timeout(120_000);
-  for (const [k, account] of [...accounts].filter(([k]) => !fresh.has(k)).slice(0, 16)) {
+  for (const [k, account] of [...rechecks].filter(([k]) => !fresh.has(k)).slice(0, 16)) {
     const result = await checkClaim(account, x, deps, signal);
     if (result.kind === "verified") {
       const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>("record_account_claim", [
@@ -131,7 +143,7 @@ export async function handleVote(req: Request, deps: Deps): Promise<Response> {
   }
   await checkBlocks(deps, { id: vote.publicationId, keyX: vote.keyX, ...(hint ? { account: hint } : {}) });
   // Withdrawals need no renewed affiliation; they cannot introduce a new voter.
-  const claims = vote.value === 0 ? [] : await qualifyingClaims(deps, vote.keyX, hint);
+  const claims = vote.value === 0 ? [] : await qualifyingClaims(deps, vote.keyX, vote.publicationId, hint);
   const r = await deps.db.call<{ ok: boolean; http_status: number; id: string; revision: number; created: boolean }>(
     "record_vote",
     [

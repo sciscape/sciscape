@@ -39,6 +39,18 @@ create trigger vote_events_immutable before update or delete on sciscape_private
 create trigger vote_claims_immutable before update or delete on sciscape_private.vote_claims
   for each row execute function sciscape_private.vote_event_immutable();
 
+-- Hosted accounts retained by the current opinion remain discoverable after expiry/invalidation.
+create function sciscape_private.vote_account_hints(p_publication_id text, p_key_x text)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('type', 'domain', 'id', a.account_id) order by a.account_id), '[]'::jsonb)
+    from (select distinct c.account_id
+            from sciscape_private.current_votes v
+            join sciscape_private.vote_claims vc on vc.vote_id = v.vote_id
+            join sciscape_private.account_claims c on c.id = vc.claim_id
+           where v.publication_id = p_publication_id and v.key_x = p_key_x
+             and c.key_x = p_key_x and c.account_type = 'domain') a
+$$;
+
 -- The edge verifies exact JSON bytes, signature and PSL qualification before this boundary.
 create function sciscape_private.record_vote(
   p_record bytea, p_signature bytea, p_claim_ids bigint[], p_requester_ip inet default null
@@ -76,10 +88,7 @@ begin
   select e.* into v_current from sciscape_private.current_votes c
     join sciscape_private.vote_events e on e.id = c.vote_id
     where c.publication_id = v_pub and c.key_x = v_x;
-  if v_current.id = v_id then
-    return jsonb_build_object('ok', true, 'http_status', 200, 'id', v_id, 'revision', v_revision, 'created', false);
-  end if;
-  if v_revision <= v_current.revision then
+  if v_current.id is distinct from v_id and v_revision <= v_current.revision then
     return sciscape_private.api_error(409, 'vote_conflict', 'Revision must exceed the current vote revision', false);
   end if;
   if v_value = 0 and v_current.id is null then
@@ -89,9 +98,15 @@ begin
     select array_agg(c.id) into v_claims from sciscape_private.account_claims c
       where c.id = any(p_claim_ids) and c.key_x = v_x and c.account_type = 'domain'
         and c.expires_at > clock_timestamp() and c.invalidated_at is null;
-    if v_claims is null then
+    if v_claims is null and v_current.id is distinct from v_id then
       return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying domain claim is required', false);
     end if;
+  end if;
+  if v_current.id = v_id then
+    -- Exact retries can add freshly verified policy evidence without changing the signed opinion.
+    insert into sciscape_private.vote_claims(vote_id, claim_id)
+      select v_id, unnest(v_claims) on conflict do nothing;
+    return jsonb_build_object('ok', true, 'http_status', 200, 'id', v_id, 'revision', v_revision, 'created', false);
   end if;
   insert into sciscape_private.vote_events(id, publication_id, key_x, revision, value, record, signature)
     values (v_id, v_pub, v_x, v_revision, v_value, p_record, p_signature);
@@ -291,6 +306,7 @@ as $$
     'latest_revocation_at', (select max(r.verified_at) from sciscape_private.revocations r),
     'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c),
     'vote_event_count', (select count(*) from sciscape_private.vote_events),
+    'vote_claim_count', (select count(*) from sciscape_private.vote_claims),
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
 $$;
@@ -321,3 +337,6 @@ create policy operator_read on sciscape_private.vote_claims for select to scisca
 
 alter table sciscape_private.current_votes enable row level security;
 create policy operator_read on sciscape_private.current_votes for select to sciscape_operator using (true);
+
+revoke all on function sciscape_private.vote_account_hints(text, text) from public, anon, authenticated;
+grant execute on function sciscape_private.vote_account_hints(text, text) to service_role;

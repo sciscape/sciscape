@@ -56,6 +56,7 @@ grant execute on function
   sciscape_private.timestamp_file(text),
   sciscape_private.record_report(text, text, text, text),
   sciscape_private.record_vote(bytea, bytea, bigint[], inet),
+  sciscape_private.vote_account_hints(text, text),
   sciscape_private.enqueue_job(text, text, jsonb, boolean, timestamptz),
   sciscape_private.claim_jobs(text, integer, integer),
   sciscape_private.complete_job(bigint, uuid, jsonb),
