@@ -4,8 +4,8 @@ Usage: python3 ops/landscape/import.py <publication ID> <slug> [--archive URL ..
 
 Downloads the exact publication with `sci pull` (complete bundle verification), verifies it again, checks that
 files/issue.ts only imports types from the Landscape interface, and copies:
-  manifest.json, manifest.json.sig, sci.json, README.md, LICENSE, files/*.ts  ->  web/src/landscape/issues/<slug>/
-  every other files/* asset                                                 ->  web/public/landscape/<slug>/files/
+  manifest.json, manifest.json.sig, sci.json, README.md, LICENSE, TS source  ->  web/src/landscape/issues/<slug>/
+  every other files/* asset (including subdirectories)                     ->  web/public/landscape/<slug>/files/
 Then add or update the registry entry in web/src/landscape/registry.ts and review the imported code in a PR.
 The web tests re-check the manifest digest, signature and every copied file offline. Never edit the copies.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT_FILES = ["manifest.json", "manifest.json.sig", "sci.json", "README.md", "LICENSE"]
-ALLOWED_IMPORT = re.compile(r"^import type \{[^}]*\} from '\.\./\.\./\.\./interface\.ts';$")
+SOURCE_SUFFIXES = {".ts", ".tsx", ".mts", ".cts"}
 
 parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 parser.add_argument("id", help="publication ID: <64 hex>, sha256:<hex> or sci:sha256:<hex>")
@@ -47,10 +47,8 @@ with tempfile.TemporaryDirectory() as tmp:
     issue = out / "files" / "issue.ts"
     if not issue.is_file():
         sys.exit("the publication has no files/issue.ts")
-    imports = [line for line in issue.read_text("utf-8").splitlines() if re.match(r"\s*(import|export .* from)\b", line)]
-    bad = [line for line in imports if not ALLOWED_IMPORT.match(line.strip())]
-    if bad or re.search(r"\bimport\s*\(|\brequire\s*\(", issue.read_text("utf-8")):
-        sys.exit(f"files/issue.ts may only `import type {{...}} from '../../../interface.ts'`; found: {bad[:3]}")
+    # Use the site's pinned TypeScript parser; never import/evaluate the downloaded module.
+    subprocess.run(["node", str(ROOT / "web/scripts/check-landscape-module.mjs"), str(issue)], check=True)
 
     source = ROOT / "web/src/landscape/issues" / args.slug
     public = ROOT / "web/public/landscape" / args.slug
@@ -65,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in manifest["files"]:
         if not path.startswith("files/"):
             continue
-        target = (source if path.endswith(".ts") else public) / path
+        target = (source if Path(path).suffix.lower() in SOURCE_SUFFIXES else public) / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(out / path, target)
 

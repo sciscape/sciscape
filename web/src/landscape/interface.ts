@@ -70,6 +70,6 @@ export interface LandscapeContext {
 export interface LandscapeIssueModule {
   metadata: LandscapeMetadata;
   renderIssue(context: LandscapeContext): SafeHtml;
-  /** Optional: the issue as Markdown, used to write the publication's README.md from the same content. */
+  /** Optional: generate README.md from the issue content. Otherwise pass --readme to the draft tool. */
   markdown?(options: { siteUrl: string }): string;
 }

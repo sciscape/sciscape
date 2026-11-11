@@ -53,6 +53,31 @@ describe('Landscape registry', () => {
     expect(() => issueAsset(entry, '../secret')).toThrow();
     expect(() => issueAsset(entry, 'manifest.json')).toThrow();
   });
+
+  it('supports nested assets without allowing traversal, URL escapes or TypeScript source', () => {
+    const entry = ISSUES[0];
+    if (!entry) throw new Error('no issue');
+    expect(issueAsset(entry, 'files/figures/detail/chart.svg')).toBe(`/landscape/${entry.slug}/files/figures/detail/chart.svg`);
+    for (const path of [
+      'files/../secret',
+      'files/figures/../../secret',
+      'files/./chart.svg',
+      'files//chart.svg',
+      'files/figures/',
+      'files/%2e%2e/secret',
+      'files/figures\\chart.svg',
+      '/files/chart.svg',
+      'files/chart.svg?download=1',
+      'files/chart.svg#fragment',
+      'files/nested/issue.ts',
+      'files/nested/issue.TS',
+      'files/nested/issue.tsx',
+      'files/nested/issue.mts',
+      'files/nested/issue.cts',
+    ]) {
+      expect(() => issueAsset(entry, path), path).toThrow();
+    }
+  });
 });
 
 for (const entry of ISSUES) {

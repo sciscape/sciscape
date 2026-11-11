@@ -11,12 +11,16 @@ own layout and figures; there is no shared content schema.
 sidebar card, and filterable sections) and `renderIssue(context)`, and optionally `markdown({ siteUrl })` for the
 README and `citedPublications()` for `sci.json`. The interface is `web/src/landscape/interface.ts`.
 
-- Imports: only `import type { ... } from '../../../interface.ts';`. Nothing else, no dynamic `import()` or `require`.
+- Imports: only types from `../../../interface.ts` (multiline imports are supported). The importer uses the pinned
+  TypeScript parser in `web/node_modules`; run `cd web && npm ci` first. Runtime imports, re-exports, dynamic `import()`
+  and `require` are rejected without evaluating the source. This dependency check does not replace code review.
 - Everything dynamic comes from the context: `publicationId` (a bundle cannot contain its own ID), `authorName`
   (reviewed credit from the registry, never inferred from a key), `assetUrl(path)`, `issueUrl(section)`, `section`
   (`?field=`), `html` (escaping template tag: every dynamic value goes through it), `markdown`, and `figure`
   (shared bars/units/stat helper).
-- Assets are bundle paths under `files/`; Sciscape serves them from `/landscape/<slug>/files/`. `.ts` files are never served.
+- Assets are bundle paths under `files/`, including subdirectories such as `files/figures/chart.svg`; Sciscape serves
+  them from `/landscape/<slug>/files/`. Path components use letters, digits, `.`, `_` and `-`, and cannot be `.` or `..`.
+  TypeScript source (`.ts`, `.tsx`, `.mts`, `.cts`, case-insensitive) is kept out of public assets.
 - Styling: reuse the `landscape-*` classes in `web/src/client/style.css`; the page CSP forbids inline styles, so size
   figures with SVG attributes. Add any new classes in the same PR as the import.
 - Coverage: each issue covers every publication admitted since the previous issue (`covers.from` = previous
@@ -32,12 +36,15 @@ README and `citedPublications()` for `sci.json`. The interface is `web/src/lands
 4. Art: `python3 ops/landscape/banner.py <assets>/banner.svg` and `--portrait <assets>/card.svg`; a `cover.png` for the
    catalog preview. PDF: `python3 ops/landscape/print_pdf.py <preview>/landscape/<slug> <assets>/issue.pdf`, which
    rewrites site links to https://sciscape.io and rejects any local link.
-5. Draft and publish: `npx tsx ops/landscape/draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>]`, then
+5. Draft and publish: `npx tsx ops/landscape/draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>] [--readme <README.md>]`, then
    `sci license`, `sci check`, `sci sign --output campaign`, `sci publish campaign --to <archive>`, and
    `sci submit campaign --to https://sciscape.io --archive <archive> --account domain <domain>`.
+   `markdown()` is optional: pass `--readme` when supplying the issue text yourself. An explicit README takes precedence;
+   if neither is available, the tool stops before writing output. Assets are copied recursively with their directory
+   structure intact; keep source files outside the assets directory so they cannot overwrite `files/issue.ts`.
 6. Import the exact publication: `python3 ops/landscape/import.py <id> <slug> --archive <archive>`. It downloads and
    verifies the bundle (`sci pull`, `sci verify`), checks the module's imports without executing it, and copies the
-   verified files: metadata and `files/*.ts` to `web/src/landscape/issues/<slug>/`, assets to `web/public/landscape/<slug>/files/`.
+   verified files: metadata and TypeScript source to `web/src/landscape/issues/<slug>/`, assets to `web/public/landscape/<slug>/files/`.
    Never edit the copies (Biome skips them so formatting cannot change their bytes).
 7. Pin the registry entry (`slug`, `publicationId`, reviewed `authorName`, module import) in
    `web/src/landscape/registry.ts`, run `cd web && npm run check`, and open a PR. Tests re-check offline that the

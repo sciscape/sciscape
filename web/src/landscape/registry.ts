@@ -27,7 +27,15 @@ export const ISSUES: readonly LandscapeEntry[] = [
 
 /** Site URL of a verified bundle file. Only `files/...` paths are served, from web/public/landscape/<slug>/. */
 export function issueAsset(entry: LandscapeEntry, path: string): string {
-  if (!/^files\/[A-Za-z0-9._-]+$/.test(path) || path.endsWith('.ts')) throw new Error(`not a servable issue asset: ${path}`);
+  const parts = path.split('/');
+  if (
+    parts.length < 2 ||
+    parts[0] !== 'files' ||
+    parts.slice(1).some((part) => !/^[A-Za-z0-9._-]+$/.test(part) || part === '.' || part === '..') ||
+    /\.(?:[cm]?ts|tsx)$/i.test(path)
+  ) {
+    throw new Error(`not a servable issue asset: ${path}`);
+  }
   return `/landscape/${entry.slug}/${path}`;
 }
 
