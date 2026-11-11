@@ -34,6 +34,7 @@ it('vote pages escape reasons, show signed records and paginate by key', async (
       review: `sci:sha256:${ID_B}`,
       revoked: false,
       eligible_domains: ['reviewer.example'],
+      publisher_names: [{ account: { type: 'domain', id: 'reviewer.example' }, name: 'Reviewer <Name>' }],
     })),
   });
   const response = await h.call(`/p/${ID_A}`);
@@ -41,6 +42,10 @@ it('vote pages escape reasons, show signed records and paginate by key', async (
   const body = await response.text();
   expect(body).toContain('id="votes"');
   expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  expect(body).toContain('Reviewer &lt;Name&gt;');
+  expect(body).toContain('class="citation vote-row"');
+  expect(body).not.toContain('Eligible domains:');
+  expect(body).toContain(`href="/p/${ID_B}" rel="nofollow"`);
   expect(body).not.toContain('<script>alert(1)</script>');
   expect(body).toContain(`?votes_after=${KEY_X}#votes`);
   expect(body).toContain(`/api/catalog/votes?id=eq.${ID_B}`);

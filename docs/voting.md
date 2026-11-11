@@ -121,7 +121,10 @@ operators must account for that broader effect.
 returns current votes, including withdrawals and revoked-key opinions. Add
 `key_x=gt.<last-key>` for the next page. Each row exposes `id`, `publication_id`,
 `key_x`, `revision`, `value`, `accepted_at`, `reason`, `review`, `revoked`,
-`eligible_domains`, `record_base64`, and `signature_base64`. Decode the original
+`eligible_domains`, `publisher_names`, `record_base64`, and `signature_base64`.
+Names come from the latest checked, noninvalidated claim retained for each
+eligible domain of that vote; they are display labels, not identity identifiers.
+Decode the original
 bytes to verify; do not serialize the parsed JSON again. Eligible domains do
 not necessarily add a point: other keys in that domain may cancel the vote.
 

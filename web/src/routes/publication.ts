@@ -235,7 +235,7 @@ async function renderCatalogPage(
     ]),
     sb.catalog('votes', [
       ['publication_id', `eq.${id}`],
-      ['select', 'id,key_x,value,revision,reason,review,revoked,eligible_domains'],
+      ['select', 'id,key_x,value,revision,reason,review,revoked,eligible_domains,publisher_names'],
       ['order', 'key_x.asc'],
       ['limit', '21'],
       ...(votesAfter ? [['key_x', `gt.${votesAfter}`] as [string, string]] : []),
@@ -462,19 +462,32 @@ async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps)
 function renderVotes(id: string, votes: Record<string, unknown>[]): SafeHtml {
   const visible = votes.slice(0, 20);
   const last = visible.at(-1);
-  return html`<section class="citations-section" id="votes"><h2>Votes</h2>
-<p class="small">Signed opinions, grouped by domain for scoring. Each domain contributes at most one upvote or downvote; opposing keys cancel. <a href="/api/docs#voting">Cast or update a vote</a>.</p>
+  return html`<section class="citations-section" id="votes"><div class="section-heading"><h2>Votes</h2><a class="small" href="/api/docs#voting">Add vote</a></div>
 ${
   visible.length
-    ? html`<ol class="vote-list">${visible.map((v) => {
+    ? html`<ol class="citation-list vote-list">${visible.map((v) => {
         const x = typeof v.key_x === 'string' ? v.key_x : '';
         const domains = asStrings(v.eligible_domains);
+        const names = Array.isArray(v.publisher_names) ? v.publisher_names : [];
+        const named = names.find(
+          (n) =>
+            n &&
+            n.account?.type === 'domain' &&
+            domains.includes(n.account.id) &&
+            typeof n.name === 'string' &&
+            n.name.length > 0 &&
+            [...n.name].length <= 80,
+        );
+        const reviewer = named
+          ? html`<a href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}"><bdi>${named.name}</bdi></a>`
+          : signerLink(x);
         const review = typeof v.review === 'string' && /^sci:sha256:[0-9a-f]{64}$/.test(v.review) ? v.review : null;
-        return html`<li><div>${signerLink(x)} <strong>${v.value === 1 ? '↑ Upvote' : v.value === -1 ? '↓ Downvote' : 'Withdrawn'}</strong> <span class="small">Revision ${Number(v.revision) || 0}</span></div>
-<p class="small">${v.revoked === true ? 'Key revoked · excluded from score' : domains.length ? html`Eligible domains: <bdi>${domains.join(', ')}</bdi>` : 'Excluded from score'}</p>
-${typeof v.reason === 'string' ? html`<p class="vote-reason" dir="auto">${v.reason}</p>` : ''}
-${review ? html`<p class="small"><a href="/p/${review.slice(11)}" rel="nofollow">Referenced review publication</a> · Authorship and contents are verified separately.</p>` : ''}
-<a class="small" href="/api/catalog/votes?id=eq.${String(v.id)}">Signed record</a></li>`;
+        const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/gu, ' ').trim() : '';
+        const excerpt = truncate(reason, 160);
+        const label = v.value === 1 ? 'Upvote' : v.value === -1 ? 'Downvote' : 'Withdrawn';
+        const tone = v.value === 1 ? 'positive' : v.value === -1 ? 'negative' : 'neutral';
+        const status = v.revoked === true ? 'revoked' : v.value !== 0 && !domains.length ? 'not counted' : '';
+        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${domains.length ? html` <span class="vote-domains">(<bdi>${domains.join(', ')}</bdi>)</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
       })}</ol>`
     : html`<p class="small">No votes to show.</p>`
 }

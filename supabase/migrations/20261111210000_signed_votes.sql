@@ -139,7 +139,17 @@ select v.id, v.publication_id, v.key_x, v.revision, v.value, v.accepted_at, v.re
        replace(encode(v.record, 'base64'), E'\n', '') as record_base64,
        replace(encode(v.signature, 'base64'), E'\n', '') as signature_base64,
        coalesce((select jsonb_agg(d.domain order by d.domain)
-         from sciscape_private.eligible_vote_domains d where d.vote_id = v.id), '[]'::jsonb) as eligible_domains
+         from sciscape_private.eligible_vote_domains d where d.vote_id = v.id), '[]'::jsonb) as eligible_domains,
+       coalesce((select jsonb_agg(jsonb_build_object('account', jsonb_build_object('type', 'domain', 'id', n.account_id),
+                                                     'name', n.record ->> 'name') order by n.account_id)
+                   from (select distinct on (c.account_id) c.account_id, convert_from(c.claim, 'UTF8')::jsonb as record
+                           from sciscape_private.vote_claims vc
+                           join sciscape_private.account_claims c on c.id = vc.claim_id
+                          where vc.vote_id = v.id and c.invalidated_at is null
+                            and exists (select 1 from sciscape_private.eligible_vote_domains d
+                                         where d.vote_id = v.id and d.domain = c.account_id)
+                          order by c.account_id, c.checked_at desc, c.id desc) n
+                  where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names
   from sciscape_private.visible_votes v;
 
 create view sciscape_catalog_v1.domain_votes with (security_barrier = true) as

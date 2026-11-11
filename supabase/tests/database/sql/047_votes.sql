@@ -58,3 +58,20 @@ end $$;
 set role anon;
 select id, record_base64, signature_base64, reason, review, eligible_domains from sciscape_catalog_v1.votes;
 reset role;
+
+-- Names are display metadata from this vote's eligible, retained claims only.
+do $$
+declare
+  p t.pub := t.admit('named-vote-paper', 'named-vote-author');
+  r jsonb := sciscape_private.record_account_claim(convert_to((convert_from(
+    t.claim('named-voter', 'domain', 'named-reviewer.example'), 'UTF8')::jsonb
+    || jsonb_build_object('name', 'Reviewer Name'))::text, 'UTF8'), t.sig('named-voter'));
+  c bigint := (r ->> 'claim_id')::bigint;
+begin
+  perform t.vote(p.id, 'named-voter', 1, 1, array[c]);
+  perform t.eq((select publisher_names #>> '{0,name}' from sciscape_catalog_v1.votes where publication_id = p.id),
+    'Reviewer Name', 'retained eligible claim supplies display name');
+  perform sciscape_private.record_account_check_failure(t.key_x('named-voter'), 'domain', 'named-reviewer.example');
+  perform t.eq((select publisher_names from sciscape_catalog_v1.votes where publication_id = p.id),
+    '[]'::jsonb, 'invalidated claim cannot supply reviewer name');
+end $$;
