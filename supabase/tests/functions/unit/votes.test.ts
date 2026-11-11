@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { publicJwkFromSeed, signEd25519 } from "../../../functions/_shared/sci.ts";
-import { verifyVote } from "../../../functions/submit-vote/handler.ts";
+import { verifyVote, voteRecheckBucket } from "../../../functions/submit-vote/handler.ts";
 import { seedFrom } from "../helpers/fixtures.ts";
 
 const seed = seedFrom("vote parser");
@@ -42,4 +42,15 @@ Deno.test("vote signature binds target, value, revision, reason and review; no d
   const sig = signEd25519(seed, bytes);
   assertThrows(() => verifyVote(new TextEncoder().encode(JSON.stringify({ ...base, value: -1 })), sig));
   assertThrows(() => verifyVote(bytes, sig.slice(1)));
+});
+
+Deno.test("vote recheck buckets fit the database limit for maximum-length domain identifiers", () => {
+  const domain = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.com`;
+  assertEquals(domain.length, 253);
+  const account = { type: "domain", id: domain };
+  const bucket = voteRecheckBucket(base.public_key.x, account);
+  assertEquals(bucket.length <= 200, true);
+  assertEquals(bucket, voteRecheckBucket(base.public_key.x, account));
+  assertEquals(bucket === voteRecheckBucket(base.public_key.x, { ...account, id: `z${domain.slice(1)}` }), false);
+  assertEquals(bucket === voteRecheckBucket(publicJwkFromSeed(seedFrom("other voter")).x, account), false);
 });

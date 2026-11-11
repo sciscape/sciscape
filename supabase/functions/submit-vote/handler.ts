@@ -74,6 +74,11 @@ interface ReusableClaim {
   checked_at: string;
 }
 
+/** Fixed-size rate bucket regardless of account identifier length. */
+export function voteRecheckBucket(x: string, account: Account): string {
+  return `vote-recheck:${x}:${sha256Hex(new TextEncoder().encode(accountKey(account)))}`;
+}
+
 async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account): Promise<string[]> {
   const reusable = await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)]) ?? [];
   const ids = new Set<string>();
@@ -106,7 +111,7 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     if (!hint || k !== accountKey(hint)) {
       // Public signed bytes are replayable: bound background fetches across all IPs/papers.
       const permit = await deps.db.call<{ allowed: boolean }>("rate_limit_take", [
-        sqlArg.text(`vote-recheck:${x}:${k}`),
+        sqlArg.text(voteRecheckBucket(x, account)),
         sqlArg.integer(RECHECK_BACKOFF_MS),
       ]);
       if (!permit?.allowed) continue;
