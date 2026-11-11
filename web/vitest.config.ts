@@ -27,7 +27,7 @@ export default defineConfig({
     alias: { '@sci/core': sciBundle },
   },
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,mjs}'],
     environment: 'node',
     testTimeout: 20_000,
   },

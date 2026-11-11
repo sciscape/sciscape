@@ -12,6 +12,7 @@ ops/
 ├── backup/backup.sh     # pg_dump of sciscape_private
 ├── backup/checkpoint.sh # optional CSV checkpoint, optional R2 upload
 ├── restore/restore.sh   # restore a dump or checkpoint into a fresh database
+├── landscape/           # tools for making Landscape journal issues (README.md)
 └── tests/run.sh         # round trip and guard tests on a throwaway cluster
 ```
 

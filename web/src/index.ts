@@ -28,6 +28,7 @@ import {
 } from './routes/api.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
+import { landscapeRoute } from './routes/landscape.ts';
 import { publicationRoute } from './routes/publication.ts';
 import { readerRoute } from './routes/reader.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
@@ -120,6 +121,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path.startsWith('/p/')) {
     const segment = path.slice(3);
     return htmlMethodCheck(request) ?? publicationRoute(url, segment, config(), deps, ctx);
+  }
+  const landscape = /^\/landscape(?:\/([a-z0-9-]+))?\/?$/.exec(path);
+  if (landscape) {
+    const response = htmlMethodCheck(request) ?? landscapeRoute(url, landscape[1] ?? '', publicOrigin(env), assetVersionOf(env));
+    if (response) return response;
   }
   if (path === '/reader') {
     return htmlMethodCheck(request) ?? readerRoute(url, config, assetVersionOf(env), deps);

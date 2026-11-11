@@ -6,10 +6,13 @@
       "src/**/*.ts",
       "tests/**/*.ts",
       "scripts/**/*.mjs",
+      "landscape.mjs",
       "tests/**/*.mjs",
       "vitest.config.ts",
       "!src/vendor",
-      "!src/client/vendor"
+      "!src/client/vendor",
+      "!src/landscape/issues",
+      "!src/landscape/generated.ts"
     ]
   },
   "formatter": {

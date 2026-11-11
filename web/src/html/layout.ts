@@ -1,5 +1,6 @@
 /** Page shell shared by every HTML route. */
 import { html, type SafeHtml } from './html.ts';
+import { landscapeCard } from './landscape.ts';
 
 export const SCI_REPO = 'https://github.com/azaho/sci';
 export const PROTOCOL_URL = '/api/protocol';
@@ -10,7 +11,7 @@ export interface PageOptions {
   description?: string;
   canonical?: string;
   noindex?: boolean;
-  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs';
+  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape';
   /** Header text after the brand (HTML), e.g. totals on the home page. */
   heading?: SafeHtml;
   head?: SafeHtml;
@@ -80,7 +81,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
 
 /** Compact catalog sidebar; publishing setup lives in the agent guide. */
 export function catalogSidebar(): SafeHtml {
-  return html`<aside class="about-sidebar">${catalogIntroduction()}</aside>`;
+  return html`<aside class="about-sidebar">${catalogIntroduction()}${landscapeCard()}</aside>`;
 }
 
 /** Minimal message page (errors, gone, unavailable). */

@@ -331,6 +331,16 @@ Sort descending, with admission time and ID as tie-breakers. Show the selected p
 
 Provide a "Load more" control backed by a crawlable next-page link. `cursor` contains the last sort values, active filters, and sort mode. Reject invalid or mismatched cursors. Preserve filters and sort mode in shareable URLs. Only unfiltered newest-first pagination enters search indexing; other catalog pages send `noindex`.
 
+### `GET /landscape` and `GET /landscape/{slug}`
+
+Landscape is Sciscape's human-readable journal. Each issue is a signed SCI publication containing its own TypeScript rendering module (`files/issue.ts`) implementing `web/src/landscape/interface.ts`. The only committed per-issue configuration is an entry in `web/landscape.mjs`: a publication ID and `slugs` (canonical YYYY-MM-DD first, optional redirect aliases after it), newest first. `web/scripts/prepare-landscape.mjs` downloads and fully verifies the pinned bundle, or re-verifies a cached ZIP, without executing its code. It generates ignored source/metadata under `web/src/landscape/issues/<slug>/`, assets under `web/public/landscape/<slug>/files/`, and module imports in `web/src/landscape/generated.ts`. Publisher names are resolved at build time from the catalog's account associations after matching its publication ID and signing key to the bundle, falling back to an account identifier or shortened key. Builds refresh this display information; explicit offline development uses a cached snapshot. CI and deployment prepare these inputs before compilation. A registry change authorizes compilation only after human review of the pinned source; the import checker is not a sandbox. No additional SQL table is needed. Tests recheck signatures and all copied bytes, dependencies, and the generation pipeline.
+
+Sciscape owns the shell, navigation, security headers, canonical URL, routing, and asset serving (`files/` only; source is never served). The module renders the issue body from a context of publication ID, author credit, asset and issue URL helpers, the requested `?field=` section, the escaping `html` tag, the Markdown renderer, and the shared figure helper. `/landscape` shows the newest issue; `/landscape/{slug}` shows that issue; aliases redirect to its canonical slug; unknown slugs return the normal 404 page. Filtered views keep the issue's canonical URL and send `noindex`. Pages need no database or browser JavaScript, support `GET` and `HEAD`, and are cached for five minutes.
+
+Each issue covers every publication admitted since the previous issue (`metadata.covers`); tests check that windows chain. The bundled PDF is printed from the page with site links rewritten to https://sciscape.io; tests reject any PDF link that is not public https. Corrections are new publications that cite the original with `supersedes`; the registry selects the correction.
+
+The catalog sidebar previews the newest issue from its module metadata: portrait cover art and title linking to the page, its sections, and the PDF. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
+
 ## Revocations and timestamps
 
 ### `POST /api/submit/key_revocation`
