@@ -1,6 +1,6 @@
 /** Server-rendered Landscape Markdown (guest essays) bundled with the Worker; no browser scripts or upstream requests. */
 import markdownit from '../client/vendor/markdown-it-15.0.3.mjs';
-import { ISSUES, issueAsset, issuePath } from '../landscape/registry.ts';
+import { ISSUES, issueAsset } from '../landscape/registry.ts';
 import { html, SafeHtml } from './html.ts';
 
 // Essays are plain Markdown: raw HTML is shown as text and images are not loaded.
@@ -46,8 +46,5 @@ export function landscapeCard(): SafeHtml {
 <img src="${issueAsset(entry, metadata.card)}" alt="" width="360" height="480">
 <span class="landscape-card-cover-text"><span class="landscape-card-kicker">${metadata.title}</span><span class="landscape-card-name" id="landscape-card-title">Landscape</span></span>
 </a>
-<p class="landscape-card-dek">${metadata.description}</p>
-<p class="landscape-card-fields">${metadata.sections.map((section, index) => html`${index ? ' · ' : ''}<a href="${issuePath(entry, section.key)}#papers">${section.label}</a>`)}</p>
-<p class="landscape-card-actions"><a href="/landscape">Read the issue</a> <a href="${issueAsset(entry, metadata.pdf)}" download>PDF</a></p>
 </section>`;
 }
