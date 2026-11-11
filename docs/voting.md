@@ -81,8 +81,8 @@ or withdrawal without an existing vote; 429 rate limit; 503 transient failure.
 For every current nonzero vote, retain the qualifying claim IDs verified at
 acceptance. Later discovery of another domain does not retrospectively multiply
 that event: the key must issue a new revision to include new evidence.
-Use `sci vote ID --up --refresh --account domain NAME` (with the same optional
-reason/review) to refresh an unchanged opinion after a domain association changes.
+Use `sci vote ID --up --refresh --account domain NAME` (omitted reason/review flags
+preserve their current values) to refresh an unchanged opinion after a domain association changes.
 An exact retry confirms storage of that event, not current scoring eligibility.
 
 1. Exclude revoked keys and moderated keys/targets. Exclude an invalidated
