@@ -27,7 +27,7 @@ import {
   LINK_ICON,
   QUOTE_ICON,
   signerLink,
-  voteCounts,
+  voteScore,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { catalogIntroduction, messagePage, page, publishingSidebar } from '../html/layout.ts';
@@ -233,7 +233,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
       : null;
   return html`<article class="pub" data-id="${id}">
-<div class="pub-heading">${voteCounts(id, row.upvotes, row.downvotes)}<a class="title" href="${publicationPath(id)}">${title}</a><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span></div>
+<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="publication-metrics"><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
 <div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by Sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">

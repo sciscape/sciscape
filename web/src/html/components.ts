@@ -146,9 +146,14 @@ export const LINK_ICON = html`<svg class="copy-link-icon" viewBox="0 0 24 24" ar
 
 export const CHECK_ICON = html`<svg class="copy-check-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>`;
 
-/** Counts are domain contributions, with the full signed opinions on the paper page. */
-export function voteCounts(id: string, up: unknown, down: unknown): SafeHtml {
+export const VOTE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20V4m-4 4 4-4 4 4M17 4v16m-4-4 4 4 4-4"/></svg>`;
+
+/** Net domain contribution, with the full signed opinions on the paper page. */
+export function voteScore(id: string, up: unknown, down: unknown): SafeHtml {
   const u = Math.max(0, Number(up) || 0);
   const d = Math.max(0, Number(down) || 0);
-  return html`<a class="vote-counts" href="/p/${id}#votes" aria-label="${u} domain upvotes, ${d} domain downvotes. View votes" title="Domain upvotes and downvotes"><span>↑ ${u.toLocaleString('en-US')}</span><span>↓ ${d.toLocaleString('en-US')}</span></a>`;
+  const score = u - d;
+  const formatted = score.toLocaleString('en-US', { signDisplay: 'exceptZero' });
+  const tone = score > 0 ? 'positive' : score < 0 ? 'negative' : 'neutral';
+  return html`<a class="citation-count vote-score ${tone}" href="/p/${id}#votes" aria-label="Net score ${formatted}: ${u} domain upvotes, ${d} domain downvotes. View votes" title="${u} domain upvotes, ${d} domain downvotes"><span aria-hidden="true">${VOTE_ICON}<span class="vote-value">${formatted}</span></span></a>`;
 }
