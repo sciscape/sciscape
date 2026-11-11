@@ -145,3 +145,10 @@ export const FLAG_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusa
 export const LINK_ICON = html`<svg class="copy-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
 
 export const CHECK_ICON = html`<svg class="copy-check-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>`;
+
+/** Counts are domain contributions, with the full signed opinions on the paper page. */
+export function voteCounts(id: string, up: unknown, down: unknown): SafeHtml {
+  const u = Math.max(0, Number(up) || 0);
+  const d = Math.max(0, Number(down) || 0);
+  return html`<a class="vote-counts" href="/p/${id}#votes" aria-label="${u} domain upvotes, ${d} domain downvotes. View votes" title="Domain upvotes and downvotes"><span>↑ ${u.toLocaleString('en-US')}</span><span>↓ ${d.toLocaleString('en-US')}</span></a>`;
+}

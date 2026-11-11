@@ -513,3 +513,12 @@ The catalog's `publisher_names` field uses the most recently checked current cla
 Homepage cards lead with publisher names followed by parenthesized domain accounts, without a `domain:` prefix. Names retain the signer-key filter link; unnamed accounts show a shortened signer key followed by their account identifier, and records without account associations fall back to a shortened signer key. The earliest retained trusted timestamp (`proven_at`) follows the association list as “by [time]”; omit the time and its separator when no proof is retained. Its tooltip describes existence by that time, not an exact creation date. Catalog sorting and pagination continue to use admission time (`accepted_at`). New retained proofs invalidate cached pages. Historical verification and revocation indicators remain available. A compact, muted-red flag/report action follows the timestamp (or the publisher when no proof date exists) and opens the existing report dialog. A middle dot separates the timestamp from the actions. A neutral link icon copies a publication URL with the first 12 digest characters. On success, it crossfades to a muted-green checkmark for two seconds, then returns to the link icon without shifting the layout; a screen-reader announcement confirms the copy. Repeated copies restart the confirmation timer, and reduced-motion preferences disable the transition; the prefix resolver handles any ambiguity. In desktop rows with thumbnails, category footers align to the bottom of the row so the gap to the divider is consistent. Figure previews align to the top of the abstract and retain the same 100px minimum height before and after loading on desktop, avoiding layout shifts for short abstracts.
 
 Category links are separated by small middle dots and show human-readable labels for known arXiv and ANZSRC 2020 Fields of Research codes. The ANZSRC lookup is vendored from ABS Table 3 (24 October 2025 corrections). Exact scheme/code pairs remain in link targets and tooltips; unknown codes keep their identifiers.
+
+## Signed publication votes
+
+[Signed votes](docs/voting.md) specifies the `sciscape-vote/0.1` extension:
+key-signed opinions, revision ordering, domain admission evidence, current
+opinions, and per-domain scoring. `POST /api/submit/vote` accepts exact signed
+bytes; `/api/catalog/votes` and `/api/catalog/domain_votes` expose moderated
+read views. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
+orders by net score, admission time, and ID. Credits are a separate future change.

@@ -16,6 +16,7 @@ RECORD_TABLES=(
   citations
   revocations
   account_claims
+  vote_events vote_claims current_votes
   admission_claims
   timestamp_proofs
   block_events

@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest';
+import { catalogParams, decodeCursor, encodeCursor } from '../../src/cursor.ts';
+import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
+
+it('top-rated ordering supports negative scores and preserves citation counts', async () => {
+  const position = { id: ID_A, accepted_at: '2026-11-11T12:00:00Z', count: -3 };
+  const cursor = encodeCursor({}, 'rated', position);
+  expect(decodeCursor(cursor, {}, 'rated')).toEqual(position);
+  expect(decodeCursor(cursor, {}, 'cited')).toBeNull();
+  const query = new URLSearchParams(catalogParams({ filters: {}, sort: 'rated', after: position, cursor }));
+  expect(query.get('order')).toBe('vote_score.desc,accepted_at.desc,id.desc');
+  expect(query.get('or')).toContain('vote_score.lt.-3');
+  const h = new Harness();
+  h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { vote_score: -3, upvotes: 2, downvotes: 5, citing_publications: 7 })] });
+  const response = await h.call('/?sort=rated');
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain('Top rated');
+  expect(body).toContain('2 domain upvotes, 5 domain downvotes');
+  expect(body).toContain('7 citations');
+});
+
+it('vote pages escape reasons, show signed records and paginate by key', async () => {
+  const h = new Harness();
+  h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+  h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A)] });
+  h.sb.catalog.votes = () => ({
+    body: Array.from({ length: 21 }, () => ({
+      id: ID_B,
+      key_x: KEY_X,
+      value: -1,
+      revision: 2,
+      reason: '<script>alert(1)</script>',
+      review: `sci:sha256:${ID_B}`,
+      revoked: false,
+      eligible_domains: ['reviewer.example'],
+    })),
+  });
+  const response = await h.call(`/p/${ID_A}`);
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain('id="votes"');
+  expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  expect(body).not.toContain('<script>alert(1)</script>');
+  expect(body).toContain(`?votes_after=${KEY_X}#votes`);
+  expect(body).toContain(`/api/catalog/votes?id=eq.${ID_B}`);
+  expect((await h.call(`/p/${ID_A}?votes_after=bad`)).status).toBe(400);
+  const next = await h.call(`/p/${ID_A}?votes_after=${KEY_X}`);
+  expect(next.headers.get('X-Robots-Tag')).toBe('noindex');
+  expect(h.sb.catalogCalls('votes').at(-1)?.url.searchParams.get('key_x')).toBe(`gt.${KEY_X}`);
+});
+
+it('new votes invalidate cached totals and vote API routes use the existing gateway', async () => {
+  const h = new Harness();
+  let events = 0;
+  h.sb.rpc.cache_versions = () => ({ body: { ...DEFAULT_VERSIONS, vote_event_count: events } });
+  h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { upvotes: events })] });
+  expect((await h.call('/')).headers.get('X-Sciscape-Cache')).not.toBe('hit');
+  expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+  events++;
+  expect((await h.call('/')).headers.get('X-Sciscape-Cache')).not.toBe('hit');
+  h.sb.functions['submit-vote'] = () => ({ status: 201, body: { id: ID_B, revision: 1 } });
+  expect((await h.call('/api/submit/vote', { method: 'POST', ip: '203.0.113.5', body: 'signed multipart' })).status).toBe(201);
+  expect((await h.call('/api/submit/vote', { method: 'GET' })).status).toBe(405);
+  expect((await h.call('/api/catalog/votes')).status).toBe(200);
+  expect((await h.call('/api/catalog/domain_votes')).status).toBe(200);
+});

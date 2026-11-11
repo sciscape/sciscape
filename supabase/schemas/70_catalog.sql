@@ -49,10 +49,14 @@ select p.id,
                           order by c.account_type, c.account_id, (c.expires_at > now()) desc, c.checked_at desc, c.id desc) n
                   where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names,
        (select min(t.gen_time) from sciscape_private.timestamp_proofs t
-         where t.signature_sha256 = sha256(p.signature)) as proven_at
+         where t.signature_sha256 = sha256(p.signature)) as proven_at,
+       coalesce(vc.upvotes, 0) as upvotes,
+       coalesce(vc.downvotes, 0) as downvotes,
+       coalesce(vc.vote_score, 0) as vote_score
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
   join sciscape_private.signing_keys k on k.x = p.key_x
+  left join sciscape_private.vote_counts vc on vc.publication_id = p.id
   cross join lateral (
     select count(distinct c.source_id) as citing_publications,
            count(distinct c.source_id) filter (where s.accepted_at >= now() - interval '24 hours') as citing_publications_24h,
@@ -264,6 +268,8 @@ as $$
     'latest_admission_at', (select max(p.accepted_at) from sciscape_private.publications p),
     'latest_revocation_at', (select max(r.verified_at) from sciscape_private.revocations r),
     'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c),
+    'vote_event_count', (select count(*) from sciscape_private.vote_events),
+    'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
 $$;
 
@@ -335,3 +341,8 @@ stable
 security definer
 set search_path = ''
 as $$ select sciscape_private.cache_versions() $$;
+
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.votes
+  for each row execute function sciscape_private.catalog_read_only();
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.domain_votes
+  for each row execute function sciscape_private.catalog_read_only();

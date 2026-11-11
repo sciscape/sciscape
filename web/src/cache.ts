@@ -21,6 +21,8 @@ export async function cacheTag(sb: Supabase): Promise<string> {
     o.latest_revocation_at ?? null,
     o.latest_claim_check_at ?? null,
     o.latest_timestamp_proof_id ?? 0,
+    o.vote_event_count ?? 0,
+    o.latest_claim_invalidation_at ?? null,
   ]);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material)));
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');

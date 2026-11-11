@@ -219,3 +219,14 @@ restored with `block_events`.
 ### Proven publication time
 
 The public catalog exposes `publications.proven_at`, the minimum `timestamp_proofs.gen_time` joined on the SHA-256 of the publication signature. The retention boundary accepts only trusted, verified proofs; no client-declared or admission time is substituted. Null means no proof is retained. New proofs change `cache_versions.latest_timestamp_proof_id`. This display field does not change admission-based feed ordering. Apply migration `20261110170000_catalog_proven_time.sql` before deploying the homepage that selects this field.
+
+### Signed votes
+
+See [voting.md](voting.md) for the wire format and counting policy.
+`record_vote(bytea, bytea, bigint[], inet)` receives verified original JSON,
+its signature, qualifying claim IDs, and trusted requester IP. It locks the
+signing-key row, rechecks admission, revocation, blocks, claim ownership and
+expiry, and commits the event, evidence, and current pointer atomically.
+The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims`,
+and `current_votes` are permanent record tables included in both export formats.
+`cache_versions` adds `vote_event_count` and `latest_claim_invalidation_at`.

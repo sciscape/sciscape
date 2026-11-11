@@ -397,3 +397,12 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
 .publication[data-sci-id] .citation .target.mono{display:block}
 
 @media(min-width:761px){.publication[data-sci-id]>.reader-layout>.reader-sidebar{padding-top:21px}}
+
+/* Signed domain votes */
+.vote-counts { display: inline-flex; gap: .65rem; flex-shrink: 0; font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pub-heading .vote-counts { align-self: start; margin-top: .15rem; }
+.vote-list { list-style: none; padding: 0; }
+.vote-list li { padding: 1rem 0; border-bottom: 1px solid var(--border, #ddd); overflow-wrap: anywhere; }
+.vote-list strong { margin-inline: .5rem; }
+.vote-reason { white-space: pre-wrap; unicode-bidi: plaintext; }
+@media (max-width: 600px) { .pub-heading { flex-wrap: wrap; } .pub-heading .vote-counts { order: 2; } }
