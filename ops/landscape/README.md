@@ -20,7 +20,8 @@ navigation, security headers, canonical URL and rendering context. There is no s
 3. Run `cd web && npm ci && npm run landscape:prepare`. Review the downloaded `files/issue.ts` before approving
    the registry change: a signature proves provenance, not permission to execute code. The dependency checker
    only checks imports; it is not a sandbox. Compare the generated source with the previous pin when reviewing
-   a correction. No publication code is executed by preparation itself.
+   a correction. Preparation prints each source file's path and signed SHA-256 for review. Record in the PR
+   which publication ID's generated source was reviewed. No publication code is executed by preparation itself.
 4. Preview with `npm run dev`, validate with `npm run check`, and commit only the registry entry. Do not commit
    or edit generated issue files. Deployment automatically performs the same preparation before bundling.
 
@@ -50,6 +51,12 @@ For development without network access, first prepare online, then use `LANDSCAP
 cached catalog snapshot and re-verifies cached bundle bytes. Normal builds fail on catalog outages rather than
 silently using stale identity. To recover from a corrupt cache, remove the affected ZIP in `web/.cache/landscape/`
 and prepare online again.
+
+Operational tradeoff: a fresh CI runner needs the production catalog and an archive to be reachable, even for
+an unrelated site fix. Keep a successfully prepared checkout/cache available for recovery. During an outage,
+an operator can run the usual build/deployment command from that checkout with `LANDSCAPE_OFFLINE=1`; the
+signed bundles are still fully verified, but publisher display information is the saved snapshot. A fresh
+checkout without the cache cannot deploy offline. No automatic stale-identity fallback is enabled.
 
 The Worker renders the compiled module beneath the site shell and serves deployed assets. Visitors do not
 fetch or execute code from the publication archive, and requests do not need a catalog lookup. The publication's

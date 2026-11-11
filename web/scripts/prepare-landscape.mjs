@@ -176,4 +176,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (args.some((arg) => arg !== '--offline')) throw new Error('usage: node scripts/prepare-landscape.mjs [--offline]');
   await prepareLandscape({ offline: args.includes('--offline') || process.env.LANDSCAPE_OFFLINE === '1' });
   console.log(`Prepared ${publications.length} verified Landscape issue(s).`);
+  for (const entry of publications) {
+    const source = join(WEB, 'src/landscape/issues', entry.slugs[0]);
+    const manifest = JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8'));
+    console.log(`Review ${entry.publicationId}: ${join(source, 'files/issue.ts')} (sha256 ${manifest.files['files/issue.ts'].sha256})`);
+  }
 }
