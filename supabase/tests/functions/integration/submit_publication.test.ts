@@ -305,16 +305,16 @@ Deno.test(
     }),
 );
 
-Deno.test("claim retrieval rejects redirects for domain accounts", opts, () =>
+Deno.test("claim retrieval rejects redirects to subdomains other than www", opts, () =>
   withHarness(async (h) => {
     const bundle = await buildBundle({ title: "Redirected claim" });
     const descriptor = publishArchive(h.hosts, "archive.test", bundle);
     const c = signClaim(CORPUS_SEED, { type: "domain", id: "redirect.example" }, daysFromNow(30));
-    hostDomainClaim(h.hosts, "www.redirect.example", c);
+    hostDomainClaim(h.hosts, "claims.redirect.example", c);
     for (const suffix of [".json", ".json.sig"]) {
       h.hosts.set(`https://redirect.example/.well-known/sci/keys/${c.x}${suffix}`, {
         status: 301,
-        headers: { location: `https://www.redirect.example/.well-known/sci/keys/${c.x}${suffix}` },
+        headers: { location: `https://claims.redirect.example/.well-known/sci/keys/${c.x}${suffix}` },
       });
     }
     const r = await submit(h, {
@@ -740,3 +740,45 @@ Deno.test(
       assertEquals(await h.deps.db.call<number>("timestamp_proof_count", [sqlArg.bytea(sha256(bundle.signature))]), 1);
     }),
 );
+
+/** Serve lab.example's claim from `target` (a path on another host) via 308s from the apex. */
+function redirectedClaim(h: Harness, bundle: TestBundle, location: (path: string) => string) {
+  const descriptor = publishArchive(h.hosts, "archive.test", bundle);
+  const c = signClaim(CORPUS_SEED, { type: "domain", id: "lab.example" }, daysFromNow(30));
+  for (const suffix of [".json", ".json.sig"]) {
+    const path = `/.well-known/sci/keys/${c.x}${suffix}`;
+    h.hosts.set(`https://lab.example${path}`, { status: 308, headers: { location: location(path) } });
+  }
+  return { c, request: { id: bundle.id, descriptors: [descriptor], account: { type: "domain", id: "lab.example" } } };
+}
+
+Deno.test(
+  "a domain claim redirected from the apex to www on the same path qualifies",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const { c, request } = redirectedClaim(h, corpusMinimal(), (path) => `https://www.lab.example${path}`);
+      hostDomainClaim(h.hosts, "www.lab.example", c);
+      const r = await submit(h, request);
+      assertEquals(r.status, 201, JSON.stringify(r.body));
+      assertEquals(r.body.status, "accepted");
+    }),
+);
+
+for (
+  const [name, target, host] of [
+    ["another site", (path: string) => `https://shared.example${path}`, "shared.example"],
+    ["a lookalike host", (path: string) => `https://evillab.example${path}`, "evillab.example"],
+    ["another path in the domain", () => "https://www.lab.example/uploads/claim.json", "www.lab.example"],
+    ["plain HTTP in the domain", (path: string) => `http://www.lab.example${path}`, "www.lab.example"],
+  ] as const
+) {
+  Deno.test(`a domain claim redirected to ${name} does not qualify`, opts, () =>
+    withHarness(async (h) => {
+      const { c, request } = redirectedClaim(h, corpusMinimal(), target);
+      hostDomainClaim(h.hosts, host, c);
+      h.hosts.set("https://www.lab.example/uploads/claim.json", c.claim);
+      const r = await submit(h, request);
+      assertEquals(r.body.reason, "no_qualifying_association", JSON.stringify(r.body));
+    }));
+}

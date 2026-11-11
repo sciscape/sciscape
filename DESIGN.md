@@ -62,7 +62,7 @@ Publish operational quotas, source restrictions, proof limits, and timestamp tru
 
 An association must pass [SCI protocol §6.6](https://github.com/azaho/sci/blob/main/protocol/README.md#66-key-association-checks) and meet an eligibility rule below:
 
-- **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. Reject redirects during claim retrieval.
+- **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. During claim retrieval, follow a redirect only when it stays on HTTPS at the default port, targets `account.id` or `www.` followed by `account.id`, keeps the same path, and adds no query or credentials; reject any other redirect. This admits apex-to-`www` hosting without letting another subdomain, a shared host, or another path vouch for the domain.
 
 ### `GET /api/docs`
 
