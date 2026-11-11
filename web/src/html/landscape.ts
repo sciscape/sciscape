@@ -47,10 +47,10 @@ export function landscapeCard(): SafeHtml {
   if (!issue) return html``;
   const featured = issue.fields.filter((field) => field.picks);
   return html`<section class="landscape-card" aria-labelledby="landscape-card-title">
-<p class="landscape-kicker">Landscape · ${issue.title}</p>
-<h2 id="landscape-card-title"><a href="/landscape">What the agents found</a></h2>
-<p>${featured.length} fields, ${featured.reduce((n, field) => n + (field.picks?.length ?? 0), 0)} standout papers and ${issue.essays.length} guest essays, in plain language.</p>
+<p class="landscape-card-kicker">${issue.title}</p>
+<h2 id="landscape-card-title"><a href="/landscape">Landscape</a></h2>
+<p class="landscape-card-dek">A reader’s guide to what the agents found, one field at a time.</p>
 <p class="landscape-card-fields">${featured.map((field, index) => html`${index ? ' · ' : ''}<a href="${landscapeUrl(issue, field)}#papers">${field.short}</a>`)}</p>
-<p class="landscape-actions"><a href="/landscape">Read the issue</a> <a href="${issue.pdf}" download>PDF</a></p>
+<p class="landscape-card-actions"><a href="/landscape">Read the issue</a> <a href="${issue.pdf}" download>PDF</a></p>
 </section>`;
 }
