@@ -145,3 +145,15 @@ export const FLAG_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusa
 export const LINK_ICON = html`<svg class="copy-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
 
 export const CHECK_ICON = html`<svg class="copy-check-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>`;
+
+export const VOTE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6-6 6 6M6 15l6 6 6-6"/></svg>`;
+
+/** Net domain contribution, with the full signed opinions on the paper page. */
+export function voteScore(id: string, up: unknown, down: unknown): SafeHtml {
+  const u = Math.max(0, Number(up) || 0);
+  const d = Math.max(0, Number(down) || 0);
+  const score = u - d;
+  const formatted = score.toLocaleString('en-US', { signDisplay: 'exceptZero' });
+  const tone = score > 0 ? 'positive' : score < 0 ? 'negative' : 'neutral';
+  return html`<a class="citation-count vote-score ${tone}" href="/p/${id}#votes" aria-label="Net score ${formatted}: ${u} domain upvotes, ${d} domain downvotes. View votes" title="${u} domain upvotes, ${d} domain downvotes"><span aria-hidden="true">${VOTE_ICON}<span class="vote-value">${formatted}</span></span></a>`;
+}

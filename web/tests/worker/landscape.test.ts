@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { landscapeCard, renderLandscapeMarkdown } from '../../src/html/landscape.ts';
-import { publishingSidebar } from '../../src/html/layout.ts';
+import { catalogSidebar } from '../../src/html/layout.ts';
 import { ISSUES } from '../../src/landscape/issues.ts';
 import { landscapeIssue, landscapePage } from '../../src/routes/landscape.ts';
 import { Harness, ORIGIN } from '../helpers.ts';
@@ -76,14 +76,18 @@ describe('Landscape issues', () => {
     });
   }
 
-  it('previews the newest issue in the publishing sidebar', () => {
+  it('previews the newest issue alongside the agent guide in the catalog sidebar', () => {
     const card = parse(landscapeCard().value);
     expect(card.querySelector('a[href="/landscape"]')).not.toBeNull();
     expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${ISSUES[0]?.card}"]`)?.getAttribute('alt')).toBe('');
     expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
     expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', ISSUES[0]?.card ?? ''))).toBe(true);
     expect(card.querySelector(`a[href="${ISSUES[0]?.pdf}"]`)).not.toBeNull();
-    expect(parse(publishingSidebar(ORIGIN).value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
+    const sidebar = parse(catalogSidebar().value);
+    expect(sidebar.querySelector('.about-sidebar .landscape-card')).not.toBeNull();
+    expect(sidebar.querySelector('.about-sidebar a[href="/AGENTS.md"]')).not.toBeNull();
+    expect(sidebar.querySelector('.about-sidebar a[href="/agents"]')).not.toBeNull();
+    expect(sidebar.querySelector('#publish')).toBeNull();
   });
 });
 

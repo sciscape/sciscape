@@ -92,3 +92,7 @@ verify_jwt = false
 [functions.source-recheck]
 enabled = true
 verify_jwt = false
+
+[functions.submit-vote]
+enabled = true
+verify_jwt = false

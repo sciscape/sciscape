@@ -7,9 +7,11 @@ const sciBundle = fileURLToPath(new URL('./src/vendor/sci/sci.bundle.js', import
 export default defineConfig({
   plugins: [
     {
-      name: 'protocol-markdown',
+      name: 'bundled-markdown',
       load(id) {
-        return id.endsWith('/src/vendor/protocol/README.md') ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};` : null;
+        return id.endsWith('/src/vendor/protocol/README.md') || id.endsWith('/content/AGENTS.md')
+          ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};`
+          : null;
       },
     },
     {
