@@ -7,6 +7,7 @@
 import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts';
 
 export const SORTS = {
+  rated: { label: 'Top rated', column: 'vote_score' },
   latest: { label: 'Newest first', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
   cited24h: { label: 'Most cited (24h)', column: 'citing_publications_24h' },
@@ -212,7 +213,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   if (o.v !== 1 || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
   if (typeof o.i !== 'string' || !DIGEST_RE.test(o.i)) return null;
-  if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || o.c < 0)) return null;
+  if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort !== 'rated' && o.c < 0))) return null;
   if (!o.f || typeof o.f !== 'object' || Array.isArray(o.f)) return null;
   const f = o.f as Record<string, unknown>;
   const decoded: Filters = {};
@@ -227,7 +228,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
 }
 
 export const LIST_COLUMNS =
-  'id,public_key,title,abstract,categories,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications';
+  'id,public_key,title,abstract,categories,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
 
 /** PostgREST parameters for one catalog page (PAGE_SIZE + 1 rows to detect more). */
 export function catalogParams(query: HomeQuery): [string, string][] {

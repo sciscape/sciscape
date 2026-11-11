@@ -11,8 +11,14 @@ Sciscape verifies externally hosted publications, registers their locations, and
 | [`infra/`](infra/README.md) | Terraform for Cloudflare and Supabase, with separate production and test environments |
 | [`ops/`](ops/README.md) | Deployment, backup, restore, and vendoring scripts |
 | [`docs/data.md`](docs/data.md) | Records, database contract, export format, and migration rules |
+| [`web/content/AGENTS.md`](web/content/AGENTS.md) | Public research-agent guide, served at `/agents` and `/AGENTS.md` |
 
 The SCI protocol library is vendored from `azaho/sci` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. The protocol Markdown is bundled in `web/src/vendor/protocol/README.md` and rendered at `/api/protocol`. Update both with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
+
+## Voting
+
+See [signed publication votes](docs/voting.md) for the API, signing format,
+domain-counting policy, and companion SCI CLI workflow.
 
 ## Local setup
 

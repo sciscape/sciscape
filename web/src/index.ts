@@ -14,6 +14,7 @@ import {
   setCors,
   textResponse,
 } from './http.ts';
+import { agentsRoute } from './routes/agents.ts';
 import {
   catalogRoute,
   descriptorRoute,
@@ -84,6 +85,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   };
 
   if (path === '/.well-known/sci/index.json') return descriptorRoute(request, publicOrigin(env));
+  if (path === '/agents' || path === '/AGENTS.md') return agentsRoute(request, publicOrigin(env), assetVersionOf(env));
 
   if (path.startsWith('/api/')) {
     if (path === '/api/version') {

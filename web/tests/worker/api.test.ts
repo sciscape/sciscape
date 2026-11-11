@@ -40,7 +40,8 @@ describe('service discovery', () => {
     expect(d.reader_url).toBe(`${ORIGIN}/reader?sha={id}`);
     expect(d.catalog_schema).toBe('sciscape_catalog_v1');
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
-    expect(Object.keys(d)).toHaveLength(16);
+    expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
+    expect(Object.keys(d)).toHaveLength(17);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {
@@ -273,7 +274,7 @@ describe('catalog proxy', () => {
     expect(h.sb.requests.filter((r) => r.method !== 'GET' && r.method !== 'HEAD')).toHaveLength(0);
   });
 
-  it('exposes only the four catalog views', async () => {
+  it('exposes only the allowlisted catalog views', async () => {
     const h = new Harness();
     for (const path of [
       '/api/catalog/signing_keys',

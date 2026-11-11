@@ -55,6 +55,8 @@ grant execute on function
   sciscape_private.timestamp_proof_count(bytea),
   sciscape_private.timestamp_file(text),
   sciscape_private.record_report(text, text, text, text),
+  sciscape_private.record_vote(bytea, bytea, bigint[], inet),
+  sciscape_private.vote_account_hints(text, text),
   sciscape_private.enqueue_job(text, text, jsonb, boolean, timestamptz),
   sciscape_private.claim_jobs(text, integer, integer),
   sciscape_private.complete_job(bigint, uuid, jsonb),
@@ -115,3 +117,12 @@ create policy operator_read on sciscape_private.reports for select to sciscape_o
 create policy operator_read on sciscape_private.jobs for select to sciscape_operator using (true);
 create policy operator_read on sciscape_private.verification_locks for select to sciscape_operator using (true);
 create policy operator_read on sciscape_private.rate_limits for select to sciscape_operator using (true);
+
+alter table sciscape_private.vote_events enable row level security;
+create policy operator_read on sciscape_private.vote_events for select to sciscape_operator using (true);
+
+alter table sciscape_private.vote_claims enable row level security;
+create policy operator_read on sciscape_private.vote_claims for select to sciscape_operator using (true);
+
+alter table sciscape_private.current_votes enable row level security;
+create policy operator_read on sciscape_private.current_votes for select to sciscape_operator using (true);
