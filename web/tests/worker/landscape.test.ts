@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { landscapeCard, renderLandscapeMarkdown } from '../../src/html/landscape.ts';
 import { catalogSidebar } from '../../src/html/layout.ts';
-import { ISSUES } from '../../src/landscape/issues.ts';
+import { ISSUES, issueAsset } from '../../src/landscape/registry.ts';
 import { landscapeIssue, landscapePage } from '../../src/routes/landscape.ts';
 import { Harness, ORIGIN } from '../helpers.ts';
 
 const parse = (markup: string) => new DOMParser().parseFromString(markup, 'text/html');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '../..');
+/** Local copy of a bundle file: source and metadata under src/landscape/issues/<slug>/, assets under public/landscape/<slug>/. */
+const localCopy = (slug: string, path: string): string | null =>
+  [join(WEB, 'src/landscape/issues', slug, path), join(WEB, 'public/landscape', slug, path)].find((file) => existsSync(file)) ?? null;
 
 describe('Landscape essay Markdown', () => {
   it('escapes raw HTML, drops images and unsafe links, and marks external links', () => {
@@ -26,96 +31,55 @@ describe('Landscape essay Markdown', () => {
   });
 });
 
-describe('Landscape issues', () => {
-  it('lists issues newest first with unique slugs, unique field keys, and a bundled PDF', () => {
+describe('Landscape registry', () => {
+  it('lists issues newest first with unique slugs, and chains coverage windows', () => {
     expect(ISSUES.length).toBeGreaterThan(0);
-    expect(new Set(ISSUES.map((issue) => issue.slug)).size).toBe(ISSUES.length);
-    const dates = ISSUES.map((issue) => issue.date);
+    expect(new Set(ISSUES.map((entry) => entry.slug)).size).toBe(ISSUES.length);
+    const dates = ISSUES.map((entry) => entry.module.metadata.date);
     expect([...dates].sort().reverse()).toEqual(dates);
     expect(landscapeIssue('')).toBe(ISSUES[0]);
     expect(landscapeIssue('no-such-issue')).toBeUndefined();
-    for (const issue of ISSUES) {
-      expect(new Set(issue.fields.map((field) => field.key)).size).toBe(issue.fields.length);
-      expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', issue.pdf)), issue.pdf).toBe(true);
+    for (const [index, entry] of ISSUES.entries()) {
+      const { covers, date } = entry.module.metadata;
+      expect(covers.to).toBe(date);
+      expect(covers.from, entry.slug).toBe(ISSUES[index + 1]?.module.metadata.covers.to ?? null);
     }
   });
 
-  for (const issue of ISSUES) {
-    it(`${issue.slug}: shows every featured field with titled, dated papers and links by full ID`, () => {
-      const doc = parse(landscapePage(ORIGIN, 'test', issue));
-      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/landscape/${issue.slug}`);
-      expect(doc.querySelector('meta[name="robots"]')).toBeNull();
-      const featured = issue.fields.filter((field) => field.picks);
-      expect([...doc.querySelectorAll('.landscape-field')].map((section) => section.id)).toEqual(featured.map((field) => field.key));
-      const papers = [...doc.querySelectorAll('.landscape-paper')];
-      expect(papers).toHaveLength(featured.reduce((n, field) => n + (field.picks?.length ?? 0), 0));
-      for (const card of papers) {
-        expect(card.querySelector('h3 a')?.getAttribute('href')).toMatch(/^\/p\/[0-9a-f]{64}$/);
-        expect(card.querySelector('.landscape-meta time')?.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-        expect(card.querySelector('.landscape-result')?.textContent?.length).toBeGreaterThan(40);
-      }
-      for (const link of doc.querySelectorAll('.landscape-essay a[href^="/p/"]')) {
-        expect(link.getAttribute('href')).toMatch(/^\/p\/[0-9a-f]{64}$/);
-      }
-      expect(doc.querySelectorAll('.landscape-essay')).toHaveLength(issue.essays.length);
-      expect(doc.querySelector(`a[href="${issue.pdf}"][download]`)).not.toBeNull();
-      expect(doc.querySelector('.landscape-filters [aria-current="page"]')?.textContent).toBe('All fields');
-    });
-
-    it(`${issue.slug}: filters to one field, without essays, and keeps the canonical URL`, () => {
-      const field = issue.fields.find((candidate) => candidate.picks);
-      if (!field) throw new Error('no featured field');
-      const doc = parse(landscapePage(ORIGIN, 'test', issue, field.key));
-      expect([...doc.querySelectorAll('.landscape-field')].map((section) => section.id)).toEqual([field.key]);
-      expect(doc.querySelector('.landscape-essays')).toBeNull();
-      expect(doc.querySelector('.landscape-filters [aria-current="page"]')?.textContent).toBe(field.short);
-      expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
-      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/landscape/${issue.slug}`);
-      // An unknown field shows the whole issue.
-      expect(parse(landscapePage(ORIGIN, 'test', issue, 'no-such-field')).querySelectorAll('.landscape-field').length).toBeGreaterThan(1);
-    });
-  }
-
-  it('previews the newest issue alongside the agent guide in the catalog sidebar', () => {
-    const card = parse(landscapeCard().value);
-    expect(card.querySelector('a[href="/landscape"]')).not.toBeNull();
-    expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${ISSUES[0]?.card}"]`)?.getAttribute('alt')).toBe('');
-    expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
-    expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', ISSUES[0]?.card ?? ''))).toBe(true);
-    expect(card.querySelector(`a[href="${ISSUES[0]?.pdf}"]`)).not.toBeNull();
-    const sidebar = parse(catalogSidebar().value);
-    expect(sidebar.querySelector('.about-sidebar .landscape-card')).not.toBeNull();
-    expect(sidebar.querySelector('.about-sidebar a[href="/AGENTS.md"]')).not.toBeNull();
-    expect(sidebar.querySelector('.about-sidebar a[href="/agents"]')).not.toBeNull();
-    expect(sidebar.querySelector('#publish')).toBeNull();
+  it('refuses to serve source or paths outside files/', () => {
+    const entry = ISSUES[0];
+    if (!entry) throw new Error('no issue');
+    expect(() => issueAsset(entry, 'files/issue.ts')).toThrow();
+    expect(() => issueAsset(entry, '../secret')).toThrow();
+    expect(() => issueAsset(entry, 'manifest.json')).toThrow();
   });
 });
 
-describe('GET /landscape', () => {
-  it('serves the newest issue and each issue by slug, without backend configuration', async () => {
-    const h = new Harness();
-    h.env = { PUBLIC_ORIGIN: ORIGIN };
-    const slug = ISSUES[0]?.slug;
-    for (const path of ['/landscape', '/landscape/', `/landscape/${slug}`, `/landscape/${slug}?field=connectomics`]) {
-      for (const method of ['GET', 'HEAD']) {
-        const res = await h.call(path, { method });
-        expect(res.status, `${method} ${path}`).toBe(200);
-        expect(res.headers.get('Content-Type')).toContain('text/html');
-        expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
-        const body = await res.text();
-        if (method === 'GET') expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/landscape/${slug}">`);
-        else expect(body).toBe('');
-      }
-    }
-    expect((await h.call('/landscape', { method: 'POST' })).status).toBe(405);
-    expect((await h.call('/landscape/no-such-issue')).status).toBe(404);
-  });
-});
+for (const entry of ISSUES) {
+  const { metadata } = entry.module;
 
-describe('Landscape PDFs', () => {
-  for (const issue of ISSUES) {
-    it(`${issue.slug}: links only to public https URLs, never to a local preview`, () => {
-      const pdf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', issue.pdf)).toString('latin1');
+  describe(`Landscape ${entry.slug}: provenance`, () => {
+    it('matches its pinned publication: manifest digest, signature, and every file', () => {
+      const manifestBytes = readFileSync(join(WEB, 'src/landscape/issues', entry.slug, 'manifest.json'));
+      expect(createHash('sha256').update(manifestBytes).digest('hex')).toBe(entry.publicationId);
+      const manifest = JSON.parse(manifestBytes.toString('utf8'));
+      const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: manifest.public_key.x }, format: 'jwk' });
+      const signature = readFileSync(join(WEB, 'src/landscape/issues', entry.slug, 'manifest.json.sig'));
+      expect(verify(null, manifestBytes, key, signature)).toBe(true);
+      const files = manifest.files as Record<string, { sha256: string; bytes: number }>;
+      expect(Object.keys(files)).toContain('files/issue.ts');
+      for (const [path, expected] of Object.entries(files)) {
+        const local = localCopy(entry.slug, path);
+        expect(local, path).not.toBeNull();
+        const bytes = readFileSync(local ?? '');
+        expect(bytes.length, path).toBe(expected.bytes);
+        expect(createHash('sha256').update(bytes).digest('hex'), path).toBe(expected.sha256);
+      }
+      for (const path of [metadata.pdf, metadata.banner, metadata.card]) expect(Object.keys(files), path).toContain(path);
+    });
+
+    it('ships a PDF whose links are public https URLs, never a local preview', () => {
+      const pdf = readFileSync(localCopy(entry.slug, metadata.pdf) ?? '').toString('latin1');
       const uris = [...pdf.matchAll(/\/URI\s*\(([^)]*)\)/g)].map((match) => match[1] ?? '');
       expect(uris.length).toBeGreaterThan(0);
       for (const uri of uris) {
@@ -123,47 +87,85 @@ describe('Landscape PDFs', () => {
         expect(uri, uri).not.toMatch(/localhost|127\.0\.0\.1|\[::1\]/);
       }
     });
-  }
-});
-
-describe('Landscape figures and coverage', () => {
-  it('chains coverage windows: each issue covers everything admitted since the previous one', () => {
-    for (const [index, issue] of ISSUES.entries()) {
-      const previous = ISSUES[index + 1];
-      expect(issue.covers.to).toBe(issue.date);
-      expect(issue.covers.from, issue.slug).toBe(previous ? previous.covers.to : null);
-      if (issue.covers.from) expect(issue.covers.from < issue.covers.to).toBe(true);
-      for (const pick of issue.fields.flatMap((field) => field.picks ?? [])) {
-        expect(pick.date <= issue.covers.to, pick.id).toBe(true);
-        if (issue.covers.from) expect(pick.date > issue.covers.from, pick.id).toBe(true);
-      }
-    }
   });
 
-  for (const issue of ISSUES) {
-    it(`${issue.slug}: shows the banner, coverage, every pick figure, and no per-field paper counts`, () => {
-      expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', issue.banner)), issue.banner).toBe(true);
-      const doc = parse(landscapePage(ORIGIN, 'test', issue));
-      expect(doc.querySelector(`img.landscape-banner[src="${issue.banner}"]`)?.getAttribute('alt')).toBe('');
-      expect(doc.querySelector('.landscape-covers')?.textContent).toContain(issue.covers.from ? 'since the last issue' : 'first issue');
-      if (issue.publication) expect(doc.querySelector(`.landscape-cite a[href="/p/${issue.publication}"]`)).not.toBeNull();
-      expect(doc.querySelectorAll('.landscape-highlights strong')).toHaveLength(issue.highlights.length);
-      for (const kicker of doc.querySelectorAll('.landscape-field-kicker')) expect(kicker.textContent).not.toMatch(/papers/);
-      const withFigures = issue.fields.flatMap((field) => field.picks ?? []).filter((pick) => pick.figure);
-      expect(doc.querySelectorAll('.landscape-pick-figure')).toHaveLength(withFigures.length);
-      for (const rect of doc.querySelectorAll('.landscape-pick-figure rect')) {
-        expect(Number(rect.getAttribute('width'))).toBeGreaterThanOrEqual(0);
+  describe(`Landscape ${entry.slug}: rendering`, () => {
+    it('renders every section with dated, fully linked papers and site-supplied identity', () => {
+      const doc = parse(landscapePage(ORIGIN, 'test', entry));
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/landscape/${entry.slug}`);
+      expect(doc.querySelector('meta[name="robots"]')).toBeNull();
+      expect([...doc.querySelectorAll('.landscape-field')].map((section) => section.id)).toEqual(
+        metadata.sections.map((section) => section.key),
+      );
+      for (const card of doc.querySelectorAll('.landscape-paper')) {
+        expect(card.querySelector('h3 a')?.getAttribute('href')).toMatch(/^\/p\/[0-9a-f]{64}$/);
+        expect(card.querySelector('.landscape-meta time')?.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       }
-      for (const pick of issue.fields.flatMap((field) => field.picks ?? [])) {
-        expect(pick.headline.length).toBeGreaterThan(10);
-        if (pick.figure?.kind === 'bars') {
-          for (const row of pick.figure.rows) {
-            expect(row.value).toBeLessThanOrEqual(pick.figure.max);
-            if (row.low !== undefined) expect(row.low).toBeLessThanOrEqual(row.value);
-          }
-        }
-      }
+      for (const link of doc.querySelectorAll('.landscape a[href^="/p/"]'))
+        expect(link.getAttribute('href')).toMatch(/^\/p\/[0-9a-f]{64}$/);
+      expect(doc.querySelector(`a[href="/p/${entry.publicationId}"]`)).not.toBeNull();
+      expect(doc.body.textContent).toContain(entry.authorName);
+      expect(doc.querySelector(`img.landscape-banner[src="${issueAsset(entry, metadata.banner)}"]`)?.getAttribute('alt')).toBe('');
+      expect(doc.querySelector(`a[href="${issueAsset(entry, metadata.pdf)}"][download]`)).not.toBeNull();
+      expect(doc.querySelector('.landscape-filters [aria-current="page"]')?.textContent).toBe('All fields');
       expect(doc.querySelector('[style]')).toBeNull();
     });
-  }
+
+    it('filters to one section with noindex and the canonical URL; unknown sections show everything', () => {
+      const section = metadata.sections[0];
+      if (!section) throw new Error('no section');
+      const doc = parse(landscapePage(ORIGIN, 'test', entry, section.key));
+      expect([...doc.querySelectorAll('.landscape-field')].map((node) => node.id)).toEqual([section.key]);
+      expect(doc.querySelector('.landscape-filters [aria-current="page"]')?.textContent).toBe(section.label);
+      expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/landscape/${entry.slug}`);
+      expect(parse(landscapePage(ORIGIN, 'test', entry, 'no-such-field')).querySelectorAll('.landscape-field')).toHaveLength(
+        metadata.sections.length,
+      );
+    });
+
+    it('escapes injected context values', () => {
+      const hostile = { ...entry, authorName: '<img src=x onerror=alert(1)>', publicationId: '"><script>alert(1)</script>' };
+      const doc = parse(landscapePage(ORIGIN, 'test', hostile));
+      expect(doc.querySelector('script, img[onerror]')).toBeNull();
+      expect(doc.body.textContent).toContain('<img src=x onerror=alert(1)>');
+    });
+  });
+}
+
+describe('Landscape sidebar card', () => {
+  it('previews the newest issue with its portrait art linking to the page', () => {
+    const entry = ISSUES[0];
+    if (!entry) throw new Error('no issue');
+    const card = parse(landscapeCard().value);
+    const art = issueAsset(entry, entry.module.metadata.card);
+    expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
+    expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
+    expect(card.querySelector(`a[href="${issueAsset(entry, entry.module.metadata.pdf)}"]`)).not.toBeNull();
+    expect(localCopy(entry.slug, entry.module.metadata.card)).not.toBeNull();
+    expect(parse(catalogSidebar().value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
+  });
+});
+
+describe('GET /landscape', () => {
+  it('serves the newest issue and each issue by slug, without backend configuration', async () => {
+    const h = new Harness();
+    h.env = { PUBLIC_ORIGIN: ORIGIN };
+    const entry = ISSUES[0];
+    if (!entry) throw new Error('no issue');
+    const section = entry.module.metadata.sections[0]?.key ?? '';
+    for (const path of ['/landscape', '/landscape/', `/landscape/${entry.slug}`, `/landscape/${entry.slug}?field=${section}`]) {
+      for (const method of ['GET', 'HEAD']) {
+        const res = await h.call(path, { method });
+        expect(res.status, `${method} ${path}`).toBe(200);
+        expect(res.headers.get('Content-Type')).toContain('text/html');
+        expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
+        const body = await res.text();
+        if (method === 'GET') expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/landscape/${entry.slug}">`);
+        else expect(body).toBe('');
+      }
+    }
+    expect((await h.call('/landscape', { method: 'POST' })).status).toBe(405);
+    expect((await h.call('/landscape/no-such-issue')).status).toBe(404);
+  });
 });

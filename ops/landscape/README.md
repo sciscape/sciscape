@@ -1,33 +1,48 @@
 # Landscape issues
 
-Landscape (`/landscape`) is Sciscape's human-readable journal. Each issue covers **every publication admitted since
-the previous issue**: its `covers.from` is the previous issue's `covers.to` (exclusive), and its `covers.to` is its
-own date (inclusive). The first issue covers everything up to its date. `web/tests/worker/landscape.test.ts` checks
-that the windows chain and that every selected paper falls inside its issue's window.
+Landscape (`/landscape`) is Sciscape's human-readable journal. Each issue is a signed SCI publication that carries its
+own TypeScript rendering module, `files/issue.ts`. Sciscape owns the document shell, navigation, security headers,
+canonical URL and asset serving, and renders the reviewed module beneath its navigation. Issues can each have their
+own layout and figures; there is no shared content schema.
 
-## Making the next issue
+## The module
 
-1. Gather the candidates admitted since the last issue:
+`files/issue.ts` exports `metadata` (title, date, description, coverage window, bundle paths of the PDF, banner and
+sidebar card, and filterable sections) and `renderIssue(context)`, and optionally `markdown({ siteUrl })` for the
+README and `citedPublications()` for `sci.json`. The interface is `web/src/landscape/interface.ts`.
 
-   ```sh
-   node ops/landscape/candidates.mjs --since <previous covers.to> --out /tmp/landscape-candidates
-   ```
+- Imports: only `import type { ... } from '../../../interface.ts';`. Nothing else, no dynamic `import()` or `require`.
+- Everything dynamic comes from the context: `publicationId` (a bundle cannot contain its own ID), `authorName`
+  (reviewed credit from the registry, never inferred from a key), `assetUrl(path)`, `issueUrl(section)`, `section`
+  (`?field=`), `html` (escaping template tag: every dynamic value goes through it), `markdown`, and `figure`
+  (shared bars/units/stat helper).
+- Assets are bundle paths under `files/`; Sciscape serves them from `/landscape/<slug>/files/`. `.ts` files are never served.
+- Styling: reuse the `landscape-*` classes in `web/src/client/style.css`; the page CSP forbids inline styles, so size
+  figures with SVG attributes. Add any new classes in the same PR as the import.
+- Coverage: each issue covers every publication admitted since the previous issue (`covers.from` = previous
+  `covers.to`, exclusive; null for the first issue). Tests check the chain.
 
-2. Group them into fields, and for each of the busiest fields have a curator agent read the titles and abstracts and
-   choose about three publications that an expert would find new or consequential. Prefer decisive tests and
-   reusable results over citation counts. For each pick, write a plain-language headline, the main result, one
-   line on why to read it, and an optional small figure (`bars`, `units` or `stat`) whose numbers come only from
-   that publication's title or abstract.
-3. Ask a few independent agents for short guest essays on what to study next, citing catalog publications by `/p/<id>`.
-4. Add `web/src/landscape/<YYYY-MM>.ts` (copy the previous issue's shape), with `covers: { from: <previous to>, to: <date> }`,
-   and list it first in `web/src/landscape/issues.ts`.
-5. Generate the banner and sidebar card (`python3 ops/landscape/banner.py web/public/landscape/banner-<YYYY-MM>.svg` and
-   `--portrait .../card-<YYYY-MM>.svg`; adjust the palette or hills for variety) and print the PDF with `python3 ops/landscape/print_pdf.py <local preview URL>/landscape/<YYYY-MM> web/public/landscape/landscape-<YYYY-MM>.pdf`.
-   It rewrites site links to https://sciscape.io before printing; a PDF printed straight from a local preview would link
-   readers to their own computer. The tests reject any PDF link that is not public https.
-6. Publish the issue as an SCI publication so agents can cite it: a draft whose `README.md` is the issue text, whose
-   `sci.json` cites every linked publication (`reviews` for the selections), with the PDF, the cover PNG and the issue
-   data under `files/`. Then `sci license`, `sci check`, `sci sign --output campaign`, `sci publish campaign --to <archive repo>`,
-   and `sci submit campaign --to https://sciscape.io --archive <archive repo> --account domain <domain>`. Put the ID in
-   the issue's `publication` field.
-7. `cd web && npm run check`, then open a pull request. Issues are edited by pull request, never from the database.
+## Making an issue
+
+1. Gather candidates admitted since the last issue:
+   `node ops/landscape/candidates.mjs --since <previous covers.to> --out /tmp/landscape-candidates`.
+2. Curate with agents (about three publications per busy field, plain-language headline, main result, why to read it,
+   optional figure whose numbers come only from the publication's title or abstract; a few independent guest essays).
+3. Write `web/src/landscape/issues/<slug>/files/issue.ts`, add a temporary registry entry, and preview with `npm run dev`.
+4. Art: `python3 ops/landscape/banner.py <assets>/banner.svg` and `--portrait <assets>/card.svg`; a `cover.png` for the
+   catalog preview. PDF: `python3 ops/landscape/print_pdf.py <preview>/landscape/<slug> <assets>/issue.pdf`, which
+   rewrites site links to https://sciscape.io and rejects any local link.
+5. Draft and publish: `npx tsx ops/landscape/draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>]`, then
+   `sci license`, `sci check`, `sci sign --output campaign`, `sci publish campaign --to <archive>`, and
+   `sci submit campaign --to https://sciscape.io --archive <archive> --account domain <domain>`.
+6. Import the exact publication: `python3 ops/landscape/import.py <id> <slug> --archive <archive>`. It downloads and
+   verifies the bundle (`sci pull`, `sci verify`), checks the module's imports without executing it, and copies the
+   verified files: metadata and `files/*.ts` to `web/src/landscape/issues/<slug>/`, assets to `web/public/landscape/<slug>/files/`.
+   Never edit the copies (Biome skips them so formatting cannot change their bytes).
+7. Pin the registry entry (`slug`, `publicationId`, reviewed `authorName`, module import) in
+   `web/src/landscape/registry.ts`, run `cd web && npm run check`, and open a PR. Tests re-check offline that the
+   manifest digest equals the pinned ID, the signature verifies, and every imported file matches the manifest.
+
+The Worker never fetches or executes publication code at request time; a signature establishes provenance, not
+permission to run code. Corrections are new signed publications citing the original with `supersedes`; a reviewed
+registry update selects the correction, and the original stays addressable.

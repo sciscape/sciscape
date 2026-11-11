@@ -35,7 +35,7 @@ function assertInert(body: string): void {
     const bare = tag.replace(/"[^"]*"/g, '""');
     expect(bare, tag).not.toMatch(/\son[a-z]+\s*=/i);
     // The Landscape sidebar card's cover comes from bundled issue data, not publisher text: allow exactly that image.
-    const landscapeCover = /^<img src="\/landscape\/[a-z0-9-]+\.svg" alt="" width="360" height="480">$/.test(tag);
+    const landscapeCover = /^<img src="\/landscape\/[a-z0-9-]+\/files\/[a-z0-9-]+\.svg" alt="" width="360" height="480">$/.test(tag);
     if (!landscapeCover) expect(bare, tag).not.toMatch(/^<(img|iframe|object|embed|svg onload|base|meta http-equiv)/i);
     if (/^<script/i.test(bare)) expect(tag).toMatch(/^<script type="module" src="\/assets\/[a-z]+\.js\?v=[A-Za-z0-9._-]+">$/);
     expect(tag, tag).not.toMatch(/(href|src|action)="\s*(javascript|data|vbscript):/i);

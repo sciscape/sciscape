@@ -9,7 +9,8 @@
       "tests/**/*.mjs",
       "vitest.config.ts",
       "!src/vendor",
-      "!src/client/vendor"
+      "!src/client/vendor",
+      "!src/landscape/issues"
     ]
   },
   "formatter": {
