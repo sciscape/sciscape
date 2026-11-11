@@ -29,7 +29,7 @@ import {
   signerLink,
 } from '../html/components.ts';
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
-import { catalogIntroduction, messagePage, page, publishingSidebar } from '../html/layout.ts';
+import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
@@ -289,7 +289,7 @@ ${filterForm(query)}
 ${next ? html`<a id="more" class="more" href="${next}" rel="next">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
-${publishingSidebar(config.origin)}
+${catalogSidebar()}
 </div>`,
   });
 }

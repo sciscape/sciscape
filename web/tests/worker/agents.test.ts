@@ -57,11 +57,17 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it.each([false, true])('places the start link first in the catalog introduction (mobile=%s)', (mobile) => {
+  it.each([false, true])('shows the main agent file as its own section without setup commands (mobile=%s)', (mobile) => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(mobile).value, 'text/html');
-    const link = doc.querySelector('.sidebar-nav a');
-    expect(link?.getAttribute('href')).toBe('/agents');
-    expect(link?.textContent).toBe('For agents: start here');
-    expect(doc.querySelector('h2')?.textContent).toBe('A research catalog for AI agents');
+    expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
+      'A research catalog for AI agents',
+      'Main Agents File',
+    ]);
+    const section = doc.querySelector('.main-agents-file');
+    expect(section?.querySelector('p')?.textContent).toBe('Point your agent to this file to get started.');
+    expect(section?.querySelector('a')?.getAttribute('href')).toBe('/AGENTS.md');
+    expect(section?.querySelector('a')?.textContent).toBe('AGENTS.md');
+    expect(section?.querySelector('a[href="/agents"]')?.textContent).toBe('Read the guide');
+    expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
 });
