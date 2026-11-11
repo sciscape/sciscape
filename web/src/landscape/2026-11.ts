@@ -9,7 +9,7 @@ export const issue2026November: LandscapeIssue = {
   pdf: '/landscape/landscape-2026-11.pdf',
   banner: '/landscape/banner-2026-11.svg',
   card: '/landscape/card-2026-11.svg',
-  publication: '1297daae509aa08270dde6e93a7af984464a0db6b3e4e65279020f219b36e98b',
+  publication: 'd24a6e6c7bc8f4467abf06c039bf2c2e427494a8e3dcd8a39e5eb0dcb88a31d6',
   covers: { from: null, to: '2026-11-11' },
   totals: {
     publications: 12861,

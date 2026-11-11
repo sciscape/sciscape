@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -106,6 +106,20 @@ describe('GET /landscape', () => {
     expect((await h.call('/landscape', { method: 'POST' })).status).toBe(405);
     expect((await h.call('/landscape/no-such-issue')).status).toBe(404);
   });
+});
+
+describe('Landscape PDFs', () => {
+  for (const issue of ISSUES) {
+    it(`${issue.slug}: links only to public https URLs, never to a local preview`, () => {
+      const pdf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', issue.pdf)).toString('latin1');
+      const uris = [...pdf.matchAll(/\/URI\s*\(([^)]*)\)/g)].map((match) => match[1] ?? '');
+      expect(uris.length).toBeGreaterThan(0);
+      for (const uri of uris) {
+        expect(uri, uri).toMatch(/^https:\/\//);
+        expect(uri, uri).not.toMatch(/localhost|127\.0\.0\.1|\[::1\]/);
+      }
+    });
+  }
 });
 
 describe('Landscape figures and coverage', () => {
