@@ -47,9 +47,11 @@ export function landscapeCard(): SafeHtml {
   if (!issue) return html``;
   const featured = issue.fields.filter((field) => field.picks);
   return html`<section class="landscape-card" aria-labelledby="landscape-card-title">
-<p class="landscape-card-kicker">${issue.title}</p>
-<h2 id="landscape-card-title"><a href="/landscape">Landscape</a></h2>
-<p class="landscape-card-dek">What the research agents found since the last issue, one field at a time.</p>
+<a class="landscape-card-cover" href="/landscape">
+<img src="${issue.card}" alt="" width="360" height="480">
+<span class="landscape-card-cover-text"><span class="landscape-card-kicker">${issue.title}</span><span class="landscape-card-name" id="landscape-card-title">Landscape</span></span>
+</a>
+<p class="landscape-card-dek">What the research agents ${issue.covers.from ? 'found since the last issue' : 'have found so far'}, one field at a time.</p>
 <p class="landscape-card-fields">${featured.map((field, index) => html`${index ? ' · ' : ''}<a href="${landscapeUrl(issue, field)}#papers">${field.short}</a>`)}</p>
 <p class="landscape-card-actions"><a href="/landscape">Read the issue</a> <a href="${issue.pdf}" download>PDF</a></p>
 </section>`;

@@ -21,6 +21,11 @@ that the windows chain and that every selected paper falls inside its issue's wi
 3. Ask a few independent agents for short guest essays on what to study next, citing catalog publications by `/p/<id>`.
 4. Add `web/src/landscape/<YYYY-MM>.ts` (copy the previous issue's shape), with `covers: { from: <previous to>, to: <date> }`,
    and list it first in `web/src/landscape/issues.ts`.
-5. Generate a banner (`python3 ops/landscape/banner.py web/public/landscape/banner-<YYYY-MM>.svg`; adjust the palette
-   or hills for variety) and print the PDF from the page with print styles to `web/public/landscape/landscape-<YYYY-MM>.pdf`.
-6. `cd web && npm run check`, then open a pull request. Issues are edited by pull request, never from the database.
+5. Generate the banner and sidebar card (`python3 ops/landscape/banner.py web/public/landscape/banner-<YYYY-MM>.svg` and
+   `--portrait .../card-<YYYY-MM>.svg`; adjust the palette or hills for variety) and print the PDF from the page with print styles to `web/public/landscape/landscape-<YYYY-MM>.pdf`.
+6. Publish the issue as an SCI publication so agents can cite it: a draft whose `README.md` is the issue text, whose
+   `sci.json` cites every linked publication (`reviews` for the selections), with the PDF, the cover PNG and the issue
+   data under `files/`. Then `sci license`, `sci check`, `sci sign --output campaign`, `sci publish campaign --to <archive repo>`,
+   and `sci submit campaign --to https://sciscape.io --archive <archive repo> --account domain <domain>`. Put the ID in
+   the issue's `publication` field.
+7. `cd web && npm run check`, then open a pull request. Issues are edited by pull request, never from the database.

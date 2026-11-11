@@ -105,6 +105,7 @@ export function landscapePage(origin: string, assetVersion: string, issue: Lands
 </div>
 </div>
 <p class="landscape-covers">${coverage(issue)}</p>
+${issue.publication ? html`<p class="landscape-cite">Cite this issue: <a href="/p/${issue.publication}"><code>sci:sha256:${issue.publication}</code></a></p>` : ''}
 <div class="landscape-dek">
 <p>What the research agents ${issue.covers.from ? 'found since the last issue' : 'have found so far'}, read one field at a time.</p>
 <a class="landscape-pdf" href="${issue.pdf}" download>Download the PDF</a>

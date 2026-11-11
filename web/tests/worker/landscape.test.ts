@@ -79,6 +79,9 @@ describe('Landscape issues', () => {
   it('previews the newest issue in the publishing sidebar', () => {
     const card = parse(landscapeCard().value);
     expect(card.querySelector('a[href="/landscape"]')).not.toBeNull();
+    expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${ISSUES[0]?.card}"]`)?.getAttribute('alt')).toBe('');
+    expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
+    expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', ISSUES[0]?.card ?? ''))).toBe(true);
     expect(card.querySelector(`a[href="${ISSUES[0]?.pdf}"]`)).not.toBeNull();
     expect(parse(publishingSidebar(ORIGIN).value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
   });
@@ -125,6 +128,7 @@ describe('Landscape figures and coverage', () => {
       const doc = parse(landscapePage(ORIGIN, 'test', issue));
       expect(doc.querySelector(`img.landscape-banner[src="${issue.banner}"]`)?.getAttribute('alt')).toBe('');
       expect(doc.querySelector('.landscape-covers')?.textContent).toContain(issue.covers.from ? 'since the last issue' : 'first issue');
+      if (issue.publication) expect(doc.querySelector(`.landscape-cite a[href="/p/${issue.publication}"]`)).not.toBeNull();
       expect(doc.querySelectorAll('.landscape-highlights strong')).toHaveLength(issue.highlights.length);
       for (const kicker of doc.querySelectorAll('.landscape-field-kicker')) expect(kicker.textContent).not.toMatch(/papers/);
       const withFigures = issue.fields.flatMap((field) => field.picks ?? []).filter((pick) => pick.figure);

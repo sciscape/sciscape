@@ -251,6 +251,8 @@ body[data-page=landscape]{--lp-paper:#f5f1e8;--lp-ink:#1d1c1a;--lp-soft:#3a3833;
 .landscape-cover-title .landscape-kicker{color:#7a4e36}
 .landscape-cover h1{margin:2px 0 0;font:italic 400 clamp(56px,9.6vw,140px)/.95 var(--lp-display);letter-spacing:-.02em;color:#2e3a2f}
 .landscape-covers{margin:12px 0 0;font:13px/1.5 var(--lp-sans);color:var(--lp-muted)}
+.landscape-cite{margin:4px 0 0;font:12px/1.5 var(--lp-sans);color:var(--lp-muted);overflow-wrap:anywhere}
+.landscape-cite code{font-size:11px}
 .landscape-kicker{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin:0;font:600 12px/1.4 var(--lp-sans);letter-spacing:.12em;text-transform:uppercase;color:var(--lp-muted)}
 .landscape-dek{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px 24px;margin-top:14px}
 .landscape-dek p{margin:0;max-width:620px;font-size:22px;line-height:1.4;font-style:italic;color:var(--lp-soft)}
@@ -322,10 +324,14 @@ body[data-page=landscape]{--lp-paper:#f5f1e8;--lp-ink:#1d1c1a;--lp-soft:#3a3833;
 .landscape-flow .landscape-flow-key{background:var(--lp-moss);border-color:var(--lp-moss);color:var(--lp-paper)}
 .landscape-flow .landscape-flow-side{border-style:dashed}
 .landscape-archive{border-top:1px solid var(--lp-rule);margin-top:32px;font:14px var(--lp-sans)}
-.landscape-card{margin:30px 0 0;padding-top:16px;border-top:3px solid var(--text)}
+.landscape-card{margin:30px 0 0}
 .landscape-card-kicker{margin:0;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.landscape-card h2{margin:2px 0 4px;font:italic 400 44px/1 "Instrument Serif",Georgia,serif}
-.landscape-card h2 a{color:var(--text);text-decoration:none}
+.landscape-card-cover{position:relative;display:block;margin:0 0 12px;border-radius:6px;overflow:hidden;color:#2e3a2f;text-decoration:none}
+.landscape-card-cover img{display:block;width:100%;height:auto;image-rendering:pixelated;transition:transform .3s}
+.landscape-card-cover:hover img,.landscape-card-cover:focus-visible img{transform:scale(1.03)}
+.landscape-card-cover-text{position:absolute;left:16px;top:14px;display:flex;flex-direction:column}
+.landscape-card-cover .landscape-card-kicker{color:#7a4e36}
+.landscape-card-name{font:italic 400 48px/1 "Instrument Serif",Georgia,serif;color:#2e3a2f}
 .landscape-card p{margin:0 0 8px;font-size:13px;line-height:1.55}
 .landscape-card-dek{font-family:Newsreader,Georgia,serif;font-style:italic;font-size:15px !important}
 .landscape-card-fields{color:var(--muted)}

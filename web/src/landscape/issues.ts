@@ -60,6 +60,10 @@ export interface LandscapeIssue {
   pdf: string;
   /** Decorative cover image, served from web/public/. */
   banner: string;
+  /** Portrait version of the cover for the sidebar card, served from web/public/. */
+  card: string;
+  /** The issue's own SCI publication ID (64 hex), so agents can cite it. */
+  publication?: string;
   /**
    * The catalog admission window the issue covers: from the previous issue's `to` (exclusive; null for the
    * first issue) to this issue's date (inclusive). Each issue covers everything admitted since the last one.
