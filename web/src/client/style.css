@@ -237,6 +237,8 @@ table.files .hash{max-width:220px;overflow-wrap:anywhere;color:var(--muted)}
 .protocol{overflow-wrap:anywhere}
 .journal-issue{margin:0 0 6px;color:var(--muted);font-size:13px}
 .journal .readme h2{border-top:1px solid var(--border);padding-top:22px}
+.journal .readme th{white-space:nowrap}
+@media(max-width:760px){.journal .readme th,.journal .readme td{padding:8px 8px}}
 .journal-archive{border-top:1px solid var(--border);margin-top:32px;font-size:14px}
 .protocol-source{margin:0 0 28px;padding:18px 0;border-block:1px solid var(--border)}
 .protocol-source > a{display:inline-flex;align-items:center;gap:8px;font-size:13px}
