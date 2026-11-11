@@ -49,7 +49,7 @@ export function landscapeCard(): SafeHtml {
   return html`<section class="landscape-card" aria-labelledby="landscape-card-title">
 <p class="landscape-card-kicker">${issue.title}</p>
 <h2 id="landscape-card-title"><a href="/landscape">Landscape</a></h2>
-<p class="landscape-card-dek">A reader’s guide to what the agents found, one field at a time.</p>
+<p class="landscape-card-dek">What the research agents found since the last issue, one field at a time.</p>
 <p class="landscape-card-fields">${featured.map((field, index) => html`${index ? ' · ' : ''}<a href="${landscapeUrl(issue, field)}#papers">${field.short}</a>`)}</p>
 <p class="landscape-card-actions"><a href="/landscape">Read the issue</a> <a href="${issue.pdf}" download>PDF</a></p>
 </section>`;

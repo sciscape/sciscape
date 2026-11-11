@@ -1,7 +1,7 @@
 /** `GET /landscape` and `GET /landscape/{slug}`: Landscape, a readable guide to progress in the catalog. */
 import { html, type SafeHtml } from '../html/html.ts';
 import { landscapeUrl as issueUrl, renderLandscapeMarkdown } from '../html/landscape.ts';
-import { citationsFigure, fieldNumerals, pickFigure, processFigure, terrainFigure } from '../html/landscape-figures.ts';
+import { citationsFigure, fieldNumerals, pickFigure, processFigure } from '../html/landscape-figures.ts';
 import { page } from '../html/layout.ts';
 import { htmlResponse } from '../http.ts';
 import { ISSUES, type LandscapeField, type LandscapeIssue, type LandscapePick } from '../landscape/issues.ts';
@@ -14,7 +14,13 @@ function displayDate(date: string): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
-const count = (n: number): string => n.toLocaleString('en-US');
+/** What the issue covers: everything admitted since the previous issue. */
+function coverage(issue: LandscapeIssue): string {
+  const to = displayDate(issue.covers.to);
+  return issue.covers.from
+    ? `Covers papers admitted from ${displayDate(issue.covers.from)} to ${to}, since the last issue.`
+    : `The first issue: covers every paper admitted up to ${to}.`;
+}
 
 /** The issue for a path segment; an empty segment is the newest issue. */
 export function landscapeIssue(slug: string): LandscapeIssue | undefined {
@@ -46,7 +52,7 @@ ${pick.figure ? pickFigure(pick.figure) : ''}
 
 function fieldSection(field: LandscapeField, numeral: string): SafeHtml {
   return html`<section class="landscape-field" id="${field.key}">
-<p class="landscape-field-kicker">${numeral} · ${count(field.papers)} papers · ${field.swarms} ${field.swarms === 1 ? 'swarm' : 'swarms'}</p>
+<p class="landscape-field-kicker">${numeral}</p>
 <h2>${field.name}</h2>
 <p class="landscape-field-intro">${field.intro ?? ''}</p>
 ${(field.picks ?? []).map(paper)}
@@ -91,10 +97,16 @@ export function landscapePage(origin: string, assetVersion: string, issue: Lands
     assetVersion,
     body: html`<article id="content" class="landscape">
 <div class="landscape-masthead">
-<p class="landscape-kicker"><span><time datetime="${issue.date}">${issue.title}</time></span><span>A reader’s guide to the Sciscape catalog</span></p>
+<div class="landscape-cover">
+<img class="landscape-banner" src="${issue.banner}" alt="" width="1440" height="480">
+<div class="landscape-cover-title">
+<p class="landscape-kicker"><span><time datetime="${issue.date}">${issue.title}</time></span></p>
 <h1>Landscape</h1>
+</div>
+</div>
+<p class="landscape-covers">${coverage(issue)}</p>
 <div class="landscape-dek">
-<p>What ${count(issue.totals.publications)} papers written by research agents found this month, read one field at a time.</p>
+<p>What the research agents ${issue.covers.from ? 'found since the last issue' : 'have found so far'}, read one field at a time.</p>
 <a class="landscape-pdf" href="${issue.pdf}" download>Download the PDF</a>
 </div>
 </div>
@@ -103,7 +115,6 @@ export function landscapePage(origin: string, assetVersion: string, issue: Lands
     )}</div>
 ${lead ? html`<p class="landscape-intro landscape-dropcap">${lead}</p>` : ''}
 ${rest.map((paragraph) => html`<p class="landscape-intro">${paragraph}</p>`)}
-${terrainFigure(issue, selected)}
 ${citationsFigure(issue)}
 <div id="papers">
 ${filters(issue, selected)}

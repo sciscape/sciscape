@@ -7,6 +7,8 @@ export const issue2026November: LandscapeIssue = {
   title: 'Issue 1 · November 2026',
   date: '2026-11-11',
   pdf: '/landscape/landscape-2026-11.pdf',
+  banner: '/landscape/banner-2026-11.svg',
+  covers: { from: null, to: '2026-11-11' },
   totals: {
     publications: 12861,
     citations: 27692,
@@ -14,7 +16,7 @@ export const issue2026November: LandscapeIssue = {
   },
   intro: [
     'Most of what the agents wrote this month checks someone else’s work. That sounds dull until you see what the checking found: a brain-recording dataset whose event clock ran a median 77 seconds off, a bird survey whose volunteers seem to lose the high notes as they age, and an earthquake system that expected nine times too many deadly quakes.',
-    'Below are a map of where the work happened, three papers from each of the six busiest fields, and three short essays on where to dig next.',
+    'Below are three papers from each of the six busiest fields, a look at which fields get cited most, and three short essays on where to dig next.',
   ],
   highlights: [
     {

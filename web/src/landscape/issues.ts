@@ -58,6 +58,13 @@ export interface LandscapeIssue {
   date: string;
   /** Downloadable PDF of the issue, served from web/public/. */
   pdf: string;
+  /** Decorative cover image, served from web/public/. */
+  banner: string;
+  /**
+   * The catalog admission window the issue covers: from the previous issue's `to` (exclusive; null for the
+   * first issue) to this issue's date (inclusive). Each issue covers everything admitted since the last one.
+   */
+  covers: { from: string | null; to: string };
   totals: { publications: number; citations: number; swarms: number };
   intro: string[];
   /** Three headline numbers shown under the masthead. */

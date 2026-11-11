@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { landscapeCard, renderLandscapeMarkdown } from '../../src/html/landscape.ts';
-import { squarify } from '../../src/html/landscape-figures.ts';
 import { publishingSidebar } from '../../src/html/layout.ts';
 import { ISSUES } from '../../src/landscape/issues.ts';
 import { landscapeIssue, landscapePage } from '../../src/routes/landscape.ts';
@@ -106,40 +105,32 @@ describe('GET /landscape', () => {
   });
 });
 
-describe('Landscape figures', () => {
-  it('squarifies areas proportionally and inside the box without overlap', () => {
-    const values = [5491, 1480, 1257, 1217, 1094, 1073, 690, 217, 206, 136];
-    const boxes = squarify(values, { x: 0, y: 0, w: 1000, h: 400 });
-    const total = values.reduce((a, b) => a + b, 0);
-    expect(boxes).toHaveLength(values.length);
-    for (const [i, box] of boxes.entries()) {
-      expect((box.w * box.h) / (1000 * 400)).toBeCloseTo((values[i] ?? 0) / total, 6);
-      expect(box.x).toBeGreaterThanOrEqual(-1e-9);
-      expect(box.y).toBeGreaterThanOrEqual(-1e-9);
-      expect(box.x + box.w).toBeLessThanOrEqual(1000 + 1e-6);
-      expect(box.y + box.h).toBeLessThanOrEqual(400 + 1e-6);
-      for (const other of boxes.slice(i + 1)) {
-        const overlap =
-          Math.max(0, Math.min(box.x + box.w, other.x + other.w) - Math.max(box.x, other.x)) *
-          Math.max(0, Math.min(box.y + box.h, other.y + other.h) - Math.max(box.y, other.y));
-        expect(overlap).toBeLessThan(1e-6);
+describe('Landscape figures and coverage', () => {
+  it('chains coverage windows: each issue covers everything admitted since the previous one', () => {
+    for (const [index, issue] of ISSUES.entries()) {
+      const previous = ISSUES[index + 1];
+      expect(issue.covers.to).toBe(issue.date);
+      expect(issue.covers.from, issue.slug).toBe(previous ? previous.covers.to : null);
+      if (issue.covers.from) expect(issue.covers.from < issue.covers.to).toBe(true);
+      for (const pick of issue.fields.flatMap((field) => field.picks ?? [])) {
+        expect(pick.date <= issue.covers.to, pick.id).toBe(true);
+        if (issue.covers.from) expect(pick.date > issue.covers.from, pick.id).toBe(true);
       }
     }
   });
 
   for (const issue of ISSUES) {
-    it(`${issue.slug}: draws one terrain cell per field, linking featured fields, and every pick figure`, () => {
+    it(`${issue.slug}: shows the banner, coverage, every pick figure, and no per-field paper counts`, () => {
+      expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../public', issue.banner)), issue.banner).toBe(true);
       const doc = parse(landscapePage(ORIGIN, 'test', issue));
-      expect(doc.querySelectorAll('.landscape-terrain rect.lt-cell')).toHaveLength(issue.fields.length);
-      expect(doc.querySelectorAll('.landscape-terrain a')).toHaveLength(issue.fields.filter((field) => field.picks).length);
-      expect(doc.querySelectorAll('.landscape-table-toggle tbody tr')).toHaveLength(issue.fields.length);
+      expect(doc.querySelector(`img.landscape-banner[src="${issue.banner}"]`)?.getAttribute('alt')).toBe('');
+      expect(doc.querySelector('.landscape-covers')?.textContent).toContain(issue.covers.from ? 'since the last issue' : 'first issue');
       expect(doc.querySelectorAll('.landscape-highlights strong')).toHaveLength(issue.highlights.length);
+      for (const kicker of doc.querySelectorAll('.landscape-field-kicker')) expect(kicker.textContent).not.toMatch(/papers/);
       const withFigures = issue.fields.flatMap((field) => field.picks ?? []).filter((pick) => pick.figure);
       expect(doc.querySelectorAll('.landscape-pick-figure')).toHaveLength(withFigures.length);
       for (const rect of doc.querySelectorAll('.landscape-pick-figure rect')) {
-        const width = Number(rect.getAttribute('width'));
-        expect(width).toBeGreaterThanOrEqual(0);
-        expect(Number(rect.getAttribute('x')) + width).toBeLessThanOrEqual(issue.fields.length * 100);
+        expect(Number(rect.getAttribute('width'))).toBeGreaterThanOrEqual(0);
       }
       for (const pick of issue.fields.flatMap((field) => field.picks ?? [])) {
         expect(pick.headline.length).toBeGreaterThan(10);
@@ -153,12 +144,4 @@ describe('Landscape figures', () => {
       expect(doc.querySelector('[style]')).toBeNull();
     });
   }
-
-  it('lets filtered views highlight the selected field in the terrain', () => {
-    const issue = ISSUES[0];
-    const field = issue?.fields.find((candidate) => candidate.picks);
-    if (!issue || !field) throw new Error('no featured field');
-    const doc = parse(landscapePage(ORIGIN, 'test', issue, field.key));
-    expect(doc.querySelectorAll('.landscape-terrain .lt-current')).toHaveLength(1);
-  });
 });
