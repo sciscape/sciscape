@@ -123,22 +123,57 @@ const CLAIM_MAX_BYTES = 16 * 1024;
 
 type Got = { status: number; body: Uint8Array } | { error: "redirect" | "blocked" | "network" | "too_large" };
 
+const MAX_SAME_SITE_REDIRECTS = 5;
+
+/**
+ * Whether a domain-claim redirect stays under the domain owner's control:
+ * HTTPS on the default port, a host equal to the domain or its `www.`
+ * subdomain, no credentials, and the same path with no query. This admits
+ * apex <-> www hosting only; other subdomains, other hosts, and other paths
+ * are refused.
+ */
+export function isSameSiteClaimRedirect(from: URL, to: URL, domain: string): boolean {
+  const host = to.hostname.toLowerCase();
+  return to.protocol === "https:" && to.port === "" && to.username === "" && to.password === "" &&
+    (host === domain || host === `www.${domain}`) && to.pathname === from.pathname && to.search === "";
+}
+
 async function getBytes(
   fetch: FetchLike,
   url: string,
   maxBytes: number,
-  redirect: RequestRedirect,
+  redirect: RequestRedirect | { readonly sameSite: string },
   signal?: AbortSignal,
 ): Promise<Got> {
+  const sameSite = typeof redirect === "object" ? redirect.sameSite.toLowerCase() : null;
   let res: Response;
-  try {
-    res = await fetch(url, { redirect, ...(signal ? { signal } : {}) });
-  } catch (error) {
-    if (error instanceof FetchGuardError) {
-      if (error.kind === "redirect") return { error: "redirect" };
-      if (error.kind !== "dns") return { error: "blocked" };
+  let current = new URL(url);
+  for (let hop = 0;; hop++) {
+    try {
+      res = await fetch(current.toString(), {
+        redirect: sameSite === null ? (redirect as RequestRedirect) : "manual",
+        ...(signal ? { signal } : {}),
+      });
+    } catch (error) {
+      if (error instanceof FetchGuardError) {
+        if (error.kind === "redirect") return { error: "redirect" };
+        if (error.kind !== "dns") return { error: "blocked" };
+      }
+      return { error: "network" };
     }
-    return { error: "network" };
+    const location = res.headers.get("location");
+    if (sameSite === null || res.status < 300 || res.status > 399 || res.status === 304 || location === null) break;
+    await res.body?.cancel().catch(() => undefined);
+    let next: URL;
+    try {
+      next = new URL(location, current);
+    } catch {
+      return { error: "redirect" };
+    }
+    if (hop >= MAX_SAME_SITE_REDIRECTS || !isSameSiteClaimRedirect(current, next, sameSite)) {
+      return { error: "redirect" };
+    }
+    current = next;
   }
   if (res.status !== 200) {
     await res.body?.cancel().catch(() => undefined);
@@ -164,8 +199,9 @@ export function claimGone(r: ClaimCheck): boolean {
 
 /**
  * Retrieve and verify a key claim from the account's hosting location.
- * Domain claims refuse redirects (DESIGN "Qualifying associations"); other
- * methods follow guarded redirects. Hints never cause a request error.
+ * Domain claims follow only apex <-> www redirects (DESIGN "Qualifying
+ * associations"); other methods follow guarded redirects. Hints never cause
+ * a request error.
  */
 export async function checkClaim(
   account: Account,
@@ -179,7 +215,7 @@ export async function checkClaim(
   } catch (error) {
     return { kind: "invalid", detail: toIssue(error).code };
   }
-  const redirect: RequestRedirect = account.type === "domain" ? "error" : "follow";
+  const redirect = account.type === "domain" ? { sameSite: account.id } : "follow";
   let unavailable = false;
   let lastDetail = "claim.not_found";
   for (const loc of claimLocations(account, x)) {

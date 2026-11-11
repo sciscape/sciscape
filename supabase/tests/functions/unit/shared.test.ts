@@ -13,6 +13,7 @@ import {
   serveJson,
 } from "../../../functions/_shared/http.ts";
 import { parseMultipart } from "../../../functions/_shared/multipart.ts";
+import { isSameSiteClaimRedirect } from "../../../functions/_shared/retrieval.ts";
 import { icannSuffixRules, parseSuffixList, registrableDomain } from "../../../functions/_shared/psl.ts";
 import { PSL_ICANN_TEXT, PSL_SOURCE } from "../../../functions/_shared/psl/icann.ts";
 import { sha256Hex, verifyTimestampFile } from "../../../functions/_shared/sci.ts";
@@ -189,4 +190,22 @@ Deno.test("FreeTSA trust anchor: pinned bytes and a real FreeTSA token", async (
   });
   assertEquals(result.proofs[0].result, "verified");
   assertEquals(splitPem("junk").length, 0);
+});
+
+Deno.test("domain claim redirects stay on HTTPS, between apex and www, on the same path", () => {
+  const from = new URL("https://example.com/.well-known/sci/keys/x.json");
+  const ok = (to: string) => isSameSiteClaimRedirect(from, new URL(to), "example.com");
+  assert(ok("https://www.example.com/.well-known/sci/keys/x.json"));
+  assert(ok("https://example.com/.well-known/sci/keys/x.json"));
+  assert(ok("https://WWW.EXAMPLE.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://blog.example.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://www.www.example.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://wwwexample.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://example.com.evil.test/.well-known/sci/keys/x.json"));
+  assert(!ok("https://user.github.io/.well-known/sci/keys/x.json"));
+  assert(!ok("http://www.example.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://www.example.com:8443/.well-known/sci/keys/x.json"));
+  assert(!ok("https://u:p@www.example.com/.well-known/sci/keys/x.json"));
+  assert(!ok("https://www.example.com/uploads/x.json"));
+  assert(!ok("https://www.example.com/.well-known/sci/keys/x.json?v=1"));
 });
