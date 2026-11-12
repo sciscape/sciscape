@@ -30,17 +30,20 @@ function hostileRow(): Record<string, unknown> {
  */
 function assertInert(body: string): void {
   const latestIssue = ISSUES[0];
-  const allowedCover = latestIssue
-    ? `<img src="${issueAsset(latestIssue, latestIssue.module.metadata.card)}" alt="" width="360" height="480">`
-    : undefined;
+  const allowedImages = latestIssue
+    ? [
+        `<img src="${issueAsset(latestIssue, latestIssue.module.metadata.card)}" alt="" width="360" height="480">`,
+        `<img src="${issueAsset(latestIssue, latestIssue.module.metadata.banner)}" alt="" width="1440" height="480">`,
+      ]
+    : [];
   const withoutLd = body.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
   const tags = withoutLd.match(/<[a-zA-Z][^>]*>/g) ?? [];
   expect(tags.length).toBeGreaterThan(10);
   for (const tag of tags) {
     const bare = tag.replace(/"[^"]*"/g, '""');
     expect(bare, tag).not.toMatch(/\son[a-z]+\s*=/i);
-    // The Landscape sidebar card's cover comes from bundled issue data, not publisher text: allow exactly that image.
-    const landscapeCover = tag === allowedCover;
+    // Landscape artwork comes from the pinned issue: allow only the exact desktop/mobile image tags.
+    const landscapeCover = allowedImages.includes(tag);
     if (!landscapeCover) expect(bare, tag).not.toMatch(/^<(img|iframe|object|embed|svg onload|base|meta http-equiv)/i);
     if (/^<script/i.test(bare)) expect(tag).toMatch(/^<script type="module" src="\/assets\/[a-z]+\.js\?v=[A-Za-z0-9._-]+">$/);
     expect(tag, tag).not.toMatch(/(href|src|action)="\s*(javascript|data|vbscript):/i);

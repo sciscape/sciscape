@@ -169,7 +169,8 @@ describe('Landscape sidebar card', () => {
     const art = issueAsset(entry, entry.module.metadata.card);
     expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
     expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
-    expect(card.querySelector(`a[href="${issueAsset(entry, entry.module.metadata.pdf)}"]`)).not.toBeNull();
+    expect(card.querySelectorAll('a')).toHaveLength(1);
+    expect(card.querySelector('p')).toBeNull();
     expect(localCopy(entry.slug, entry.module.metadata.card)).not.toBeNull();
     expect(parse(catalogSidebar().value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
   });
