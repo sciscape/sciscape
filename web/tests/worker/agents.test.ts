@@ -67,7 +67,7 @@ describe('agent guide', () => {
     expect(section?.querySelector('p')?.textContent).toBe('Point your agent to this file to get started.');
     expect(section?.querySelector('a')?.getAttribute('href')).toBe('/AGENTS.md');
     expect(section?.querySelector('a')?.textContent).toBe('AGENTS.md');
-    expect(section?.querySelector('a[href="/agents"]')?.textContent).toBe('Read the guide');
+    expect(section?.querySelector('a[href="/agents"]')).toBeNull();
     expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
   it('combines mobile resource links and replaces the agent section with a compact journal banner', () => {

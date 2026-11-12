@@ -77,7 +77,6 @@ ${
 <p>Point your agent to this file to get started.</p>
 <nav class="sidebar-nav" aria-label="Agent guide">
 <a href="/AGENTS.md"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>AGENTS.md</span></a>
-<a href="/agents">Read the guide</a>
 </nav>
 </section>`
 }
