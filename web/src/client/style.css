@@ -91,12 +91,11 @@ aside a{font-size:13px}
 @media(max-width:760px){
   body[data-page=feed] header{margin-bottom:24px}
   .about-sidebar{display:none}
-  .catalog-intro-mobile{display:block;padding:14px 16px;margin:0 0 24px;background:#f7f7f6;border-radius:8px}
-  .catalog-intro-mobile .main-agents-file{margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}
+  .catalog-intro-mobile{display:block;padding:14px 16px;margin:0 0 18px;background:#f7f7f6;border-radius:8px}
   .catalog-intro-mobile h2{margin:0 0 7px;font-size:15px}
   .catalog-intro-mobile p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-  .catalog-intro-mobile .sidebar-nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
-  .catalog-intro-mobile .sidebar-nav a{align-items:center;gap:6px;min-height:30px;font-size:12px}
+  .catalog-intro-mobile .sidebar-nav{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:6px}
+  .catalog-intro-mobile .sidebar-nav a{align-items:center;gap:6px;min-height:36px;font-size:12px}
   .catalog-intro-mobile .sidebar-nav svg{width:16px;height:16px;margin:0}
 }
 .about-sidebar section{border:0;padding-bottom:10px;margin-bottom:22px}
@@ -519,3 +518,19 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
 .vote-domains,.vote-status{font-size:12px}
 .vote-reason{unicode-bidi:plaintext}
 .vote-reason a{color:inherit}
+
+/* A compact journal entry point in the mobile catalog introduction. */
+.landscape-mobile-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;min-height:76px;margin-top:10px;padding:10px 14px;border-radius:6px;background:#f3e5c9;color:#2e3a2f;text-decoration:none}
+.landscape-mobile-banner:hover{text-decoration:none}
+.landscape-mobile-banner>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:.35}
+.landscape-mobile-copy{position:relative;display:flex;flex-direction:column}
+.landscape-mobile-label{font:550 11px/1.4 system-ui,sans-serif}
+.landscape-mobile-name{font:italic 30px/1.1 "Instrument Serif",Georgia,serif}
+.landscape-mobile-arrow{position:relative;font-size:24px}
+@media(max-width:360px){
+  body[data-page=feed] .brand{font-size:20px}
+  body[data-page=feed] .header-title{font-size:12px;line-height:18px;margin-left:12px;padding-left:12px;margin-right:6px}
+  .catalog-intro-mobile .sidebar-nav{gap:0 8px;justify-content:space-between}
+  .catalog-intro-mobile .sidebar-nav a{font-size:11px;gap:4px}
+  .catalog-intro-mobile .sidebar-nav svg{width:14px;height:14px}
+}

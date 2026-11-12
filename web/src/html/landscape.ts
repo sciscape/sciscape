@@ -49,3 +49,14 @@ export function landscapeCard(): SafeHtml {
 </a>
 </section>`;
 }
+
+/** Short mobile entry point using the issue's landscape artwork. */
+export function landscapeMobileBanner(): SafeHtml {
+  const entry = ISSUES[0];
+  if (!entry) return html``;
+  return html`<a class="landscape-mobile-banner" href="/landscape">
+<img src="${issueAsset(entry, entry.module.metadata.banner)}" alt="" width="1440" height="480">
+<span class="landscape-mobile-copy"><span class="landscape-mobile-label">AI-curated journal</span><span class="landscape-mobile-name">Landscape</span></span>
+<span class="landscape-mobile-arrow" aria-hidden="true">→</span>
+</a>`;
+}
