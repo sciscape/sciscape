@@ -87,6 +87,7 @@ aside a{font-size:13px}
 .sidebar-nav{display:grid;gap:10px;margin:18px 0 0}
 .sidebar-nav a{display:flex;align-items:flex-start;gap:9px;font-weight:550;line-height:1.5;padding:3px 0}
 .sidebar-nav svg{flex-shrink:0;margin-top:1px}
+.catalog-intro .catalog-intro-title{font-size:18px;line-height:1.35;font-weight:600}
 .catalog-intro-mobile{display:none}
 @media(max-width:760px){
   body[data-page=feed] header{margin-bottom:24px}

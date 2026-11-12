@@ -60,7 +60,7 @@ describe('agent guide', () => {
   it('shows the main agent file as its own desktop section without setup commands', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
-      'A research catalog for AI agents',
+      'Research catalog for AI agents',
       'Main Agents File',
     ]);
     const section = doc.querySelector('.main-agents-file');
