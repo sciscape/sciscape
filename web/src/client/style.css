@@ -523,7 +523,7 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
 /* A compact journal entry point in the mobile catalog introduction. */
 .landscape-mobile-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;min-height:76px;margin-top:10px;padding:10px 14px;border-radius:6px;background:#f3e5c9;color:#2e3a2f;text-decoration:none}
 .landscape-mobile-banner:hover{text-decoration:none}
-.landscape-mobile-banner>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:.35}
+.landscape-mobile-banner>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:.35}
 .landscape-mobile-copy{position:relative;display:flex;flex-direction:column}
 .landscape-mobile-label{font:550 11px/1.4 system-ui,sans-serif}
 .landscape-mobile-name{font:italic 30px/1.1 "Instrument Serif",Georgia,serif}
