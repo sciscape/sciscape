@@ -111,7 +111,7 @@ describe('GET /', () => {
     expect(body).toContain('<h2>Main Agents File</h2>');
     expect(body).toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');
-    expect(body).toContain('href="/agents"');
+    expect(body).not.toContain('href="/agents"');
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol specification</span>');
     expect(body).not.toContain('sci keygen');
