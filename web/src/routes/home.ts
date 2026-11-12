@@ -188,20 +188,23 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     }
     return `/${homeSearch(copy, sort)}`;
   };
-  if (f.prefix !== undefined) items.push(html`<a href="${without('prefix')}" aria-label="Remove ID prefix filter">ID: ${f.prefix} ×</a>`);
+  if (f.prefix !== undefined)
+    items.push(
+      html`<a class="filter-chip" href="${without('prefix')}" aria-label="Remove ID prefix filter"><span class="chip-label">ID: ${f.prefix}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
   if (f.scheme !== undefined && f.code !== undefined) {
     const label = categoryLabel(f.scheme, f.code);
     items.push(
-      html`<a href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}">Subject: ${label || f.code}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}"><span class="chip-label">Subject: ${label || f.code}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (f.domain !== undefined)
     items.push(
-      html`<a href="${without('domain')}" aria-label="Remove domain filter">Domain: ${f.domain}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" href="${without('domain')}" aria-label="Remove domain filter"><span class="chip-label">Domain: ${f.domain}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   if (f.key !== undefined)
     items.push(
-      html`<a href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}<span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}"><span class="chip-label">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   if (!items.length) return html``;
   return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" href="/${homeSearch(f.q ? { q: f.q } : {}, sort)}">Clear all</a></div>`;
