@@ -116,12 +116,12 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
         config,
         404,
         'Publication not found',
-        html`<p>Sciscape has no record of publication <code class="mono">${id}</code>.</p>
+        html`<p>sciscape has no record of publication <code class="mono">${id}</code>.</p>
 <p>If you have its archive descriptor or a local ZIP, you can verify and read it in the browser: <a href="${readerPath(id)}">open the reader</a>.</p>
 <form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive domain, repository, or descriptor URL</label><input id="archive" name="archive" type="text" required placeholder="archive.example.org or https://github.com/owner/repo" spellcheck="false"><button type="submit">Read from archive</button></form>`,
       );
     case 'blocked':
-      return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on Sciscape.</p>`);
+      return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on sciscape.</p>`);
     case 'catalog':
       break;
   }
@@ -184,7 +184,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
     } else if (info?.state === 'blocked') {
       main = html`<span class="target mono">${target}</span> <span class="muted">unavailable</span>`;
     } else if (info?.state === 'unknown') {
-      main = html`<span class="target mono">${target}</span> <span class="muted">not known to Sciscape</span>`;
+      main = html`<span class="target mono">${target}</span> <span class="muted">not known to sciscape</span>`;
     } else {
       main = html`<a class="target mono" href="${publicationPath(link.id)}">${target}</a>`;
     }
@@ -313,7 +313,7 @@ function renderPublication(
     identifier: `sha256:${id}`,
     isAccessibleForFree: true,
     datePublished: provenAt || undefined,
-    publisher: { '@type': 'Organization', name: 'Sciscape', url: config.origin },
+    publisher: { '@type': 'Organization', name: 'sciscape', url: config.origin },
   };
   if (keywords.length) jsonLd.keywords = keywords;
   if (categories.length) {
@@ -337,7 +337,7 @@ function renderPublication(
 
   const sourceStatus = Array.isArray(row.source_status) ? (row.source_status as Record<string, unknown>[]) : [];
   return page({
-    title: `${title} · Sciscape`,
+    title: `${title} · sciscape`,
     description: truncate(abstract, 300),
     canonical,
     noindex: continuation,
@@ -370,7 +370,7 @@ ${
         const relations = relationsText(c.relations);
         return html`<li class="citation" title="${typeof c.reason === 'string' ? c.reason : ''}"><a href="${publicationPath(source)}">${info?.title ?? source}</a>${relations ? html` <span class="relation incoming-relation">${relations}</span>` : ''}</li>`;
       })}</ol>`
-    : html`<p class="small">${continuation ? 'No more incoming citations.' : 'No incoming citations on Sciscape.'}</p>`
+    : html`<p class="small">${continuation ? 'No more incoming citations.' : 'No incoming citations on sciscape.'}</p>`
 }
 ${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing publications</a></p>` : ''}
 ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of citations</a></p>` : ''}

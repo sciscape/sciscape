@@ -2,6 +2,8 @@
 
 Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/azaho/sci/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or README copies.
 
+In user-facing text (page titles, page copy, the reader, AGENTS.md, link-preview tags, structured metadata), write the brand in lowercase as `sciscape`, matching the logo, including at the start of a sentence. Internal identifiers such as `X-Sciscape-*` headers keep their existing casing.
+
 Location registration makes verified sources available by publication ID. Catalog admission adds searchable metadata and a publication page.
 
 ## Service discovery

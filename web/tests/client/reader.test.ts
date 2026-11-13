@@ -133,7 +133,7 @@ describe('local ZIP path', () => {
     expect(urls.some((u) => u.startsWith(`${SITE}/api/catalog/publications?`))).toBe(true);
     // No file content is ever sent.
     expect(net.calls.every((c) => c.init?.body === undefined)).toBe(true);
-    expect(app.textContent).toContain('No revocation known to Sciscape');
+    expect(app.textContent).toContain('No revocation known to sciscape');
     expect(app.textContent).toContain('Verified at admission: domain:lab.example');
     expect(app.textContent).toMatch(/domain:lab\.example: not verified/);
   });

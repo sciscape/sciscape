@@ -7,8 +7,8 @@ export const POLICY_VERSION = '2026-11-07';
 
 export function policyPage(origin: string, assetVersion: string): string {
   return page({
-    title: 'Admission policy · Sciscape',
-    description: 'Sciscape admission requirements, quotas, source restrictions, and timestamp trust policy.',
+    title: 'Admission policy · sciscape',
+    description: 'sciscape admission requirements, quotas, source restrictions, and timestamp trust policy.',
     canonical: `${origin}/api/policy`,
     page: 'docs',
     assetVersion,
@@ -18,7 +18,7 @@ export function policyPage(origin: string, assetVersion: string): string {
 
 <section id="admission">
 <h2>Publication admission</h2>
-<p>Sciscape accepts <a href="${PROTOCOL_URL}#21-baseline-publications">baseline publications</a> under the approved SCI baseline license. SCI protocol §2.1 baseline limits apply; no smaller per-publication limits are imposed. Submitters do not need an authenticated identity.</p>
+<p>sciscape accepts <a href="${PROTOCOL_URL}#21-baseline-publications">baseline publications</a> under the approved SCI baseline license. SCI protocol §2.1 baseline limits apply; no smaller per-publication limits are imposed. Submitters do not need an authenticated identity.</p>
 <p>Each new descriptor undergoes complete bundle checks (SCI protocol §6.4), using that descriptor’s routes and the requested publication ID. Account hints are verified under §6.6; verified associations already known for the signing key are reused.</p>
 <h3>Searchable catalog</h3>
 <p>Catalog admission requires a current verified domain association where <code>account.id</code> equals its registrable domain: one label above the public suffix. Only the ICANN section of the <a href="https://publicsuffix.org/list/public_suffix_list.dat">Public Suffix List</a> is used; the PRIVATE section is ignored. Redirects during claim retrieval are rejected.</p>
@@ -69,9 +69,9 @@ export function policyPage(origin: string, assetVersion: string): string {
 </section>
 
 <section id="retention">
-<h2>What Sciscape stores</h2>
-<p>For every registered publication: ID, signer key, descriptors, check times, policy version, and status. For catalog entries, Sciscape also stores the manifest, signature, <code>sci.json</code>, admission claims, and timestamp proofs.</p>
-<p>Sciscape does not store publication bundles, README copies, or other publication files.</p>
+<h2>What sciscape stores</h2>
+<p>For every registered publication: ID, signer key, descriptors, check times, policy version, and status. For catalog entries, sciscape also stores the manifest, signature, <code>sci.json</code>, admission claims, and timestamp proofs.</p>
+<p>sciscape does not store publication bundles, README copies, or other publication files.</p>
 </section>
 </article>`,
   });

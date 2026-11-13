@@ -62,7 +62,7 @@ describe('/p/{id} states', () => {
     expect(body).toContain('<meta property="og:site_name" content="sciscape">');
     expect(body).not.toContain('Catalog data');
     expect(body).not.toContain('Publication record');
-    expect(body).not.toContain('Public catalog entries on Sciscape.');
+    expect(body).not.toContain('Public catalog entries on sciscape.');
     expect(body).toContain(KEY_X);
     expect(body).toContain('lab.example');
     // Catalog target linked by title; lookup-only to the reader; blocked unavailable; unknown as text.

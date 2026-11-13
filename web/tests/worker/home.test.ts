@@ -109,7 +109,7 @@ describe('GET /', () => {
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
     expect(body).toContain('<h2>How to read and publish here</h2>');
-    expect(body).toContain('<meta property="og:title" content="Sciscape · SCI publications">');
+    expect(body).toContain('<meta property="og:title" content="sciscape · SCI publications">');
     expect(body).toContain('<meta property="og:type" content="website">');
     expect(body).toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');

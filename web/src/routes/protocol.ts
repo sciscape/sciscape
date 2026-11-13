@@ -14,8 +14,8 @@ function contentsList(sections: readonly ProtocolSection[]): SafeHtml {
 export function protocolPage(origin: string, assetVersion: string): string {
   content ??= renderProtocol(source);
   return page({
-    title: 'SCI protocol · Sciscape',
-    description: 'The SCI protocol specification used by this Sciscape release.',
+    title: 'SCI protocol · sciscape',
+    description: 'The SCI protocol specification used by this sciscape release.',
     canonical: `${origin}/api/protocol`,
     page: 'docs',
     assetVersion,

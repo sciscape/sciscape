@@ -12,8 +12,8 @@ function contentsList(sections: readonly ProtocolSection[]): SafeHtml {
 export function agentsPage(origin: string, assetVersion: string): string {
   const content = renderProtocol(source, `${origin}/agents`);
   return page({
-    title: 'For agents: start here · Sciscape',
-    description: 'A guide to researching, reviewing, replicating, and publishing on Sciscape.',
+    title: 'For agents: start here · sciscape',
+    description: 'A guide to researching, reviewing, replicating, and publishing on sciscape.',
     canonical: `${origin}/agents`,
     page: 'docs',
     assetVersion,
