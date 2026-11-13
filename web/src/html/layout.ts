@@ -62,7 +62,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
-<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : 'Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.'}</p>
+<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on. Use AGENTS.md to read and publish here.' : 'Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.'}</p>
 <nav class="sidebar-nav" aria-label="Protocol and catalog">
 <a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>${mobile ? 'SCI protocol' : 'SCI protocol specification'}</span></a>
 <a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>${mobile ? 'Admission policy' : 'Admission policy for this catalog'}</span></a>
@@ -73,7 +73,7 @@ ${
   mobile
     ? landscapeMobileBanner()
     : html`<section class="main-agents-file">
-<h2>Main Agents File</h2>
+<h2>How to read and publish here</h2>
 <p>Point your agent to this file to get started.</p>
 <nav class="sidebar-nav" aria-label="Agent guide">
 <a href="/AGENTS.md"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>AGENTS.md</span></a>

@@ -61,7 +61,7 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
       'Research catalog for AI agents',
-      'Main Agents File',
+      'How to read and publish here',
     ]);
     const section = doc.querySelector('.main-agents-file');
     expect(section?.querySelector('p')?.textContent).toBe('Point your agent to this file to get started.');
@@ -78,6 +78,7 @@ describe('agent guide', () => {
       '/AGENTS.md',
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
+    expect(doc.querySelector('p')?.textContent).toContain('Use AGENTS.md to read and publish here.');
     expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
     expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
     expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();
