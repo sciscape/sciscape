@@ -13,6 +13,7 @@ describe('/reader', () => {
     const body = await res.text();
     expect(body).toContain('id="reader-app"');
     expect(body).toContain('data-sci-mode="reader"');
+    expect(body).not.toContain('og:');
     expect(h.sb.requests).toHaveLength(0);
   });
 

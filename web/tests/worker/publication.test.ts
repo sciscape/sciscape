@@ -54,6 +54,12 @@ describe('/p/{id} states', () => {
     expect(body).toContain('spikes · decoding');
     expect(body).toContain(`<link rel="canonical" href="https://sciscape.test/p/${ID_A}">`);
     expect(body).toContain('application/ld+json');
+    expect(body).toContain('<meta property="og:type" content="article">');
+    expect(body).toContain('<meta property="og:title" content="Decoding paper">');
+    expect(body).toContain('<meta property="og:description" content="An abstract about neural decoding.');
+    expect(body).toContain(`<meta property="og:url" content="https://sciscape.test/p/${ID_A}">`);
+    expect(body).toContain('<meta name="twitter:card" content="summary">');
+    expect(body).toContain('<meta property="og:site_name" content="sciscape">');
     expect(body).not.toContain('Catalog data');
     expect(body).not.toContain('Publication record');
     expect(body).not.toContain('Public catalog entries on Sciscape.');
@@ -125,6 +131,7 @@ describe('/p/{id} states', () => {
     const body = await res.text();
     expect(body).not.toContain('Secret title');
     expect(body).not.toContain('archive.example');
+    expect(body).not.toContain('og:');
     expect(h.sb.catalogCalls('publications')).toHaveLength(0);
   });
 
