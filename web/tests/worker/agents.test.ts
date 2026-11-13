@@ -78,7 +78,7 @@ describe('agent guide', () => {
       '/AGENTS.md',
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
-    expect(doc.querySelector('p')?.textContent).toContain('Point your agent to AGENTS.md to read and publish here.');
+    expect(doc.querySelector('p')?.textContent).toContain('Use AGENTS.md to read and publish here.');
     expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
     expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
     expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();
