@@ -17,7 +17,7 @@ import {
   signerLink,
   voteScore,
 } from '../html/components.ts';
-import { formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
+import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
@@ -116,12 +116,12 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
         config,
         404,
         'Publication not found',
-        html`<p>sciscape has no record of publication <code class="mono">${id}</code>.</p>
+        html`<p>${BRAND} has no record of publication <code class="mono">${id}</code>.</p>
 <p>If you have its archive descriptor or a local ZIP, you can verify and read it in the browser: <a href="${readerPath(id)}">open the reader</a>.</p>
 <form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive domain, repository, or descriptor URL</label><input id="archive" name="archive" type="text" required placeholder="archive.example.org or https://github.com/owner/repo" spellcheck="false"><button type="submit">Read from archive</button></form>`,
       );
     case 'blocked':
-      return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on sciscape.</p>`);
+      return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on ${BRAND}.</p>`);
     case 'catalog':
       break;
   }
@@ -184,7 +184,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
     } else if (info?.state === 'blocked') {
       main = html`<span class="target mono">${target}</span> <span class="muted">unavailable</span>`;
     } else if (info?.state === 'unknown') {
-      main = html`<span class="target mono">${target}</span> <span class="muted">not known to sciscape</span>`;
+      main = html`<span class="target mono">${target}</span> <span class="muted">not known to ${BRAND}</span>`;
     } else {
       main = html`<a class="target mono" href="${publicationPath(link.id)}">${target}</a>`;
     }
@@ -370,7 +370,7 @@ ${
         const relations = relationsText(c.relations);
         return html`<li class="citation" title="${typeof c.reason === 'string' ? c.reason : ''}"><a href="${publicationPath(source)}">${info?.title ?? source}</a>${relations ? html` <span class="relation incoming-relation">${relations}</span>` : ''}</li>`;
       })}</ol>`
-    : html`<p class="small">${continuation ? 'No more incoming citations.' : 'No incoming citations on sciscape.'}</p>`
+    : html`<p class="small">${continuation ? 'No more incoming citations.' : html`No incoming citations on ${BRAND}.`}</p>`
 }
 ${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing publications</a></p>` : ''}
 ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of citations</a></p>` : ''}

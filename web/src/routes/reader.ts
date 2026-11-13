@@ -1,6 +1,6 @@
 /** `GET /reader`: the browser reader shell (no publication metadata in its HTML). */
 import type { Config, Deps } from '../env.ts';
-import { html } from '../html/html.ts';
+import { BRAND, html } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse } from '../http.ts';
 import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
@@ -67,7 +67,7 @@ export async function readerRoute(url: URL, config: () => Config, assetVersion: 
       const body = messagePage({
         title: 'Publication unavailable',
         heading: 'Publication unavailable',
-        body: html`<p>This publication is not available on sciscape.</p>`,
+        body: html`<p>This publication is not available on ${BRAND}.</p>`,
         assetVersion,
       });
       return htmlResponse(body, { status: 410, ...readerHeaders() });
