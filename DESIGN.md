@@ -239,7 +239,7 @@ Canonical URLs, citation links, sitemap entries, and API identifiers use the ful
 | Blocked publication | `410` with a generic message and no publication metadata or source links |
 | Database or moderation-state failure | `503`; do not fall back to the reader |
 
-Initial HTML contains the full abstract, title, categories, keywords, signer, account associations, admission time, and citations. Include a descriptive title, description, canonical link, and structured metadata consistent with visible content. Pages with a description also carry text-only Open Graph tags (`og:site_name`, `og:type` — `article` for publications, `website` otherwise — `og:title` without the site suffix, `og:description`, `og:url` when canonical) and `twitter:card=summary` so shared links preview well. No preview image yet. Blocked publications and the reader shell carry none.
+Initial HTML contains the full abstract, title, categories, keywords, signer, account associations, admission time, and citations. Include a descriptive title, description, canonical link, and structured metadata consistent with visible content. Pages with a description also carry text-only Open Graph tags (`og:site_name` = `sciscape`, `og:type` — `article` for publications, `website` otherwise — `og:title` without the site suffix, `og:description`, `og:url` when canonical) and `twitter:card=summary` so shared links preview well. No preview image yet. Blocked publications and the reader shell carry none.
 
 Link SCI catalog citations to publication pages, using target titles when available. Link lookup-only targets to the reader. Show unknown identifiers as text and blocked targets as unavailable. Paginate incoming citations with HTML links.
 

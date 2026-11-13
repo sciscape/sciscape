@@ -25,7 +25,7 @@ export const GITHUB_ICON = html`<svg width="20" height="20" viewBox="0 0 24 24" 
 /** Open Graph and Twitter tags for link previews in messengers and social apps (text only, no image). */
 function socialMeta(options: PageOptions): SafeHtml {
   const title = options.title.replace(/ · Sciscape$/, '');
-  return html`<meta property="og:site_name" content="Sciscape">
+  return html`<meta property="og:site_name" content="sciscape">
 <meta property="og:type" content="${options.page === 'publication' ? 'article' : 'website'}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${options.description ?? ''}">

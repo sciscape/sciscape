@@ -59,6 +59,7 @@ describe('/p/{id} states', () => {
     expect(body).toContain('<meta property="og:description" content="An abstract about neural decoding.');
     expect(body).toContain(`<meta property="og:url" content="https://sciscape.test/p/${ID_A}">`);
     expect(body).toContain('<meta name="twitter:card" content="summary">');
+    expect(body).toContain('<meta property="og:site_name" content="sciscape">');
     expect(body).not.toContain('Catalog data');
     expect(body).not.toContain('Publication record');
     expect(body).not.toContain('Public catalog entries on Sciscape.');
