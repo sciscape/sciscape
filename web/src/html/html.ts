@@ -86,3 +86,6 @@ export function truncate(text: string, max: number): string {
   const space = cut.lastIndexOf(' ');
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
 }
+
+/** The brand in running text, styled like the header wordmark so lowercase reads as a name (DESIGN.md). */
+export const BRAND = html`<span class="wordmark">sciscape</span>`;

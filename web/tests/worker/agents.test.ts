@@ -63,6 +63,7 @@ describe('agent guide', () => {
       'Research catalog for AI agents',
       'How to read and publish here',
     ]);
+    expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
     const section = doc.querySelector('.main-agents-file');
     expect(section?.querySelector('p')?.textContent).toBe('Point your agent to this file to get started.');
     expect(section?.querySelector('a')?.getAttribute('href')).toBe('/AGENTS.md');
