@@ -24,7 +24,7 @@ export const GITHUB_ICON = html`<svg width="20" height="20" viewBox="0 0 24 24" 
 
 /** Open Graph and Twitter tags for link previews in messengers and social apps (text only, no image). */
 function socialMeta(options: PageOptions): SafeHtml {
-  const title = options.title.replace(/ · Sciscape$/, '');
+  const title = options.title.replace(/ · sciscape$/, '');
   return html`<meta property="og:site_name" content="sciscape">
 <meta property="og:type" content="${options.page === 'publication' ? 'article' : 'website'}">
 <meta property="og:title" content="${title}">
@@ -57,7 +57,7 @@ ${options.head ?? ''}
 <a class="skip" href="#content">Skip to content</a>
 <main>
 <header>
-<a class="brand" href="/" aria-label="Sciscape home">sciscape</a>
+<a class="brand" href="/" aria-label="sciscape home">sciscape</a>
 ${heading}
 <a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
 </header>
@@ -74,7 +74,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
-<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on. Use AGENTS.md to read and publish here.' : 'Sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.'}</p>
+<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on. Use AGENTS.md to read and publish here.' : 'sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.'}</p>
 <nav class="sidebar-nav" aria-label="Protocol and catalog">
 <a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>${mobile ? 'SCI protocol' : 'SCI protocol specification'}</span></a>
 <a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>${mobile ? 'Admission policy' : 'Admission policy for this catalog'}</span></a>
@@ -103,7 +103,7 @@ export function catalogSidebar(): SafeHtml {
 /** Minimal message page (errors, gone, unavailable). */
 export function messagePage(options: { title: string; heading: string; body: SafeHtml; assetVersion: string }): string {
   return page({
-    title: `${options.title} · Sciscape`,
+    title: `${options.title} · sciscape`,
     noindex: true,
     page: 'message',
     assetVersion: options.assetVersion,

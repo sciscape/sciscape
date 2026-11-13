@@ -83,7 +83,7 @@ export function openReport(id: string, fetchFn: FetchLike = (url, init) => fetch
       if (!response.ok) {
         if (response.status === 429) throw new Error('Too many reports. Please wait a moment and try again.');
         if (response.status === 404)
-          throw new Error('This publication is not registered with Sciscape, so it cannot be reported here yet.');
+          throw new Error('This publication is not registered with sciscape, so it cannot be reported here yet.');
         throw new Error('Couldn’t submit your report. Please try again.');
       }
       const data: unknown = await response.json();

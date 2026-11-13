@@ -15,8 +15,8 @@ function routeDocs(origin: string): RouteDoc[] {
     {
       method: 'GET',
       path: '/.well-known/sci/index.json',
-      summary: 'Index descriptor (SCI protocol §8.1) with Sciscape extensions.',
-      details: html`<p>Fields from <code>api_schema</code> onward are Sciscape extensions. Templates use the protocol’s <code>{id}</code> expansion.</p>`,
+      summary: 'Index descriptor (SCI protocol §8.1) with sciscape extensions.',
+      details: html`<p>Fields from <code>api_schema</code> onward are sciscape extensions. Templates use the protocol’s <code>{id}</code> expansion.</p>`,
     },
     {
       method: 'GET',
@@ -27,8 +27,8 @@ function routeDocs(origin: string): RouteDoc[] {
     {
       method: 'GET',
       path: '/api/protocol',
-      summary: 'SCI protocol used by this Sciscape release.',
-      details: html`<p>Rendered HTML of the protocol bundled at the same commit as Sciscape’s vendored SCI library, with a link to that revision on GitHub. The document updates when the library pin changes.</p>`,
+      summary: 'SCI protocol used by this sciscape release.',
+      details: html`<p>Rendered HTML of the protocol bundled at the same commit as sciscape’s vendored SCI library, with a link to that revision on GitHub. The document updates when the library pin changes.</p>`,
     },
     {
       method: 'GET',
@@ -77,7 +77,7 @@ Content-Type: application/json
     {
       method: 'POST',
       path: '/api/submit/vote',
-      summary: 'Submit a signed upvote, downvote, or withdrawal (Sciscape extension).',
+      summary: 'Submit a signed upvote, downvote, or withdrawal (sciscape extension).',
       details: html`<div id="voting"><p>Multipart parts: <code>vote.json</code>, raw 64-byte <code>vote.json.sig</code>, optional unsigned <code>account.json</code> discovery hint.</p>
 <pre><code>{"schema":"sciscape-vote/0.1","public_key":{"kty":"OKP","crv":"Ed25519","x":"&lt;key&gt;"},
  "target":"sci:sha256:&lt;digest&gt;","value":1,"revision":1,
@@ -126,15 +126,15 @@ GET /api/catalog/totals</code></pre>
 export function docsPage(origin: string, assetVersion: string): string {
   const routes = routeDocs(origin);
   return page({
-    title: 'API · Sciscape',
-    description: 'Sciscape API routes, parameters, examples, and response contracts.',
+    title: 'API · sciscape',
+    description: 'sciscape API routes, parameters, examples, and response contracts.',
     canonical: `${origin}/api/docs`,
     page: 'docs',
     assetVersion,
     heading: html`<a class="header-title" href="/">Publications</a>`,
     body: html`<article id="content" class="docs">
-<h1>Sciscape API</h1>
-<p>Sciscape implements the <a href="${PROTOCOL_URL}">SCI protocol 0.1</a> index interface plus a read-only catalog. Use the <a href="${CLI_URL}"><code>sci</code> CLI</a> for publishing, submission, and verification. Policy: <a href="/api/policy"><code>/api/policy</code></a>.</p>
+<h1>sciscape API</h1>
+<p>sciscape implements the <a href="${PROTOCOL_URL}">SCI protocol 0.1</a> index interface plus a read-only catalog. Use the <a href="${CLI_URL}"><code>sci</code> CLI</a> for publishing, submission, and verification. Policy: <a href="/api/policy"><code>/api/policy</code></a>.</p>
 <h2>Shared behavior</h2>
 <ul>
 <li>All public API responses, including errors and preflight responses, send <code>Access-Control-Allow-Origin: *</code> and expose <code>Content-Range</code>, <code>Range-Unit</code>, <code>Retry-After</code>, and <code>Location</code>.</li>

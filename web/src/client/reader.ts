@@ -138,7 +138,7 @@ export class Reader {
       'form',
       { className: 'online-form', attrs: { method: 'get', action: '/reader' } },
       h('h3', { text: 'Online' }),
-      h('p', { className: 'small', text: 'Leave the archive empty to use Sciscape’s source lookup.' }),
+      h('p', { className: 'small', text: 'Leave the archive empty to use sciscape’s source lookup.' }),
       h('label', { text: 'Publication ID', attrs: { for: 'online-sha' } }),
       shaInput,
       h('label', { text: 'Archive domain, repository, or descriptor URL', attrs: { for: 'online-archive' } }),

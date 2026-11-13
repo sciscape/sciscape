@@ -110,7 +110,7 @@ export class PublicationRenderer {
         const run = this.options.onOnlineChecks;
         section.append(
           button('Check online: account associations, key revocation, timestamps', () => run(), 'action'),
-          h('p', { className: 'small', text: 'Contacts Sciscape and the signer’s account hosts. Your file is not uploaded.' }),
+          h('p', { className: 'small', text: 'Contacts sciscape and the signer’s account hosts. Your file is not uploaded.' }),
         );
       }
     }
@@ -373,7 +373,7 @@ export class PublicationRenderer {
       const admission = catalog.admission_accounts.map((a) => `${a.type}:${a.id}`);
       const current = catalog.current_accounts.map((a) => `${a.type}:${a.id}`);
       box.append(
-        h('p', { className: 'data-label', text: 'Catalog data (Sciscape)' }),
+        h('p', { className: 'data-label', text: 'Catalog data (sciscape)' }),
         h('p', { className: 'small', text: `Verified at admission: ${admission.length ? admission.join(', ') : 'none'}` }),
         h('p', {
           className: 'small',
@@ -381,7 +381,7 @@ export class PublicationRenderer {
         }),
       );
     } else {
-      box.append(h('p', { className: 'small', text: 'Not in the Sciscape catalog: no admission-time evidence.' }));
+      box.append(h('p', { className: 'small', text: 'Not in the sciscape catalog: no admission-time evidence.' }));
     }
     box.append(h('p', { className: 'data-label', text: 'Checked by your browser (SCI §6.6)' }));
     if (!checks.length) box.append(h('p', { className: 'small', text: 'No account to check.' }));
@@ -414,11 +414,11 @@ export class PublicationRenderer {
       box.append(
         h('p', {
           className: 'warn',
-          text: 'Revoked: Sciscape serves a verified revocation record for this key (checked in your browser, SCI §6.7).',
+          text: 'Revoked: sciscape serves a verified revocation record for this key (checked in your browser, SCI §6.7).',
         }),
       );
     else if (result.status === 'none_known')
-      box.append(h('p', { className: 'small', text: 'No revocation known to Sciscape (this does not prove the key was never revoked).' }));
+      box.append(h('p', { className: 'small', text: 'No revocation known to sciscape (this does not prove the key was never revoked).' }));
     else box.append(h('p', { className: 'small problem', text: `Revocation lookup failed: ${result.issue.message}` }));
     if (catalog?.revoked) box.append(h('p', { className: 'small', text: 'Catalog data: key marked revoked.' }));
     this.slot('Key revocation', box);
@@ -450,7 +450,7 @@ export class PublicationRenderer {
     if (!checks.some((c) => c.result || c.issue))
       box.append(h('p', { className: 'small', text: 'No timestamp proof found (this does not prove that none exists).' }));
     for (const c of checks) {
-      const where = c.source === 'index' ? 'Sciscape' : 'archive sidecar';
+      const where = c.source === 'index' ? 'sciscape' : 'archive sidecar';
       if (c.issue) {
         box.append(h('p', { className: 'small problem', text: `${where}: ${c.issue.message}` }));
         continue;

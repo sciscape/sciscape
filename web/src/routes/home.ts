@@ -237,7 +237,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       : null;
   return html`<article class="pub" data-id="${id}">
 <div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="publication-metrics"><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
-<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by Sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>
+<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
@@ -275,10 +275,10 @@ function renderHome(
     ? visible.map((row) => renderRow(row, query.sort, config.origin))
     : html`<p class="empty">${next ? 'These publications are no longer available. Continue to the next page.' : query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
   const filtered = isFiltered(query.filters);
-  const title = filtered || query.sort !== 'latest' ? 'Catalog search · Sciscape' : 'Sciscape · SCI publications';
+  const title = filtered || query.sort !== 'latest' ? 'Catalog search · sciscape' : 'sciscape · SCI publications';
   return page({
     title,
-    description: 'Signed, portable scientific publications indexed by Sciscape. Read, verify, and build on research.',
+    description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',
     ...(indexable ? { canonical: `${config.origin}/${search}` } : {}),
     noindex: !indexable,
     page: 'feed',

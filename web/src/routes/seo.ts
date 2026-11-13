@@ -12,7 +12,7 @@ const XML = 'application/xml; charset=utf-8';
 
 export function robotsTxt(origin: string): string {
   const rules = ['Allow: /', 'Disallow: /api/catalog/', 'Disallow: /api/submit/'].join('\n');
-  return `# Sciscape. Reader and non-canonical catalog pages send X-Robots-Tag: noindex.
+  return `# sciscape. Reader and non-canonical catalog pages send X-Robots-Tag: noindex.
 User-agent: Googlebot
 ${rules}
 

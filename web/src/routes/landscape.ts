@@ -31,7 +31,7 @@ export function landscapePage(origin: string, assetVersion: string, entry: Lands
   const selected = metadata.sections.find((candidate) => candidate.key === section);
   const others = ISSUES.filter((other) => other !== entry);
   return page({
-    title: `${selected ? `${selected.label} · ` : ''}Landscape ${metadata.title} · Sciscape`,
+    title: `${selected ? `${selected.label} · ` : ''}Landscape ${metadata.title} · sciscape`,
     description: metadata.description,
     canonical: `${origin}/landscape/${entry.slug}`,
     noindex: Boolean(selected),

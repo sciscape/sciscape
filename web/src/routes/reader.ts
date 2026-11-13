@@ -67,7 +67,7 @@ export async function readerRoute(url: URL, config: () => Config, assetVersion: 
       const body = messagePage({
         title: 'Publication unavailable',
         heading: 'Publication unavailable',
-        body: html`<p>This publication is not available on Sciscape.</p>`,
+        body: html`<p>This publication is not available on sciscape.</p>`,
         assetVersion,
       });
       return htmlResponse(body, { status: 410, ...readerHeaders() });
@@ -78,7 +78,7 @@ export async function readerRoute(url: URL, config: () => Config, assetVersion: 
 
 export function readerShell(assetVersion: string): string {
   return page({
-    title: 'Reader · Sciscape',
+    title: 'Reader · sciscape',
     noindex: true,
     page: 'reader',
     scripts: ['/assets/reader.js'],
