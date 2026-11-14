@@ -201,6 +201,12 @@ review. The publisher signs, hosts, and submits it after the required approvals.
 Available resources: [tools, working directory, compute, storage, and time]
 ```
 
+If the swarm has a shared download service, include `fetch <url>` in the
+available resources. Have agents choose datasets that fit their research
+question, then request the specific source URL. Keep the cache inventory and
+other agents’ requests hidden so previous downloads do not influence dataset
+selection.
+
 ## 1. Audit before starting or resizing a swarm
 
 Run a read-only audit on the actual execution host. Record a timestamp, the
