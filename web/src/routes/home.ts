@@ -1,13 +1,11 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
 import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
 import {
-  catalogParams,
   encodeCursor,
   type Filters,
   type HomeQuery,
   homeSearch,
   isFiltered,
-  LIST_COLUMNS,
   PAGE_SIZE,
   parseHomeQuery,
   SORTS,
@@ -39,6 +37,7 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 interface CatalogPage {
   rows: Record<string, unknown>[];
   continuation: Record<string, unknown> | null;
+  asOf: string;
 }
 
 interface Totals {
@@ -81,11 +80,14 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
     throw error;
   }
   const search = homeSearch(query.filters, query.sort, query.cursor);
-  const key = cacheKey(config.origin, tag, `home${search}`);
+  const now = deps.now().getTime();
+  const rolling = ['cited24h', 'cited48h', 'cited7d'].includes(query.sort);
+  const asOf = query.after?.asOf ?? new Date(now).toISOString();
+  const key = cacheKey(config.origin, tag, `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, totals] = await Promise.all([
-        loadPage(sb, query),
+        loadPage(sb, query, asOf),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
@@ -101,42 +103,23 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   });
 }
 
-/** Select a bounded page before evaluating the catalog view's expensive display columns. */
-async function loadPage(sb: Supabase, query: HomeQuery): Promise<CatalogPage> {
-  const column = SORTS[query.sort].column;
-  const candidates = await sb.catalog(
-    'publications',
-    catalogParams(query).map(([name, value]) => [name, name === 'select' ? `id,accepted_at${column ? `,${column}` : ''}` : value]),
-    'candidates',
-  );
-  if (candidates.length === 0) return { rows: [], continuation: null };
-  if (candidates.length > PAGE_SIZE + 1 || candidates.some((row) => typeof row.id !== 'string' || !DIGEST_RE.test(row.id))) {
-    console.error('sciscape catalog page invalid', { phase: 'candidates', reason: 'invalid page IDs' });
-    throw new UpstreamError('invalid catalog page IDs');
-  }
-  const select = column && column !== 'citing_publications' ? `${LIST_COLUMNS},${column}` : LIST_COLUMNS;
-  // A separate ID-filtered read lets Postgres push the literal IDs through the security
-  // barrier. Joining a CTE to the view still expands display data for the whole catalog.
-  // Both reads use the public view, so rows blocked between reads are never returned.
-  const details = await sb.catalog(
-    'publications',
-    [
-      ['select', select],
-      ['id', `in.(${candidates.map((row) => row.id).join(',')})`],
-      ['limit', String(PAGE_SIZE + 1)],
-    ],
-    'details',
-  );
-  const byId = new Map(details.map((row) => [row.id, row]));
-  const rows = candidates.flatMap((candidate) => {
-    const row = byId.get(candidate.id);
-    // Preserve the selection order and its cursor values if citation counts change.
-    return row ? [{ ...row, accepted_at: candidate.accepted_at, ...(column ? { [column]: candidate[column] } : {}) }] : [];
+/** Select and hydrate a bounded page in the same database snapshot. */
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+  const rows = await sb.searchCatalog({
+    ...query.filters,
+    sort: query.sort,
+    asOf,
+    after: query.after,
   });
-  // Hydration can lose rows to moderation. The candidate sentinel still proves
-  // another page may exist. If every row disappeared, advance past this batch.
-  const continuation = candidates.length > PAGE_SIZE ? (rows.slice(0, PAGE_SIZE).at(-1) ?? candidates.at(-1) ?? null) : null;
-  return { rows, continuation };
+  if (
+    !Array.isArray(rows) ||
+    rows.length > PAGE_SIZE + 1 ||
+    rows.some((row) => !row || typeof row.id !== 'string' || !DIGEST_RE.test(row.id))
+  ) {
+    console.error('sciscape invalid search results', { phase: 'search' });
+    throw new UpstreamError('invalid catalog search results');
+  }
+  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
@@ -148,11 +131,11 @@ async function loadTotals(sb: Supabase): Promise<Totals | null> {
   return Number.isFinite(publications) && Number.isFinite(citations) ? { publications, citations } : null;
 }
 
-function sortSelect(sort: Sort): SafeHtml {
-  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[]).map(
-    (s) =>
-      html`<option value="${s}"${s === sort ? html` selected` : ''}>${s === 'rated' ? 'Top rated' : s === 'latest' ? 'Newest' : s === 'cited' ? 'Most cited' : `Cited · ${s.slice(5)}`}</option>`,
-  )}</select>`;
+function sortSelect(query: HomeQuery): SafeHtml {
+  const { sort, filters } = query;
+  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[])
+    .filter((s) => s !== 'relevance' || filters.q)
+    .map((s) => html`<option value="${s}"${s === sort ? html` selected` : ''}>${SORTS[s].label}</option>`)}</select>`;
 }
 
 function filterForm(query: HomeQuery): SafeHtml {
@@ -164,7 +147,7 @@ function filterForm(query: HomeQuery): SafeHtml {
 <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="search" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
 <button class="search-action" type="submit">Search</button>
-<div class="search-sort">${sortSelect(query.sort)}</div>
+<div class="search-sort">${sortSelect(query)}</div>
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
@@ -223,8 +206,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
-  const column = sort === 'rated' ? 'citing_publications' : (SORTS[sort].column ?? 'citing_publications');
-  const count = Number(row[column]) || 0;
+  const count = Number(['cited24h', 'cited48h', 'cited7d'].includes(sort) ? row.sort_value : row.citing_publications) || 0;
   const countLabel = citationCountLabel(count, sort);
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
@@ -264,7 +246,8 @@ function renderHome(
     const cursor = encodeCursor(query.filters, query.sort, {
       accepted_at: last.accepted_at,
       id: last.id,
-      ...(column ? { count: Number(last[column]) || 0 } : {}),
+      ...(column ? { count: Number(last.sort_value) || 0 } : {}),
+      asOf: result.asOf,
     });
     next = `/${homeSearch(query.filters, query.sort, cursor)}`;
   }
@@ -273,9 +256,8 @@ function renderHome(
   }</h1>`;
   const list = visible.length
     ? visible.map((row) => renderRow(row, query.sort, config.origin))
-    : html`<p class="empty">${next ? 'These publications are no longer available. Continue to the next page.' : query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
-  const filtered = isFiltered(query.filters);
-  const title = filtered || query.sort !== 'latest' ? 'Catalog search · sciscape' : 'sciscape · SCI publications';
+    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
+  const title = indexable ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
   return page({
     title,
     description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',

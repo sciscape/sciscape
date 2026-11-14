@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { catalogParams, decodeCursor, encodeCursor } from '../../src/cursor.ts';
+import { decodeCursor, encodeCursor } from '../../src/cursor.ts';
 import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
 
 it('top-rated ordering supports negative scores and preserves citation counts', async () => {
@@ -7,9 +7,6 @@ it('top-rated ordering supports negative scores and preserves citation counts', 
   const cursor = encodeCursor({}, 'rated', position);
   expect(decodeCursor(cursor, {}, 'rated')).toEqual(position);
   expect(decodeCursor(cursor, {}, 'cited')).toBeNull();
-  const query = new URLSearchParams(catalogParams({ filters: {}, sort: 'rated', after: position, cursor }));
-  expect(query.get('order')).toBe('vote_score.desc,accepted_at.desc,id.desc');
-  expect(query.get('or')).toContain('vote_score.lt.-3');
   const h = new Harness();
   h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { vote_score: -3, upvotes: 2, downvotes: 5, citing_publications: 7 })] });
   const response = await h.call('/?sort=rated');
