@@ -1,4 +1,13 @@
--- Catalog keyword retrieval.
+-- Catalog retrieval. Embeddings are derived from public signed metadata.
+create schema if not exists extensions;
+create extension if not exists vector with schema extensions;
+
+create table sciscape_private.search_embeddings (
+  publication_id text collate "C" primary key references sciscape_private.publications (id) on delete cascade,
+  embedding extensions.vector(384) not null
+);
+alter table sciscape_private.search_embeddings enable row level security;
+
 create function sciscape_private.keyword_tags(keywords jsonb)
 returns text[]
 language sql
@@ -26,6 +35,22 @@ $$;
 create index publications_stemmed_text on sciscape_private.publications
   using gin (sciscape_private.catalog_stemmed_text(metadata));
 
+-- Embedding jobs are operator-side. The input and model must match the Worker.
+create function sciscape_private.search_embedding_input()
+returns table (id text, input text)
+language sql
+stable
+set search_path = ''
+as $$
+  select p.id, left(concat_ws(E'\n', p.metadata ->> 'title',
+      array_to_string(sciscape_private.keyword_tags(p.metadata -> 'keywords'), ', '),
+      p.metadata ->> 'abstract'), 1800)
+  from sciscape_private.publications p
+  join sciscape_private.visible_catalog v on v.id = p.id
+  where not exists (select 1 from sciscape_private.search_embeddings e where e.publication_id = p.id)
+  order by p.accepted_at desc, p.id
+$$;
+
 -- Pick a page before fetching display metadata, within one database request.
 create function sciscape_worker_v1.search_catalog(p jsonb)
 returns jsonb
@@ -52,6 +77,7 @@ as $$
            p ->> 'domain' as domain,
            lower(left(p ->> 'publisher', 80)) as publisher,
            array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
+           (p ->> 'embedding')::extensions.vector(384) as embedding,
            (p #>> '{after,accepted_at}')::timestamptz as after_date,
            p #>> '{after,id}' as after_id,
            coalesce((p #>> '{after,count}')::bigint, 0) as after_count
@@ -82,7 +108,7 @@ as $$
           or exists (select 1 from jsonb_array_elements(display.admission_accounts || display.current_accounts) c
                   where c ->> 'type' = 'domain' and strpos(c ->> 'id', a.publisher) > 0)
         )))
-  ), matches as (
+  ), lex as (
     -- Normalize each text rank to [0, 1), then scale to a safe integer cursor.
     -- Scores depend only on this paper and query, never on other visible papers.
     select e.id, e.accepted_at,
@@ -93,6 +119,23 @@ as $$
     from eligible e cross join query a
     where a.q is not null and (e.search_text @@ a.exact_query
        or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)
+  ), semantic as materialized (
+    select e.id, e.accepted_at,
+      round(1000000000::numeric * greatest(0, least(1,
+        1 - (v.embedding operator(extensions.<=>) a.embedding)))::numeric)::bigint as relevance
+    from query a join sciscape_private.search_embeddings v on a.q is not null and a.embedding is not null
+    join eligible e on e.id = v.publication_id
+    where (v.embedding operator(extensions.<=>) a.embedding) <= 0.55
+  ), semantic_top as (
+    select * from semantic order by relevance desc, id desc limit 200
+  ), matches as (
+    -- A lexical paper's semantic contribution must not change when another
+    -- paper leaves the top-200 semantic candidate set through moderation.
+    select l.id, l.accepted_at, l.relevance + coalesce(s.relevance, 0) as relevance
+    from lex l left join semantic s using (id)
+    union all
+    select s.id, s.accepted_at, s.relevance from semantic_top s
+    where not exists (select 1 from lex l where l.id = s.id)
   ), candidates as (
     select m.* from matches m cross join query a where a.q is not null
     union all

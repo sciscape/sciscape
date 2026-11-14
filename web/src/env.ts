@@ -26,6 +26,7 @@ export interface Env {
   /** Rows per sitemap RPC page; must not exceed PostgREST max_rows (default 1000). */
   SITEMAP_PAGE_SIZE?: string;
   ASSETS?: AssetsBinding;
+  AI?: { run(model: string, options: { text: string; pooling: 'mean' }): Promise<unknown> };
 }
 
 export interface ExecutionContextLike {
@@ -36,6 +37,7 @@ export interface Deps {
   fetch: (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
   cache: CacheLike | null;
   now: () => Date;
+  embed?: (text: string) => Promise<unknown>;
 }
 
 export class ConfigError extends Error {}

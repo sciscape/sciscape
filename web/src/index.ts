@@ -1,4 +1,5 @@
 /** Sciscape Worker entry: routing for the descriptor, APIs, HTML pages, and search discovery. */
+import { EMBEDDING_MODEL } from './embeddings.ts';
 import { type Config, ConfigError, type Deps, type Env, type ExecutionContextLike, loadConfig, publicOrigin } from './env.ts';
 import { html } from './html/html.ts';
 import { messagePage } from './html/layout.ts';
@@ -163,6 +164,11 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
-    return handle(request, env, ctx);
+    const deps = defaultDeps();
+    if (env.AI) {
+      const ai = env.AI;
+      deps.embed = (text) => ai.run(EMBEDDING_MODEL, { text, pooling: 'mean' });
+    }
+    return handle(request, env, ctx, deps);
   },
 };

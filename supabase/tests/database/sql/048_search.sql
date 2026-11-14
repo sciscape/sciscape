@@ -2,7 +2,9 @@ do $$
 declare
   exact_p t.pub := t.make_pub('exact-optics', 'claire', '{"title":"Photon transport through skull","abstract":"Structured light methods","keywords":["Photon  Transport","Head models"],"categories":[{"scheme":"arxiv","code":"physics.med-ph"}]}');
   abstract_p t.pub := t.make_pub('abstract-optics', 'claire', '{"title":"A layered optics reference","abstract":"Photon transport through skull","keywords":["photon transport"]}');
+  semantic_p t.pub := t.make_pub('semantic-optics', 'claire', '{"title":"Light propagation in layered bone","keywords":["head models"]}');
   claim_id bigint;
+  v text := '[' || '1,' || repeat('0,', 382) || '0]';
   rows jsonb;
   saved jsonb;
 begin
@@ -11,6 +13,8 @@ begin
       || '{"name":"Claire Wang"}')::text, 'UTF8'), t.sig('claire')) ->> 'claim_id')::bigint;
   perform t.submit(exact_p, p_claims => array[claim_id]);
   perform t.submit(abstract_p, p_claims => array[claim_id]);
+  perform t.submit(semantic_p, p_claims => array[claim_id]);
+  insert into sciscape_private.search_embeddings values (semantic_p.id, v::extensions.vector(384));
 
   rows := sciscape_worker_v1.search_catalog('{"q":"photon transport","sort":"relevance"}');
   perform t.eq(jsonb_array_length(rows), 2, 'keyword retrieval');
@@ -27,6 +31,12 @@ begin
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('since', now() + interval '1 day', 'sort', 'cited'));
   perform t.eq(rows, '[]'::jsonb, 'catalog admission window');
 
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('q','photon transport','sort','relevance','embedding',v));
+  perform t.eq(jsonb_array_length(rows), 3, 'vector retrieval adds paraphrased result');
+  perform sciscape_private.block('publication', semantic_p.id, 'test', 'tests');
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('q','photon transport','sort','relevance','embedding',v));
+  perform t.eq(jsonb_array_length(rows), 2, 'blocked publication is absent from vector results');
+  perform t.assert(t.denied('anon', 'select * from sciscape_private.search_embeddings'), 'index table remains private');
 end $$;
 
 set role anon;

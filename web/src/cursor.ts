@@ -62,7 +62,8 @@ export interface Position {
   /** Integer sort value, including the scaled relevance score. */
   count?: number;
   asOf?: string;
-  /** Keep keyword-only pagination stable when embedding inference falls back. */
+  /** Continue with the same retrieval mode as the first page. */
+  hybrid?: true;
 }
 
 export interface HomeQuery {
@@ -270,6 +271,7 @@ export function encodeCursor(filters: Filters, sort: Sort, position: Position): 
   if (filters.tags?.length) f.tags = filters.tags;
   const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
+  if (position.hybrid) body.h = true;
   if (SORTS[sort].column) body.c = position.count ?? 0;
   return b64urlEncode(JSON.stringify(body));
 }
@@ -290,8 +292,10 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   const cited = SORTS[sort].column !== null;
   const expectedKeys = cited ? ['a', 'c', 'f', 'i', 's', 'v'] : ['a', 'f', 'i', 's', 'v'];
   if (o.t !== undefined) expectedKeys.push('t');
+  if (o.h !== undefined) expectedKeys.push('h');
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
   if (o.t !== undefined && (typeof o.t !== 'string' || !TIMESTAMP_RE.test(o.t) || Number.isNaN(Date.parse(o.t)))) return null;
+  if (o.h !== undefined && o.h !== true) return null;
   // Earlier relevance cursors stored result positions, not per-paper text scores.
   if (o.v !== (sort === 'relevance' ? 2 : 1) || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
@@ -315,6 +319,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   if (!filtersEqual(decoded, filters)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
   if (typeof o.t === 'string') position.asOf = o.t;
+  if (o.h === true) position.hybrid = true;
   if (cited) position.count = o.c as number;
   return position;
 }

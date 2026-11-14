@@ -114,3 +114,23 @@ fingerprints of every record table and the public views, and checks the
 restore and deploy guards. It also executes the production cron commands against
 real job rows with a recording HTTP stub, checking idle queues, retry timing,
 lease recovery, and one invocation per tick even with multiple due jobs.
+
+## Catalog search embeddings
+
+Apply the catalog search migration before deploying the Worker. Keyword search
+works immediately. To enable semantic matches, populate the derived embedding
+table with the same BGE model and pooling used by the Worker's `AI` binding.
+
+Run the resumable backfill with Node 22+, `psql` connection variables for a database
+operator with write access, and `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` with Workers AI access.
+
+```sh
+node ops/search/backfill.mjs 1000
+```
+
+Only public titles, keywords, and abstracts are embedded. Run the command again
+to index newly admitted papers. Embeddings can be rebuilt from signed metadata
+after a restore. Keep the model and pooling settings in sync between the
+backfill and Worker. Query inference uses a 450 ms deadline and falls back to
+lexical ranking on failure.
