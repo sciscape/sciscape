@@ -47,10 +47,28 @@ describe('cursor encoding', () => {
     expect(decodeCursor(enc({ ...base, s: 'latest' }), f, 'latest')).toBeNull();
   });
 
-  it('keeps newest first for browse and ranks text searches by relevance', () => {
+  it('defaults to the recent cited feed and ranks text searches by relevance', () => {
     const parse = (input: string) => parseHomeQuery(new URLSearchParams(input));
-    expect(parse('')).toMatchObject({ kind: 'ok', query: { sort: 'latest' } });
+    expect(parse('')).toMatchObject({ kind: 'ok', query: { sort: 'cited' } });
     expect(parse('q=neural')).toMatchObject({ kind: 'ok', query: { sort: 'relevance' } });
+    expect(parse('range=all')).toMatchObject({ kind: 'ok', query: { sort: 'latest' } });
+    expect(parse('tag=EEG&tag=finite++elements&tag=eeg')).toEqual({
+      kind: 'redirect',
+      location: '/?tag=eeg&tag=finite+elements',
+    });
+    expect(parse('publisher=Claire+Wang&tag=eeg&range=7d')).toMatchObject({
+      kind: 'ok',
+      query: { filters: { publisher: 'Claire Wang', tags: ['eeg'], range: '7d' } },
+    });
+  });
+
+  it('continues a previously issued all-time browse cursor', () => {
+    const cursor = encodeCursor({}, 'latest', POS);
+    const allTime = encodeCursor({ range: 'all' }, 'latest', POS);
+    expect(parseHomeQuery(new URLSearchParams({ cursor }))).toEqual({
+      kind: 'redirect',
+      location: `/?range=all&cursor=${allTime}`,
+    });
   });
 
   it('rejects old position-based relevance cursors while accepting stable scores', () => {
@@ -84,7 +102,7 @@ describe('cursor encoding', () => {
     expect(parse('sort=oldest').kind).toBe('error');
     expect(parse(`q=${'x'.repeat(301)}`).kind).toBe('error');
     expect(parse('cursor=abc').kind).toBe('error');
-    expect(parse('sort=latest')).toEqual({ kind: 'redirect', location: '/' });
+    expect(parse('sort=cited')).toEqual({ kind: 'redirect', location: '/' });
     expect(parse('q=&subject=arxiv%3Acs.LG&sort=cited')).toEqual({ kind: 'redirect', location: '/?scheme=arxiv&code=cs.LG&sort=cited' });
     expect(parse('domain=Lab.Example')).toEqual({ kind: 'redirect', location: '/?domain=lab.example' });
     expect(parse('utm_source=x')).toEqual({ kind: 'redirect', location: '/' });
@@ -127,7 +145,7 @@ describe('GET /', () => {
     };
     const page2 = await h.call(next);
     expect(page2.status).toBe(200);
-    expect(page2.headers.get('X-Robots-Tag')).toBeNull();
+    expect(page2.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(await page2.text()).not.toContain('rel="next"');
   });
 
@@ -234,6 +252,19 @@ describe('GET /', () => {
       asOf: '2026-11-07T12:00:00.000Z',
       ...(SORTS[sort].column ? { count: 81 } : {}),
     });
+  });
+
+  it('passes publisher, tags, and date range into the same filtered query', async () => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
+    const body = await (await h.call('/?publisher=Claire&range=7d&tag=decoding')).text();
+    expect(JSON.parse(h.sb.rpcCalls('search_catalog')[0]?.body ?? '{}').p).toMatchObject({
+      publisher: 'Claire',
+      tags: ['decoding'],
+      since: '2026-10-31T12:00:00.000Z',
+    });
+    expect(body).toContain('aria-label="Remove tag decoding"');
+    expect(body).toContain('aria-label="Tags"');
   });
 
   it('keeps publications visible when optional totals fail', async () => {

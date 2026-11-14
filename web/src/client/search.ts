@@ -45,7 +45,7 @@ const ICONS = {
   key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
 } as const;
 
-/** Skip empty fields in shareable form URLs. */
+/** Preserve repeated tags and skip empty fields in shareable form URLs. */
 export function searchParams(form: HTMLFormElement): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
@@ -60,6 +60,12 @@ export function searchParams(form: HTMLFormElement): URLSearchParams {
       params.delete('subject');
     }
   }
+  const tag = params.get('add_tag');
+  if (tag) params.append('tag', tag.replace(/\s+/g, ' ').toLowerCase());
+  params.delete('add_tag');
+  const tags = [...new Set(params.getAll('tag'))].sort();
+  params.delete('tag');
+  for (const value of tags) params.append('tag', value);
   return params;
 }
 
@@ -96,6 +102,7 @@ export function wireSearch(form: HTMLFormElement): void {
       params.delete('q');
       if (match.field === 'q') {
         params.delete('sort');
+        params.delete('range');
       }
       if (match.field === 'subject') {
         params.delete('scheme');

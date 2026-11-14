@@ -216,13 +216,14 @@ function wireFilters(): void {
     const params = searchParams(form);
     if ((params.get('q') ?? '') !== originalQuery) {
       params.delete('sort');
+      params.delete('range');
     }
     const parsed = parseHomeQuery(params);
     if (parsed.kind === 'ok' && params.get('sort') === defaultSort(parsed.query.filters)) params.delete('sort');
     const suffix = params.toString();
     location.assign(parsed.kind === 'redirect' ? parsed.location : suffix ? `/?${suffix}` : '/');
   });
-  for (const id of ['sort']) {
+  for (const id of ['sort', 'range']) {
     document.getElementById(id)?.addEventListener('change', () => form.requestSubmit());
   }
 }

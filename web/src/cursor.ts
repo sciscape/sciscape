@@ -8,6 +8,7 @@ import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts'
 
 export const SORTS = {
   relevance: { label: 'Relevance', column: 'relevance' },
+  upvoted: { label: 'Most upvoted', column: 'upvotes' },
   rated: { label: 'Top rated', column: 'vote_score' },
   latest: { label: 'Newest', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
@@ -19,18 +20,33 @@ export type Sort = keyof typeof SORTS;
 
 export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
-const MAX_CURSOR_LENGTH = 2200;
+const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'domain', 'key'] as const;
-const KNOWN_PARAMS = [...SCALAR_FILTERS, 'sort', 'cursor'] as const;
+const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'publisher', 'range'] as const;
+const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
+const RANGES = ['24h', '7d', 'all'] as const;
+export type DateRange = (typeof RANGES)[number];
+const MAX_TAGS = 5;
 
-export function defaultSort(filters: Filters): Sort {
-  return filters.q ? 'relevance' : 'latest';
+export function normalizeTag(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+export function dateRange(filters: Filters): DateRange {
+  return filters.range ?? (hasDiscoveryFilters(filters) ? 'all' : '24h');
+}
+
+function hasDiscoveryFilters(filters: Filters): boolean {
+  return Object.entries(filters).some(([key, value]) => key !== 'range' && value !== undefined);
+}
+
+export function defaultSort(filters: Filters): Sort {
+  if (filters.q) return 'relevance';
+  return dateRange(filters) === '24h' && !hasDiscoveryFilters(filters) ? 'cited' : 'latest';
+}
 /** Form-only parameter: `subject=<scheme>:<code>` from the grouped selector. */
-const FORM_PARAMS = ['subject'] as const;
+const FORM_PARAMS = ['subject', 'add_tag'] as const;
 
 export interface Filters {
   q?: string;
@@ -39,6 +55,9 @@ export interface Filters {
   code?: string;
   domain?: string;
   key?: string;
+  publisher?: string;
+  range?: DateRange;
+  tags?: string[];
 }
 
 export interface Position {
@@ -82,6 +101,12 @@ function checkFilters(f: Filters): string | null {
   if ((f.scheme === undefined) !== (f.code === undefined)) return 'Subject filters need both scheme and code.';
   if (f.scheme !== undefined && !SCHEME_RE.test(f.scheme)) return 'Invalid category scheme.';
   if (f.code !== undefined && !validCode(f.code)) return 'Invalid category code.';
+  if (f.publisher !== undefined && (codePoints(f.publisher) > 80 || /[\u0000-\u001f\u007f]/.test(f.publisher))) {
+    return 'Publisher search is limited to 80 characters.';
+  }
+  if (f.range !== undefined && !RANGES.includes(f.range)) return 'Unknown publication date range.';
+  if (f.tags && (f.tags.length > MAX_TAGS || f.tags.some((tag) => !tag || codePoints(tag) > 64 || /[\u0000-\u001f\u007f]/.test(tag))))
+    return 'Use up to five tags, each up to 64 characters.';
   if (f.domain !== undefined && !DOMAIN_RE.test(f.domain)) return 'Invalid domain.';
   if (f.key !== undefined && !isKeyX(f.key)) return 'The key filter takes a canonical Ed25519 JWK x value (43 characters).';
   return null;
@@ -94,6 +119,7 @@ export function homeSearch(filters: Filters, sort: Sort, cursor?: string | null)
     const value = filters[name];
     if (value !== undefined) params.set(name, value);
   }
+  for (const tag of filters.tags ?? []) params.append('tag', tag);
   if (sort !== defaultSort(filters)) params.set('sort', sort);
   if (cursor) params.set('cursor', cursor);
   const s = params.toString();
@@ -107,7 +133,15 @@ export function isFiltered(filters: Filters): boolean {
 export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const seen = new Map<string, string>();
   let needsRedirect = false;
+  const tags: string[] = [];
   for (const [name, value] of params) {
+    if (name === 'tag') {
+      if (tags.length >= MAX_TAGS || /[\u0000-\u001f\u007f]/.test(value)) {
+        return { kind: 'error', message: 'Use up to five valid tags.' };
+      }
+      tags.push(value);
+      continue;
+    }
     if (seen.has(name)) return { kind: 'error', message: `Parameter "${name}" appears more than once.` };
     seen.set(name, value);
     const known = (KNOWN_PARAMS as readonly string[]).includes(name) || (FORM_PARAMS as readonly string[]).includes(name);
@@ -145,9 +179,22 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
     if (key !== get('key')) needsRedirect = true;
     filters.key = key;
   }
+  const publisher = get('publisher')?.trim();
+  if (publisher) filters.publisher = publisher;
+  if (publisher !== get('publisher')) needsRedirect = true;
+  const range = get('range');
+  if (range !== undefined) {
+    if (!(RANGES as readonly string[]).includes(range)) return { kind: 'error', message: 'Unknown publication date range.' };
+    filters.range = range as DateRange;
+  }
+  const extraTag = get('add_tag');
+  if (extraTag) tags.push(extraTag);
+  const normalizedTags = [...new Set(tags.map(normalizeTag).filter(Boolean))].sort();
+  if (normalizedTags.length) filters.tags = normalizedTags;
+  if (extraTag || JSON.stringify(tags) !== JSON.stringify(normalizedTags)) needsRedirect = true;
   const cursor = get('cursor') ?? null;
   if (cursor && !get('sort') && defaultSort(filters) !== 'latest') {
-    const legacyFilters = filters;
+    const legacyFilters = !isFiltered(filters) ? { range: 'all' as const } : filters;
     const position = decodeCursor(cursor, filters, 'latest');
     if (position)
       return { kind: 'redirect', location: `/${homeSearch(legacyFilters, 'latest', encodeCursor(legacyFilters, 'latest', position))}` };
@@ -196,15 +243,16 @@ function filtersEqual(a: Filters, b: Filters): boolean {
   for (const name of SCALAR_FILTERS) {
     if (a[name] !== b[name]) return false;
   }
-  return true;
+  return JSON.stringify(a.tags ?? []) === JSON.stringify(b.tags ?? []);
 }
 
 export function encodeCursor(filters: Filters, sort: Sort, position: Position): string {
-  const f: Record<string, string> = {};
+  const f: Record<string, string | string[]> = {};
   for (const name of SCALAR_FILTERS) {
     const value = filters[name];
     if (value !== undefined) f[name] = value;
   }
+  if (filters.tags?.length) f.tags = filters.tags;
   const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
   if (SORTS[sort].column) body.c = position.count ?? 0;
@@ -238,8 +286,16 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   const f = o.f as Record<string, unknown>;
   const decoded: Filters = {};
   for (const [name, v] of Object.entries(f)) {
-    if (!(SCALAR_FILTERS as readonly string[]).includes(name) || typeof v !== 'string') return null;
-    decoded[name as (typeof SCALAR_FILTERS)[number]] = v;
+    if (name === 'tags') {
+      if (!Array.isArray(v) || !v.every((tag) => typeof tag === 'string')) return null;
+      decoded.tags = v;
+    } else {
+      if (!(SCALAR_FILTERS as readonly string[]).includes(name) || typeof v !== 'string') return null;
+      if (name === 'range') {
+        if (!(RANGES as readonly string[]).includes(v)) return null;
+        decoded.range = v as DateRange;
+      } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range'>] = v;
+    }
   }
   if (!filtersEqual(decoded, filters)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
