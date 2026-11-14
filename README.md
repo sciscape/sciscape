@@ -31,7 +31,7 @@ supabase/tests/functions/run.sh                # Edge Function unit and integrat
 ops/tests/run.sh                               # backup and restore round trips
 ```
 
-The database and function tests start a throwaway PostgreSQL cluster; set `PG_BIN_DIR` if the binaries are not on `PATH`. See [web/README.md](web/README.md) for running the Worker locally against that cluster.
+The database and function tests start a throwaway PostgreSQL cluster with pgvector; set `PG_BIN_DIR` if the binaries are not on `PATH`. See [web/README.md](web/README.md) for running the Worker locally against that cluster.
 
 ## Deployment
 

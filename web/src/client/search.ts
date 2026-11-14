@@ -45,6 +45,30 @@ const ICONS = {
   key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
 } as const;
 
+/** Preserve repeated tags and skip empty fields in shareable form URLs. */
+export function searchParams(form: HTMLFormElement): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of new FormData(form)) {
+    if (typeof value === 'string' && value.trim()) params.append(key, value.trim());
+  }
+  const subject = params.get('subject');
+  if (subject) {
+    const colon = subject.indexOf(':');
+    if (colon > 0) {
+      params.set('scheme', subject.slice(0, colon));
+      params.set('code', subject.slice(colon + 1));
+      params.delete('subject');
+    }
+  }
+  const tag = params.get('add_tag');
+  if (tag) params.append('tag', tag.replace(/\s+/g, ' ').toLowerCase());
+  params.delete('add_tag');
+  const tags = [...new Set(params.getAll('tag'))].sort();
+  params.delete('tag');
+  for (const value of tags) params.append('tag', value);
+  return params;
+}
+
 export function wireSearch(form: HTMLFormElement): void {
   const input = form.querySelector<HTMLInputElement>('#search');
   const suggestions = form.querySelector<HTMLElement>('#search-suggestions');
@@ -74,8 +98,16 @@ export function wireSearch(form: HTMLFormElement): void {
       return;
     }
     for (const [index, match] of matches.entries()) {
-      const params = new URLSearchParams();
-      for (const [key, value] of new FormData(form)) if (typeof value === 'string' && value && key !== 'q') params.set(key, value);
+      const params = searchParams(form);
+      params.delete('q');
+      if (match.field === 'q') {
+        params.delete('sort');
+        params.delete('range');
+      }
+      if (match.field === 'subject') {
+        params.delete('scheme');
+        params.delete('code');
+      }
       params.set(match.field, match.value);
       const option = document.createElement('a');
       option.id = `search-option-${index}`;

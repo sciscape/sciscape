@@ -1,18 +1,19 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
 import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
 import {
-  catalogParams,
+  dateRange,
+  defaultSort,
   encodeCursor,
   type Filters,
   type HomeQuery,
   homeSearch,
-  isFiltered,
-  LIST_COLUMNS,
+  normalizeTag,
   PAGE_SIZE,
   parseHomeQuery,
   SORTS,
   type Sort,
 } from '../cursor.ts';
+import { queryEmbedding } from '../embeddings.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import {
   accountBadges,
@@ -32,13 +33,15 @@ import {
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
-import { categoryLabel } from '../shared/categories.ts';
+import { categoryLabel, SUBJECT_GROUPS } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
   continuation: Record<string, unknown> | null;
+  asOf: string;
+  lexical: boolean;
 }
 
 interface Totals {
@@ -71,7 +74,10 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   if (parsed.kind === 'error') return badRequest(parsed.message, config);
   if (parsed.kind === 'redirect') return redirect(parsed.location, 302, { 'X-Robots-Tag': 'noindex' });
   const query = parsed.query;
-  const indexable = !isFiltered(query.filters) && query.sort === 'latest';
+  const indexable =
+    !query.filters.q &&
+    Object.keys(query.filters).every((key) => key === 'range') &&
+    ((!query.filters.range && query.sort === 'cited' && !query.cursor) || (query.filters.range === 'all' && query.sort === 'latest'));
   const sb = new Supabase(config, deps);
   let tag: string;
   try {
@@ -81,11 +87,18 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
     throw error;
   }
   const search = homeSearch(query.filters, query.sort, query.cursor);
-  const key = cacheKey(config.origin, tag, `home${search}`);
+  const now = deps.now().getTime();
+  const rolling = dateRange(query.filters) !== 'all' || ['cited24h', 'cited48h', 'cited7d'].includes(query.sort);
+  const asOf = query.after?.asOf ?? new Date(now).toISOString();
+  const key = cacheKey(
+    config.origin,
+    tag,
+    `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}:${deps.embed ? 'hybrid' : 'lexical'}`,
+  );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, totals] = await Promise.all([
-        loadPage(sb, query),
+        loadPage(sb, query, asOf, deps),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
@@ -93,7 +106,11 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         }),
       ]);
       const body = renderHome(config, query, result, totals, indexable, search);
-      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null ? 'no-store' : 'no-cache' });
+      return htmlResponse(body, {
+        noindex: !indexable,
+        cacheControl:
+          totals === null || (result.lexical && deps.embed && query.filters.q && !query.after?.lexical) ? 'no-store' : 'no-cache',
+      });
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config);
       throw error;
@@ -101,42 +118,31 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   });
 }
 
-/** Select a bounded page before evaluating the catalog view's expensive display columns. */
-async function loadPage(sb: Supabase, query: HomeQuery): Promise<CatalogPage> {
-  const column = SORTS[query.sort].column;
-  const candidates = await sb.catalog(
-    'publications',
-    catalogParams(query).map(([name, value]) => [name, name === 'select' ? `id,accepted_at${column ? `,${column}` : ''}` : value]),
-    'candidates',
-  );
-  if (candidates.length === 0) return { rows: [], continuation: null };
-  if (candidates.length > PAGE_SIZE + 1 || candidates.some((row) => typeof row.id !== 'string' || !DIGEST_RE.test(row.id))) {
-    console.error('sciscape catalog page invalid', { phase: 'candidates', reason: 'invalid page IDs' });
-    throw new UpstreamError('invalid catalog page IDs');
+/** Select and hydrate a bounded page in the same database snapshot. */
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, deps: Deps): Promise<CatalogPage> {
+  const range = dateRange(query.filters);
+  const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
+  const embedding = query.filters.q && !query.after?.lexical ? await queryEmbedding(deps, query.filters.q) : undefined;
+  if (query.after?.asOf && !query.after.lexical && query.filters.q && !embedding) {
+    throw new UpstreamError('semantic search temporarily unavailable');
   }
-  const select = column && column !== 'citing_publications' ? `${LIST_COLUMNS},${column}` : LIST_COLUMNS;
-  // A separate ID-filtered read lets Postgres push the literal IDs through the security
-  // barrier. Joining a CTE to the view still expands display data for the whole catalog.
-  // Both reads use the public view, so rows blocked between reads are never returned.
-  const details = await sb.catalog(
-    'publications',
-    [
-      ['select', select],
-      ['id', `in.(${candidates.map((row) => row.id).join(',')})`],
-      ['limit', String(PAGE_SIZE + 1)],
-    ],
-    'details',
-  );
-  const byId = new Map(details.map((row) => [row.id, row]));
-  const rows = candidates.flatMap((candidate) => {
-    const row = byId.get(candidate.id);
-    // Preserve the selection order and its cursor values if citation counts change.
-    return row ? [{ ...row, accepted_at: candidate.accepted_at, ...(column ? { [column]: candidate[column] } : {}) }] : [];
+  const rows = await sb.searchCatalog({
+    ...query.filters,
+    sort: query.sort,
+    since,
+    asOf,
+    after: query.after,
+    embedding,
   });
-  // Hydration can lose rows to moderation. The candidate sentinel still proves
-  // another page may exist. If every row disappeared, advance past this batch.
-  const continuation = candidates.length > PAGE_SIZE ? (rows.slice(0, PAGE_SIZE).at(-1) ?? candidates.at(-1) ?? null) : null;
-  return { rows, continuation };
+  if (
+    !Array.isArray(rows) ||
+    rows.length > PAGE_SIZE + 1 ||
+    rows.some((row) => !row || typeof row.id !== 'string' || !DIGEST_RE.test(row.id))
+  ) {
+    console.error('sciscape invalid search results', { phase: 'search' });
+    throw new UpstreamError('invalid catalog search results');
+  }
+  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf, lexical: !embedding };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
@@ -148,11 +154,11 @@ async function loadTotals(sb: Supabase): Promise<Totals | null> {
   return Number.isFinite(publications) && Number.isFinite(citations) ? { publications, citations } : null;
 }
 
-function sortSelect(sort: Sort): SafeHtml {
-  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[]).map(
-    (s) =>
-      html`<option value="${s}"${s === sort ? html` selected` : ''}>${s === 'rated' ? 'Top rated' : s === 'latest' ? 'Newest' : s === 'cited' ? 'Most cited' : `Cited · ${s.slice(5)}`}</option>`,
-  )}</select>`;
+function sortSelect(query: HomeQuery): SafeHtml {
+  const { sort, filters } = query;
+  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[])
+    .filter((s) => s !== 'relevance' || filters.q)
+    .map((s) => html`<option value="${s}"${s === sort ? html` selected` : ''}>${SORTS[s].label}</option>`)}</select>`;
 }
 
 function filterForm(query: HomeQuery): SafeHtml {
@@ -164,14 +170,37 @@ function filterForm(query: HomeQuery): SafeHtml {
 <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="search" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
 <button class="search-action" type="submit">Search</button>
-<div class="search-sort">${sortSelect(query.sort)}</div>
+<div class="search-sort">${sortSelect(query)}</div>
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
 <p id="search-hint" class="sr-only">Type to search, or choose a suggestion to add a subject, domain, or signer key filter.</p>
-${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
+<details class="catalog-filters"${f.publisher || f.scheme || f.tags?.length ? html` open` : ''}>
+<summary>Filters</summary>
+<div class="catalog-filter-fields">
+<label>Publisher <input name="publisher" type="search" maxlength="80" value="${f.publisher ?? ''}" placeholder="Name or domain"></label>
+<label>Subject <select name="subject"><option value="">Any subject</option>${SUBJECT_GROUPS.map(
+    (group) =>
+      html`<optgroup label="${group.label}">${group.categories.map(
+        ([code, label]) =>
+          html`<option value="${group.scheme}:${code}"${group.scheme === f.scheme && code === f.code ? html` selected` : ''}>${label}</option>`,
+      )}</optgroup>`,
+  )}</select></label>
+<label>Tag <input name="add_tag" maxlength="64" placeholder="Exact keyword"${(f.tags?.length ?? 0) >= 5 ? html` disabled` : ''}></label>
+<button type="submit">Apply filters</button>
+</div>
+</details>
+${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
 ${f.domain !== undefined ? html`<input type="hidden" name="domain" value="${f.domain}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
+<div class="catalog-date">
+<label for="range">Published</label>
+<select name="range" id="range">
+  <option value="24h"${dateRange(f) === '24h' ? html` selected` : ''}>Last 24 hours</option>
+  <option value="7d"${dateRange(f) === '7d' ? html` selected` : ''}>Last 7 days</option>
+  <option value="all"${dateRange(f) === 'all' ? html` selected` : ''}>All time</option>
+</select>
+</div>
 ${activeFilters(f, query.sort)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 </form>`;
@@ -206,8 +235,19 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     items.push(
       html`<a class="filter-chip" href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}"><span class="chip-label">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
+  if (f.publisher)
+    items.push(
+      html`<a class="filter-chip" href="${without('publisher')}" aria-label="Remove publisher filter"><span class="chip-label">Publisher: ${f.publisher}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+  for (const tag of f.tags ?? []) {
+    const tags = f.tags?.filter((other) => other !== tag);
+    const href = `/${homeSearch({ ...f, tags: tags?.length ? tags : undefined }, sort)}`;
+    items.push(
+      html`<a class="filter-chip" href="${href}" aria-label="Remove tag ${tag}"><span class="chip-label">Tag: ${tag}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+  }
   if (!items.length) return html``;
-  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" href="/${homeSearch(f.q ? { q: f.q } : {}, sort)}">Clear all</a></div>`;
+  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
 }
 
 function excerptSafeAbstract(value: unknown): string {
@@ -219,12 +259,18 @@ function citationCountLabel(count: number, sort: Sort): string {
   return `${plural(count, 'citation', 'citations')}${window ? ` from publications admitted in the past ${window}` : ''}`;
 }
 
-export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string): SafeHtml {
+export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}): SafeHtml {
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
-  const column = sort === 'rated' ? 'citing_publications' : (SORTS[sort].column ?? 'citing_publications');
-  const count = Number(row[column]) || 0;
+  const count = Number(['cited24h', 'cited48h', 'cited7d'].includes(sort) ? row.sort_value : row.citing_publications) || 0;
+  const tags = [...new Set(asStrings(row.keywords).map(normalizeTag).filter(Boolean))];
+  const tagLinks = tags.map((tag) => {
+    const next = [...new Set([...(filters.tags ?? []), tag])].sort();
+    return next.length > 5
+      ? html`<span>${tag}</span>`
+      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}">${tag}</a>`;
+  });
   const countLabel = citationCountLabel(count, sort);
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
@@ -242,6 +288,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
 ${categoryLinks(asCategories(row.categories))}
+${tagLinks.length ? html`<div class="categories" aria-label="Tags">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</div>` : ''}
 </div>
 ${thumbnail}
 </div>
@@ -264,7 +311,9 @@ function renderHome(
     const cursor = encodeCursor(query.filters, query.sort, {
       accepted_at: last.accepted_at,
       id: last.id,
-      ...(column ? { count: Number(last[column]) || 0 } : {}),
+      ...(column ? { count: Number(last.sort_value) || 0 } : {}),
+      asOf: result.asOf,
+      ...(result.lexical ? { lexical: true } : {}),
     });
     next = `/${homeSearch(query.filters, query.sort, cursor)}`;
   }
@@ -272,10 +321,9 @@ function renderHome(
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
   }</h1>`;
   const list = visible.length
-    ? visible.map((row) => renderRow(row, query.sort, config.origin))
-    : html`<p class="empty">${next ? 'These publications are no longer available. Continue to the next page.' : query.after ? 'No more publications.' : 'No publications match these filters.'}</p>`;
-  const filtered = isFiltered(query.filters);
-  const title = filtered || query.sort !== 'latest' ? 'Catalog search · sciscape' : 'sciscape · SCI publications';
+    ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
+    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
+  const title = indexable && !query.filters.range ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
   return page({
     title,
     description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',

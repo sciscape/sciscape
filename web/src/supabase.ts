@@ -9,7 +9,7 @@ export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
 export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals', 'votes', 'domain_votes'] as const;
 export type CatalogView = (typeof CATALOG_VIEWS)[number];
-type CatalogPhase = 'candidates' | 'details' | 'totals';
+type CatalogPhase = 'totals' | 'search';
 
 /** Public submission routes and their Edge Functions. */
 export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
@@ -49,12 +49,18 @@ export class Supabase {
     return headers;
   }
 
-  private async getJson(url: string, profile: string, phase?: CatalogPhase): Promise<unknown> {
+  private async getJson(url: string, profile: string, phase?: CatalogPhase, body?: string): Promise<unknown> {
     let response: Response;
+    const headers = this.restHeaders(profile);
+    if (body !== undefined) {
+      headers.set('Content-Type', 'application/json');
+      headers.set('Content-Profile', profile);
+    }
     try {
       response = await this.deps.fetch(url, {
-        method: 'GET',
-        headers: this.restHeaders(profile),
+        method: body === undefined ? 'GET' : 'POST',
+        headers,
+        body,
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
       });
     } catch (error) {
@@ -83,6 +89,10 @@ export class Supabase {
     for (const [name, value] of Object.entries(args)) url.searchParams.set(name, value);
     for (const [name, value] of extra) url.searchParams.append(name, value);
     return this.getJson(url.href, WORKER_PROFILE);
+  }
+
+  searchCatalog(query: Record<string, unknown>): Promise<unknown> {
+    return this.getJson(`${this.config.supabaseUrl}/rest/v1/rpc/search_catalog`, WORKER_PROFILE, 'search', JSON.stringify({ p: query }));
   }
 
   /** Server-side catalog query (the Worker's own reads for pages). */

@@ -59,9 +59,9 @@ describe('search suggestions', () => {
     if (!textOption) throw new Error('Missing text suggestion');
     expect(textOption.getAttribute('role')).toBe('option');
     expect(Object.fromEntries(new URL(textOption.href).searchParams)).toEqual({
-      subject: 'arxiv:cs.AI',
+      scheme: 'arxiv',
+      code: 'cs.AI',
       domain: 'azaho.org',
-      sort: 'cited',
       q: 'neuro',
     });
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });

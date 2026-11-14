@@ -31,7 +31,7 @@ export interface Recorded {
 }
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string>; raw?: BodyInit | null } | Error;
-type RpcHandler = (params: URLSearchParams) => Reply;
+type RpcHandler = (params: URLSearchParams, request: Recorded) => Reply;
 type CatalogHandler = (params: URLSearchParams, request: Recorded) => Reply;
 type FunctionHandler = (request: Recorded) => Reply;
 
@@ -46,6 +46,7 @@ export class MockSupabase {
   readonly requests: Recorded[] = [];
   rpc: Record<string, RpcHandler> = {
     cache_versions: () => ({ body: DEFAULT_VERSIONS }),
+    search_catalog: (params, request) => this.catalog.publications?.(params, request) ?? { body: [] },
   };
   catalog: Record<string, CatalogHandler> = {
     totals: () => ({ body: [{ publications: 3, citations: 5, updated_at: '2026-11-07T12:00:00+00:00' }] }),
@@ -64,8 +65,13 @@ export class MockSupabase {
     const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname);
     const view = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname);
     const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(url.pathname);
-    if (rpc?.[1]) reply = this.rpc[rpc[1]]?.(url.searchParams);
-    else if (view?.[1]) reply = this.catalog[view[1]]?.(url.searchParams, rec) ?? { body: [] };
+    if (rpc?.[1]) {
+      const params = new URLSearchParams(url.searchParams);
+      if (body) {
+        for (const [key, value] of Object.entries(JSON.parse(body))) params.set(key, JSON.stringify(value));
+      }
+      reply = this.rpc[rpc[1]]?.(params, rec);
+    } else if (view?.[1]) reply = this.catalog[view[1]]?.(url.searchParams, rec) ?? { body: [] };
     else if (fn?.[1]) reply = this.functions[fn[1]]?.(rec);
     if (reply === undefined)
       return new Response('{"message":"not found"}', { status: 404, headers: { 'Content-Type': 'application/json' } });

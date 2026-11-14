@@ -3,12 +3,13 @@
  * and in-place "Load more" (the link itself stays a crawlable next-page URL).
  */
 import { openPublication } from '@sci/core';
+import { defaultSort, parseHomeQuery } from '../cursor.ts';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
 import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage, sizeFigure } from './images.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
-import { wireSearch } from './search.ts';
+import { searchParams, wireSearch } from './search.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_CONCURRENT_PREVIEWS = 3;
@@ -209,7 +210,20 @@ function wireFilters(): void {
   const form = document.getElementById('filters') as HTMLFormElement | null;
   if (!form) return;
   wireSearch(form);
-  for (const id of ['sort']) {
+  const originalQuery = form.querySelector<HTMLInputElement>('#search')?.value ?? '';
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const params = searchParams(form);
+    if ((params.get('q') ?? '') !== originalQuery) {
+      params.delete('sort');
+      params.delete('range');
+    }
+    const parsed = parseHomeQuery(params);
+    if (parsed.kind === 'ok' && params.get('sort') === defaultSort(parsed.query.filters)) params.delete('sort');
+    const suffix = params.toString();
+    location.assign(parsed.kind === 'redirect' ? parsed.location : suffix ? `/?${suffix}` : '/');
+  });
+  for (const id of ['sort', 'range']) {
     document.getElementById(id)?.addEventListener('change', () => form.requestSubmit());
   }
 }

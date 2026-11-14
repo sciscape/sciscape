@@ -1,5 +1,5 @@
 /**
- * Catalog page (`/`) query parsing, PostgREST query construction, and keyset cursors.
+ * Catalog page (`/`) query parsing, search request construction, and keyset cursors.
  *
  * A cursor carries the last row's sort values, the active filters, and the sort mode. It is
  * rejected unless it decodes to exactly that shape and its filters and sort equal the request's.
@@ -7,8 +7,10 @@
 import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts';
 
 export const SORTS = {
+  relevance: { label: 'Relevance', column: 'relevance' },
+  upvoted: { label: 'Most upvoted', column: 'upvotes' },
   rated: { label: 'Top rated', column: 'vote_score' },
-  latest: { label: 'Newest first', column: null },
+  latest: { label: 'Newest', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
   cited24h: { label: 'Most cited (24h)', column: 'citing_publications_24h' },
   cited48h: { label: 'Most cited (48h)', column: 'citing_publications_48h' },
@@ -18,12 +20,33 @@ export type Sort = keyof typeof SORTS;
 
 export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
-const MAX_CURSOR_LENGTH = 1200;
+const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const KNOWN_PARAMS = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'sort', 'cursor'] as const;
+const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'publisher', 'range'] as const;
+const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
+const RANGES = ['24h', '7d', 'all'] as const;
+export type DateRange = (typeof RANGES)[number];
+const MAX_TAGS = 5;
+
+export function normalizeTag(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function dateRange(filters: Filters): DateRange {
+  return filters.range ?? (hasDiscoveryFilters(filters) ? 'all' : '24h');
+}
+
+function hasDiscoveryFilters(filters: Filters): boolean {
+  return Object.entries(filters).some(([key, value]) => key !== 'range' && value !== undefined);
+}
+
+export function defaultSort(filters: Filters): Sort {
+  if (filters.q) return 'relevance';
+  return dateRange(filters) === '24h' && !hasDiscoveryFilters(filters) ? 'cited' : 'latest';
+}
 /** Form-only parameter: `subject=<scheme>:<code>` from the grouped selector. */
-const FORM_PARAMS = ['subject'] as const;
+const FORM_PARAMS = ['subject', 'add_tag'] as const;
 
 export interface Filters {
   q?: string;
@@ -32,13 +55,19 @@ export interface Filters {
   code?: string;
   domain?: string;
   key?: string;
+  publisher?: string;
+  range?: DateRange;
+  tags?: string[];
 }
 
 export interface Position {
   accepted_at: string;
   id: string;
-  /** Selected citation count (cited sorts only). */
+  /** Integer sort value, including the scaled relevance score. */
   count?: number;
+  asOf?: string;
+  /** Keep keyword-only pagination stable when embedding inference falls back. */
+  lexical?: true;
 }
 
 export interface HomeQuery {
@@ -73,6 +102,12 @@ function checkFilters(f: Filters): string | null {
   if ((f.scheme === undefined) !== (f.code === undefined)) return 'Subject filters need both scheme and code.';
   if (f.scheme !== undefined && !SCHEME_RE.test(f.scheme)) return 'Invalid category scheme.';
   if (f.code !== undefined && !validCode(f.code)) return 'Invalid category code.';
+  if (f.publisher !== undefined && (codePoints(f.publisher) > 80 || /[\u0000-\u001f\u007f]/.test(f.publisher))) {
+    return 'Publisher search is limited to 80 characters.';
+  }
+  if (f.range !== undefined && !RANGES.includes(f.range)) return 'Unknown publication date range.';
+  if (f.tags && (f.tags.length > MAX_TAGS || f.tags.some((tag) => !tag || codePoints(tag) > 64 || /[\u0000-\u001f\u007f]/.test(tag))))
+    return 'Use up to five tags, each up to 64 characters.';
   if (f.domain !== undefined && !DOMAIN_RE.test(f.domain)) return 'Invalid domain.';
   if (f.key !== undefined && !isKeyX(f.key)) return 'The key filter takes a canonical Ed25519 JWK x value (43 characters).';
   return null;
@@ -81,11 +116,12 @@ function checkFilters(f: Filters): string | null {
 /** Canonical query string for filters + sort (+ cursor). Empty string for the default page. */
 export function homeSearch(filters: Filters, sort: Sort, cursor?: string | null): string {
   const params = new URLSearchParams();
-  for (const name of ['q', 'prefix', 'scheme', 'code', 'domain', 'key'] as const) {
+  for (const name of SCALAR_FILTERS) {
     const value = filters[name];
     if (value !== undefined) params.set(name, value);
   }
-  if (sort !== 'latest') params.set('sort', sort);
+  for (const tag of filters.tags ?? []) params.append('tag', tag);
+  if (sort !== defaultSort(filters)) params.set('sort', sort);
   if (cursor) params.set('cursor', cursor);
   const s = params.toString();
   return s ? `?${s}` : '';
@@ -98,7 +134,15 @@ export function isFiltered(filters: Filters): boolean {
 export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const seen = new Map<string, string>();
   let needsRedirect = false;
+  const tags: string[] = [];
   for (const [name, value] of params) {
+    if (name === 'tag') {
+      if (tags.length >= MAX_TAGS || /[\u0000-\u001f\u007f]/.test(value)) {
+        return { kind: 'error', message: 'Use up to five valid tags.' };
+      }
+      tags.push(value);
+      continue;
+    }
     if (seen.has(name)) return { kind: 'error', message: `Parameter "${name}" appears more than once.` };
     seen.set(name, value);
     const known = (KNOWN_PARAMS as readonly string[]).includes(name) || (FORM_PARAMS as readonly string[]).includes(name);
@@ -136,10 +180,24 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
     if (key !== get('key')) needsRedirect = true;
     filters.key = key;
   }
-  const sortRaw = get('sort') ?? 'latest';
+  const publisher = get('publisher')?.trim();
+  if (publisher) filters.publisher = publisher;
+  if (publisher !== get('publisher')) needsRedirect = true;
+  const range = get('range');
+  if (range !== undefined) {
+    if (!(RANGES as readonly string[]).includes(range)) return { kind: 'error', message: 'Unknown publication date range.' };
+    filters.range = range as DateRange;
+  }
+  const extraTag = get('add_tag');
+  if (extraTag) tags.push(extraTag);
+  const normalizedTags = [...new Set(tags.map(normalizeTag).filter(Boolean))].sort();
+  if (normalizedTags.length) filters.tags = normalizedTags;
+  if (extraTag || JSON.stringify(tags) !== JSON.stringify(normalizedTags)) needsRedirect = true;
+  const sortRaw = get('sort') ?? defaultSort(filters);
   if (!isSort(sortRaw)) return { kind: 'error', message: 'Unknown sort mode.' };
-  const sort: Sort = sortRaw;
-  if (seen.get('sort') === 'latest') needsRedirect = true;
+  const sort: Sort = sortRaw === 'relevance' && !q ? defaultSort(filters) : sortRaw;
+  if (sort !== sortRaw) needsRedirect = true;
+  if (seen.get('sort') === defaultSort(filters)) needsRedirect = true;
   const problem = checkFilters(filters);
   if (problem) return { kind: 'error', message: problem };
 
@@ -177,19 +235,22 @@ function b64urlDecode(text: string): string | null {
 }
 
 function filtersEqual(a: Filters, b: Filters): boolean {
-  for (const name of ['q', 'prefix', 'scheme', 'code', 'domain', 'key'] as const) {
+  for (const name of SCALAR_FILTERS) {
     if (a[name] !== b[name]) return false;
   }
-  return true;
+  return JSON.stringify(a.tags ?? []) === JSON.stringify(b.tags ?? []);
 }
 
 export function encodeCursor(filters: Filters, sort: Sort, position: Position): string {
-  const f: Record<string, string> = {};
-  for (const name of ['q', 'prefix', 'scheme', 'code', 'domain', 'key'] as const) {
+  const f: Record<string, string | string[]> = {};
+  for (const name of SCALAR_FILTERS) {
     const value = filters[name];
     if (value !== undefined) f[name] = value;
   }
+  if (filters.tags?.length) f.tags = filters.tags;
   const body: Record<string, unknown> = { v: 1, s: sort, f, a: position.accepted_at, i: position.id };
+  if (position.asOf) body.t = position.asOf;
+  if (position.lexical) body.l = true;
   if (SORTS[sort].column) body.c = position.count ?? 0;
   return b64urlEncode(JSON.stringify(body));
 }
@@ -209,7 +270,11 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   const o = value as Record<string, unknown>;
   const cited = SORTS[sort].column !== null;
   const expectedKeys = cited ? ['a', 'c', 'f', 'i', 's', 'v'] : ['a', 'f', 'i', 's', 'v'];
-  if (Object.keys(o).sort().join(',') !== expectedKeys.join(',')) return null;
+  if (o.t !== undefined) expectedKeys.push('t');
+  if (o.l !== undefined) expectedKeys.push('l');
+  if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
+  if (o.t !== undefined && (typeof o.t !== 'string' || !TIMESTAMP_RE.test(o.t) || Number.isNaN(Date.parse(o.t)))) return null;
+  if (o.l !== undefined && o.l !== true) return null;
   if (o.v !== 1 || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
   if (typeof o.i !== 'string' || !DIGEST_RE.test(o.i)) return null;
@@ -218,39 +283,21 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   const f = o.f as Record<string, unknown>;
   const decoded: Filters = {};
   for (const [name, v] of Object.entries(f)) {
-    if (!['q', 'prefix', 'scheme', 'code', 'domain', 'key'].includes(name) || typeof v !== 'string') return null;
-    decoded[name as keyof Filters] = v;
+    if (name === 'tags') {
+      if (!Array.isArray(v) || !v.every((tag) => typeof tag === 'string')) return null;
+      decoded.tags = v;
+    } else {
+      if (!(SCALAR_FILTERS as readonly string[]).includes(name) || typeof v !== 'string') return null;
+      if (name === 'range') {
+        if (!(RANGES as readonly string[]).includes(v)) return null;
+        decoded.range = v as DateRange;
+      } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range'>] = v;
+    }
   }
   if (!filtersEqual(decoded, filters)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
+  if (typeof o.t === 'string') position.asOf = o.t;
+  if (o.l === true) position.lexical = true;
   if (cited) position.count = o.c as number;
   return position;
-}
-
-export const LIST_COLUMNS =
-  'id,public_key,title,abstract,categories,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
-
-/** PostgREST parameters for one catalog page (PAGE_SIZE + 1 rows to detect more). */
-export function catalogParams(query: HomeQuery): [string, string][] {
-  const { filters, sort, after } = query;
-  const column = SORTS[sort].column;
-  const select = column && column !== 'citing_publications' ? `${LIST_COLUMNS},${column}` : LIST_COLUMNS;
-  const params: [string, string][] = [['select', select]];
-  if (filters.q !== undefined) params.push(['search_text', `plfts(simple).${filters.q}`]);
-  if (filters.prefix !== undefined) params.push(['id', `like.${filters.prefix}*`]);
-  if (filters.scheme !== undefined && filters.code !== undefined) {
-    params.push(['categories', `cs.${JSON.stringify([{ scheme: filters.scheme, code: filters.code }])}`]);
-  }
-  if (filters.domain !== undefined) {
-    params.push(['admission_accounts', `cs.${JSON.stringify([{ type: 'domain', id: filters.domain }])}`]);
-  }
-  if (filters.key !== undefined) params.push(['public_key->>x', `eq.${filters.key}`]);
-  if (after) {
-    // Values are validated (timestamp, hex digest, integer), so they cannot alter the filter syntax.
-    const tail = `accepted_at.lt.${after.accepted_at},and(accepted_at.eq.${after.accepted_at},id.lt.${after.id})`;
-    params.push(['or', column ? `(${column}.lt.${after.count},and(${column}.eq.${after.count},or(${tail})))` : `(${tail})`]);
-  }
-  params.push(['order', column ? `${column}.desc,accepted_at.desc,id.desc` : 'accepted_at.desc,id.desc']);
-  params.push(['limit', String(PAGE_SIZE + 1)]);
-  return params;
 }

@@ -315,25 +315,42 @@ Each row shows a linked title, citation count, admission time, signer, expandabl
 
 Render metadata and pagination links in HTML. Load previews in browser JavaScript through the reader's retrieval and verification code. Use the first supported image in `display`; image failure must not hide the publication row.
 
-Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. Support the form’s combined `subject=<scheme>:<code>` parameter as well as existing subject links. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
+Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `publisher`, repeated `tag`, `range`, `sort`, and `cursor`. Support the form’s combined `subject=<scheme>:<code>` parameter as well as existing subject links. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-Choosing a structured suggestion consumes the input as that filter: replace that filter, preserve the other structured filters and sort, and clear the text query (`q`). To combine text with structured filters, select the filters first, then enter the text query. Clear all removes structured filters while preserving the text query and sort. Show removable chips only for active filters, with a clear-all action. General search continues to match title, abstract, and keywords; do not add author lookups.
+The homepage opens on publications admitted in the last 24 hours, sorted by total incoming citations.
+The date selector also offers seven days and all time. A new text query defaults to all dates and
+Relevance. Users can override both. If the recent feed is empty, link to all dates.
+Publisher searches match a verified display name or domain substring. Select up to five exact tags
+from signed keywords, normalized by casing and whitespace. All selected tags must match. Filters
+combine with each other and with the text query. Show keyword links using the existing category styling.
 
-The optional `prefix` filters catalog IDs by 1–63 lowercase hexadecimal characters.
+Keep existing colors, typography, icons, publication rows, verified figure previews, and sidebar.
+Reveal publisher, subject, and tag fields under Filters. Preserve the compact search and sort row.
+Changing a structured suggestion preserves other filters, and the existing chips remove filters with links.
 
-| `sort` | Label | Order |
-| --- | --- | --- |
-| `latest` (default) | Newest | Admission time |
-| `cited` | Most cited | All-time incoming citation count |
-| `cited24h` | Cited · 24h | Incoming citations from publications admitted within 24 hours |
-| `cited48h` | Cited · 48h | Incoming citations from publications admitted within 48 hours |
-| `cited7d` | Cited · 7d | Incoming citations from publications admitted within seven days |
+Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
+Use weighted title, keyword, and abstract text search with exact and English-stemmed terms.
+When a query embedding is available, combine lexical and semantic ranks, giving lexical matches
+twice the weight. Apply the same visibility, date, and metadata filters to both. Semantic retrieval
+adds up to 200 matches with cosine similarity of at least 0.45. Signer names and tags filter results
+without contributing to relevance. Use a 450 ms embedding deadline and fall back to lexical search.
+Votes and citations are explicit sorts, never inputs to relevance.
 
-Sort descending, with admission time and ID as tie-breakers. Show the selected period's citation count in each row.
+| Sort | Order |
+| --- | --- |
+| Relevance | Lexical or combined lexical and semantic rank |
+| Newest | Admission time |
+| Most cited | All-time incoming citation count |
+| Cited · 24h, 48h, 7d | Incoming citations from publications admitted in that period |
+| Most upvoted | Eligible positive domain votes |
+| Top rated | Net eligible domain votes |
 
-Provide a "Load more" control backed by a crawlable next-page link. `cursor` contains the last sort values, active filters, and sort mode. Reject invalid or mismatched cursors. Preserve filters and sort mode in shareable URLs. Only unfiltered newest-first pagination enters search indexing; other catalog pages send `noindex`.
+Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
+cursor bound to the filters, sort, and initial query time. Preserve lexical fallback across pages.
+An unavailable query embedding on a hybrid continuation returns a retryable error. Keep the
+unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`
 
