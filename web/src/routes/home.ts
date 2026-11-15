@@ -32,7 +32,7 @@ import {
 import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
-import { categoryLabel, SUBJECT_GROUPS } from '../shared/categories.ts';
+import { categoryLabel } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
@@ -86,7 +86,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   }
   const search = homeSearch(query.filters, query.sort, query.cursor);
   const now = deps.now().getTime();
-  const rolling = dateRange(query.filters) !== 'all' || ['cited24h', 'cited48h', 'cited7d'].includes(query.sort);
+  const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
   const key = cacheKey(config.origin, tag, `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
@@ -139,11 +139,31 @@ async function loadTotals(sb: Supabase): Promise<Totals | null> {
   return Number.isFinite(publications) && Number.isFinite(citations) ? { publications, citations } : null;
 }
 
-function sortSelect(query: HomeQuery): SafeHtml {
+function catalogOptions(query: HomeQuery): SafeHtml {
   const { sort, filters } = query;
-  return html`<label for="sort" class="sr-only">Sort by</label><select id="sort" name="sort">${(Object.keys(SORTS) as Sort[])
+  const range = dateRange(filters);
+  return html`<details class="catalog-options">
+<summary aria-label="Sort and time range: ${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}"><span>${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="catalog-options-panel">
+<fieldset><legend>Sort by</legend>${(Object.keys(SORTS) as Sort[])
     .filter((s) => s !== 'relevance' || filters.q)
-    .map((s) => html`<option value="${s}"${s === sort ? html` selected` : ''}>${SORTS[s].label}</option>`)}</select>`;
+    .map(
+      (s) =>
+        html`<label><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
+    )}</fieldset>
+<fieldset><legend>Time range</legend>${(
+    [
+      ['24h', 'Past 24 hours'],
+      ['7d', 'Past week'],
+      ['all', 'All time'],
+    ] as const
+  ).map(
+    ([value, label]) =>
+      html`<label><input type="radio" name="range" value="${value}"${range === value ? html` checked` : ''}><span>${label}</span></label>`,
+  )}</fieldset>
+<div class="catalog-options-footer"><button class="catalog-options-apply" type="submit">Apply</button></div>
+</div>
+</details>`;
 }
 
 function filterForm(query: HomeQuery): SafeHtml {
@@ -155,37 +175,16 @@ function filterForm(query: HomeQuery): SafeHtml {
 <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="search" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
 <button class="search-action" type="submit">Search</button>
-<div class="search-sort">${sortSelect(query)}</div>
+<div class="search-sort">${catalogOptions(query)}</div>
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
-<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to add a subject, domain, or signer key filter.</p>
-<details class="catalog-filters"${f.publisher || f.scheme || f.tags?.length ? html` open` : ''}>
-<summary>Filters</summary>
-<div class="catalog-filter-fields">
-<label>Publisher <input name="publisher" type="search" maxlength="80" value="${f.publisher ?? ''}" placeholder="Name or domain"></label>
-<label>Subject <select name="subject"><option value="">Any subject</option>${SUBJECT_GROUPS.map(
-    (group) =>
-      html`<optgroup label="${group.label}">${group.categories.map(
-        ([code, label]) =>
-          html`<option value="${group.scheme}:${code}"${group.scheme === f.scheme && code === f.code ? html` selected` : ''}>${label}</option>`,
-      )}</optgroup>`,
-  )}</select></label>
-<label>Tag <input name="add_tag" maxlength="64" placeholder="Exact keyword"${(f.tags?.length ?? 0) >= 5 ? html` disabled` : ''}></label>
-<button type="submit">Apply filters</button>
-</div>
-</details>
+<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, domain, subject, keyword, or signer key.</p>
+${f.publisher !== undefined ? html`<input type="hidden" name="publisher" value="${f.publisher}">` : ''}
+${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
 ${f.domain !== undefined ? html`<input type="hidden" name="domain" value="${f.domain}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
-<div class="catalog-date">
-<label for="range">Published</label>
-<select name="range" id="range">
-  <option value="24h"${dateRange(f) === '24h' ? html` selected` : ''}>Last 24 hours</option>
-  <option value="7d"${dateRange(f) === '7d' ? html` selected` : ''}>Last 7 days</option>
-  <option value="all"${dateRange(f) === 'all' ? html` selected` : ''}>All time</option>
-</select>
-</div>
 ${activeFilters(f, query.sort)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 </form>`;
@@ -228,7 +227,7 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     const tags = f.tags?.filter((other) => other !== tag);
     const href = `/${homeSearch({ ...f, tags: tags?.length ? tags : undefined }, sort)}`;
     items.push(
-      html`<a class="filter-chip" href="${href}" aria-label="Remove tag ${tag}"><span class="chip-label">Tag: ${tag}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" href="${href}" aria-label="Remove keyword ${tag}"><span class="chip-label">Keyword: ${tag}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (!items.length) return html``;
@@ -239,16 +238,11 @@ function excerptSafeAbstract(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
 
-function citationCountLabel(count: number, sort: Sort): string {
-  const window = { cited24h: '24h', cited48h: '48h', cited7d: '7d' }[sort as string];
-  return `${plural(count, 'citation', 'citations')}${window ? ` from publications admitted in the past ${window}` : ''}`;
-}
-
 export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}): SafeHtml {
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
-  const count = Number(['cited24h', 'cited48h', 'cited7d'].includes(sort) ? row.sort_value : row.citing_publications) || 0;
+  const count = Number(row.citing_publications) || 0;
   const tags = [...new Set(asStrings(row.keywords).map(normalizeTag).filter(Boolean))];
   const tagLinks = tags.map((tag) => {
     const next = [...new Set([...(filters.tags ?? []), tag])].sort();
@@ -256,7 +250,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<span>${tag}</span>`
       : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}">${tag}</a>`;
   });
-  const countLabel = citationCountLabel(count, sort);
+  const countLabel = plural(count, 'citation', 'citations');
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
   const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
@@ -273,7 +267,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
 ${categoryLinks(asCategories(row.categories))}
-${tagLinks.length ? html`<div class="categories" aria-label="Tags">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</div>` : ''}
+${tagLinks.length ? html`<div class="categories" aria-label="Keywords">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</div>` : ''}
 </div>
 ${thumbnail}
 </div>

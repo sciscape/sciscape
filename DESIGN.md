@@ -322,12 +322,16 @@ Keep text search and sorting on one compact row, including on narrow screens. Of
 The homepage opens on publications admitted in the last 24 hours, sorted by total incoming citations.
 The date selector also offers seven days and all time. A new text query defaults to all dates and
 Relevance. Users can override both. If the recent feed is empty, link to all dates.
-Publisher searches match a verified display name or domain substring. Select up to five exact tags
-from signed keywords, normalized by casing and whitespace. All selected tags must match. Filters
+Publisher searches match a verified display name or domain substring. Select up to five exact keywords
+from signed metadata, normalized by casing and whitespace. All selected keywords must match. Filters
 combine with each other and with the text query. Show keyword links using the existing category styling.
 
 Keep existing colors, typography, icons, publication rows, verified figure previews, and sidebar.
-Reveal publisher, subject, and tag fields under Filters. Preserve the compact search and sort row.
+Group sorting and time range in one dropdown within the search row. Its closed label shows
+the sort and any time restriction; users can change both settings before applying.
+Offer a single Most cited option using total citations; Time range limits which papers are included.
+Use one search input with explicit text, publisher, domain, subject, keyword, and signer-key
+suggestions. Keep active filters as removable chips; do not add separate filter fields.
 Changing a structured suggestion preserves other filters, and the existing chips remove filters with links.
 
 Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
@@ -343,8 +347,6 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Relevance | Weighted text rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
-| Cited · 24h, 48h, 7d | Incoming citations from publications admitted in that period |
-| Most upvoted | Eligible positive domain votes |
 | Top rated | Net eligible domain votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a

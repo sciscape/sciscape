@@ -10,7 +10,7 @@ describe('search suggestions', () => {
       field: 'subject',
       value: 'arxiv:q-bio.NC',
     });
-    expect(searchSuggestions('cs.AI').map((s) => s.field)).toEqual(['q', 'subject', 'domain']);
+    expect(searchSuggestions('cs.AI').map((s) => s.field)).toEqual(['q', 'subject', 'domain', 'publisher', 'tag']);
     expect(
       searchSuggestions('machine learning')
         .filter((s) => s.field === 'subject')
@@ -31,7 +31,7 @@ describe('search suggestions', () => {
         .map((s) => s.value),
     ).toContain('arxiv:q-bio.NC');
   });
-  it('recognizes domains and canonical signer keys but leaves ordinary text alone', () => {
+  it('offers publisher and tag interpretations while keeping text search first', () => {
     expect(searchSuggestions('AZAHO.ORG')[1]).toMatchObject({ field: 'domain', value: 'azaho.org' });
     const key = 'wQDucupjyU0oPIM6Wc6oyYOayDfL98k7mxs_86n-LSM';
     expect(searchSuggestions(key)[1]).toMatchObject({ field: 'key', value: key });
@@ -42,8 +42,64 @@ describe('search suggestions', () => {
         field: 'q',
         value: 'some arbitrary publication title',
       },
+      { label: 'some arbitrary publication title', kind: 'Publisher', field: 'publisher', value: 'some arbitrary publication title' },
+      { label: 'some arbitrary publication title', kind: 'Keyword', field: 'tag', value: 'some arbitrary publication title' },
     ]);
     expect(searchSuggestions('')).toEqual([]);
+  });
+
+  it('keeps other filters when selecting a publisher or adding a tag', () => {
+    document.body.innerHTML =
+      '<form id="filters"><input id="search" name="q"><input type="hidden" name="publisher" value="Old name"><input type="hidden" name="subject" value="custom:topic"><input type="hidden" name="domain" value="lab.example"><input type="hidden" name="tag" value="existing"><input name="sort" value="rated"><input name="range" value="7d"><div id="search-suggestions" hidden></div></form>';
+    const form = document.querySelector('form');
+    const input = document.querySelector<HTMLInputElement>('#search');
+    if (!form || !input) throw new Error('Missing search form');
+    wireSearch(form);
+    input.value = 'Claire Wang';
+    input.dispatchEvent(new Event('input'));
+    const option = (kind: string): HTMLAnchorElement | undefined =>
+      [...document.querySelectorAll<HTMLAnchorElement>('.suggestion')].find((link) => link.querySelector('small')?.textContent === kind);
+    const publisher = new URL(option('Publisher')?.href ?? '').searchParams;
+    expect(Object.fromEntries(publisher)).toEqual({
+      publisher: 'Claire Wang',
+      scheme: 'custom',
+      code: 'topic',
+      domain: 'lab.example',
+      tag: 'existing',
+      sort: 'rated',
+      range: '7d',
+    });
+    const tag = new URL(option('Keyword')?.href ?? '').searchParams;
+    expect(tag.getAll('tag')).toEqual(['existing', 'claire wang']);
+    expect(tag.get('publisher')).toBe('Old name');
+    expect(tag.has('q')).toBe(false);
+    expect(tag.get('range')).toBe('7d');
+
+    input.value = 'existing';
+    input.dispatchEvent(new Event('input'));
+    expect(option('Keyword')).toBeUndefined();
+    for (const value of ['two', 'three', 'four', 'five']) {
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'tag';
+      hidden.value = value;
+      form.append(hidden);
+    }
+    input.value = 'sixth';
+    input.dispatchEvent(new Event('input'));
+    expect(option('Keyword')).toBeUndefined();
+    expect(option('Publisher')).toBeDefined();
+  });
+
+  it('does not offer filters whose value exceeds their allowed length', () => {
+    expect(searchSuggestions('x'.repeat(65)).some((s) => s.field === 'tag')).toBe(false);
+    expect(searchSuggestions('x'.repeat(81)).some((s) => s.field === 'publisher')).toBe(false);
+    expect(searchSuggestions('Photon   Transport')).toContainEqual({
+      label: 'photon transport',
+      kind: 'Keyword',
+      field: 'tag',
+      value: 'photon transport',
+    });
   });
   it('preserves other filters and sort when choosing a subject; supports keyboard dismissal', () => {
     document.body.innerHTML =

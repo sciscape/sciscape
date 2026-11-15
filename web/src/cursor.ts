@@ -8,13 +8,9 @@ import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts'
 
 export const SORTS = {
   relevance: { label: 'Relevance', column: 'relevance' },
-  upvoted: { label: 'Most upvoted', column: 'upvotes' },
   rated: { label: 'Top rated', column: 'vote_score' },
   latest: { label: 'Newest', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
-  cited24h: { label: 'Most cited (24h)', column: 'citing_publications_24h' },
-  cited48h: { label: 'Most cited (48h)', column: 'citing_publications_48h' },
-  cited7d: { label: 'Most cited (7d)', column: 'citing_publications_7d' },
 } as const;
 export type Sort = keyof typeof SORTS;
 
@@ -106,7 +102,7 @@ function checkFilters(f: Filters): string | null {
   }
   if (f.range !== undefined && !RANGES.includes(f.range)) return 'Unknown publication date range.';
   if (f.tags && (f.tags.length > MAX_TAGS || f.tags.some((tag) => !tag || codePoints(tag) > 64 || /[\u0000-\u001f\u007f]/.test(tag))))
-    return 'Use up to five tags, each up to 64 characters.';
+    return 'Use up to five keywords, each up to 64 characters.';
   if (f.domain !== undefined && !DOMAIN_RE.test(f.domain)) return 'Invalid domain.';
   if (f.key !== undefined && !isKeyX(f.key)) return 'The key filter takes a canonical Ed25519 JWK x value (43 characters).';
   return null;
@@ -137,7 +133,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   for (const [name, value] of params) {
     if (name === 'tag') {
       if (tags.length >= MAX_TAGS || /[\u0000-\u001f\u007f]/.test(value)) {
-        return { kind: 'error', message: 'Use up to five valid tags.' };
+        return { kind: 'error', message: 'Use up to five valid keywords.' };
       }
       tags.push(value);
       continue;
@@ -199,7 +195,14 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
     if (position)
       return { kind: 'redirect', location: `/${homeSearch(legacyFilters, 'latest', encodeCursor(legacyFilters, 'latest', position))}` };
   }
-  const sortRaw = get('sort') ?? defaultSort(filters);
+  // Retired sort links use the corresponding current mode; old cursors cannot be reused.
+  const requestedSort = get('sort') ?? defaultSort(filters);
+  const sortRaw = ['cited24h', 'cited48h', 'cited7d'].includes(requestedSort)
+    ? 'cited'
+    : requestedSort === 'upvoted'
+      ? 'rated'
+      : requestedSort;
+  if (sortRaw !== requestedSort) needsRedirect = true;
   if (!isSort(sortRaw)) return { kind: 'error', message: 'Unknown sort mode.' };
   const sort: Sort = sortRaw === 'relevance' && !q ? defaultSort(filters) : sortRaw;
   if (sort !== sortRaw) needsRedirect = true;

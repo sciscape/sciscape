@@ -13,8 +13,8 @@ describe('cursor encoding', () => {
     const f: Filters = { q: 'neural decoding', domain: 'lab.example' };
     const c = encodeCursor(f, 'latest', POS);
     expect(decodeCursor(c, f, 'latest')).toEqual(POS);
-    const cited = encodeCursor(f, 'cited7d', { ...POS, count: 4 });
-    expect(decodeCursor(cited, f, 'cited7d')).toEqual({ ...POS, count: 4 });
+    const cited = encodeCursor(f, 'cited', { ...POS, count: 4 });
+    expect(decodeCursor(cited, f, 'cited')).toEqual({ ...POS, count: 4 });
   });
 
   it('rejects tampered, mismatched, and malformed cursors', () => {
@@ -59,6 +59,21 @@ describe('cursor encoding', () => {
     expect(parse('publisher=Claire+Wang&tag=eeg&range=7d')).toMatchObject({
       kind: 'ok',
       query: { filters: { publisher: 'Claire Wang', tags: ['eeg'], range: '7d' } },
+    });
+  });
+
+  it.each([
+    ['cited24h', 'cited'],
+    ['cited48h', 'cited'],
+    ['cited7d', 'cited'],
+    ['upvoted', 'rated'],
+  ])('redirects retired %s links to %s without reusing an incompatible cursor', (sort, replacement) => {
+    const cursor = Buffer.from(
+      JSON.stringify({ v: 1, s: sort, f: { q: 'neural', range: '7d' }, a: POS.accepted_at, i: ID_A, c: 4 }),
+    ).toString('base64url');
+    expect(parseHomeQuery(new URLSearchParams({ q: 'neural', range: '7d', sort, cursor }))).toEqual({
+      kind: 'redirect',
+      location: `/?q=neural&range=7d&sort=${replacement}`,
     });
   });
 
@@ -263,8 +278,19 @@ describe('GET /', () => {
       tags: ['decoding'],
       since: '2026-10-31T12:00:00.000Z',
     });
-    expect(body).toContain('aria-label="Remove tag decoding"');
-    expect(body).toContain('aria-label="Tags"');
+    expect(body).toContain('aria-label="Remove keyword decoding"');
+    expect(body).toContain('aria-label="Keywords"');
+  });
+
+  it('retains publisher and custom subjects as hidden inputs in the single search form', async () => {
+    const h = new Harness();
+    const body = await (await h.call('/?publisher=Claire&scheme=custom&code=topic&tag=decoding')).text();
+    expect(body).toContain('type="hidden" name="publisher" value="Claire"');
+    expect(body).toContain('type="hidden" name="subject" value="custom:topic"');
+    expect(body).toContain('type="hidden" name="tag" value="decoding"');
+    expect(body).toContain('aria-label="Remove publisher filter"');
+    expect(body).not.toContain('catalog-filter-fields');
+    expect(body).not.toContain('Apply filters');
   });
 
   it('keeps publications visible when optional totals fail', async () => {
