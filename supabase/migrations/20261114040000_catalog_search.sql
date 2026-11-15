@@ -1,0 +1,120 @@
+-- Catalog keyword retrieval.
+create function sciscape_private.catalog_stemmed_text(metadata jsonb)
+returns tsvector
+language sql
+immutable
+set search_path = ''
+as $$
+  select setweight(to_tsvector('english', coalesce(metadata ->> 'title', '')), 'A')
+    || setweight(jsonb_to_tsvector('english', coalesce(metadata -> 'keywords', '[]'::jsonb), '["string"]'::jsonb), 'B')
+    || setweight(to_tsvector('english', coalesce(metadata ->> 'abstract', '')), 'C')
+$$;
+
+create index publications_stemmed_text on sciscape_private.publications
+  using gin (sciscape_private.catalog_stemmed_text(metadata));
+
+-- Pick a page before fetching display metadata, within one database request.
+create function sciscape_worker_v1.search_catalog(p jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with args as (
+    select nullif(left(p ->> 'q', 300), '') as q,
+           coalesce(p ->> 'sort', 'latest') as sort,
+           coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
+           p ->> 'prefix' as prefix,
+           p ->> 'scheme' as scheme,
+           p ->> 'code' as code,
+           p ->> 'key' as key_x,
+           p ->> 'domain' as domain,
+           (p #>> '{after,accepted_at}')::timestamptz as after_date,
+           p #>> '{after,id}' as after_id,
+           coalesce((p #>> '{after,count}')::bigint, 0) as after_count
+  ), query as (
+    select args.*, websearch_to_tsquery('simple', q) as exact_query,
+           websearch_to_tsquery('english', q) as stemmed_query
+    from args
+  ), eligible as not materialized (
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata
+    from sciscape_private.publications pub
+    join sciscape_private.visible_catalog visible on visible.id = pub.id
+    cross join query a
+    where pub.accepted_at <= a.as_of
+      and (a.prefix is null or starts_with(pub.id, a.prefix))
+      and (a.key_x is null or pub.key_x = a.key_x)
+      and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
+        @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
+      and (a.domain is null or exists (
+        select 1 from sciscape_private.admission_claims ac
+        join sciscape_private.account_claims c on c.id = ac.claim_id
+        where ac.publication_id = pub.id and c.account_type = 'domain' and c.account_id = a.domain))
+  ), matches as (
+    -- Normalize each text rank to [0, 1), then scale to a safe integer cursor.
+    -- Scores depend only on this paper and query, never on other visible papers.
+    select e.id, e.accepted_at,
+      round(1000000000::numeric * (
+        ts_rank(e.search_text, a.exact_query, 32)::numeric +
+        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
+      ))::bigint as relevance
+    from eligible e cross join query a
+    where a.q is not null and (e.search_text @@ a.exact_query
+       or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)
+  ), candidates as (
+    select m.* from matches m cross join query a where a.q is not null
+    union all
+    select e.id, e.accepted_at, 0::bigint from eligible e cross join query a
+    where a.q is null and a.sort <> 'latest'
+    union all
+    select n.id, n.accepted_at, 0::bigint from query a
+    cross join lateral (
+      select e.id, e.accepted_at from eligible e
+      where a.after_date is null or (e.accepted_at, e.id) < (a.after_date, a.after_id)
+      order by e.accepted_at desc, e.id desc limit 21
+    ) n
+    where a.q is null and a.sort = 'latest'
+  ), ranked as (
+    select m.*, case a.sort
+      when 'relevance' then m.relevance
+      when 'rated' then coalesce(v.vote_score, 0)
+      else coalesce(c.n, 0)
+    end as sort_value
+    from candidates m cross join query a
+    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
+    left join lateral (
+      select count(distinct c.source_id) as n from sciscape_private.citations c
+      join sciscape_private.visible_catalog v on v.id = c.source_id
+      where a.sort in ('cited', 'cited24h', 'cited48h', 'cited7d')
+        and c.target_key = 'sci:sha256:' || m.id
+        and v.accepted_at <= a.as_of
+        and v.accepted_at >= case a.sort
+          when 'cited24h' then a.as_of - interval '24 hours'
+          when 'cited48h' then a.as_of - interval '48 hours'
+          when 'cited7d' then a.as_of - interval '7 days'
+          else '-infinity'::timestamptz end
+    ) c on true
+  ), page as materialized (
+    select r.* from ranked r cross join query a
+    where a.after_date is null or (r.sort_value, r.accepted_at, r.id) < (a.after_count, a.after_date, a.after_id)
+    order by r.sort_value desc, r.accepted_at desc, r.id desc
+    limit 21
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
+      'categories', d.categories, 'display', d.display, 'accepted_at', d.accepted_at,
+      'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
+      'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
+      'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
+      'sort_value', page.sort_value)
+    order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
+  from page
+  cross join lateral (
+    select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
+  ) d
+$$;
+
+revoke all on function sciscape_private.catalog_stemmed_text(jsonb) from public, anon, authenticated, service_role;
+revoke all on function sciscape_worker_v1.search_catalog(jsonb) from public;
+grant execute on function sciscape_worker_v1.search_catalog(jsonb) to anon, authenticated, service_role;

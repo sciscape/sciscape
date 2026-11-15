@@ -26,6 +26,22 @@ supabase/tests/database/run.sh --no-rest  # skip the PostgREST contract test
 supabase/tests/database/check_schema_drift.sh
 ```
 
+To compare the pre-search two-request catalog path, original PR #41 RPC, and
+current RPC on synthetic catalogs (requires the same tools and Git history):
+
+```sh
+bash supabase/tests/database/benchmark_catalog.sh /tmp/catalog-benchmark '10000 50000' 5
+```
+
+This creates and removes an isolated database cluster. Fixtures include 200
+publishers, five citations and one archive per paper, 1% blocked papers, and
+selective (1%) and broad (20%) text queries. It measures sequential requests
+through local PostgREST using one warmup and five alternating-order samples.
+JSONL output contains each sample, median, and maximum. These are warm local
+HTTP timings, including database work and serialization; WAN latency and
+Worker caching are excluded. Old/new result IDs are checked for equal-sort
+queries; relevance has no equivalent in the old implementation.
+
 `run.sh` creates a throwaway cluster on a random port with Supabase-like roles
 (`anon`, `authenticated`, `service_role`, `authenticator`) and default
 privileges that grant everything to API roles, so migrations must revoke

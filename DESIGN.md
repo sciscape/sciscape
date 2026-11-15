@@ -319,21 +319,26 @@ Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. S
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-Choosing a structured suggestion consumes the input as that filter: replace that filter, preserve the other structured filters and sort, and clear the text query (`q`). To combine text with structured filters, select the filters first, then enter the text query. Clear all removes structured filters while preserving the text query and sort. Show removable chips only for active filters, with a clear-all action. General search continues to match title, abstract, and keywords; do not add author lookups.
+The homepage opens with the newest publications. Text searches default to Relevance.
 
-The optional `prefix` filters catalog IDs by 1–63 lowercase hexadecimal characters.
+Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
+Use weighted title, keyword, and abstract text search with exact and English-stemmed terms.
+Relevance sums the two per-paper text ranks, each normalized as rank / (rank + 1),
+and scales the sum to an integer cursor value. It must not depend on a paper's
+position among other results. Citation sorts exclude sources admitted after the
+cursor's initial query time.
+Votes and citations are explicit sorts, never inputs to relevance.
 
-| `sort` | Label | Order |
-| --- | --- | --- |
-| `latest` (default) | Newest | Admission time |
-| `cited` | Most cited | All-time incoming citation count |
-| `cited24h` | Cited · 24h | Incoming citations from publications admitted within 24 hours |
-| `cited48h` | Cited · 48h | Incoming citations from publications admitted within 48 hours |
-| `cited7d` | Cited · 7d | Incoming citations from publications admitted within seven days |
+| Sort | Order |
+| --- | --- |
+| Relevance | Weighted text rank |
+| Newest | Admission time |
+| Most cited | All-time incoming citation count |
+| Cited · 24h, 48h, 7d | Incoming citations from publications admitted in that period |
+| Top rated | Net eligible domain votes |
 
-Sort descending, with admission time and ID as tie-breakers. Show the selected period's citation count in each row.
-
-Provide a "Load more" control backed by a crawlable next-page link. `cursor` contains the last sort values, active filters, and sort mode. Reject invalid or mismatched cursors. Preserve filters and sort mode in shareable URLs. Only unfiltered newest-first pagination enters search indexing; other catalog pages send `noindex`.
+Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
+cursor bound to the filters, sort, and initial query time. Keep the unfiltered newest feed indexable. Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`
 
