@@ -126,3 +126,5 @@ create policy operator_read on sciscape_private.vote_claims for select to scisca
 
 alter table sciscape_private.current_votes enable row level security;
 create policy operator_read on sciscape_private.current_votes for select to sciscape_operator using (true);
+
+create policy operator_read on sciscape_private.search_embeddings for select to sciscape_operator using (true);

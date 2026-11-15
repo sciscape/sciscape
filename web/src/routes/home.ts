@@ -13,6 +13,7 @@ import {
   SORTS,
   type Sort,
 } from '../cursor.ts';
+import { queryEmbedding } from '../embeddings.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import {
   accountBadges,
@@ -40,6 +41,7 @@ interface CatalogPage {
   rows: Record<string, unknown>[];
   continuation: Record<string, unknown> | null;
   asOf: string;
+  hybrid: boolean;
 }
 
 interface Totals {
@@ -88,11 +90,15 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(config.origin, tag, `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
+  const key = cacheKey(
+    config.origin,
+    tag,
+    `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}:${deps.embed ? 'hybrid' : 'lexical'}`,
+  );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, totals] = await Promise.all([
-        loadPage(sb, query, asOf),
+        loadPage(sb, query, asOf, deps),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
@@ -100,7 +106,10 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         }),
       ]);
       const body = renderHome(config, query, result, totals, indexable, search);
-      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null ? 'no-store' : 'no-cache' });
+      return htmlResponse(body, {
+        noindex: !indexable,
+        cacheControl: totals === null || (!result.hybrid && deps.embed && query.filters.q && !query.after) ? 'no-store' : 'no-cache',
+      });
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config);
       throw error;
@@ -109,15 +118,20 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, deps: Deps): Promise<CatalogPage> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
+  const embedding = query.filters.q && (!query.after || query.after.hybrid) ? await queryEmbedding(deps, query.filters.q) : undefined;
+  if (query.after?.hybrid && !embedding) {
+    throw new UpstreamError('semantic search temporarily unavailable');
+  }
   const rows = await sb.searchCatalog({
     ...query.filters,
     sort: query.sort,
     since,
     asOf,
     after: query.after,
+    embedding,
   });
   if (
     !Array.isArray(rows) ||
@@ -127,7 +141,7 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
     console.error('sciscape invalid search results', { phase: 'search' });
     throw new UpstreamError('invalid catalog search results');
   }
-  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf };
+  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf, hybrid: Boolean(embedding) };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
@@ -293,6 +307,7 @@ function renderHome(
       id: last.id,
       ...(column ? { count: Number(last.sort_value) || 0 } : {}),
       asOf: result.asOf,
+      ...(result.hybrid ? { hybrid: true } : {}),
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }

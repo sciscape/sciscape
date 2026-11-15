@@ -45,6 +45,7 @@
   "env": {
     "production": {
       "name": "sciscape",
+      "ai": { "binding": "AI" },
       "workers_dev": false,
       "secrets": { "required": ["SUPABASE_ANON_KEY", "SCISCAPE_GATEWAY_SECRET"] },
       "vars": {
@@ -58,6 +59,7 @@
     },
     "test": {
       "name": "sciscape-test",
+      "ai": { "binding": "AI" },
       "workers_dev": false,
       "secrets": { "required": ["SUPABASE_ANON_KEY", "SCISCAPE_GATEWAY_SECRET"] },
       "vars": {

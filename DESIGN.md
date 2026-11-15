@@ -337,21 +337,30 @@ Changing a structured suggestion preserves other filters, and the existing chips
 Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
 Use weighted title, keyword, and abstract text search with exact and English-stemmed terms.
 Relevance sums the two per-paper text ranks, each normalized as rank / (rank + 1),
-and scales the sum to an integer cursor value. It must not depend on a paper's
-position among other results. Citation sorts exclude sources admitted after the
-cursor's initial query time.
+plus cosine similarity when a query embedding is available, and scales the sum
+into an integer cursor value. Text contributes up to twice the semantic score.
+Scores must not depend on positions among other results. Citation sorts exclude
+sources admitted after the cursor's initial query time.
+Apply the same visibility, date, and metadata filters to both retrieval paths.
+Semantic retrieval adds up to 200 matches with cosine similarity of at least 0.45.
+Lexical matches receive their semantic contribution regardless of the 200-match
+cutoff. Signer names and tags filter results without contributing to relevance.
+Use a 450 ms embedding deadline and fall back to lexical search.
 Votes and citations are explicit sorts, never inputs to relevance.
 
 | Sort | Order |
 | --- | --- |
-| Relevance | Weighted text rank |
+| Relevance | Lexical or combined lexical and semantic rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
 | Top rated | Net eligible domain votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
 cursor bound to the filters, sort, and initial query time. New pagination links carry an explicit
-admission-date range; legacy cursors without one retain their original all-time scope. Keep the unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
+admission-date range; legacy cursors without one retain their original all-time scope.
+Preserve lexical fallback across pages. An unavailable query embedding on a hybrid continuation
+returns a retryable error. Keep the unfiltered homepage and the all-time newest feed indexable.
+Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`
 

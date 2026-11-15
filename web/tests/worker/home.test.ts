@@ -326,6 +326,48 @@ describe('GET /', () => {
     expect(body).not.toContain('Apply filters');
   });
 
+  it('passes a semantic vector and keeps the lexical fallback available', async () => {
+    const h = new Harness();
+    const base = h.deps();
+    const vector = Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0));
+    h.deps = () => ({ ...base, embed: async () => ({ data: [vector] }) });
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
+    expect((await h.call('/?q=brain+activity')).status).toBe(200);
+    expect(JSON.parse(h.sb.rpcCalls('search_catalog')[0]?.body ?? '{}').p.embedding).toEqual(vector);
+    h.deps = () => ({
+      ...base,
+      embed: async () => {
+        throw new Error('model unavailable');
+      },
+    });
+    const response = await h.call('/?q=neural+signals');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(JSON.parse(h.sb.rpcCalls('search_catalog')[1]?.body ?? '{}').p.embedding).toBeUndefined();
+  });
+
+  it('keeps a keyword cursor in keyword mode after semantic search is enabled', async () => {
+    const h = new Harness();
+    const base = h.deps();
+    const embed = vi.fn(async () => ({ data: [[1]] }));
+    h.deps = () => ({ ...base, embed });
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
+    const keyword = encodeCursor({ q: 'neural' }, 'relevance', POS);
+    const hybrid = encodeCursor({ q: 'neural' }, 'relevance', { ...POS, hybrid: true });
+    const keywordRedirect = await h.call(`/?q=neural&cursor=${keyword}`);
+    expect(keywordRedirect.status).toBe(302);
+    const keywordNext = keywordRedirect.headers.get('Location');
+    if (!keywordNext) throw new Error('Missing keyword cursor redirect');
+    expect((await h.call(keywordNext)).status).toBe(200);
+    expect(embed).not.toHaveBeenCalled();
+    const hybridRedirect = await h.call(`/?q=neural&cursor=${hybrid}`);
+    expect(hybridRedirect.status).toBe(302);
+    const hybridNext = hybridRedirect.headers.get('Location');
+    if (!hybridNext) throw new Error('Missing hybrid cursor redirect');
+    expect((await h.call(hybridNext)).status).toBe(503);
+    expect(embed).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps publications visible when optional totals fail', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });

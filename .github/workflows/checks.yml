@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -yq postgresql-17 shellcheck
+          sudo apt-get install -yq postgresql-17 postgresql-17-pgvector shellcheck
           curl -fsSL -o /tmp/postgrest.tar.xz \
             https://github.com/PostgREST/postgrest/releases/download/v16.5/postgrest-v16.5-linux-static-x86-64.tar.xz
           sudo tar -xJf /tmp/postgrest.tar.xz -C /usr/local/bin postgrest
@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -yq postgresql-17
+          sudo apt-get install -yq postgresql-17 postgresql-17-pgvector
           echo "PG_BIN_DIR=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       - name: Type check, lint, format
         working-directory: supabase/functions
