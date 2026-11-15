@@ -323,6 +323,10 @@ The homepage opens with the newest publications. Text searches default to Releva
 
 Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
 Use weighted title, keyword, and abstract text search with exact and English-stemmed terms.
+Relevance sums the two per-paper text ranks, each normalized as rank / (rank + 1),
+and scales the sum to an integer cursor value. It must not depend on a paper's
+position among other results. Citation sorts exclude sources admitted after the
+cursor's initial query time.
 Votes and citations are explicit sorts, never inputs to relevance.
 
 | Sort | Order |

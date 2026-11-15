@@ -53,6 +53,15 @@ describe('cursor encoding', () => {
     expect(parse('q=neural')).toMatchObject({ kind: 'ok', query: { sort: 'relevance' } });
   });
 
+  it('rejects old position-based relevance cursors while accepting stable scores', () => {
+    const f = { q: 'photon' };
+    const position = { ...POS, count: 500000000 };
+    const cursor = encodeCursor(f, 'relevance', position);
+    expect(decodeCursor(cursor, f, 'relevance')).toEqual(position);
+    const old = { ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), v: 1 };
+    expect(decodeCursor(Buffer.from(JSON.stringify(old)).toString('base64url'), f, 'relevance')).toBeNull();
+  });
+
   it('continues a previously issued newest-first text cursor', () => {
     const cursor = encodeCursor({ q: 'neural' }, 'latest', POS);
     expect(parseHomeQuery(new URLSearchParams({ q: 'neural', cursor }))).toEqual({

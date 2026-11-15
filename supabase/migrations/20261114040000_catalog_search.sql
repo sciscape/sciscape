@@ -51,18 +51,17 @@ as $$
         select 1 from sciscape_private.admission_claims ac
         join sciscape_private.account_claims c on c.id = ac.claim_id
         where ac.publication_id = pub.id and c.account_type = 'domain' and c.account_id = a.domain))
-  ), lex as (
+  ), matches as (
+    -- Normalize each text rank to [0, 1), then scale to a safe integer cursor.
+    -- Scores depend only on this paper and query, never on other visible papers.
     select e.id, e.accepted_at,
-      row_number() over (order by
-        ts_rank(e.search_text, a.exact_query) desc,
-        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query) desc,
-        e.accepted_at desc, e.id desc) as rank
+      round(1000000000::numeric * (
+        ts_rank(e.search_text, a.exact_query, 32)::numeric +
+        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
+      ))::bigint as relevance
     from eligible e cross join query a
     where a.q is not null and (e.search_text @@ a.exact_query
        or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)
-  ), matches as (
-    select l.id, l.accepted_at, round(1000000000 * 2.0 / (60 + l.rank))::bigint as relevance
-    from lex l
   ), candidates as (
     select m.* from matches m cross join query a where a.q is not null
     union all
@@ -89,6 +88,7 @@ as $$
       join sciscape_private.visible_catalog v on v.id = c.source_id
       where a.sort in ('cited', 'cited24h', 'cited48h', 'cited7d')
         and c.target_key = 'sci:sha256:' || m.id
+        and v.accepted_at <= a.as_of
         and v.accepted_at >= case a.sort
           when 'cited24h' then a.as_of - interval '24 hours'
           when 'cited48h' then a.as_of - interval '48 hours'

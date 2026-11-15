@@ -205,7 +205,7 @@ export function encodeCursor(filters: Filters, sort: Sort, position: Position): 
     const value = filters[name];
     if (value !== undefined) f[name] = value;
   }
-  const body: Record<string, unknown> = { v: 1, s: sort, f, a: position.accepted_at, i: position.id };
+  const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
   if (SORTS[sort].column) body.c = position.count ?? 0;
   return b64urlEncode(JSON.stringify(body));
@@ -229,7 +229,8 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   if (o.t !== undefined) expectedKeys.push('t');
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
   if (o.t !== undefined && (typeof o.t !== 'string' || !TIMESTAMP_RE.test(o.t) || Number.isNaN(Date.parse(o.t)))) return null;
-  if (o.v !== 1 || o.s !== sort) return null;
+  // Earlier relevance cursors stored result positions, not per-paper text scores.
+  if (o.v !== (sort === 'relevance' ? 2 : 1) || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
   if (typeof o.i !== 'string' || !DIGEST_RE.test(o.i)) return null;
   if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort !== 'rated' && o.c < 0))) return null;
