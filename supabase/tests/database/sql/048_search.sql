@@ -21,6 +21,12 @@ begin
   perform t.eq(jsonb_array_length(rows), 1, 'relevance cursor continues after the selected row');
   perform t.eq(rows #>> '{0,id}', abstract_p.id, 'correct continuation');
 
+  rows := sciscape_worker_v1.search_catalog('{"publisher":"CLAIRE WAN","tags":["photon transport","head models"],"scheme":"arxiv","code":"physics.med-ph"}');
+  perform t.eq(jsonb_array_length(rows), 1, 'publisher, subject and exact normalized tags compose');
+  perform t.eq(rows #>> '{0,id}', exact_p.id, 'filters chose expected paper');
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('since', now() + interval '1 day', 'sort', 'cited'));
+  perform t.eq(rows, '[]'::jsonb, 'catalog admission window');
+
 end $$;
 
 set role anon;

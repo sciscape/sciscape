@@ -214,17 +214,32 @@ function wireFilters(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const params = searchParams(form);
-    if ((params.get('q') ?? '') !== originalQuery) {
+    if ((params.get('q') ?? '') !== originalQuery && !event.submitter?.classList.contains('catalog-options-apply')) {
       params.delete('sort');
+      params.delete('range');
     }
     const parsed = parseHomeQuery(params);
     if (parsed.kind === 'ok' && params.get('sort') === defaultSort(parsed.query.filters)) params.delete('sort');
     const suffix = params.toString();
     location.assign(parsed.kind === 'redirect' ? parsed.location : suffix ? `/?${suffix}` : '/');
   });
-  for (const id of ['sort']) {
-    document.getElementById(id)?.addEventListener('change', () => form.requestSubmit());
-  }
+  const options = form.querySelector<HTMLDetailsElement>('.catalog-options');
+  options?.addEventListener('toggle', () => {
+    const panel = options.querySelector<HTMLElement>('.catalog-options-panel');
+    if (options.open && panel) {
+      panel.style.maxHeight = `${Math.max(140, innerHeight - panel.getBoundingClientRect().top - 12)}px`;
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (options?.open && event.target instanceof Node && !options.contains(event.target)) options.open = false;
+  });
+  options?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      options.open = false;
+      options.querySelector('summary')?.focus();
+      event.preventDefault();
+    }
+  });
 }
 
 export function startHome(): void {

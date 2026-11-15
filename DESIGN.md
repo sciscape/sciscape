@@ -315,11 +315,24 @@ Each row shows a linked title, citation count, admission time, signer, expandabl
 
 Render metadata and pagination links in HTML. Load previews in browser JavaScript through the reader's retrieval and verification code. Use the first supported image in `display`; image failure must not hide the publication row.
 
-Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `sort`, and `cursor`. Support the form’s combined `subject=<scheme>:<code>` parameter as well as existing subject links. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
+Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `publisher`, repeated `tag`, `range`, `sort`, and `cursor`. Support the form’s combined `subject=<scheme>:<code>` parameter as well as existing subject links. Require `scheme` and `code` together. The `domain` filter matches `{type: "domain", id: <domain>}` in `admission_accounts`. The `key` filter matches `public_key.x`.
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-The homepage opens with the newest publications. Text searches default to Relevance.
+The homepage opens on publications admitted in the last 24 hours, sorted by total incoming citations.
+The date selector also offers seven days and all time. A new text query defaults to all dates and
+Relevance. Users can override both. If the recent feed is empty, link to all dates.
+Publisher searches match a verified display name or domain substring. Select up to five exact keywords
+from signed metadata, normalized by casing and whitespace. All selected keywords must match. Filters
+combine with each other and with the text query. Show keyword links using the existing category styling.
+
+Keep existing colors, typography, icons, publication rows, verified figure previews, and sidebar.
+Group sorting and time range in one dropdown within the search row. Its closed label shows
+the sort and any time restriction; users can change both settings before applying.
+Offer a single Most cited option using total citations; Added to catalog limits papers by their catalog admission time, not original publication date.
+Use one search input with explicit text, publisher, domain, subject, keyword, and signer-key
+suggestions. Keep active filters as removable chips; do not add separate filter fields.
+Changing a structured suggestion preserves other filters, and the existing chips remove filters with links.
 
 Select and hydrate one results page in the same search RPC and recheck catalog visibility in both steps.
 Use weighted title, keyword, and abstract text search with exact and English-stemmed terms.
@@ -334,11 +347,11 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Relevance | Weighted text rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
-| Cited · 24h, 48h, 7d | Incoming citations from publications admitted in that period |
 | Top rated | Net eligible domain votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
-cursor bound to the filters, sort, and initial query time. Keep the unfiltered newest feed indexable. Mark other catalog queries `noindex`.
+cursor bound to the filters, sort, and initial query time. New pagination links carry an explicit
+admission-date range; legacy cursors without one retain their original all-time scope. Keep the unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`
 

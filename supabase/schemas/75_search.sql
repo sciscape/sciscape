@@ -1,4 +1,17 @@
 -- Catalog keyword retrieval.
+create function sciscape_private.keyword_tags(keywords jsonb)
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(array_agg(distinct lower(trim(regexp_replace(x, '\s+', ' ', 'g')))), '{}')
+    from jsonb_array_elements_text(coalesce(keywords, '[]'::jsonb)) as term(x)
+$$;
+
+create index publications_keyword_tags on sciscape_private.publications
+  using gin (sciscape_private.keyword_tags(metadata -> 'keywords'));
+
 create function sciscape_private.catalog_stemmed_text(metadata jsonb)
 returns tsvector
 language sql
@@ -23,13 +36,22 @@ set search_path = ''
 as $$
   with args as (
     select nullif(left(p ->> 'q', 300), '') as q,
-           coalesce(p ->> 'sort', 'latest') as sort,
+           -- Retired sort names are aliases, not separate ranking modes.
+           case coalesce(p ->> 'sort', 'latest')
+             when 'cited24h' then 'cited'
+             when 'cited48h' then 'cited'
+             when 'cited7d' then 'cited'
+             when 'upvoted' then 'rated'
+             else coalesce(p ->> 'sort', 'latest') end as sort,
+           (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
            p ->> 'prefix' as prefix,
            p ->> 'scheme' as scheme,
            p ->> 'code' as code,
            p ->> 'key' as key_x,
            p ->> 'domain' as domain,
+           lower(left(p ->> 'publisher', 80)) as publisher,
+           array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
            (p #>> '{after,accepted_at}')::timestamptz as after_date,
            p #>> '{after,id}' as after_id,
            coalesce((p #>> '{after,count}')::bigint, 0) as after_count
@@ -42,15 +64,24 @@ as $$
     from sciscape_private.publications pub
     join sciscape_private.visible_catalog visible on visible.id = pub.id
     cross join query a
-    where pub.accepted_at <= a.as_of
+    where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
+      and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
       and (a.domain is null or exists (
         select 1 from sciscape_private.admission_claims ac
         join sciscape_private.account_claims c on c.id = ac.claim_id
         where ac.publication_id = pub.id and c.account_type = 'domain' and c.account_id = a.domain))
+      and (a.publisher is null or exists (
+        select 1 from sciscape_catalog_v1.publications display
+        where display.id = pub.id and (
+          exists (select 1 from jsonb_array_elements(display.publisher_names) n
+                  where strpos(lower(n ->> 'name'), a.publisher) > 0)
+          or exists (select 1 from jsonb_array_elements(display.admission_accounts || display.current_accounts) c
+                  where c ->> 'type' = 'domain' and strpos(c ->> 'id', a.publisher) > 0)
+        )))
   ), matches as (
     -- Normalize each text rank to [0, 1), then scale to a safe integer cursor.
     -- Scores depend only on this paper and query, never on other visible papers.
@@ -86,14 +117,9 @@ as $$
     left join lateral (
       select count(distinct c.source_id) as n from sciscape_private.citations c
       join sciscape_private.visible_catalog v on v.id = c.source_id
-      where a.sort in ('cited', 'cited24h', 'cited48h', 'cited7d')
+      where a.sort = 'cited'
         and c.target_key = 'sci:sha256:' || m.id
         and v.accepted_at <= a.as_of
-        and v.accepted_at >= case a.sort
-          when 'cited24h' then a.as_of - interval '24 hours'
-          when 'cited48h' then a.as_of - interval '48 hours'
-          when 'cited7d' then a.as_of - interval '7 days'
-          else '-infinity'::timestamptz end
     ) c on true
   ), page as materialized (
     select r.* from ranked r cross join query a
@@ -103,7 +129,7 @@ as $$
   )
   select coalesce(jsonb_agg(
     jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
-      'categories', d.categories, 'display', d.display, 'accepted_at', d.accepted_at,
+      'categories', d.categories, 'keywords', d.keywords, 'display', d.display, 'accepted_at', d.accepted_at,
       'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
       'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
       'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,

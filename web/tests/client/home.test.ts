@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { abstractExcerpt, enhanceAbstract, loadPreview } from '../../src/client/home.ts';
+import { abstractExcerpt, enhanceAbstract, loadPreview, startHome } from '../../src/client/home.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1 } from './bundle.ts';
 
 beforeEach(() => {
@@ -23,6 +23,20 @@ function row(id: string, path: string, descriptors: string[]): HTMLElement {
 }
 
 describe('home page script', () => {
+  it('applies an explicit sort and time range together with a newly typed query', () => {
+    document.body.innerHTML = `<form id="filters"><input id="search" name="q"><details class="catalog-options" open><summary>Options</summary><input type="radio" name="sort" value="cited" checked><input type="radio" name="range" value="7d" checked><button class="catalog-options-apply" type="submit">Apply</button></details></form>`;
+    const assign = vi.fn();
+    vi.stubGlobal('location', { assign });
+    startHome();
+    const input = document.querySelector<HTMLInputElement>('#search');
+    const apply = document.querySelector<HTMLButtonElement>('.catalog-options-apply');
+    if (!input || !apply) throw new Error('Missing search controls');
+    input.value = 'neural';
+    apply.click();
+    const params = new URL(assign.mock.calls[0]?.[0], 'https://sciscape.io').searchParams;
+    expect(Object.fromEntries(params)).toEqual({ q: 'neural', sort: 'cited', range: '7d' });
+  });
+
   it('excerpts long abstracts and toggles the full text', () => {
     const long = Array.from({ length: 30 }, (_, i) => `Sentence number ${i} is here.`).join(' ');
     expect(abstractExcerpt('short text')).toBe('short text');

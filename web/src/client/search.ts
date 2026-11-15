@@ -1,11 +1,12 @@
 /** A search combobox: plain text is always available; structured filters are explicit choices. */
+import { normalizeTag } from '../cursor.ts';
 import { SUBJECT_GROUPS } from '../shared/categories.ts';
 import { isKeyX } from '../shared/ids.ts';
 
 export interface SearchSuggestion {
   label: string;
   kind: string;
-  field: 'q' | 'subject' | 'key' | 'domain';
+  field: 'q' | 'subject' | 'key' | 'domain' | 'publisher' | 'tag';
   value: string;
 }
 
@@ -35,6 +36,9 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
   if (/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(text)) {
     suggestions.push({ label: text.toLowerCase(), kind: 'Domain', field: 'domain', value: text.toLowerCase() });
   }
+  if (Array.from(text).length <= 80) suggestions.push({ label: text, kind: 'Publisher', field: 'publisher', value: text });
+  const tag = normalizeTag(text);
+  if (Array.from(tag).length <= 64) suggestions.push({ label: tag, kind: 'Keyword', field: 'tag', value: tag });
   return suggestions;
 }
 
@@ -43,9 +47,11 @@ const ICONS = {
   subject: '<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>',
   domain: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
+  publisher: '<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
+  tag: '<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7" cy="7" r="1"/>',
 } as const;
 
-/** Skip empty fields in shareable form URLs. */
+/** Preserve repeated tags and skip empty fields in shareable form URLs. */
 export function searchParams(form: HTMLFormElement): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
@@ -60,6 +66,12 @@ export function searchParams(form: HTMLFormElement): URLSearchParams {
       params.delete('subject');
     }
   }
+  const tag = params.get('add_tag');
+  if (tag) params.append('tag', tag.replace(/\s+/g, ' ').toLowerCase());
+  params.delete('add_tag');
+  const tags = [...new Set(params.getAll('tag'))].sort();
+  params.delete('tag');
+  for (const value of tags) params.append('tag', value);
   return params;
 }
 
@@ -86,22 +98,28 @@ export function wireSearch(form: HTMLFormElement): void {
   const render = (): void => {
     suggestions.replaceChildren();
     options = [];
-    const matches = searchSuggestions(input.value);
+    const current = searchParams(form);
+    const tags = current.getAll('tag');
+    const matches = searchSuggestions(input.value).filter(
+      (match) => match.field !== 'tag' || (tags.length < 5 && !tags.includes(match.value)),
+    );
     if (!matches.length) {
       hide();
       return;
     }
     for (const [index, match] of matches.entries()) {
-      const params = searchParams(form);
+      const params = new URLSearchParams(current);
       params.delete('q');
       if (match.field === 'q') {
         params.delete('sort');
+        params.delete('range');
       }
       if (match.field === 'subject') {
         params.delete('scheme');
         params.delete('code');
       }
-      params.set(match.field, match.value);
+      if (match.field === 'tag') params.append('tag', match.value);
+      else params.set(match.field, match.value);
       const option = document.createElement('a');
       option.id = `search-option-${index}`;
       option.className = `suggestion${match.field === 'q' ? ' suggestion-text' : ''}`;

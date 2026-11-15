@@ -34,7 +34,7 @@ def page(variant, query, sort):
     if variant != 'old_two_reads':
         rpc = 'search_catalog_original' if variant == 'original_pr41' else 'search_catalog'
         return request('/rpc/' + rpc, body={'p': {'q': query, 'sort': sort, 'asOf': snapshot}})
-    column = 'citing_publications_24h' if sort == 'cited24h' else None
+    column = 'citing_publications' if sort == 'cited' else None
     params = {'select': 'id,accepted_at' + (',' + column if column else ''),
               'order': (column + '.desc,' if column else '') + 'accepted_at.desc,id.desc', 'limit': 21}
     if query:
@@ -42,14 +42,14 @@ def page(variant, query, sort):
     candidates = request('/publications', params)
     if not candidates:
         return []
-    details = request('/publications', {'select': columns + (',' + column if column else ''),
+    details = request('/publications', {'select': columns,
                       'id': 'in.(' + ','.join(row['id'] for row in candidates) + ')', 'limit': 21})
     by_id = {row['id']: row for row in details}
     return [by_id[row['id']] for row in candidates]
 
 
 workloads = [('homepage', None, 'latest'), ('selective_newest', 'quantum', 'latest'),
-             ('broad_newest', 'neural', 'latest'), ('cited_24h', None, 'cited24h'),
+             ('broad_newest', 'neural', 'latest'), ('most_cited', None, 'cited'),
              ('selective_relevance', 'quantum', 'relevance'), ('broad_relevance', 'neural', 'relevance')]
 for name, query, sort in workloads:
     variants = ['original_pr41', 'fixed_pr41']
