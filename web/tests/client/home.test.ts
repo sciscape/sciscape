@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abstractExcerpt, enhanceAbstract, loadPreview, startHome } from '../../src/client/home.ts';
+import { renderRow } from '../../src/routes/home.ts';
+import { catalogRow, ID_A, ORIGIN } from '../helpers.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1 } from './bundle.ts';
 
 beforeEach(() => {
@@ -21,6 +23,37 @@ function row(id: string, path: string, descriptors: string[]): HTMLElement {
   t.dataset.sciAlt = 'Figure';
   return t;
 }
+
+describe('catalog topics', () => {
+  it('keeps keywords and subjects in one topic line with working filter links', () => {
+    document.body.innerHTML = renderRow(
+      catalogRow(ID_A, {
+        keywords: ['Metasurface', 'fMRI', 'metasurface'],
+        categories: [{ scheme: 'arxiv', code: 'physics.optics' }],
+      }),
+      'latest',
+      ORIGIN,
+    ).value;
+    const topics = document.querySelector('.publication-topics');
+    expect(topics?.textContent).toBe('Metasurface · fMRI · Optics');
+    expect(document.querySelector('.pub-text')?.children).toHaveLength(2);
+    const links = [...(topics?.querySelectorAll('a') ?? [])];
+    expect(links).toHaveLength(3);
+    expect(new URL(links[1]?.getAttribute('href') ?? '', ORIGIN).searchParams.getAll('tag')).toEqual(['fmri']);
+    expect(new URL(links[0]?.getAttribute('href') ?? '', ORIGIN).searchParams.getAll('tag')).toEqual(['metasurface']);
+    expect(new URL(links[2]?.getAttribute('href') ?? '', ORIGIN).searchParams.get('code')).toBe('physics.optics');
+  });
+
+  it.each([
+    { keywords: [], categories: [{ scheme: 'arxiv', code: 'physics.optics' }], text: 'Optics' },
+    { keywords: ['metasurface'], categories: [], text: 'metasurface' },
+    { keywords: [], categories: [], text: undefined },
+  ])('omits unnecessary separators for $text', ({ keywords, categories, text }) => {
+    document.body.innerHTML = renderRow(catalogRow(ID_A, { keywords, categories }), 'latest', ORIGIN).value;
+    expect(document.querySelector('.publication-topics')?.textContent).toBe(text);
+    expect(document.querySelector('.topic-separator')).toBeNull();
+  });
+});
 
 describe('home page script', () => {
   it('applies an explicit sort and time range together with a newly typed query', () => {
