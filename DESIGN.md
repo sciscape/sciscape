@@ -350,7 +350,8 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Top rated | Net eligible domain votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
-cursor bound to the filters, sort, and initial query time. Keep the unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
+cursor bound to the filters, sort, and initial query time. New pagination links carry an explicit
+admission-date range; legacy cursors without one retain their original all-time scope. Keep the unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`
 

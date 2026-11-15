@@ -287,13 +287,14 @@ function renderHome(
   let next: string | null = null;
   if (last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
     const column = SORTS[query.sort].column;
-    const cursor = encodeCursor(query.filters, query.sort, {
+    const pageFilters: Filters = { ...query.filters, range: dateRange(query.filters) };
+    const cursor = encodeCursor(pageFilters, query.sort, {
       accepted_at: last.accepted_at,
       id: last.id,
       ...(column ? { count: Number(last.sort_value) || 0 } : {}),
       asOf: result.asOf,
     });
-    next = `/${homeSearch(query.filters, query.sort, cursor)}`;
+    next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
   const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''

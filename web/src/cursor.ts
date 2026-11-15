@@ -188,12 +188,23 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const normalizedTags = [...new Set(tags.map(normalizeTag).filter(Boolean))].sort();
   if (normalizedTags.length) filters.tags = normalizedTags;
   if (extraTag || JSON.stringify(tags) !== JSON.stringify(normalizedTags)) needsRedirect = true;
+  const problem = checkFilters(filters);
+  if (problem) return { kind: 'error', message: problem };
   const cursor = get('cursor') ?? null;
-  if (cursor && !get('sort') && defaultSort(filters) !== 'latest') {
-    const legacyFilters = !isFiltered(filters) ? { range: 'all' as const } : filters;
-    const position = decodeCursor(cursor, filters, 'latest');
-    if (position)
-      return { kind: 'redirect', location: `/${homeSearch(legacyFilters, 'latest', encodeCursor(legacyFilters, 'latest', position))}` };
+  if (cursor && filters.range === undefined) {
+    // Pre-date-filter cursors always covered all time. New links carry an explicit range.
+    const legacySorts = get('sort') ? [get('sort')] : [defaultSort(filters), 'latest'];
+    for (const legacySort of legacySorts) {
+      if (!legacySort || !isSort(legacySort) || (legacySort === 'relevance' && !q)) continue;
+      const position = decodeCursor(cursor, filters, legacySort);
+      if (position) {
+        const legacyFilters: Filters = { ...filters, range: 'all' };
+        return {
+          kind: 'redirect',
+          location: `/${homeSearch(legacyFilters, legacySort, encodeCursor(legacyFilters, legacySort, position))}`,
+        };
+      }
+    }
   }
   // Retired sort links use the corresponding current mode; old cursors cannot be reused.
   const requestedSort = get('sort') ?? defaultSort(filters);
@@ -202,13 +213,14 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
     : requestedSort === 'upvoted'
       ? 'rated'
       : requestedSort;
-  if (sortRaw !== requestedSort) needsRedirect = true;
+  if (sortRaw !== requestedSort) {
+    needsRedirect = true;
+    if (cursor && filters.range === undefined) filters.range = 'all';
+  }
   if (!isSort(sortRaw)) return { kind: 'error', message: 'Unknown sort mode.' };
   const sort: Sort = sortRaw === 'relevance' && !q ? defaultSort(filters) : sortRaw;
   if (sort !== sortRaw) needsRedirect = true;
   if (seen.get('sort') === defaultSort(filters)) needsRedirect = true;
-  const problem = checkFilters(filters);
-  if (problem) return { kind: 'error', message: problem };
 
   if (needsRedirect) {
     // Form submissions start a new listing; an explicit cursor survives only if it still matches.

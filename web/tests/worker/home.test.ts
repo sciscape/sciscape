@@ -86,6 +86,16 @@ describe('cursor encoding', () => {
     });
   });
 
+  it.each(['rated', 'cited'] as const)('keeps legacy all-time %s pagination and its snapshot', (sort) => {
+    const position = { ...POS, count: 3, asOf: '2026-11-07T12:00:00.000Z' };
+    const cursor = encodeCursor({}, sort, position);
+    const parsed = parseHomeQuery(new URLSearchParams({ sort, cursor }));
+    expect(parsed.kind).toBe('redirect');
+    if (parsed.kind !== 'redirect') throw new Error('Expected a compatibility redirect');
+    const next = parseHomeQuery(new URL(parsed.location, ORIGIN).searchParams);
+    expect(next).toMatchObject({ kind: 'ok', query: { filters: { range: 'all' }, sort, after: position } });
+  });
+
   it('rejects old position-based relevance cursors while accepting stable scores', () => {
     const f = { q: 'photon' };
     const position = { ...POS, count: 500000000 };
@@ -97,9 +107,10 @@ describe('cursor encoding', () => {
 
   it('continues a previously issued newest-first text cursor', () => {
     const cursor = encodeCursor({ q: 'neural' }, 'latest', POS);
+    const allTime = encodeCursor({ q: 'neural', range: 'all' }, 'latest', POS);
     expect(parseHomeQuery(new URLSearchParams({ q: 'neural', cursor }))).toEqual({
       kind: 'redirect',
-      location: `/?q=neural&sort=latest&cursor=${cursor}`,
+      location: `/?q=neural&range=all&sort=latest&cursor=${allTime}`,
     });
   });
 
@@ -153,15 +164,37 @@ describe('GET /', () => {
     expect(body).toContain('<link rel="canonical" href="https://sciscape.test/">');
     expect(body).not.toMatch(/legacy/i);
     const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&') ?? '';
-    expect(next).toMatch(/^\/\?cursor=/);
+    expect(next).toMatch(/^\/\?range=24h&cursor=/);
     h.sb.rpc.search_catalog = (p) => {
-      expect(JSON.parse(p.get('p') ?? '{}').after.id).toBe((19).toString(16).padStart(64, '0'));
+      expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({
+        since: '2026-11-06T12:00:00.000Z',
+        after: { id: (19).toString(16).padStart(64, '0') },
+      });
       return { body: rows(3) };
     };
     const page2 = await h.call(next);
     expect(page2.status).toBe(200);
     expect(page2.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(await page2.text()).not.toContain('rel="next"');
+  });
+
+  it('continues a legacy rated page without applying a recent-admission cutoff', async () => {
+    const h = new Harness();
+    const position = { ...POS, count: 3, asOf: '2026-11-07T12:00:00.000Z' };
+    const cursor = encodeCursor({}, 'rated', position);
+    const response = await h.call(`/?sort=rated&cursor=${cursor}`);
+    expect(response.status).toBe(302);
+    const next = response.headers.get('Location');
+    if (!next) throw new Error('Missing compatibility redirect');
+    h.sb.rpc.search_catalog = (p) => {
+      const query = JSON.parse(p.get('p') ?? '{}');
+      expect(query).toMatchObject({ range: 'all', sort: 'rated', asOf: position.asOf, after: position });
+      expect(query).not.toHaveProperty('since');
+      return { body: [catalogRow(ID_A, { accepted_at: '2026-10-01T00:00:00Z' })] };
+    };
+    const continued = await h.call(next);
+    expect(continued.status).toBe(200);
+    expect(await continued.text()).toContain(`data-id="${ID_A}"`);
   });
 
   it('rows show title link, count, admission time, signer filter, accounts, categories, preview hook', async () => {
@@ -220,7 +253,7 @@ describe('GET /', () => {
     const body = await res.text();
     expect(body).toContain('<meta name="robots" content="noindex">');
     expect(body).not.toContain('rel="canonical"');
-    expect(body).toMatch(/href="\/\?q=neural&amp;sort=cited&amp;cursor=/);
+    expect(body).toMatch(/href="\/\?q=neural&amp;range=all&amp;sort=cited&amp;cursor=/);
     const call = h.sb.rpcCalls('search_catalog')[0];
     expect(JSON.parse(call?.body ?? '{}').p).toMatchObject({ q: 'neural', sort: 'cited' });
   });
@@ -230,7 +263,7 @@ describe('GET /', () => {
     h.sb.rpc.search_catalog = () => ({ body: rows(21) });
     const body = await (await h.call('/?q=neural')).text();
     const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
-    expect((await h.call(`/?q=neural&cursor=${cursor}`)).status).toBe(200);
+    expect((await h.call(`/?q=neural&range=all&cursor=${cursor}`)).status).toBe(200);
     expect((await h.call(`/?q=other&cursor=${cursor}`)).status).toBe(400);
     expect((await h.call(`/?q=neural&sort=cited&cursor=${cursor}`)).status).toBe(400);
     expect((await h.call(`/?cursor=${cursor}`)).status).toBe(400);
@@ -261,7 +294,7 @@ describe('GET /', () => {
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
     expect(h.sb.catalogCalls('publications')).toHaveLength(0);
     const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
-    expect(decodeCursor(cursor, { q: 'neural' }, sort)).toEqual({
+    expect(decodeCursor(cursor, { q: 'neural', range: 'all' }, sort)).toEqual({
       ...POS,
       id: rows(21)[19]?.id,
       asOf: '2026-11-07T12:00:00.000Z',
