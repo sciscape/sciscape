@@ -243,12 +243,17 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
   const count = Number(row.citing_publications) || 0;
-  const tags = [...new Set(asStrings(row.keywords).map(normalizeTag).filter(Boolean))];
-  const tagLinks = tags.map((tag) => {
+  const categories = asCategories(row.categories);
+  const tags = new Map<string, string>();
+  for (const keyword of asStrings(row.keywords)) {
+    const tag = normalizeTag(keyword);
+    if (tag && !tags.has(tag)) tags.set(tag, keyword);
+  }
+  const tagLinks = [...tags].map(([tag, label]) => {
     const next = [...new Set([...(filters.tags ?? []), tag])].sort();
     return next.length > 5
-      ? html`<span>${tag}</span>`
-      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}">${tag}</a>`;
+      ? html`<span>${label}</span>`
+      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}">${label}</a>`;
   });
   const countLabel = plural(count, 'citation', 'citations');
   const x = keyX(row.public_key);
@@ -266,8 +271,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
-${categoryLinks(asCategories(row.categories))}
-${tagLinks.length ? html`<div class="categories" aria-label="Keywords">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</div>` : ''}
+${tagLinks.length || categories.length ? html`<div class="publication-topics">${tagLinks.length ? html`<span class="keywords" aria-label="Keywords">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</span>` : ''}${tagLinks.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
 </div>
 ${thumbnail}
 </div>
