@@ -31,14 +31,13 @@ begin
     next_page, 'unblocking an earlier paper does not repeat results');
 end $$;
 
--- Citation windows are closed at the initial page's timestamp, on every page.
+-- Total citation counts are closed at the initial page's timestamp, on every page.
 do $$
 declare
   target t.pub;
   source t.pub;
   stamp timestamptz := now() - interval '1 hour';
   rows jsonb;
-  mode text;
 begin
   target := t.admit('citation-target', 'citation-test');
   perform t.backdate(target.id, stamp - interval '2 hours');
@@ -48,8 +47,6 @@ begin
       'lab.example', array['sci:sha256:' || target.id]);
     perform t.backdate(source.id, stamp + (i - 2) * interval '30 minutes');
   end loop;
-  foreach mode in array array['cited','cited24h','cited48h','cited7d'] loop
-    rows := sciscape_worker_v1.search_catalog(jsonb_build_object('prefix',left(target.id,63),'sort',mode,'asOf',stamp));
-    perform t.eq((rows #>> '{0,sort_value}')::int, 2, mode || ' includes sources at/before snapshot only');
-  end loop;
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('prefix',left(target.id,63),'sort','cited','asOf',stamp));
+  perform t.eq((rows #>> '{0,sort_value}')::int, 2, 'total citations include sources at/before snapshot only');
 end $$;

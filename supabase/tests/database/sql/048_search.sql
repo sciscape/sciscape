@@ -25,7 +25,7 @@ begin
   perform t.eq(jsonb_array_length(rows), 1, 'publisher, subject and exact normalized tags compose');
   perform t.eq(rows #>> '{0,id}', exact_p.id, 'filters chose expected paper');
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('since', now() + interval '1 day', 'sort', 'cited'));
-  perform t.eq(rows, '[]'::jsonb, 'publication date window');
+  perform t.eq(rows, '[]'::jsonb, 'catalog admission window');
 
 end $$;
 

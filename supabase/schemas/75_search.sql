@@ -36,7 +36,13 @@ set search_path = ''
 as $$
   with args as (
     select nullif(left(p ->> 'q', 300), '') as q,
-           coalesce(p ->> 'sort', 'latest') as sort,
+           -- Retired sort names are aliases, not separate ranking modes.
+           case coalesce(p ->> 'sort', 'latest')
+             when 'cited24h' then 'cited'
+             when 'cited48h' then 'cited'
+             when 'cited7d' then 'cited'
+             when 'upvoted' then 'rated'
+             else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
            p ->> 'prefix' as prefix,
@@ -104,22 +110,16 @@ as $$
     select m.*, case a.sort
       when 'relevance' then m.relevance
       when 'rated' then coalesce(v.vote_score, 0)
-      when 'upvoted' then coalesce(v.upvotes, 0)
       else coalesce(c.n, 0)
     end as sort_value
     from candidates m cross join query a
-    left join sciscape_private.vote_counts v on a.sort in ('rated', 'upvoted') and v.publication_id = m.id
+    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join lateral (
       select count(distinct c.source_id) as n from sciscape_private.citations c
       join sciscape_private.visible_catalog v on v.id = c.source_id
-      where a.sort in ('cited', 'cited24h', 'cited48h', 'cited7d')
+      where a.sort = 'cited'
         and c.target_key = 'sci:sha256:' || m.id
         and v.accepted_at <= a.as_of
-        and v.accepted_at >= case a.sort
-          when 'cited24h' then a.as_of - interval '24 hours'
-          when 'cited48h' then a.as_of - interval '48 hours'
-          when 'cited7d' then a.as_of - interval '7 days'
-          else '-infinity'::timestamptz end
     ) c on true
   ), page as materialized (
     select r.* from ranked r cross join query a

@@ -329,7 +329,7 @@ combine with each other and with the text query. Show keyword links using the ex
 Keep existing colors, typography, icons, publication rows, verified figure previews, and sidebar.
 Group sorting and time range in one dropdown within the search row. Its closed label shows
 the sort and any time restriction; users can change both settings before applying.
-Offer a single Most cited option using total citations; Time range limits which papers are included.
+Offer a single Most cited option using total citations; Added to catalog limits papers by their catalog admission time, not original publication date.
 Use one search input with explicit text, publisher, domain, subject, keyword, and signer-key
 suggestions. Keep active filters as removable chips; do not add separate filter fields.
 Changing a structured suggestion preserves other filters, and the existing chips remove filters with links.

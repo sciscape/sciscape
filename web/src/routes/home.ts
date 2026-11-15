@@ -143,7 +143,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
   const { sort, filters } = query;
   const range = dateRange(filters);
   return html`<details class="catalog-options">
-<summary aria-label="Sort and time range: ${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}"><span>${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+<summary aria-label="Sort and date added: ${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}"><span>${SORTS[sort].label}${range === 'all' ? '' : ` · ${range}`}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="catalog-options-panel">
 <fieldset><legend>Sort by</legend>${(Object.keys(SORTS) as Sort[])
     .filter((s) => s !== 'relevance' || filters.q)
@@ -151,7 +151,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
       (s) =>
         html`<label><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
     )}</fieldset>
-<fieldset><legend>Time range</legend>${(
+<fieldset><legend>Added to catalog</legend>${(
     [
       ['24h', 'Past 24 hours'],
       ['7d', 'Past week'],
