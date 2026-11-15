@@ -3,6 +3,7 @@
 # Requires PostgreSQL 17, PostgREST, Python 3, and the original PR #41 commit.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=SCRIPTDIR/lib.sh
 source "${here}/lib.sh"
 out="${1:?output directory required}"
 sizes="${2:-10000 50000}"
