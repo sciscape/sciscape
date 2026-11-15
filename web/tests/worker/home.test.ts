@@ -354,9 +354,17 @@ describe('GET /', () => {
     h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
     const keyword = encodeCursor({ q: 'neural' }, 'relevance', POS);
     const hybrid = encodeCursor({ q: 'neural' }, 'relevance', { ...POS, hybrid: true });
-    expect((await h.call(`/?q=neural&cursor=${keyword}`)).status).toBe(200);
+    const keywordRedirect = await h.call(`/?q=neural&cursor=${keyword}`);
+    expect(keywordRedirect.status).toBe(302);
+    const keywordNext = keywordRedirect.headers.get('Location');
+    if (!keywordNext) throw new Error('Missing keyword cursor redirect');
+    expect((await h.call(keywordNext)).status).toBe(200);
     expect(embed).not.toHaveBeenCalled();
-    expect((await h.call(`/?q=neural&cursor=${hybrid}`)).status).toBe(503);
+    const hybridRedirect = await h.call(`/?q=neural&cursor=${hybrid}`);
+    expect(hybridRedirect.status).toBe(302);
+    const hybridNext = hybridRedirect.headers.get('Location');
+    if (!hybridNext) throw new Error('Missing hybrid cursor redirect');
+    expect((await h.call(hybridNext)).status).toBe(503);
     expect(embed).toHaveBeenCalledTimes(1);
   });
 
