@@ -150,6 +150,8 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
+-- Only the single background refresh gets this budget, never public queries.
+set work_mem = '64MB'
 as $$
 declare
   v_cache sciscape_private.catalog_totals_cache%rowtype;

@@ -65,3 +65,18 @@ begin
   end;
   perform t.eq((select revision from sciscape_private.catalog_totals_cache), before_revision, 'rollback also rolls back invalidation');
 end $$;
+
+-- Exercise the function-level memory setting, including restoration to the
+-- caller's budget. The test-only visibility hook runs inside the actual count.
+create function t.require_refresh_memory() returns boolean language plpgsql volatile as $$
+begin
+  perform t.eq(current_setting('work_mem'), '64MB', 'refresh has its scoped memory budget');
+  return true;
+end $$;
+create or replace view sciscape_private.visible_catalog as
+select id, key_x, accepted_at from sciscape_private.visible_publications
+where accepted_at is not null and t.require_refresh_memory();
+set work_mem = '1MB';
+update sciscape_private.catalog_totals_cache set revision = revision + 1;
+select t.assert(t.refresh_totals(), 'refresh executes with the scoped memory budget');
+select t.eq(current_setting('work_mem'), '1MB', 'refresh restores caller memory setting');
