@@ -147,3 +147,11 @@ begin
 end $$;
 
 grant usage on schema t to public;
+
+-- Age the snapshot instead of sleeping five minutes in tests.
+create function t.refresh_totals() returns boolean language plpgsql as $$
+begin
+  update sciscape_private.catalog_totals_cache set updated_at = null;
+  return sciscape_private.refresh_catalog_totals();
+end
+$$;

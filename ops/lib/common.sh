@@ -23,7 +23,7 @@ RECORD_TABLES=(
   reports
   jobs
 )
-TRANSIENT_TABLES=(verification_locks rate_limits)
+TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache)
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

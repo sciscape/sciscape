@@ -74,7 +74,7 @@ load="${work}/load.sql"
   # Refuse non-empty targets (settings rows come from migrations and are replaced).
   echo "do \$\$ declare n bigint; begin"
   for table in "${RECORD_TABLES[@]}" "${TRANSIENT_TABLES[@]}"; do
-    [[ "${table}" == "settings" ]] && continue
+    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" ]] && continue
     echo "  select count(*) into n from sciscape_private.${table}; if n > 0 then raise exception 'target table sciscape_private.${table} is not empty'; end if;"
   done
   echo "end \$\$;"
@@ -105,6 +105,9 @@ fi
     echo "select setval(pg_get_serial_sequence('sciscape_private.${table}', 'id'), coalesce((select max(id) from sciscape_private.${table}), 0) + 1, false);"
   done
   echo "select sciscape_private.rebuild_derived();"
+  # Discard the empty target's seeded snapshot and rebuild from restored records.
+  echo "update sciscape_private.catalog_totals_cache set updated_at = null, refreshed_revision = 0;"
+  echo "select sciscape_private.refresh_catalog_totals();"
   # Verify counts inside the transaction; any mismatch aborts the restore.
   echo "do \$\$ declare n bigint; begin"
   while read -r table rows; do

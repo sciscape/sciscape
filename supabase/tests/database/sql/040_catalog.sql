@@ -61,6 +61,7 @@ begin
   perform t.eq((select count(*) from sciscape_catalog_v1.citations where relations @> '{supports}'), 1::bigint, 'relations containment');
   perform t.eq((select count from sciscape_catalog_v1.citation_counts where target_key = 'sci:sha256:' || target.id), 3::bigint, 'citation_counts distinct sources');
   perform t.eq((select count(*) from sciscape_catalog_v1.citation_counts where target_key = 'sci:sha256:' || repeat('0', 64)), 0::bigint, 'unknown target []');
+  perform t.refresh_totals();
   perform t.eq((select publications from sciscape_catalog_v1.totals), 4::bigint, 'totals publications');
   perform t.eq((select citations from sciscape_catalog_v1.totals), 3::bigint, 'totals distinct citation pairs');
 
@@ -68,6 +69,7 @@ begin
   perform sciscape_private.block('publication', s2.id, 'test', 'op');
   perform t.eq((select citing_publications from sciscape_catalog_v1.publications where id = target.id), 2::bigint, 'blocked source not counted');
   perform t.eq((select citing_publications_24h from sciscape_catalog_v1.publications where id = target.id), 0::bigint, 'blocked source not in window');
+  perform t.refresh_totals();
   perform t.eq((select citations from sciscape_catalog_v1.totals), 2::bigint, 'totals exclude blocked source');
   perform sciscape_private.clear_block('publication', s2.id, 'test', 'op');
 

@@ -67,6 +67,12 @@ but only calls an Edge Function when its queue has due pending work or an expire
 lease. Idle queues, future retries, and jobs with active leases do not trigger
 calls. Workers still claim jobs under locks; another consumer can take the work
 between the check and invocation. Hourly database maintenance is unchanged.
+A separate minute tick refreshes the shared catalog totals only when dirty and
+at least five minutes old. Admissions, citation edits, moderation events and
+retained account associations invalidate it; proofs, votes and routine claim
+checks do not. Reads serve the previous snapshot during refresh or a failed job.
+Check `sciscape_catalog_v1.totals.updated_at` and the cron run history if counts
+stop updating. The snapshot is excluded from backups and rebuilt after restore.
 Apply the `cron` target (also included in `all`) to update existing schedules.
 
 ## Back up

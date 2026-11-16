@@ -45,3 +45,5 @@ begin
     ('lookup', lookup.id), ('target_key_x', target.key_x), ('other_key_x', other.key_x),
     ('revocation_b64', encode(t.revocation('k-rest-other'), 'base64'));
 end $$;
+
+select t.refresh_totals();

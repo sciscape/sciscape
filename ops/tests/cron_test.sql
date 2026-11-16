@@ -33,9 +33,24 @@ declare
   after_jobs jsonb;
   calls bigint;
 begin
-  if (select count(*) from cron.job) <> 3
+  if (select count(*) from cron.job) <> 4
      or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
-    raise exception 'expected three schedules, including hourly maintenance';
+    raise exception 'expected four schedules, including hourly maintenance';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-catalog-totals' and j.schedule = '* * * * *';
+  -- Execute the production command and check it refreshes only when due/dirty.
+  update sciscape_private.catalog_totals_cache set revision = revision + 1, updated_at = null;
+  execute command;
+  if exists (select 1 from sciscape_private.catalog_totals_cache
+             where revision <> refreshed_revision or updated_at is null) then
+    raise exception 'totals cron did not refresh a dirty snapshot';
+  end if;
+  update sciscape_private.catalog_totals_cache set revision = revision + 1;
+  execute command;
+  if exists (select 1 from sciscape_private.catalog_totals_cache where revision = refreshed_revision) then
+    raise exception 'totals cron bypassed the five-minute limit';
   end if;
 
   for worker in select * from (values

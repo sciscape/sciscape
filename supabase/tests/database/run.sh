@@ -105,6 +105,68 @@ else
   fail "queued renewal revived expired ownership: got '${result}'"
 fi
 
+echo "== totals refresh concurrency"
+db="test_totals_concurrency"
+"$(pg_bin createdb)" -T template_migrated "${db}"
+psql_q "${db}" -f "${here}/helpers.sql" >/dev/null
+psql_q "${db}" <<'SQL' >/dev/null
+select t.admit('before-refresh', 'k-before-refresh');
+select t.refresh_totals();
+update sciscape_private.catalog_totals_cache set updated_at = null, revision = revision + 1;
+-- Gate the count itself, after its MVCC snapshot has been acquired.
+create function t.pause_totals() returns boolean language plpgsql volatile as $$
+begin
+  perform pg_advisory_xact_lock(761626110);
+  return true;
+end $$;
+create or replace view sciscape_private.visible_catalog as
+select id, key_x, accepted_at from sciscape_private.visible_publications
+where accepted_at is not null and t.pause_totals();
+SQL
+psql_q "${db}" -c "begin; select pg_advisory_xact_lock(761626110); select pg_sleep(4); commit;" >/dev/null &
+holder=$!
+# Wait for the gate rather than assuming process startup ordering.
+for _ in $(seq 1 50); do
+  [[ "$(psql_q "${db}" -At -c "select exists (select 1 from pg_locks where locktype='advisory' and objid=761626110 and granted)")" == t ]] && break
+  sleep 0.05
+done
+PGAPPNAME=sciscape-totals-refresh psql_q "${db}" -At -c "select sciscape_private.refresh_catalog_totals()" >"${work}/totals-refresh.log" 2>&1 &
+refresher=$!
+waiting=f
+for _ in $(seq 1 50); do
+  waiting="$(psql_q "${db}" -At -c "select exists (select 1 from pg_stat_activity where application_name='sciscape-totals-refresh' and wait_event='advisory')")"
+  [[ "${waiting}" == t ]] && break
+  sleep 0.05
+done
+if [[ "${waiting}" == t ]]; then
+  # Both operations must complete while the counting session is still blocked.
+  competing="$(PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -At -c "select sciscape_private.refresh_catalog_totals()")"
+  old_count="$(PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -At -c "select publications from sciscape_catalog_v1.totals")"
+  if [[ "${competing}" == f && "${old_count}" == 1 ]]; then
+    pass "concurrent refresh skips and readers keep previous snapshot"
+  else
+    fail "concurrent refresh or snapshot read: refresh=${competing}, count=${old_count}"
+  fi
+  if PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -c "select t.admit('during-refresh', 'k-during-refresh')" >/dev/null; then
+    pass "submissions continue while totals are being counted"
+  else
+    fail "totals count blocked a submission"
+  fi
+else
+  fail "totals refresher did not reach the count gate"
+fi
+wait "${holder}"
+if wait "${refresher}"; then
+  state="$(psql_q "${db}" -At -c "select publications = 1 and revision > refreshed_revision from sciscape_private.catalog_totals_cache")"
+  if [[ "${state}" == t ]]; then pass "in-flight invalidation remains dirty"; else fail "in-flight invalidation was lost"; fi
+  psql_q "${db}" -c "select t.refresh_totals()" >/dev/null
+  count="$(psql_q "${db}" -At -c "select publications from sciscape_catalog_v1.totals")"
+  if [[ "${count}" == 2 ]]; then pass "next refresh includes concurrent admission"; else fail "concurrent admission missing from totals"; fi
+else
+  fail "totals refresh failed"
+  cat "${work}/totals-refresh.log"
+fi
+
 echo "== scenario coverage"
 missing="$(python3 -I - "${here}/fixtures/scenarios.json" "${here}/sql/020_scenarios.sql" <<'PY'
 import json, sys

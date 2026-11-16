@@ -20,6 +20,7 @@ begin
   perform t.assert(not pg_temp.visible(p.id), 'hidden from catalog');
   perform t.eq((select count(*) from sciscape_catalog_v1.citations where source_id = p.id), 0::bigint, 'citations hidden');
   perform t.eq((select count(*) from sciscape_catalog_v1.citation_counts where target_key = 'doi:10.1/x'), 0::bigint, 'counts exclude blocked');
+  perform t.refresh_totals();
   perform t.eq((select publications from sciscape_catalog_v1.totals), 0::bigint, 'totals exclude blocked');
   perform t.eq(sciscape_private.publication_page_state(p.id) ->> 'state', 'blocked', 'page 410');
   perform t.eq(sciscape_private.lookup_sources(p.id), '{"descriptors":[]}'::jsonb, 'no sources');
