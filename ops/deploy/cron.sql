@@ -89,3 +89,9 @@ select cron.schedule('sciscape-maintenance', '17 * * * *', $job$
   select sciscape_private.rate_limit_prune('1 hour');
   select sciscape_private.schedule_source_rechecks('7 days', 500);
 $job$);
+
+-- A cheap minute tick; the function skips clean snapshots and enforces five
+-- minutes between recomputations even during continuous submissions.
+select cron.schedule('sciscape-catalog-totals', '* * * * *', $job$
+  select sciscape_private.refresh_catalog_totals();
+$job$);

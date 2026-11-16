@@ -32,7 +32,7 @@ export function policyPage(origin: string, assetVersion: string): string {
 <section id="moderation">
 <h2>Moderation</h2>
 <p>Operators may block a publication, key, account, domain pattern, source, source host, or requester. A pattern such as <code>*.example.org</code> matches every subdomain depth, excluding <code>example.org</code> itself.</p>
-<p>Blocked publication pages return HTTP <code>410</code>; source lookup returns no descriptors. Blocked publications are excluded from catalog views, search, citation counts, rankings, totals, and sitemaps. Revocation lookup is not suppressed.</p>
+<p>Blocked publication pages return HTTP <code>410</code>; source lookup returns no descriptors. Blocked publications are excluded from catalog views, search, citation counts, rankings, and sitemaps. Summary totals refresh periodically and may take a few minutes to reflect these changes. Revocation lookup is not suppressed.</p>
 <p>Associations are based on retained verified history. Unsigned hints never create associations or signer blocks. Blocks remain distinct from key revocation: claim expiry, removal, or revocation never clears a block.</p>
 </section>
 
