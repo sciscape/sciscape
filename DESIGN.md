@@ -350,7 +350,11 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Top rated | Net eligible domain votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
-cursor bound to the filters, sort, and initial query time. New pagination links carry an explicit
+cursor bound to the filters and sort. The unfiltered all-time newest feed omits the initial query time
+from new cursors: immutable admission-time/ID keysets exclude newer admissions and keep pagination
+URLs stable across renders of the same rows. Other feeds retain their initial query time, and existing
+timestamped cursors remain valid, with archive pages canonicalized to the timestamp-free equivalent.
+New pagination links carry an explicit
 admission-date range; legacy cursors without one retain their original all-time scope. Keep the unfiltered homepage and the all-time newest feed indexable. Mark other catalog queries `noindex`.
 
 ### `GET /landscape` and `GET /landscape/{slug}`

@@ -191,6 +191,51 @@ describe('GET /', () => {
     expect(page2Body).toContain(`<link rel="canonical" href="${ORIGIN}${next.replaceAll('&', '&amp;')}">`);
   });
 
+  it('keeps archive pagination URLs stable across uncached renders at different times', async () => {
+    const h = new Harness();
+    const deps = h.deps();
+    let now = '2026-11-07T12:00:00.000Z';
+    vi.spyOn(h, 'deps').mockImplementation(() => ({ ...deps, now: () => new Date(now) }));
+    h.sb.rpc.search_catalog = () => ({ body: rows(21) });
+    const nextLink = async (path: string): Promise<string> => {
+      const body = await (await h.call(path)).text();
+      const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replaceAll('&amp;', '&');
+      if (!next) throw new Error('Missing archive continuation');
+      return next;
+    };
+    const next = await nextLink('/');
+    const cursor = new URL(next, ORIGIN).searchParams.get('cursor') ?? '';
+    expect(decodeCursor(cursor, { range: 'all' }, 'latest')).toEqual({ ...POS, id: rows(21)[19]?.id });
+    h.cache.store.clear();
+    now = '2026-11-08T12:00:00.000Z';
+    expect(await nextLink('/')).toBe(next);
+    expect(await nextLink('/?range=all')).toBe(next);
+    const page3 = await nextLink(next);
+    h.cache.store.clear();
+    now = '2026-11-09T12:00:00.000Z';
+    expect(await nextLink(next)).toBe(page3);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(5);
+  });
+
+  it('accepts timestamped archive cursors and emits stable continuations', async () => {
+    const h = new Harness();
+    const filters: Filters = { range: 'all' };
+    const position = { ...POS, asOf: '2026-11-07T12:00:00.000Z' };
+    const cursor = encodeCursor(filters, 'latest', position);
+    h.sb.rpc.search_catalog = (p) => {
+      expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({ asOf: position.asOf, after: position });
+      return { body: rows(21) };
+    };
+    const response = await h.call(`/?range=all&cursor=${cursor}`);
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    const stableCursor = encodeCursor(filters, 'latest', POS);
+    expect(body).toContain(`<link rel="canonical" href="${ORIGIN}/?range=all&amp;cursor=${stableCursor}">`);
+    const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replaceAll('&amp;', '&') ?? '';
+    const nextCursor = new URL(next, ORIGIN).searchParams.get('cursor') ?? '';
+    expect(decodeCursor(nextCursor, filters, 'latest')).toEqual({ ...POS, id: rows(21)[19]?.id });
+  });
+
   it('canonicalizes the explicit all-time first page to the homepage', async () => {
     const h = new Harness();
     const res = await h.call('/?range=all');

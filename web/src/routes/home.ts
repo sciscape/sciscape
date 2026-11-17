@@ -294,7 +294,9 @@ function renderHome(
       accepted_at: last.accepted_at,
       id: last.id,
       ...(column ? { count: Number(last.sort_value) || 0 } : {}),
-      asOf: result.asOf,
+      // Immutable admission-time keysets bound the public archive without a render-time
+      // snapshot. Keep its crawlable URLs stable; other feeds retain their time pin.
+      ...(indexable ? {} : { asOf: result.asOf }),
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
@@ -305,10 +307,18 @@ function renderHome(
     ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
     : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
   const title = indexable ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
+  const canonicalSearch =
+    indexable && query.after
+      ? homeSearch(
+          query.filters,
+          query.sort,
+          encodeCursor(query.filters, query.sort, { accepted_at: query.after.accepted_at, id: query.after.id }),
+        )
+      : search;
   return page({
     title,
     description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',
-    ...(indexable ? { canonical: `${config.origin}/${query.cursor ? search : ''}` } : {}),
+    ...(indexable ? { canonical: `${config.origin}/${query.cursor ? canonicalSearch : ''}` } : {}),
     noindex: !indexable,
     page: 'feed',
     heading,
