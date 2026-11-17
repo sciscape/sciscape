@@ -68,7 +68,7 @@ export async function publicationRoute(
   if (DIGEST_RE.test(segment)) return exactRoute(url, segment, config, deps, ctx);
   if (PAGE_PREFIX_RE.test(segment)) return prefixRoute(url, segment, config, deps);
   const hint = /^[0-9a-f]{1,11}$/.test(segment)
-    ? html`<p>Prefixes need at least 12 hexadecimal characters. Shorter prefixes can be searched in the catalog: <a href="/?prefix=${segment}">/?prefix=${segment}</a>.</p>`
+    ? html`<p>Prefixes need at least 12 hexadecimal characters. Shorter prefixes can be searched in the catalog: <a href="/?prefix=${segment}" rel="nofollow">/?prefix=${segment}</a>.</p>`
     : html`<p>Publication links use the full 64-character lowercase hexadecimal publication ID, or a prefix of 12–63 characters.</p>`;
   return message(config, 400, 'Invalid publication link', hint);
 }
@@ -479,7 +479,7 @@ ${
             [...n.name].length <= 80,
         );
         const reviewer = named
-          ? html`<a href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}"><bdi>${named.name}</bdi></a>`
+          ? html`<a href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}"><bdi>${named.name}</bdi></a>`
           : signerLink(x);
         const review = typeof v.review === 'string' && /^sci:sha256:[0-9a-f]{64}$/.test(v.review) ? v.review : null;
         const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/gu, ' ').trim() : '';

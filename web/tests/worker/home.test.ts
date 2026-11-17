@@ -47,9 +47,9 @@ describe('cursor encoding', () => {
     expect(decodeCursor(enc({ ...base, s: 'latest' }), f, 'latest')).toBeNull();
   });
 
-  it('defaults to the recent cited feed and ranks text searches by relevance', () => {
+  it('defaults to the all-time newest feed and ranks text searches by relevance', () => {
     const parse = (input: string) => parseHomeQuery(new URLSearchParams(input));
-    expect(parse('')).toMatchObject({ kind: 'ok', query: { sort: 'cited' } });
+    expect(parse('')).toMatchObject({ kind: 'ok', query: { sort: 'latest' } });
     expect(parse('q=neural')).toMatchObject({ kind: 'ok', query: { sort: 'relevance' } });
     expect(parse('range=all')).toMatchObject({ kind: 'ok', query: { sort: 'latest' } });
     expect(parse('tag=EEG&tag=finite++elements&tag=eeg')).toEqual({
@@ -128,7 +128,8 @@ describe('cursor encoding', () => {
     expect(parse('sort=oldest').kind).toBe('error');
     expect(parse(`q=${'x'.repeat(301)}`).kind).toBe('error');
     expect(parse('cursor=abc').kind).toBe('error');
-    expect(parse('sort=cited')).toEqual({ kind: 'redirect', location: '/' });
+    expect(parse('sort=latest')).toEqual({ kind: 'redirect', location: '/' });
+    expect(parse('sort=cited')).toMatchObject({ kind: 'ok', query: { sort: 'cited' } });
     expect(parse('q=&subject=arxiv%3Acs.LG&sort=cited')).toEqual({ kind: 'redirect', location: '/?scheme=arxiv&code=cs.LG&sort=cited' });
     expect(parse('domain=Lab.Example')).toEqual({ kind: 'redirect', location: '/?domain=lab.example' });
     expect(parse('utm_source=x')).toEqual({ kind: 'redirect', location: '/' });
@@ -139,7 +140,12 @@ describe('GET /', () => {
   afterEach(() => vi.restoreAllMocks());
   it('renders rows, totals, sidebar, and a crawlable next link; unfiltered latest is indexable', async () => {
     const h = new Harness();
-    h.sb.rpc.search_catalog = () => ({ body: rows(21) });
+    h.sb.rpc.search_catalog = (p) => {
+      const query = JSON.parse(p.get('p') ?? '{}');
+      expect(query.sort).toBe('latest');
+      expect(query).not.toHaveProperty('since');
+      return { body: rows(21) };
+    };
     const res = await h.call('/');
     expect(res.status).toBe(200);
     expect(res.headers.get('X-Robots-Tag')).toBeNull();
@@ -148,6 +154,8 @@ describe('GET /', () => {
     expect(body).toContain('5 Citations');
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
+    expect(body).toContain('name="sort" value="latest" checked');
+    expect(body).toContain('name="range" value="all" checked');
     expect(body).toContain('<h2>How to read and publish here</h2>');
     expect(body).toContain('<meta property="og:title" content="sciscape · SCI publications">');
     expect(body).toContain('<meta property="og:type" content="website">');
@@ -164,18 +172,58 @@ describe('GET /', () => {
     expect(body).toContain('<link rel="canonical" href="https://sciscape.test/">');
     expect(body).not.toMatch(/legacy/i);
     const next = /id="more" class="more" href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&') ?? '';
-    expect(next).toMatch(/^\/\?range=24h&cursor=/);
+    expect(next).toMatch(/^\/\?range=all&cursor=/);
     h.sb.rpc.search_catalog = (p) => {
-      expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({
-        since: '2026-11-06T12:00:00.000Z',
+      const query = JSON.parse(p.get('p') ?? '{}');
+      expect(query).toMatchObject({
+        sort: 'latest',
+        range: 'all',
         after: { id: (19).toString(16).padStart(64, '0') },
       });
+      expect(query).not.toHaveProperty('since');
       return { body: rows(3) };
     };
     const page2 = await h.call(next);
     expect(page2.status).toBe(200);
-    expect(page2.headers.get('X-Robots-Tag')).toBe('noindex');
-    expect(await page2.text()).not.toContain('rel="next"');
+    expect(page2.headers.get('X-Robots-Tag')).toBeNull();
+    const page2Body = await page2.text();
+    expect(page2Body).not.toContain('rel="next"');
+    expect(page2Body).toContain(`<link rel="canonical" href="${ORIGIN}${next.replaceAll('&', '&amp;')}">`);
+  });
+
+  it('canonicalizes the explicit all-time first page to the homepage', async () => {
+    const h = new Harness();
+    const res = await h.call('/?range=all');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Robots-Tag')).toBeNull();
+    expect(await res.text()).toContain(`<link rel="canonical" href="${ORIGIN}/">`);
+  });
+
+  it.each(['/?sort=cited', '/?sort=rated', '/?range=24h', '/?range=7d', '/?tag=decoding'])(
+    'keeps alternate catalog view %s usable and noindex',
+    async (url) => {
+      const h = new Harness();
+      h.sb.rpc.search_catalog = () => ({ body: rows(21) });
+      const res = await h.call(url);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+      expect(await res.text()).toContain('rel="next nofollow"');
+    },
+  );
+
+  it('preserves previously issued recent cited pagination', async () => {
+    const h = new Harness();
+    const filters: Filters = { range: '24h' };
+    const cursor = encodeCursor(filters, 'cited', { ...POS, count: 4, asOf: '2026-11-07T12:00:00.000Z' });
+    h.sb.rpc.search_catalog = (p) => {
+      expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({
+        sort: 'cited',
+        since: '2026-11-06T12:00:00.000Z',
+        after: { count: 4 },
+      });
+      return { body: rows(1) };
+    };
+    expect((await h.call(`/?range=24h&cursor=${cursor}`)).status).toBe(200);
   });
 
   it('continues a legacy rated page without applying a recent-admission cutoff', async () => {

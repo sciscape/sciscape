@@ -42,6 +42,11 @@ describe('catalog topics', () => {
     expect(new URL(links[1]?.getAttribute('href') ?? '', ORIGIN).searchParams.getAll('tag')).toEqual(['fmri']);
     expect(new URL(links[0]?.getAttribute('href') ?? '', ORIGIN).searchParams.getAll('tag')).toEqual(['metasurface']);
     expect(new URL(links[2]?.getAttribute('href') ?? '', ORIGIN).searchParams.get('code')).toBe('physics.optics');
+    // Publication discovery stays crawlable; filter combinations must not expand the crawl graph.
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href^="/?"]')) {
+      expect(link.relList.contains('nofollow')).toBe(true);
+    }
+    expect(document.querySelector<HTMLAnchorElement>('a.title')?.relList.contains('nofollow')).toBe(false);
   });
 
   it.each([

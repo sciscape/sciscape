@@ -319,8 +319,8 @@ Accept `q`, `prefix`, `scheme`, `code`, `domain`, `key`, `publisher`, repeated `
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing: subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. Always offer a plain text search interpretation; Enter submits text unless a suggestion is selected with the arrow keys. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-The homepage opens on publications admitted in the last 24 hours, sorted by total incoming citations.
-The date selector also offers seven days and all time. A new text query defaults to all dates and
+The homepage opens on all publications, newest catalog admissions first, with no date cutoff.
+The date selector also offers the past 24 hours and seven days. A new text query defaults to all dates and
 Relevance. Users can override both. If the recent feed is empty, link to all dates.
 Publisher searches match a verified display name or domain substring. Select up to five exact keywords
 from signed metadata, normalized by casing and whitespace. All selected keywords must match. Filters
@@ -528,7 +528,9 @@ Include all tables listed above except `verification_locks`. Omit derived data, 
 
 ### `GET /robots.txt`
 
-Allow Googlebot and OAI-SearchBot to crawl public pages and reader responses containing `noindex`. Advertise `/sitemap.xml` as the sitemap index.
+Allow Googlebot, OAI-SearchBot, and other crawlers to discover publication pages through the all-time newest homepage, its HTML pagination links, and `/sitemap.xml`. Keep those listing pages indexable; the explicit `range=all` first page canonicalizes to `/`, and subsequent pages have their own canonical URLs. Continue allowing reader responses containing `noindex` and blocked-publication responses so crawlers can observe their status.
+
+Disallow catalog URLs containing search, subject, publisher, domain, signer-key, prefix, or keyword filters, form filter parameters, explicit sort overrides, or restricted date ranges (`24h` and `7d`). Apply the same rules to each named user-agent group and the wildcard group. Do not block all query strings: `range=all` and cursor pagination must remain crawlable, as must versioned assets. Filter links use `rel="nofollow"`; filtered pagination uses `rel="next nofollow"`, while the unfiltered all-time newest feed retains ordinary `rel="next"` links. Keep existing catalog/submission API crawl restrictions. These directives reduce cooperative crawler traffic; they are not access controls or rate limits.
 
 ### `GET /sitemap.xml`
 

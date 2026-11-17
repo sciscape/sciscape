@@ -411,6 +411,64 @@ describe('robots and static fallbacks', () => {
     expect(text).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
     expect(text).not.toMatch(/Disallow: \/reader/);
     expect(text).not.toMatch(/Disallow: \/p\//);
+    expect(h.sb.requests).toHaveLength(0);
+  });
+
+  it('keeps publication discovery crawlable while blocking search and filter combinations for every crawler group', async () => {
+    const h = new Harness();
+    const robots = await (await h.call('/robots.txt')).text();
+    const groups = robots.split('\n\n').filter((group) => group.includes('User-agent:'));
+    expect(groups).toHaveLength(3);
+    for (const group of groups) {
+      // All groups allow /; longer Disallow patterns take precedence. Interpret
+      // robots wildcards against real URLs so a broad query-string ban cannot
+      // silently break pagination or versioned assets.
+      expect(group.match(/^Allow: .*$/gm)).toEqual(['Allow: /']);
+      const denied = [...group.matchAll(/^Disallow: (.+)$/gm)].map((match) => {
+        const pattern = (match[1] ?? '')
+          .split('*')
+          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.*');
+        return new RegExp(`^${pattern}`);
+      });
+      const mayCrawl = (url: string): boolean => !denied.some((rule) => rule.test(url));
+      for (const url of [
+        '/',
+        '/?range=all',
+        '/?range=all&cursor=eyJ2IjoxfQ',
+        '/?cursor=eyJ2IjoxfQ&range=all',
+        `/p/${'a'.repeat(64)}`,
+        '/reader?sha=abc',
+        '/sitemap.xml',
+        '/sitemaps/publications-0.xml',
+        '/assets/home.js?v=abc',
+        '/assets/style.css?v=abc',
+      ]) {
+        expect(mayCrawl(url), `${group.split('\n').find((line) => line.startsWith('User-agent:'))}: ${url}`).toBe(true);
+      }
+      for (const url of [
+        '/?q=neural',
+        '/?range=all&q=neural&cursor=abc',
+        '/?tag=eeg',
+        '/?range=all&tag=eeg&tag=decoding&cursor=abc',
+        '/?scheme=arxiv&code=cs.AI',
+        '/?code=cs.AI&scheme=arxiv',
+        '/?publisher=Claire',
+        '/?domain=lab.example',
+        '/?key=abc',
+        '/?prefix=abc',
+        '/?subject=arxiv%3Acs.AI',
+        '/?add_tag=eeg',
+        '/?sort=cited',
+        '/?range=all&sort=rated',
+        '/?range=24h',
+        '/?range=7d&cursor=abc',
+        '/api/catalog/publications',
+        '/api/submit/publication',
+      ]) {
+        expect(mayCrawl(url), url).toBe(false);
+      }
+    }
   });
 
   it('unknown paths fall back to assets, then a 404 page', async () => {
