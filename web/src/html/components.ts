@@ -59,7 +59,7 @@ export function categoryLinks(categories: readonly Category[]): SafeHtml {
     const text = label ? label : c.scheme === 'arxiv' ? c.code : `${c.scheme}: ${c.code}`;
     const href = categoryHref(c);
     const link = href
-      ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" title="${c.scheme}: ${c.code}">${text}</a>`
+      ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" rel="nofollow" title="${c.scheme}: ${c.code}">${text}</a>`
       : html`<span>${text}</span>`;
     return html`<span class="category-item">${i ? html`<span class="category-separator" aria-hidden="true"> · </span>` : ''}${link}</span>`;
   })}</div>`;
@@ -68,7 +68,7 @@ export function categoryLinks(categories: readonly Category[]): SafeHtml {
 /** Signer link filtering the catalog by `public_key.x`. */
 export function signerLink(x: string | null): SafeHtml {
   if (!x) return html`<span class="identity">unknown key</span>`;
-  return html`<a class="identity" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">${shortKey(x)}</a>`;
+  return html`<a class="identity" href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}">${shortKey(x)}</a>`;
 }
 
 function accountKey(a: Account): string {
@@ -125,7 +125,7 @@ export function accountBadges(
       : html``;
     const publisher = named
       ? compact && x
-        ? html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" title="Signer key x: ${x}">${publisherName}</a>`
+        ? html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}">${publisherName}</a>`
         : publisherName
       : compact && x
         ? signerLink(x)
@@ -133,7 +133,9 @@ export function accountBadges(
     const cls = s.current ? 'account current' : 'account lapsed';
     const label = statusLabel(s);
     const inner =
-      s.account.type === 'domain' ? html`<a href="/?domain=${encodeURIComponent(s.account.id)}">${name}</a>` : html`<span>${name}</span>`;
+      s.account.type === 'domain'
+        ? html`<a href="/?domain=${encodeURIComponent(s.account.id)}" rel="nofollow">${name}</a>`
+        : html`<span>${name}</span>`;
     return html`<span class="${cls}" title="${label}">${publisher}${named || (compact && x) ? (compact ? html` <span class="account-domain">(${inner})</span>` : html` · ${inner}`) : inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
   })}</span>`;
 }

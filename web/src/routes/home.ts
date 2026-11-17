@@ -73,9 +73,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   if (parsed.kind === 'redirect') return redirect(parsed.location, 302, { 'X-Robots-Tag': 'noindex' });
   const query = parsed.query;
   const indexable =
-    !query.filters.q &&
-    Object.keys(query.filters).every((key) => key === 'range') &&
-    ((!query.filters.range && query.sort === 'cited' && !query.cursor) || (query.filters.range === 'all' && query.sort === 'latest'));
+    Object.keys(query.filters).every((key) => key === 'range') && dateRange(query.filters) === 'all' && query.sort === 'latest';
   const sb = new Supabase(config, deps);
   let tag: string;
   try {
@@ -203,35 +201,35 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
   };
   if (f.prefix !== undefined)
     items.push(
-      html`<a class="filter-chip" href="${without('prefix')}" aria-label="Remove ID prefix filter"><span class="chip-label">ID: ${f.prefix}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('prefix')}" aria-label="Remove ID prefix filter"><span class="chip-label">ID: ${f.prefix}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   if (f.scheme !== undefined && f.code !== undefined) {
     const label = categoryLabel(f.scheme, f.code);
     items.push(
-      html`<a class="filter-chip" href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}"><span class="chip-label">Subject: ${label || f.code}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}"><span class="chip-label">Subject: ${label || f.code}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (f.domain !== undefined)
     items.push(
-      html`<a class="filter-chip" href="${without('domain')}" aria-label="Remove domain filter"><span class="chip-label">Domain: ${f.domain}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('domain')}" aria-label="Remove domain filter"><span class="chip-label">Domain: ${f.domain}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   if (f.key !== undefined)
     items.push(
-      html`<a class="filter-chip" href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}"><span class="chip-label">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}"><span class="chip-label">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   if (f.publisher)
     items.push(
-      html`<a class="filter-chip" href="${without('publisher')}" aria-label="Remove publisher filter"><span class="chip-label">Publisher: ${f.publisher}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('publisher')}" aria-label="Remove publisher filter"><span class="chip-label">Publisher: ${f.publisher}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   for (const tag of f.tags ?? []) {
     const tags = f.tags?.filter((other) => other !== tag);
     const href = `/${homeSearch({ ...f, tags: tags?.length ? tags : undefined }, sort)}`;
     items.push(
-      html`<a class="filter-chip" href="${href}" aria-label="Remove keyword ${tag}"><span class="chip-label">Keyword: ${tag}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${href}" aria-label="Remove keyword ${tag}"><span class="chip-label">Keyword: ${tag}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (!items.length) return html``;
-  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
+  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" rel="nofollow" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
 }
 
 function excerptSafeAbstract(value: unknown): string {
@@ -253,7 +251,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
     const next = [...new Set([...(filters.tags ?? []), tag])].sort();
     return next.length > 5
       ? html`<span>${label}</span>`
-      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}">${label}</a>`;
+      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}" rel="nofollow">${label}</a>`;
   });
   const countLabel = plural(count, 'citation', 'citations');
   const x = keyX(row.public_key);
@@ -296,7 +294,9 @@ function renderHome(
       accepted_at: last.accepted_at,
       id: last.id,
       ...(column ? { count: Number(last.sort_value) || 0 } : {}),
-      asOf: result.asOf,
+      // Immutable admission-time keysets bound the public archive without a render-time
+      // snapshot. Keep its crawlable URLs stable; other feeds retain their time pin.
+      ...(indexable ? {} : { asOf: result.asOf }),
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
@@ -306,11 +306,19 @@ function renderHome(
   const list = visible.length
     ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
     : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
-  const title = indexable && !query.filters.range ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
+  const title = indexable ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
+  const canonicalSearch =
+    indexable && query.after
+      ? homeSearch(
+          query.filters,
+          query.sort,
+          encodeCursor(query.filters, query.sort, { accepted_at: query.after.accepted_at, id: query.after.id }),
+        )
+      : search;
   return page({
     title,
     description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',
-    ...(indexable ? { canonical: `${config.origin}/${search}` } : {}),
+    ...(indexable ? { canonical: `${config.origin}/${query.cursor ? canonicalSearch : ''}` } : {}),
     noindex: !indexable,
     page: 'feed',
     heading,
@@ -321,7 +329,7 @@ function renderHome(
 <section id="content">
 ${filterForm(query)}
 <div id="publications">${list}</div>
-${next ? html`<a id="more" class="more" href="${next}" rel="next">Load more publications</a>` : ''}
+${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
 ${catalogSidebar()}

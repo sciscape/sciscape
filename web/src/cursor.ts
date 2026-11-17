@@ -30,7 +30,7 @@ export function normalizeTag(value: string): string {
 }
 
 export function dateRange(filters: Filters): DateRange {
-  return filters.range ?? (hasDiscoveryFilters(filters) ? 'all' : '24h');
+  return filters.range ?? 'all';
 }
 
 function hasDiscoveryFilters(filters: Filters): boolean {

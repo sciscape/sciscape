@@ -11,8 +11,19 @@ export const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
 const XML = 'application/xml; charset=utf-8';
 
 export function robotsTxt(origin: string): string {
-  const rules = ['Allow: /', 'Disallow: /api/catalog/', 'Disallow: /api/submit/'].join('\n');
-  return `# sciscape. Reader and non-canonical catalog pages send X-Robots-Tag: noindex.
+  // Restrict only the catalog's search/filter URLs. In particular, do not block
+  // all query strings: the all-time newest feed uses range=all and cursor links
+  // to expose older publications, and static assets use version parameters.
+  const filters = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'publisher', 'tag', 'subject', 'add_tag', 'sort'];
+  const rules = [
+    'Allow: /',
+    'Disallow: /api/catalog/',
+    'Disallow: /api/submit/',
+    ...filters.map((name) => `Disallow: /?*${name}=`),
+    'Disallow: /?*range=24h',
+    'Disallow: /?*range=7d',
+  ].join('\n');
+  return `# sciscape. Crawl publications and the all-time newest feed, not search/filter combinations.
 User-agent: Googlebot
 ${rules}
 
