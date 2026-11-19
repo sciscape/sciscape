@@ -49,7 +49,28 @@ describe('catalog topics', () => {
     expect(document.querySelector<HTMLAnchorElement>('a.title')?.relList.contains('nofollow')).toBe(false);
   });
 
+  it('expands keywords after the first three distinct tags and keeps the field visible', () => {
+    const row = catalogRow(ID_A, {
+      keywords: ['Light', 'light', 'phase', 'wave', 'beam', 'laser'],
+      categories: [{ scheme: 'arxiv', code: 'physics.optics' }],
+    });
+    document.body.innerHTML = renderRow(row, 'latest', ORIGIN).value;
+    const topics = document.querySelector('.publication-topics');
+    const disclosure = topics?.querySelector('details');
+    const toggle = disclosure?.querySelector('summary');
+    if (!topics || !disclosure || !toggle) throw new Error('Missing keyword disclosure');
+    expect([...topics.querySelectorAll('.keywords > a')].map((a) => a.textContent)).toEqual(['Light', 'phase', 'wave']);
+    expect(disclosure.open).toBe(false);
+    toggle.click();
+    expect(disclosure.open).toBe(true);
+    expect([...disclosure.querySelectorAll('a')].map((a) => new URL(a.href).searchParams.get('tag'))).toEqual(['beam', 'laser']);
+    toggle.click();
+    expect(disclosure.open).toBe(false);
+    expect(topics.lastElementChild?.textContent).toBe('Optics');
+  });
+
   it.each([
+    { keywords: ['one', 'two', 'three'], categories: [], text: 'one · two · three' },
     { keywords: [], categories: [{ scheme: 'arxiv', code: 'physics.optics' }], text: 'Optics' },
     { keywords: ['metasurface'], categories: [], text: 'metasurface' },
     { keywords: [], categories: [], text: undefined },
