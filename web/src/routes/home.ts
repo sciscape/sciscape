@@ -29,7 +29,7 @@ import {
   signerLink,
   voteScore,
 } from '../html/components.ts';
-import { formatTime, html, isoTime, plural, type SafeHtml, safeJson } from '../html/html.ts';
+import { formatTime, html, isoTime, join, plural, type SafeHtml, safeJson } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
@@ -236,6 +236,16 @@ function excerptSafeAbstract(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
 
+function keywordList(links: SafeHtml[]): SafeHtml {
+  if (!links.length) return html``;
+  const limit = 3;
+  const extra = links.slice(limit);
+  const disclosure = extra.length
+    ? html` · <details class="more-keywords"><summary><span class="sr-only">Additional keywords</span><span class="when-closed" aria-hidden="true">[…]</span><span class="when-open" aria-hidden="true">[less]</span></summary> ${join(extra, ' · ')}</details>`
+    : '';
+  return html`<div class="keywords" aria-label="Keywords">${join(links.slice(0, limit), ' · ')}${disclosure}</div>`;
+}
+
 export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}): SafeHtml {
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
@@ -269,7 +279,7 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
-${tagLinks.length || categories.length ? html`<div class="publication-topics">${tagLinks.length ? html`<span class="keywords" aria-label="Keywords">${tagLinks.map((link, i) => html`${i ? ' · ' : ''}${link}`)}</span>` : ''}${tagLinks.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
+${tagLinks.length || categories.length ? html`<div class="publication-topics">${keywordList(tagLinks)}${tagLinks.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
 </div>
 ${thumbnail}
 </div>

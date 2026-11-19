@@ -325,6 +325,8 @@ Relevance. Users can override both. If the recent feed is empty, link to all dat
 Publisher searches match a verified display name or domain substring. Select up to five exact keywords
 from signed metadata, normalized by casing and whitespace. All selected keywords must match. Filters
 combine with each other and with the text query. Show keyword links using the existing category styling.
+On homepage rows, show the first three distinct keywords in publication order. An inline `[…]` reveals
+any remaining keywords. Keep the fields visible after the keywords in either state.
 
 Keep existing colors, typography, icons, publication rows, verified figure previews, and sidebar.
 Group sorting and time range in one dropdown within the search row. Its closed label shows
