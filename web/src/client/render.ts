@@ -9,6 +9,8 @@
  * - anything else becomes plain text.
  * No unlisted external resource is loaded automatically.
  */
+import { enableMath } from './markdown-math.ts';
+import { typeset } from './math.ts';
 import DOMPurify from './vendor/dompurify-3.4.17.mjs';
 import markdownit from './vendor/markdown-it-15.0.3.mjs';
 
@@ -106,6 +108,7 @@ function markdown(): ReturnType<typeof markdownit> {
   if (!renderer) {
     renderer = markdownit({ html: false, linkify: false, typographer: false });
     renderer.disable(['image']);
+    enableMath(renderer);
   }
   return renderer;
 }
@@ -130,6 +133,9 @@ export function renderMarkdown(container: HTMLElement, source: string, options: 
   }
   const fragment = DOMPurify.sanitize(markdown().render(source), PURIFY_CONFIG);
   rewriteLinks(fragment, doc, options);
+  for (const node of fragment.querySelectorAll<HTMLElement>('.sci-math, .sci-display')) {
+    void typeset(node, node.textContent ?? '', node.classList.contains('sci-display'));
+  }
   container.replaceChildren(fragment);
   container.classList.add('markdown');
   container.classList.remove('plain');

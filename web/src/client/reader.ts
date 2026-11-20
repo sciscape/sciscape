@@ -10,6 +10,7 @@ import type { Account, FetchLike, IndexDescriptor } from '@sci/core';
 import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
 import { shortenPublicationUrl, wireCopyLinks } from './copy-link.ts';
 import { button, errorMessage, h, link } from './dom.ts';
+import { inlineMetadata } from './math.ts';
 import { openRemote, readerFetch, remoteView, type SourceFailure, type VerifiedView, verifyLocalZip } from './model.ts';
 import {
   type AssociationResult,
@@ -353,6 +354,11 @@ export function startReader(): void {
   if (!app) return;
   const mode = app.dataset.sciMode === 'publication' ? 'publication' : 'reader';
   const reader = new Reader({ app, mode, origin: location.origin, fetch: readerFetch() });
+  if (app.dataset.sciId) {
+    for (const node of document.querySelectorAll<HTMLElement>('.publication-heading h1, .publication-heading .abstract')) {
+      inlineMetadata(node, node.textContent ?? '');
+    }
+  }
   if (mode === 'publication') {
     const id = app.dataset.sciId ?? '';
     if (DIGEST_RE.test(id)) {

@@ -4,6 +4,7 @@ import { categoryLabel } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
 import { renderableImage, sizeFigure } from './images.ts';
+import { inlineMetadata } from './math.ts';
 import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
@@ -182,14 +183,18 @@ export class PublicationRenderer {
     const key = this.view.manifest.publicKey.x;
     const signer = link(`Key ${key.slice(0, 12)}…`, `/?key=${encodeURIComponent(key)}`);
     signer.title = key;
+    const title = h('h1');
+    const abstract = h('p', { className: 'abstract' });
+    inlineMetadata(title, m.title);
+    inlineMetadata(abstract, m.abstract);
     heading.replaceChildren(
-      h('h1', { text: m.title }),
+      title,
       h(
         'div',
         { className: 'pub-meta' },
         h('div', { className: 'pub-byline' }, signer, h('span', { className: 'meta-separator', text: '·' }), reportButton(this.view.id)),
       ),
-      h('p', { className: 'abstract', text: m.abstract }),
+      abstract,
     );
     const topics = h('div', { className: 'publication-topics' });
     if (m.keywords?.length) topics.append(h('span', { className: 'keywords', text: m.keywords.join(' · ') }));

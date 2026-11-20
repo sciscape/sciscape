@@ -96,6 +96,23 @@ describe('home page script', () => {
     expect(Object.fromEntries(params)).toEqual({ q: 'neural', sort: 'cited', range: '7d' });
   });
 
+  it('renders complete equations in excerpts, expanded abstracts and catalog titles', async () => {
+    const abstract = 'word '.repeat(58) + '$a + b + c$ ' + 'tail '.repeat(45);
+    document.body.innerHTML = renderRow(catalogRow(ID_A, { title: 'A bound on $a$', abstract }), 'latest', ORIGIN).value;
+    startHome();
+    startHome();
+    const title = document.querySelector('.pub .title');
+    document.querySelector('link[href="/assets/katex/katex.min.css"]')?.dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(title?.querySelectorAll('math')).toHaveLength(1));
+    const summary = document.querySelector('.summary');
+    expect(summary?.querySelector('annotation')?.textContent).toBe('a + b + c');
+    const toggle = summary?.querySelector('button');
+    toggle?.click();
+    expect(summary?.textContent).toContain('tail tail');
+    toggle?.click();
+    expect(summary?.textContent).not.toContain('tail');
+    await vi.waitFor(() => expect(summary?.querySelectorAll('math')).toHaveLength(1));
+  });
   it('excerpts long abstracts and toggles the full text', () => {
     const long = Array.from({ length: 30 }, (_, i) => `Sentence number ${i} is here.`).join(' ');
     expect(abstractExcerpt('short text')).toBe('short text');

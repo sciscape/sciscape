@@ -583,3 +583,13 @@ button.copy-link:hover{color:var(--link);background:#f2f5f6;text-decoration:none
 .catalog-options-panel .catalog-options-apply{min-height:30px;padding:4px 12px;border:0;border-radius:5px;background:var(--link);color:#fff;font-size:12px;font-weight:600}
 .catalog-options-panel .catalog-options-apply:hover{background:#29475f;text-decoration:none}
 @media(max-width:480px){.catalog-options summary{max-width:145px}}
+
+.sci-display {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-block: .3em;
+  margin-block: 1em;
+  text-align: center;
+}
+
+.sci-display .katex-display { margin: 0 }
