@@ -86,6 +86,17 @@ describe('local ZIP path', () => {
     expect(net).not.toHaveBeenCalled();
   });
 
+  it('checks a selected ZIP against the publication from the reader link', async () => {
+    const { app, reader } = setup(vi.fn());
+    reader.showInputs('f'.repeat(64));
+    const picker = app.querySelector<HTMLInputElement>('#local-zip');
+    if (!picker) throw new Error('missing ZIP picker');
+    Object.defineProperty(picker, 'files', { value: [zipFile(readFileSync(FIXTURE))] });
+    picker.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(app.querySelector('.reader-status.problem')?.textContent).toContain('did not pass verification'));
+    expect(app.querySelector('.file-tree')).toBeNull();
+  });
+
   it('rejects the bundle under a different expected ID, and tampered bytes', async () => {
     const { app, reader } = setup(vi.fn());
     const bytes = readFileSync(FIXTURE);

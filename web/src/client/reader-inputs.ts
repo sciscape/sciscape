@@ -9,11 +9,13 @@ export function readerInputs(
   fail: (message: string) => void,
 ): HTMLElement {
   const identifier = h('input', {
+    className: 'search-input',
     attrs: {
       id: 'online-sha',
       name: 'sha',
-      type: 'text',
-      placeholder: 'Full ID or 12+ character prefix',
+      type: 'search',
+      enterkeyhint: 'go',
+      placeholder: 'Publication ID or 12+ character prefix',
       spellcheck: 'false',
       autocomplete: 'off',
     },
@@ -33,9 +35,19 @@ export function readerInputs(
   archiveField.open = Boolean(archiveValue);
   const online = h(
     'form',
-    { className: 'online-form', attrs: { method: 'get', action: '/reader' } },
-    h('label', { text: 'Publication ID', attrs: { for: identifier.id } }),
-    h('div', { className: 'reader-id-row' }, identifier, h('button', { text: 'Open', attrs: { type: 'submit' } })),
+    { attrs: { method: 'get', action: '/reader' } },
+    h('label', { className: 'search-label', text: 'Publication ID', attrs: { for: identifier.id } }),
+    h(
+      'div',
+      { className: 'search-main search-frame' },
+      h(
+        'div',
+        { className: 'search-row' },
+        h('img', { className: 'search-icon', attrs: { src: '/icons/search.svg', width: '18', height: '18', alt: '' } }),
+        identifier,
+        h('button', { className: 'search-action', text: 'Open', attrs: { type: 'submit' } }),
+      ),
+    ),
     archiveField,
   );
   online.addEventListener('submit', (event) => {
@@ -60,13 +72,7 @@ export function readerInputs(
   });
 
   const file = h('input', { className: 'sr-only', attrs: { type: 'file', accept: '.zip,application/zip', id: 'local-zip' } });
-  const expected = h('input', {
-    attrs: { id: 'local-sha', type: 'text', placeholder: 'Full SHA-256 publication ID', spellcheck: 'false' },
-  });
-  if (DIGEST_RE.test(id)) {
-    expected.value = id;
-    expected.readOnly = true;
-  }
+  const expectedId = DIGEST_RE.test(id) ? id : null;
   const open = (files: FileList | null) => {
     if (files?.length !== 1 || !files[0]) {
       fail('Choose one publication ZIP at a time.');
@@ -74,13 +80,7 @@ export function readerInputs(
     }
     const selected = files[0];
     file.value = '';
-    openFile(
-      selected,
-      expected.value
-        .trim()
-        .toLowerCase()
-        .replace(/^sha256:/, '') || null,
-    );
+    openFile(selected, expectedId);
   };
   file.addEventListener('change', () => {
     if (file.files?.length) open(file.files);
@@ -106,13 +106,6 @@ export function readerInputs(
     drop.classList.remove('dragging');
     open(event.dataTransfer?.files ?? null);
   });
-  const expectedField = h(
-    'details',
-    { className: 'reader-option' },
-    h('summary', { text: 'Expected bundle ID' }),
-    h('label', { className: 'sr-only', text: 'Expected publication ID', attrs: { for: expected.id } }),
-    expected,
-  );
   return h(
     'div',
     { className: 'reader-open' },
@@ -120,6 +113,5 @@ export function readerInputs(
     h('div', { className: 'reader-or', text: 'or' }),
     drop,
     h('p', { className: 'reader-local-note', text: 'The ZIP stays on your device. Your browser verifies its signature and files.' }),
-    expectedField,
   );
 }
