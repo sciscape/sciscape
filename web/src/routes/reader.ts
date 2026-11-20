@@ -84,7 +84,7 @@ export function readerShell(assetVersion: string, error = '', unavailable = fals
     body: html`<article id="content" class="publication">
 <div class="layout reader-layout">
 <section>
-<div class="publication-heading" data-reader-heading><h1 class="reader-open-title">Open a publication</h1></div>
+<div class="publication-heading" data-reader-heading><h1 class="reader-open-title">Open a publication by ID or ZIP</h1></div>
 <section id="${unavailable ? 'reader-unavailable' : 'reader-app'}" class="reader" data-sci-mode="reader">
 ${error ? html`<p class="reader-status problem" role="alert" data-reader-error>${error}</p>` : ''}
 ${unavailable ? '' : html`<noscript><p class="problem">Enable JavaScript to open and verify a publication.</p></noscript>`}
