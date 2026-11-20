@@ -2,6 +2,7 @@
 import { BRAND, html, type SafeHtml } from './html.ts';
 import { landscapeCard, landscapeMobileBanner } from './landscape.ts';
 
+export const READER_NAV = html`<a class="header-title" href="/reader">Reader</a>`;
 export const SCI_REPO = 'https://github.com/azaho/sci';
 export const PROTOCOL_URL = '/api/protocol';
 export const CLI_URL = 'https://github.com/azaho/sci/blob/main/cli/README.md';

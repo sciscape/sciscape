@@ -18,7 +18,7 @@ import {
   voteScore,
 } from '../html/components.ts';
 import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
-import { messagePage, page } from '../html/layout.ts';
+import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
@@ -51,7 +51,7 @@ function message(config: Config, status: number, title: string, body: SafeHtml, 
   return htmlResponse(doc, { status, noindex: true, cacheControl });
 }
 
-async function pageState(sb: Supabase, id: string): Promise<PageState> {
+export async function pageState(sb: Supabase, id: string): Promise<PageState> {
   const result = await sb.rpc('publication_page_state', { id });
   const state = (result as { state?: unknown } | null)?.state;
   if (state === 'catalog' || state === 'lookup_only' || state === 'unknown' || state === 'blocked') return state;
@@ -197,12 +197,13 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
   return html`<li class="citation" title="${typeof row.reason === 'string' ? row.reason : ''}">${relations ? html`<span class="relation">${relations}</span>` : ''}${main}</li>`;
 }
 
-async function renderCatalogPage(
+export async function renderCatalogPage(
   sb: Supabase,
   id: string,
   incomingAfter: { source: string; position: number } | null,
   config: Config,
   votesAfter: string | null,
+  mode: 'publication' | 'reader' = 'publication',
 ): Promise<Response> {
   const incomingParams: [string, string][] = [
     ['select', 'source_id,position,relations,reason'],
@@ -275,8 +276,12 @@ async function renderCatalogPage(
     targets,
     sources,
     votes,
+    mode,
   );
-  return htmlResponse(body, { noindex: incomingAfter !== null || votesAfter !== null });
+  return htmlResponse(body, {
+    noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null,
+    ...(mode === 'reader' && { cacheControl: 'no-store' }),
+  });
 }
 
 function renderPublication(
@@ -290,6 +295,7 @@ function renderPublication(
   targets: Map<string, TargetInfo>,
   sources: Map<string, TargetInfo>,
   votes: Record<string, unknown>[],
+  mode: 'reader' | 'publication',
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -340,8 +346,9 @@ function renderPublication(
     title: `${title} · sciscape`,
     description: truncate(abstract, 300),
     canonical,
-    noindex: continuation,
+    noindex: continuation || mode === 'reader',
     page: 'publication',
+    ...(mode === 'reader' && { heading: READER_NAV }),
     scripts: ['/assets/reader.js'],
     assetVersion: config.assetVersion,
     head: jsonLdScript(jsonLd),
@@ -354,7 +361,7 @@ function renderPublication(
 <p class="abstract">${abstract}</p>
 ${keywords.length || categories.length ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
 </div>
-<section id="reader-app" class="reader" data-sci-mode="publication" data-sci-id="${id}" aria-live="polite">
+<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
 ${renderVotes(id, votes)}
@@ -398,36 +405,29 @@ ${
   });
 }
 
+export async function lookupPrefix(sb: Supabase, prefix: string) {
+  const result = (await sb.rpc('prefix_lookup', { prefix })) as { matches?: unknown; has_more?: unknown } | null;
+  if (!Array.isArray(result?.matches) || typeof result.has_more !== 'boolean') throw new UpstreamError('Invalid prefix lookup');
+  const matches = result.matches.filter(
+    (m): m is { id: string; state?: unknown; title?: unknown } =>
+      typeof m?.id === 'string' && DIGEST_RE.test(m.id) && m.id.startsWith(prefix),
+  );
+  if (matches.length !== result.matches.length) throw new UpstreamError('Invalid prefix match');
+  return { matches: matches.slice(0, 20), hasMore: result.has_more || matches.length > 20 };
+}
+
 /** `/p/{prefix}`: never cached, never indexed, uniqueness rechecked per request. */
 async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps): Promise<Response> {
   const headers = noindexHeaders();
   const sb = new Supabase(config, deps);
-  let result: unknown;
+  let lookup: Awaited<ReturnType<typeof lookupPrefix>>;
   try {
-    result = await sb.rpc('prefix_lookup', { prefix });
+    lookup = await lookupPrefix(sb, prefix);
   } catch (error) {
-    if (error instanceof UpstreamError) {
-      const r = unavailable(config, 'Prefix lookup');
-      r.headers.set('X-Robots-Tag', 'noindex');
-      r.headers.set('Cache-Control', 'no-store');
-      return r;
-    }
-    throw error;
+    if (!(error instanceof UpstreamError)) throw error;
+    return unavailable(config, 'Prefix lookup');
   }
-  const o = result as { matches?: unknown; has_more?: unknown } | null;
-  if (!o || !Array.isArray(o.matches)) {
-    const r = unavailable(config, 'Prefix lookup');
-    r.headers.set('X-Robots-Tag', 'noindex');
-    return r;
-  }
-  const matches = o.matches
-    .filter(
-      (m): m is { id: string; state?: unknown; title?: unknown } =>
-        !!m && typeof m === 'object' && DIGEST_RE.test(String((m as { id?: unknown }).id)),
-    )
-    .filter((m) => m.id.startsWith(prefix))
-    .slice(0, 20);
-  const hasMore = o.has_more === true;
+  const { matches, hasMore } = lookup;
   if (matches.length === 1 && !hasMore) {
     return redirect(publicationPath((matches[0] as { id: string }).id) + url.search, 302, { ...headers, 'Cache-Control': 'no-store' });
   }

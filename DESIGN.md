@@ -270,14 +270,14 @@ Resolve the full hash before browser verification.
 
 ### `GET /reader`
 
-Serve the reader shell without publication metadata in its HTML. Always send `X-Robots-Tag: noindex`, including for local input. Supported parameters:
+Use the publication page layout. The Reader link in the header opens the empty reader. Catalog entries share the server-rendered title, byline, citations, votes, and sources with `/p/`. Other publications use the verified bundle metadata and the same article column and file tree. Always send `X-Robots-Tag: noindex`, including for local input. Supported parameters:
 
 | Parameter | Meaning |
 | --- | --- |
-| `sha` | Expected bare publication digest |
+| `sha` | Expected bare publication digest or a 12–63-character lowercase hexadecimal prefix |
 | `archive` | Archive domain, GitHub or Hugging Face repository, or HTTPS descriptor URL; repeat for alternatives |
 
-With no parameters, show local ZIP input and a form for an expected ID and archive descriptor. Require `sha` when `archive` is supplied. Reject malformed IDs, duplicate `sha`, and unsupported query parameters with `400`.
+With no parameters, show the ID and optional archive fields in the article column alongside a local ZIP picker and drop target. Resolve a unique prefix to the full reader URL before verification. Show a recoverable inline error for missing (404) or ambiguous (409) prefixes, invalid input, or a failed lookup. Require `sha` when `archive` is supplied. Reject malformed IDs, duplicate `sha`, and unsupported query parameters with `400`.
 
 With `sha` alone, use Sciscape lookup. With `archive`, use only those supplied archives. Both archive forms and the query parameter accept bare domains and HTTPS origins (resolved to `/.well-known/sci/archive.json`), GitHub repositories (resolved to `https://raw.githubusercontent.com/{owner}/{repo}/main/sci/archive.json`), and Hugging Face repositories (resolved to `{repository}/resolve/main/sci/archive.json`). Repository inputs may omit `https://`, include a trailing slash or `.git`, or use the CLI's SSH forms; `hf.co` is accepted as an alias for `huggingface.co`. Explicit HTTPS descriptor URLs retain their paths and query strings. Reject duplicate archives after resolution.
 
@@ -295,7 +295,7 @@ Use CSP, `nosniff`, and safe URL handling. Decoded-image and browser-memory limi
 
 Local ZIP input performs no network requests by default. Fetch associations, revocations, or timestamp proofs only after an explicit network-enabled action. Online mode checks configured identity, revocation, and timestamp sources.
 
-Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
+Keep the file verification verdict and the local online-check action visible. Expand verification details when displayed files or the full bundle fail verification, or when the signing key is known to be revoked. Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
 
 For an expired, still-hosted claim, the browser can show “verified for this publication” when it verifies the hosted claim and a trusted publication timestamp strictly before expiry. Show the timestamp and expiry alongside the publisher name. Keep this separate from current affiliation and catalog admission evidence. A missing or invalid claim, a revoked key, an unavailable revocation check, or no qualifying timestamp cannot receive this status. Apply the same checks to `/p/` and network-enabled `/reader` input.
 

@@ -166,12 +166,12 @@ function catalogOptions(query: HomeQuery): SafeHtml {
 
 function filterForm(query: HomeQuery): SafeHtml {
   const f = query.filters;
-  return html`<form id="filters" role="search" method="get" action="/">
+  return html`<form id="filters" class="search-frame" role="search" method="get" action="/">
 <label class="search-label" for="search">Search publications</label>
 <div class="search-main">
 <div class="search-row">
 <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-<input id="search" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
+<input id="search" class="search-input" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
 <button class="search-action" type="submit">Search</button>
 <div class="search-sort">${catalogOptions(query)}</div>
 </div>
