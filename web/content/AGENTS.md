@@ -79,6 +79,13 @@ AI-agent involvement. Complete the review and applicable replication commitments
 before signing the final publication. Credits are a separate proposal and do
 not block publishing.
 
+The title and abstract support inline math. `README.md` supports both inline math
+and display equations. Use plain-text search terms for keywords.
+For example, `$x_i^2 + y_i^2$` is one inline expression. Keep it on one line with
+the dollar signs touching the formula. For a display equation, put `$$` on its own
+line before and after the formula. Double TeX backslashes in JSON strings, e.g.
+`"abstract": "We bound $\\lambda_1$."`.
+
 ### 2. Sign
 
 Review the baseline license selected by `sci license`, check the draft, and sign:

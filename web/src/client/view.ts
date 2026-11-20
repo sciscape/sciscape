@@ -4,6 +4,7 @@ import { categoryLabel } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
 import { renderableImage, sizeFigure } from './images.ts';
+import { inlineMetadata } from './math.ts';
 import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
@@ -179,8 +180,11 @@ export class PublicationRenderer {
         ),
       );
     }
-    body.append(h(this.options.mode === 'reader' ? 'h1' : 'h3', { text: m.title }));
-    body.append(h('p', { className: 'abstract', text: m.abstract }));
+    const title = h(this.options.mode === 'reader' ? 'h1' : 'h3');
+    const abstract = h('p', { className: 'abstract' });
+    inlineMetadata(title, m.title);
+    inlineMetadata(abstract, m.abstract);
+    body.append(title, abstract);
     if (m.keywords?.length) body.append(h('p', { className: 'keywords', text: m.keywords.join(' · ') }));
     if (this.options.mode === 'reader') {
       body.append(reportButton(this.view.id));

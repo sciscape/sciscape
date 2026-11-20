@@ -7,6 +7,7 @@ import { defaultSort, parseHomeQuery } from '../cursor.ts';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
 import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage, sizeFigure } from './images.ts';
+import { inlineMathEnd, inlineMetadata } from './math.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
 import { searchParams, wireSearch } from './search.ts';
@@ -44,9 +45,17 @@ export function enhanceAbstract(summary: HTMLElement): void {
   if (!span || summary.dataset.enhanced) return;
   summary.dataset.enhanced = '1';
   const full = span.textContent ?? '';
-  const excerpt = abstractExcerpt(full);
+  let excerpt = abstractExcerpt(full);
+  // If the excerpt cuts through an equation, include the complete expression.
+  if (excerpt !== full && excerpt.includes('$')) {
+    for (let i = 0; i < excerpt.length; i++) {
+      const end = inlineMathEnd(full, i, full.length);
+      if (end > excerpt.length) excerpt = full.slice(0, end);
+      if (end > i) i = end - 1;
+    }
+  }
+  inlineMetadata(span, excerpt);
   if (excerpt === full) return;
-  span.textContent = excerpt;
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'abstract-toggle';
@@ -55,7 +64,7 @@ export function enhanceAbstract(summary: HTMLElement): void {
   toggle.setAttribute('aria-label', 'Show full abstract');
   toggle.addEventListener('click', () => {
     const expanded = toggle.getAttribute('aria-expanded') !== 'true';
-    span.textContent = expanded ? full : excerpt;
+    inlineMetadata(span, expanded ? full : excerpt);
     toggle.textContent = expanded ? '[less]' : '[…]';
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', expanded ? 'Collapse abstract' : 'Show full abstract');
@@ -173,6 +182,12 @@ function enhanceRows(root: ParentNode): void {
   wireReportButtons(root);
   wireCopyLinks(root);
   for (const summary of Array.from(root.querySelectorAll<HTMLElement>('.pub .summary'))) enhanceAbstract(summary);
+  for (const title of root.querySelectorAll<HTMLElement>('.pub .title')) {
+    if (!title.dataset.mathEnhanced && title.textContent?.includes('$')) {
+      inlineMetadata(title, title.textContent);
+      title.dataset.mathEnhanced = '1';
+    }
+  }
   observePreviews(root);
 }
 
