@@ -1,5 +1,3 @@
-import katex from 'katex';
-
 /** Returns the index just past a closing single dollar, or the opening position on failure. */
 export function inlineMathEnd(source: string, start: number, limit: number): number {
   if (source[start] !== '$' || source[start - 1] === '$' || source[start + 1] === '$' || /\s/.test(source[start + 1] ?? ' ')) return start;
@@ -11,20 +9,38 @@ export function inlineMathEnd(source: string, start: number, limit: number): num
       continue;
     }
     if (c === '$') {
-      if (source[pos + 1] !== '$' && !/\s/.test(source.charAt(pos - 1)) && !/[A-Za-z0-9]/.test(source[pos + 1] ?? '')) return pos + 1;
+      if (source[pos + 1] !== '$' && !/\s/.test(source.charAt(pos - 1)) && !/[0-9]/.test(source[pos + 1] ?? '')) return pos + 1;
       break;
     }
   }
   return start;
 }
 
-export function typeset(node: HTMLElement, source: string, display: boolean): void {
+function loadRenderer() {
+  const styles = new Promise<void>((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/assets/katex/katex.min.css';
+    link.onload = () => resolve();
+    link.onerror = () => reject(new Error('Math stylesheet unavailable'));
+    document.head.append(link);
+  });
+  return Promise.all([import('katex'), styles]).then(([module]) => module.default);
+}
+
+let renderer: ReturnType<typeof loadRenderer> | undefined;
+
+export async function typeset(node: HTMLElement, source: string, display: boolean): Promise<void> {
+  const delimiter = display ? '$$' : '$';
+  const literal = delimiter + source + delimiter;
+  node.textContent = literal;
+  if (source.length > 8192) return;
   try {
-    if (source.length > 8192) throw new Error('Formula exceeds the rendering limit');
-    katex.render(source, node, { displayMode: display, output: 'mathml', trust: false, strict: 'error', maxExpand: 500, maxSize: 12 });
+    renderer ??= loadRenderer();
+    const katex = await renderer;
+    katex.render(source, node, { displayMode: display, trust: false, strict: 'ignore', maxExpand: 500, maxSize: 12 });
   } catch {
-    const delimiter = display ? '$$' : '$';
-    node.textContent = delimiter + source + delimiter;
+    node.textContent = literal;
   }
 }
 
@@ -53,7 +69,7 @@ export function inlineMetadata(node: HTMLElement, source: string): void {
     const end = inlineMathEnd(source, pos, source.length);
     if (end === pos) continue;
     const math = node.ownerDocument.createElement('span');
-    typeset(math, source.slice(pos + 1, end - 1), false);
+    void typeset(math, source.slice(pos + 1, end - 1), false);
     result.append(source.slice(from, pos), math);
     from = end;
     pos = end - 1;

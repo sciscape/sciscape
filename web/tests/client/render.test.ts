@@ -125,29 +125,46 @@ describe('images', () => {
   });
 });
 
+// jsdom does not fetch stylesheets, so signal that the math stylesheet is ready.
+async function finishTypesetting(): Promise<void> {
+  document.querySelector('link[href="/assets/katex/katex.min.css"]')?.dispatchEvent(new Event('load'));
+  await vi.dynamicImportSettled();
+}
+
 describe('signed math notation', () => {
-  it('treats metadata as plain text with inline expressions only', () => {
+  it('treats metadata as plain text with inline expressions only', async () => {
     const title = document.createElement('h1');
     inlineMetadata(title, '**Literal** <i>title</i> $x^2$; $$a + $b$ + c$$.');
+    await finishTypesetting();
     expect(title.querySelectorAll('math')).toHaveLength(1);
     expect(title.querySelector('i, strong')).toBeNull();
     expect(title.textContent).toContain('$$a + $b$ + c$$');
     expect(title.textContent).toContain('**Literal** <i>title</i>');
   });
-  it('keeps TeX intact through Markdown parsing and emits accessible MathML', () => {
+  it('keeps TeX intact through Markdown parsing and emits accessible MathML', async () => {
     const box = render('Energy $E_i^2$.\n\n$$\n\\begin{aligned}a &= b \\\\ c &= d\\end{aligned}\n$$');
+    await finishTypesetting();
     expect(box.querySelector('.sci-math msup, .sci-math msubsup')).not.toBeNull();
     expect(box.querySelector('.sci-display math[display="block"] mtable')).not.toBeNull();
     expect(box.querySelector('annotation')?.textContent).toBe('E_i^2');
   });
-  it('keeps prices, code and unmatched delimiters literal', () => {
+  it('keeps prices, code and unmatched delimiters literal', async () => {
     const box = render('Pay $5 or $12. Literal \\$x\\$. `$code$`\n\n```text\n$$\nx\n$$\n```\n\nUnclosed $y');
+    await finishTypesetting();
     expect(box.querySelector('math')).toBeNull();
     expect(box.querySelector('pre')?.textContent).toContain('$$\nx\n$$');
     expect(box.textContent).toContain('Pay $5 or $12. Literal $x$.');
   });
-  it('retains an unknown expression and gives math no authority to load images', () => {
+  it('renders ordinal suffixes, TeX alphabets and permissive display notation', async () => {
+    const box = render('The $n$th term belongs to $\\mathbb{R}$.\n\n$$\na \\\\ b\n$$');
+    await finishTypesetting();
+    expect(box.querySelectorAll('.katex-html')).toHaveLength(3);
+    expect(box.querySelector('.sci-math')?.nextSibling?.textContent).toContain('th term');
+    expect(box.querySelector('.sci-display math')).not.toBeNull();
+  });
+  it('retains an unknown expression and gives math no authority to load images', async () => {
     const box = render('$\\undefinedSci{x}$ and $\\includegraphics{https://example.org/image.png}$');
+    await finishTypesetting();
     expect(box.textContent).toContain('$\\undefinedSci{x}$');
     expect(box.querySelector('img, a, svg, iframe')).toBeNull();
   });

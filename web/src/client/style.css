@@ -587,10 +587,4 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
   text-align: center;
 }
 
-/* MathML Core browsers need CSS to honor the alternating columns of aligned equations. */
-.sci-display mtable[columnalign^="right left"] > mtr > mtd:nth-child(odd) {
-  text-align: right;
-}
-.sci-display mtable[columnalign^="right left"] > mtr > mtd:nth-child(even) {
-  text-align: left;
-}
+.sci-display .katex-display { margin: 0 }

@@ -3,7 +3,7 @@
 //   node scripts/build.mjs                client assets + Worker bundle check (wrangler dry run)
 //   node scripts/build.mjs --client-only  client assets only (used by wrangler's build hook)
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -36,6 +36,9 @@ await esbuild.build({
 });
 
 copyFileSync(join(root, 'src/client/style.css'), join(out, 'style.css'));
+const katexDist = join(root, 'node_modules/katex/dist');
+cpSync(join(katexDist, 'fonts'), join(out, 'katex/fonts'), { recursive: true });
+copyFileSync(join(katexDist, 'katex.min.css'), join(out, 'katex/katex.min.css'));
 const licenses = {
   'markdown-it.LICENSE.txt': 'src/client/vendor/markdown-it.LICENSE',
   'dompurify.LICENSE.txt': 'src/client/vendor/dompurify.LICENSE',

@@ -134,7 +134,7 @@ export function renderMarkdown(container: HTMLElement, source: string, options: 
   const fragment = DOMPurify.sanitize(markdown().render(source), PURIFY_CONFIG);
   rewriteLinks(fragment, doc, options);
   for (const node of fragment.querySelectorAll<HTMLElement>('.sci-math, .sci-display')) {
-    typeset(node, node.textContent ?? '', node.classList.contains('sci-display'));
+    void typeset(node, node.textContent ?? '', node.classList.contains('sci-display'));
   }
   container.replaceChildren(fragment);
   container.classList.add('markdown');
