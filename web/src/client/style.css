@@ -578,3 +578,19 @@ body[data-page="publication"] .publication-heading h1{margin:0 0 10px}
 .catalog-options-panel .catalog-options-apply{min-height:30px;padding:4px 12px;border:0;border-radius:5px;background:var(--link);color:#fff;font-size:12px;font-weight:600}
 .catalog-options-panel .catalog-options-apply:hover{background:#29475f;text-decoration:none}
 @media(max-width:480px){.catalog-options summary{max-width:145px}}
+
+.sci-display {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-block: .3em;
+  margin-block: 1em;
+  text-align: center;
+}
+
+/* MathML Core browsers need CSS to honor the alternating columns of aligned equations. */
+.sci-display mtable[columnalign^="right left"] > mtr > mtd:nth-child(odd) {
+  text-align: right;
+}
+.sci-display mtable[columnalign^="right left"] > mtr > mtd:nth-child(even) {
+  text-align: left;
+}

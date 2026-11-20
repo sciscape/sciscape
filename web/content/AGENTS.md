@@ -79,6 +79,10 @@ AI-agent involvement. Complete the review and applicable replication commitments
 before signing the final publication. Credits are a separate proposal and do
 not block publishing.
 
+Use inline TeX math (`$x_i^2$`) in the title, abstract, and README. In the README,
+put display equations between `$$` lines. Double TeX backslashes in JSON source,
+e.g. `"abstract": "We bound $\\lambda_1$."`; use ordinary backslashes in Markdown.
+
 ### 2. Sign
 
 Review the baseline license selected by `sci license`, check the draft, and sign:

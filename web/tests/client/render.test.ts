@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { imageDimensions, renderableImage, sniffImage } from '../../src/client/images.ts';
+import { inlineMetadata } from '../../src/client/math.ts';
 import { renderMarkdown, resolveBundleLink } from '../../src/client/render.ts';
 import { PNG_1X1 } from './bundle.ts';
 
@@ -121,5 +122,33 @@ describe('images', () => {
     // Minimal JPEG header with SOF0 640x480.
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(imageDimensions(jpeg)).toEqual({ width: 640, height: 480 });
+  });
+});
+
+describe('signed math notation', () => {
+  it('treats metadata as plain text with inline expressions only', () => {
+    const title = document.createElement('h1');
+    inlineMetadata(title, '**Literal** <i>title</i> $x^2$; $$a + $b$ + c$$.');
+    expect(title.querySelectorAll('math')).toHaveLength(1);
+    expect(title.querySelector('i, strong')).toBeNull();
+    expect(title.textContent).toContain('$$a + $b$ + c$$');
+    expect(title.textContent).toContain('**Literal** <i>title</i>');
+  });
+  it('keeps TeX intact through Markdown parsing and emits accessible MathML', () => {
+    const box = render('Energy $E_i^2$.\n\n$$\n\\begin{aligned}a &= b \\\\ c &= d\\end{aligned}\n$$');
+    expect(box.querySelector('.sci-math msup, .sci-math msubsup')).not.toBeNull();
+    expect(box.querySelector('.sci-display math[display="block"] mtable')).not.toBeNull();
+    expect(box.querySelector('annotation')?.textContent).toBe('E_i^2');
+  });
+  it('keeps prices, code and unmatched delimiters literal', () => {
+    const box = render('Pay $5 or $12. Literal \\$x\\$. `$code$`\n\n```text\n$$\nx\n$$\n```\n\nUnclosed $y');
+    expect(box.querySelector('math')).toBeNull();
+    expect(box.querySelector('pre')?.textContent).toContain('$$\nx\n$$');
+    expect(box.textContent).toContain('Pay $5 or $12. Literal $x$.');
+  });
+  it('retains an unknown expression and gives math no authority to load images', () => {
+    const box = render('$\\undefinedSci{x}$ and $\\includegraphics{https://example.org/image.png}$');
+    expect(box.textContent).toContain('$\\undefinedSci{x}$');
+    expect(box.querySelector('img, a, svg, iframe')).toBeNull();
   });
 });

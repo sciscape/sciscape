@@ -40,6 +40,7 @@ const licenses = {
   'markdown-it.LICENSE.txt': 'src/client/vendor/markdown-it.LICENSE',
   'dompurify.LICENSE.txt': 'src/client/vendor/dompurify.LICENSE',
   'dompurify.LICENSE-MPL.txt': 'src/client/vendor/dompurify.LICENSE-MPL',
+  'katex.LICENSE.txt': 'node_modules/katex/LICENSE',
   'sci-core.LICENSE.txt': 'src/vendor/sci/LICENSE',
 };
 for (const [name, source] of Object.entries(licenses)) copyFileSync(join(root, source), join(out, 'licenses', name));
