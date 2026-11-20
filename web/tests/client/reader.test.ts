@@ -144,7 +144,10 @@ describe('local ZIP path', () => {
     expect(net.calls).toHaveLength(0);
     const action = Array.from(app.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Check online'));
     expect(action).toBeDefined();
+    expect(action?.closest('details')).toBeNull();
+    expect(app.querySelector('.verdict')?.closest('details')).toBeNull();
     action?.click();
+    expect(app.querySelector('details.reader-verification[open]')).not.toBeNull();
     await vi.waitFor(() => expect(app.textContent).toContain('No timestamp proof found'));
     const urls = net.calls.map((c) => c.url);
     expect(urls).toContain(`${SITE}/.well-known/sci/index.json`);
@@ -295,6 +298,7 @@ describe('online path', () => {
       .find((b) => b.textContent === 'Verify complete bundle')
       ?.click();
     await vi.waitFor(() => expect(app.querySelector('.checks .fail')?.textContent).toContain('did not pass'));
+    expect(app.querySelector('details.reader-verification[open]')).not.toBeNull();
   });
 
   it('uses Sciscape lookup without explicit archives', async () => {

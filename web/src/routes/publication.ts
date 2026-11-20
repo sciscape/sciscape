@@ -18,7 +18,7 @@ import {
   voteScore,
 } from '../html/components.ts';
 import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
-import { messagePage, page } from '../html/layout.ts';
+import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
@@ -348,6 +348,7 @@ function renderPublication(
     canonical,
     noindex: continuation || mode === 'reader',
     page: 'publication',
+    ...(mode === 'reader' && { heading: READER_NAV }),
     scripts: ['/assets/reader.js'],
     assetVersion: config.assetVersion,
     head: jsonLdScript(jsonLd),

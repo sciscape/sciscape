@@ -105,7 +105,6 @@ export class Reader {
     if (this.ctx.mode === 'reader') {
       document.title = `${view.metadata.title} · sciscape`;
       this.inputs.replaceChildren();
-      this.details.append(link('Open another publication', '/reader'));
     }
   }
 

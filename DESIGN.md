@@ -270,7 +270,7 @@ Resolve the full hash before browser verification.
 
 ### `GET /reader`
 
-Use the publication page layout. Catalog entries share the server-rendered title, byline, citations, votes, and sources with `/p/`. Other publications use the verified bundle metadata and the same article column and file tree. Always send `X-Robots-Tag: noindex`, including for local input. Supported parameters:
+Use the publication page layout. The Reader link in the header opens the empty reader. Catalog entries share the server-rendered title, byline, citations, votes, and sources with `/p/`. Other publications use the verified bundle metadata and the same article column and file tree. Always send `X-Robots-Tag: noindex`, including for local input. Supported parameters:
 
 | Parameter | Meaning |
 | --- | --- |
@@ -295,7 +295,7 @@ Use CSP, `nosniff`, and safe URL handling. Decoded-image and browser-memory limi
 
 Local ZIP input performs no network requests by default. Fetch associations, revocations, or timestamp proofs only after an explicit network-enabled action. Online mode checks configured identity, revocation, and timestamp sources.
 
-Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
+Keep the file verification verdict and the local online-check action visible. Expand verification details when displayed files or the full bundle fail verification, or when the signing key is known to be revoked. Show signer, current and admission-time account evidence, key revocation, license, files, citations, and verification results separately. The online reader can report registered-mirror failures without sending local file contents or browsing history.
 
 For an expired, still-hosted claim, the browser can show “verified for this publication” when it verifies the hosted claim and a trusted publication timestamp strictly before expiry. Show the timestamp and expiry alongside the publisher name. Keep this separate from current affiliation and catalog admission evidence. A missing or invalid claim, a revoked key, an unavailable revocation check, or no qualifying timestamp cannot receive this status. Apply the same checks to `/p/` and network-enabled `/reader` input.
 

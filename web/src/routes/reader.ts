@@ -1,7 +1,7 @@
 /** `GET /reader`: publication view or inline opening form. */
 import type { Config, Deps } from '../env.ts';
 import { html } from '../html/html.ts';
-import { page } from '../html/layout.ts';
+import { page, READER_NAV } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { DIGEST_RE, MAX_READER_ARCHIVES, PAGE_PREFIX_RE, readerPath, resolveArchiveInput } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
@@ -51,7 +51,13 @@ export async function readerRoute(url: URL, config: () => Config, assetVersion: 
     if (PAGE_PREFIX_RE.test(sha)) {
       const { matches, hasMore } = await lookupPrefix(sb, sha);
       const first = matches[0];
-      if (!first) return shell(404, 'No publication matches this prefix.');
+      if (!first)
+        return shell(
+          404,
+          archives.length
+            ? 'No registered publication matches this prefix. Enter the full 64-character ID to open it from your archive.'
+            : 'No publication matches this prefix.',
+        );
       if (matches.length !== 1 || hasMore) return shell(409, 'Several publications match. Enter a longer prefix.');
       return redirect(readerPath(first.id, url.searchParams.getAll('archive')), 302, { 'X-Robots-Tag': 'noindex' });
     }
@@ -72,15 +78,16 @@ export function readerShell(assetVersion: string, error = '', unavailable = fals
     title: 'Reader · sciscape',
     noindex: true,
     page: 'reader',
+    heading: READER_NAV,
     scripts: ['/assets/reader.js'],
     assetVersion,
     body: html`<article id="content" class="publication">
 <div class="layout reader-layout">
 <section>
-<div class="publication-heading" data-reader-heading><h1>Open a publication</h1></div>
+<div class="publication-heading" data-reader-heading><h1 class="reader-open-title">Open a publication</h1></div>
 <section id="${unavailable ? 'reader-unavailable' : 'reader-app'}" class="reader" data-sci-mode="reader">
 ${error ? html`<p class="reader-status problem" role="alert" data-reader-error>${error}</p>` : ''}
-${unavailable ? html`<a href="/reader">Open another publication</a>` : html`<noscript><p class="problem">Enable JavaScript to open and verify a publication.</p></noscript>`}
+${unavailable ? '' : html`<noscript><p class="problem">Enable JavaScript to open and verify a publication.</p></noscript>`}
 </section>
 </section>
 <aside class="record reader-sidebar" aria-label="Publication details" hidden><div data-reader-sidebar></div></aside>

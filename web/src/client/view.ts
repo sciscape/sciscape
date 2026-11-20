@@ -68,19 +68,7 @@ export class PublicationRenderer {
     this.root.append(display, this.readmeSection());
     if (standalone) this.root.append(this.citationsSection());
     sidebar.append(this.fileTreeSection());
-    if (this.options.mode === 'reader') {
-      sidebar.append(
-        h(
-          'details',
-          { className: 'reader-verification' },
-          h('summary', { text: 'Verification details' }),
-          this.verificationSection(),
-          this.evidenceSection(),
-          this.licenseSection(),
-          this.filesSection(),
-        ),
-      );
-    }
+    if (this.options.mode === 'reader') sidebar.append(this.verificationSection());
     if (!this.options.sidebar) this.root.append(sidebar);
     await this.renderDisplay(display);
     this.updateVerdict();
@@ -94,9 +82,8 @@ export class PublicationRenderer {
 
   private verificationSection(): HTMLElement {
     const v = this.view;
-    const section = h('section', { className: 'verification' }, h('h3', { text: 'Verification' }), this.verdict);
-    const details = h('div', {}, this.checks);
-    section.append(details);
+    const section = h('section', { className: 'verification', attrs: { 'aria-label': 'Publication verification' } }, this.verdict);
+    const details = h('details', { className: 'reader-verification' }, h('summary', { text: 'Verification details' }), this.checks);
     this.checks.append(
       h('li', { className: 'ok', text: 'Manifest and signature checked against the publication ID (SCI §6.1)' }),
       h('li', { className: 'ok', text: 'sci.json, README.md, and LICENSE verified (SCI §6.2–6.3)' }),
@@ -122,11 +109,20 @@ export class PublicationRenderer {
       if (this.options.onOnlineChecks) {
         const run = this.options.onOnlineChecks;
         section.append(
-          button('Check online: account associations, key revocation, timestamps', () => run(), 'action'),
-          h('p', { className: 'small', text: 'Contacts sciscape and the signer’s account hosts. Your file is not uploaded.' }),
+          button(
+            'Check online',
+            () => {
+              details.open = true;
+              run();
+            },
+            'action',
+          ),
+          h('p', { className: 'small', text: 'Checks identity, revocation, and timestamps with sciscape and the signer’s hosts.' }),
         );
       }
     }
+    details.append(this.evidenceSection(), this.licenseSection(), this.filesSection());
+    section.append(details);
     return section;
   }
 
@@ -157,6 +153,7 @@ export class PublicationRenderer {
     } catch (error) {
       this.setCompleteState('failed', errorMessage(error));
       this.completeItem.append(this.zipFallback());
+      this.revealVerification();
     }
     this.updateVerdict();
   }
@@ -171,7 +168,13 @@ export class PublicationRenderer {
     } else {
       this.verdict.textContent = 'Some displayed files could not be verified';
       this.verdict.className = 'verdict warn';
+      this.revealVerification();
     }
+  }
+
+  private revealVerification(): void {
+    const details = this.checks.closest('details');
+    if (details) details.open = true;
   }
 
   private renderHeading(heading: HTMLElement): void {
@@ -432,6 +435,7 @@ export class PublicationRenderer {
     else box.append(h('p', { className: 'small problem', text: `Revocation lookup failed: ${result.issue.message}` }));
     if (catalog?.revoked) box.append(h('p', { className: 'small', text: 'Catalog data: key marked revoked.' }));
     this.slot('Key revocation', box);
+    if (result.status === 'revoked' || catalog?.revoked) this.revealVerification();
   }
 
   showTimestamps(checks: TimestampCheck[]): void {

@@ -13,6 +13,7 @@ describe('/reader', () => {
     const body = await res.text();
     expect(body).toContain('id="reader-app"');
     expect(body).toContain('data-sci-mode="reader"');
+    expect(body).toContain('class="header-title" href="/reader">Reader</a>');
     expect(body).not.toContain('og:');
     expect(h.sb.requests).toHaveLength(0);
   });
@@ -74,6 +75,7 @@ describe('/reader', () => {
     expect(body).toContain('<h1>Shared title</h1>');
     expect(body).toContain('id="votes"');
     expect(body).toContain('data-sci-mode="reader"');
+    expect(body).toContain('class="header-title" href="/reader">Reader</a>');
     expect(body).not.toContain('Open a publication');
   });
 

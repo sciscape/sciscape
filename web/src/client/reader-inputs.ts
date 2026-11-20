@@ -39,7 +39,10 @@ export function readerInputs(
     archiveField,
   );
   online.addEventListener('submit', (event) => {
-    const value = identifier.value.trim().replace(/^(?:sci:)?sha256:/, '');
+    const value = identifier.value
+      .trim()
+      .toLowerCase()
+      .replace(/^(?:sci:)?sha256:/, '');
     if (!DIGEST_RE.test(value) && !PAGE_PREFIX_RE.test(value)) {
       event.preventDefault();
       fail('Enter a publication ID or a prefix of 12–64 lowercase hexadecimal characters.');
@@ -71,7 +74,13 @@ export function readerInputs(
     }
     const selected = files[0];
     file.value = '';
-    openFile(selected, expected.value.trim().replace(/^sha256:/, '') || null);
+    openFile(
+      selected,
+      expected.value
+        .trim()
+        .toLowerCase()
+        .replace(/^sha256:/, '') || null,
+    );
   };
   file.addEventListener('change', () => {
     if (file.files?.length) open(file.files);
