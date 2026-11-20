@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SITEMAP_MAX_URLS } from '../../src/routes/seo.ts';
-import { Harness, ID_A, ORIGIN } from '../helpers.ts';
+import { catalogRow, Harness, ID_A, ORIGIN } from '../helpers.ts';
 
 describe('/reader', () => {
   const archive = encodeURIComponent('https://raw.githubusercontent.com/o/r/main/sci/archive.json');
@@ -37,6 +37,44 @@ describe('/reader', () => {
     expect(res.status).toBe(400);
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(h.sb.requests).toHaveLength(0);
+  });
+
+  it('resolves a unique prefix and preserves explicit archives before checking the full ID', async () => {
+    const h = new Harness();
+    h.sb.rpc.prefix_lookup = () => ({ body: { matches: [{ id: ID_A }], has_more: false } });
+    const res = await h.call(`/reader?sha=${ID_A.slice(0, 12)}&archive=lab.example&archive=backup.example`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe(`/reader?sha=${ID_A}&archive=lab.example&archive=backup.example`);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it.each([
+    [404, [], false, 'No publication matches'],
+    [409, [{ id: ID_A }], true, 'Enter a longer prefix'],
+  ] as const)('returns an actionable prefix error (%s)', async (status, matches, hasMore, message) => {
+    const h = new Harness();
+    h.sb.rpc.prefix_lookup = () => ({ body: { matches, has_more: hasMore } });
+    const res = await h.call(`/reader?sha=${ID_A.slice(0, 12)}`);
+    expect(res.status).toBe(status);
+    const body = await res.text();
+    expect(body).toContain('data-reader-error');
+    expect(body).toContain(message);
+    expect(body).toContain('id="reader-app"');
+  });
+
+  it('uses the catalog publication view at the reader URL', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { title: 'Shared title' })] });
+    const res = await h.call(`/reader?sha=${ID_A}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const body = await res.text();
+    expect(body).toContain('<h1>Shared title</h1>');
+    expect(body).toContain('id="votes"');
+    expect(body).toContain('data-sci-mode="reader"');
+    expect(body).not.toContain('Open a publication');
   });
 
   it.each(['archive.example.org', 'https://archive.example.org/', 'github.com/lab/archive', 'hf.co/datasets/lab/archive'])(

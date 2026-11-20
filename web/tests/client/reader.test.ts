@@ -67,6 +67,25 @@ describe('local ZIP path', () => {
     expect(app.querySelectorAll('table.files tbody tr')).toHaveLength(3);
   });
 
+  it('verifies a dropped ZIP in the article, with an inline error and retry for a bad file', async () => {
+    const net = vi.fn();
+    const { app, reader } = setup(net);
+    reader.showInputs(null);
+    const drop = (file: Blob) => {
+      const event = Object.assign(new Event('drop', { cancelable: true }), { dataTransfer: { files: [file] } });
+      app.querySelector('.reader-drop')?.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    drop(zipFile(new Uint8Array([0])));
+    await vi.waitFor(() => expect(app.querySelector('.reader-status.problem')?.textContent).toContain('did not pass verification'));
+    expect(app.querySelector<HTMLElement>('.reader-inputs')?.hidden).toBe(false);
+    drop(zipFile(readFileSync(FIXTURE)));
+    await vi.waitFor(() => expect(app.querySelector('.file-tree')).not.toBeNull());
+    expect(app.querySelector('.reader-open')).toBeNull();
+    expect(app.querySelector('.reader-status')?.textContent).toBe('');
+    expect(net).not.toHaveBeenCalled();
+  });
+
   it('rejects the bundle under a different expected ID, and tampered bytes', async () => {
     const { app, reader } = setup(vi.fn());
     const bytes = readFileSync(FIXTURE);
@@ -161,7 +180,7 @@ describe('online path', () => {
   it('reports a missing descriptor and keeps the shorthand editable', async () => {
     const net = vi.fn(async () => new Response(null, { status: 404 }));
     const { app, reader } = setup(net);
-    reader.showInputs(MINIMAL_ID, 'Open a publication');
+    reader.showInputs(MINIMAL_ID);
     const input = app.querySelector<HTMLInputElement>('#online-archive');
     if (!input) throw new Error('missing archive input');
     input.value = 'missing.example';

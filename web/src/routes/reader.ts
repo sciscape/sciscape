@@ -1,10 +1,11 @@
-/** `GET /reader`: the browser reader shell (no publication metadata in its HTML). */
+/** `GET /reader`: publication view or inline opening form. */
 import type { Config, Deps } from '../env.ts';
-import { BRAND, html } from '../html/html.ts';
-import { messagePage, page } from '../html/layout.ts';
-import { htmlResponse } from '../http.ts';
-import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
+import { html } from '../html/html.ts';
+import { page } from '../html/layout.ts';
+import { htmlResponse, redirect } from '../http.ts';
+import { DIGEST_RE, MAX_READER_ARCHIVES, PAGE_PREFIX_RE, readerPath, resolveArchiveInput } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
+import { lookupPrefix, pageState, renderCatalogPage } from './publication.ts';
 
 export type ReaderParams = { sha: string | null; archives: string[] } | { error: string };
 
@@ -15,7 +16,8 @@ export function parseReaderParams(params: URLSearchParams): ReaderParams {
   for (const [name, value] of params) {
     if (name === 'sha') {
       if (sha !== null) return { error: 'The sha parameter may appear only once.' };
-      if (!DIGEST_RE.test(value)) return { error: 'sha must be a bare publication digest: 64 lowercase hexadecimal characters.' };
+      if (!DIGEST_RE.test(value) && !PAGE_PREFIX_RE.test(value))
+        return { error: 'Enter a publication ID or a prefix of 12–64 lowercase hexadecimal characters.' };
       sha = value;
     } else if (name === 'archive') {
       const descriptor = resolveArchiveInput(value);
@@ -31,69 +33,57 @@ export function parseReaderParams(params: URLSearchParams): ReaderParams {
   return { sha, archives };
 }
 
-function readerHeaders(): { noindex: true; cacheControl: string } {
-  return { noindex: true, cacheControl: 'no-store' };
-}
-
 export async function readerRoute(url: URL, config: () => Config, assetVersion: string, deps: Deps): Promise<Response> {
-  const parsed = parseReaderParams(url.searchParams);
-  if ('error' in parsed) {
-    const body = messagePage({
-      title: 'Invalid reader link',
-      heading: 'Invalid reader link',
-      body: html`<p>${parsed.error}</p><p><a href="/reader">Open the reader</a></p>`,
-      assetVersion,
+  const shell = (status = 200, error = '') =>
+    htmlResponse(readerShell(assetVersion, error, status === 410 || status === 503), {
+      status,
+      noindex: true,
+      cacheControl: 'no-store',
+      ...(status === 503 && { headers: { 'Retry-After': '30' } }),
     });
-    return htmlResponse(body, { status: 400, ...readerHeaders() });
-  }
-  if (parsed.sha !== null) {
-    // Publication blocks apply even to explicit archives.
-    let state: unknown;
-    try {
-      const result = await new Supabase(config(), deps).rpc('publication_page_state', { id: parsed.sha });
-      state = (result as { state?: unknown } | null)?.state;
-      if (typeof state !== 'string') throw new UpstreamError('invalid publication_page_state');
-    } catch (error) {
-      if (!(error instanceof UpstreamError)) throw error;
-      const body = messagePage({
-        title: 'Temporarily unavailable',
-        heading: 'Temporarily unavailable',
-        body: html`<p>The reader cannot check this publication’s availability right now. Please retry shortly.</p>`,
-        assetVersion,
-      });
-      return htmlResponse(body, { status: 503, ...readerHeaders(), headers: { 'Retry-After': '30' } });
+  const parsed = parseReaderParams(url.searchParams);
+  if ('error' in parsed) return shell(400, parsed.error);
+  const { sha, archives } = parsed;
+  if (!sha) return shell();
+  const cfg = config();
+  const sb = new Supabase(cfg, deps);
+  try {
+    if (PAGE_PREFIX_RE.test(sha)) {
+      const { matches, hasMore } = await lookupPrefix(sb, sha);
+      const first = matches[0];
+      if (!first) return shell(404, 'No publication matches this prefix.');
+      if (matches.length !== 1 || hasMore) return shell(409, 'Several publications match. Enter a longer prefix.');
+      return redirect(readerPath(first.id, url.searchParams.getAll('archive')), 302, { 'X-Robots-Tag': 'noindex' });
     }
-    if (state === 'blocked') {
-      const body = messagePage({
-        title: 'Publication unavailable',
-        heading: 'Publication unavailable',
-        body: html`<p>This publication is not available on ${BRAND}.</p>`,
-        assetVersion,
-      });
-      return htmlResponse(body, { status: 410, ...readerHeaders() });
-    }
+    const state = await pageState(sb, sha);
+    if (state === 'blocked') return shell(410, 'This publication is unavailable on sciscape.');
+    if (state === 'unknown' && !archives.length)
+      return shell(404, 'Publication not found. Check the ID, specify an archive, or open a local bundle.');
+    if (state === 'catalog') return await renderCatalogPage(sb, sha, null, cfg, null, 'reader');
+    return shell();
+  } catch (error) {
+    if (!(error instanceof UpstreamError)) throw error;
+    return shell(503, 'The catalog is temporarily unavailable. Please try again shortly.');
   }
-  return htmlResponse(readerShell(assetVersion), { status: 200, ...readerHeaders() });
 }
 
-export function readerShell(assetVersion: string): string {
+export function readerShell(assetVersion: string, error = '', unavailable = false): string {
   return page({
     title: 'Reader · sciscape',
     noindex: true,
     page: 'reader',
     scripts: ['/assets/reader.js'],
     assetVersion,
-    body: html`<a class="back" href="/">← All publications</a>
-<article id="content" class="publication reader-page">
-<div class="publication-heading" data-reader-heading>
-<h1>Open a publication</h1>
-<p class="abstract">Read a signed publication from an archive or a ZIP on your computer.</p>
-</div>
+    body: html`<article id="content" class="publication">
 <div class="layout reader-layout">
-<section id="reader-app" class="reader" data-sci-mode="reader" aria-live="polite">
-<noscript><p class="problem">The reader needs JavaScript to verify publications.</p></noscript>
+<section>
+<div class="publication-heading" data-reader-heading><h1>Open a publication</h1></div>
+<section id="${unavailable ? 'reader-unavailable' : 'reader-app'}" class="reader" data-sci-mode="reader">
+${error ? html`<p class="reader-status problem" role="alert" data-reader-error>${error}</p>` : ''}
+${unavailable ? html`<a href="/reader">Open another publication</a>` : html`<noscript><p class="problem">Enable JavaScript to open and verify a publication.</p></noscript>`}
 </section>
-<aside class="record reader-sidebar" aria-label="Publication details"><div data-reader-sidebar></div></aside>
+</section>
+<aside class="record reader-sidebar" aria-label="Publication details" hidden><div data-reader-sidebar></div></aside>
 </div>
 </article>`,
   });

@@ -23,6 +23,7 @@ import {
   type TimestampCheck,
   verifyTimestamps,
 } from './online.ts';
+import { readerInputs } from './reader-inputs.ts';
 import { wireReportButtons } from './reports.ts';
 import { localizeTimes } from './time.ts';
 import { PublicationRenderer } from './view.ts';
@@ -54,7 +55,9 @@ export class Reader {
   private index: IndexDescriptor | null = null;
 
   constructor(private readonly ctx: ReaderContext) {
-    this.status = h('p', { className: 'reader-status', attrs: { role: 'status' } });
+    this.status =
+      ctx.app.querySelector<HTMLParagraphElement>('[data-reader-error]') ??
+      h('p', { className: 'reader-status', attrs: { role: 'status' } });
     this.output = h('div', { className: 'reader-output' });
     this.inputs = h('section', { className: 'reader-inputs' });
     this.details = h('div', { className: 'reader-details' });
@@ -62,8 +65,13 @@ export class Reader {
     const page = ctx.app.closest('.publication');
     this.heading = page?.querySelector<HTMLElement>('[data-reader-heading]') ?? null;
     const sidebar = page?.querySelector<HTMLElement>('[data-reader-sidebar]') ?? ctx.app;
-    ctx.app.append(this.output);
-    sidebar.append(this.status, this.feedback, this.details, this.inputs);
+    if (ctx.mode === 'reader') {
+      ctx.app.append(this.status, this.inputs, this.feedback, this.output);
+      sidebar.append(this.details);
+    } else {
+      ctx.app.append(this.output);
+      sidebar.append(this.status, this.feedback, this.details, this.inputs);
+    }
   }
 
   setStatus(text: string, kind: '' | 'problem' | 'ok' = ''): void {
@@ -72,96 +80,33 @@ export class Reader {
   }
 
   /** Local ZIP input and the online form. */
-  showInputs(expectedId: string | null, heading = 'Read another way', archiveInput = ''): void {
+  showInputs(expectedId: string | null, archiveInput = ''): void {
     this.inputs.replaceChildren();
     if (this.ctx.mode === 'publication') {
       if (this.status.classList.contains('problem') && expectedId) this.inputs.append(link('Open in reader', `/reader?sha=${expectedId}`));
       return;
     }
-    const file = h('input', { attrs: { type: 'file', accept: '.zip,application/zip', id: 'local-zip' } });
-    const expected = h('input', {
-      attrs: {
-        type: 'text',
-        id: 'local-sha',
-        placeholder: 'Expected publication ID (optional)',
-        maxlength: '71',
-        spellcheck: 'false',
-        autocomplete: 'off',
-      },
-    });
-    if (expectedId) {
-      expected.value = expectedId;
-      expected.readOnly = true;
-    }
-    file.addEventListener('change', () => {
-      const chosen = file.files?.[0];
-      if (chosen) void this.openLocal(chosen, expected.value.trim().replace(/^sha256:/, '') || null);
-    });
-    const localForm = h(
-      'form',
-      { className: 'local-form' },
-      h('h3', { text: 'Local ZIP' }),
-      h('p', {
-        className: 'small',
-        text: 'Verified entirely in your browser. No network requests are made unless you ask for online checks.',
-      }),
-      h('label', { text: 'Bundle ZIP', attrs: { for: 'local-zip' } }),
-      file,
-      h('label', { text: 'Expected ID', attrs: { for: 'local-sha' } }),
-      expected,
-    );
-    localForm.addEventListener('submit', (e) => e.preventDefault());
-    const shaInput = h('input', {
-      attrs: {
-        name: 'sha',
-        type: 'text',
-        id: 'online-sha',
-        required: '',
-        pattern: '[0-9a-f]{64}',
-        placeholder: '64 lowercase hex characters',
-        spellcheck: 'false',
-        autocomplete: 'off',
-      },
-    });
-    if (expectedId) shaInput.value = expectedId;
-    const archive = h('input', {
-      attrs: {
-        name: 'archive',
-        type: 'text',
-        id: 'online-archive',
-        placeholder: 'Domain, GitHub / Hugging Face repository, or descriptor URL',
-        spellcheck: 'false',
-      },
-    });
-    archive.value = archiveInput;
-    const onlineForm = h(
-      'form',
-      { className: 'online-form', attrs: { method: 'get', action: '/reader' } },
-      h('h3', { text: 'Online' }),
-      h('p', { className: 'small', text: 'Leave the archive empty to use sciscape’s source lookup.' }),
-      h('label', { text: 'Publication ID', attrs: { for: 'online-sha' } }),
-      shaInput,
-      h('label', { text: 'Archive domain, repository, or descriptor URL', attrs: { for: 'online-archive' } }),
-      archive,
-      h('button', { text: 'Open', attrs: { type: 'submit' } }),
-    );
-    onlineForm.addEventListener('submit', (event) => {
-      // Drop an empty archive field so the URL stays within the reader parameter rules.
-      if (!archive.value.trim()) archive.removeAttribute('name');
-      else archive.setAttribute('name', 'archive');
-      if (archive.value.trim() && resolveArchiveInput(archive.value) === null) {
-        event.preventDefault();
-        this.setStatus('Enter an archive domain, GitHub or Hugging Face repository, or HTTPS descriptor URL.', 'problem');
-      }
-    });
+    this.inputs.hidden = false;
     this.inputs.append(
-      h(
-        'details',
-        { attrs: heading === 'Open a publication' || archiveInput ? { open: '' } : {} },
-        h('summary', { text: heading }),
-        h('div', { className: 'input-grid' }, localForm, onlineForm),
+      readerInputs(
+        expectedId ?? '',
+        archiveInput,
+        (file, id) => void this.openLocal(file, id),
+        (message) => this.setStatus(message, 'problem'),
       ),
     );
+  }
+
+  private showPublication(view: VerifiedView): void {
+    const page = this.ctx.app.closest<HTMLElement>('.publication');
+    if (page) page.dataset.sciId = view.id;
+    const sidebar = page?.querySelector<HTMLElement>('.reader-sidebar');
+    if (sidebar) sidebar.hidden = false;
+    if (this.ctx.mode === 'reader') {
+      document.title = `${view.metadata.title} · sciscape`;
+      this.inputs.replaceChildren();
+      this.details.append(link('Open another publication', '/reader'));
+    }
   }
 
   async openLocal(file: Blob, expectedId: string | null): Promise<VerifiedView | null> {
@@ -169,30 +114,33 @@ export class Reader {
     this.output.replaceChildren();
     this.details.replaceChildren();
     this.feedback.replaceChildren();
-    this.resetHeading();
+
     if (expectedId !== null && !DIGEST_RE.test(expectedId)) {
       this.setStatus('The expected ID must be 64 lowercase hexadecimal characters.', 'problem');
       return null;
     }
+    this.inputs.hidden = true;
     this.setStatus('Verifying local ZIP…');
     let view: VerifiedView;
     try {
       view = await verifyLocalZip(file, expectedId ?? undefined);
     } catch (error) {
+      this.inputs.hidden = false;
       this.setStatus(`This ZIP did not pass verification: ${errorMessage(error)}`, 'problem');
       return null;
     }
     const renderer = new PublicationRenderer(view, {
       mode: this.ctx.mode,
       sidebar: this.details,
+      catalog: Boolean(this.ctx.app.dataset.sciId),
       ...(this.heading ? { heading: this.heading } : {}),
       onOnlineChecks: () => void this.onlineChecks(renderer),
     });
     this.renderer = renderer;
     this.output.append(renderer.root);
     await renderer.render();
-    this.setStatus(`Local ZIP verified: sha256:${view.id}`, 'ok');
-    this.inputs.querySelector('details')?.removeAttribute('open');
+    this.setStatus('');
+    this.showPublication(view);
     return view;
   }
 
@@ -201,19 +149,12 @@ export class Reader {
     return this.index;
   }
 
-  private resetHeading(): void {
-    this.heading?.replaceChildren(
-      h('h1', { text: 'Open a publication' }),
-      h('p', { className: 'abstract', text: 'Read a signed publication from an archive or a ZIP on your computer.' }),
-    );
-  }
-
   async openOnline(id: string, archives: readonly string[]): Promise<void> {
     this.renderer?.dispose();
     this.output.replaceChildren();
     this.details.replaceChildren();
     this.feedback.replaceChildren();
-    this.resetHeading();
+
     const explicit = archives.length > 0;
     let descriptors: readonly string[];
     this.setStatus(explicit ? 'Fetching from the supplied archive…' : 'Looking up sources…');
@@ -227,12 +168,12 @@ export class Reader {
         : await lookupSources(await this.getIndex(), id, this.ctx.fetch);
     } catch (error) {
       this.setStatus(`Source lookup failed: ${errorMessage(error)}`, 'problem');
-      this.showInputs(id, 'Read another way', archives[0] ?? '');
+      this.showInputs(id, archives[0] ?? '');
       return;
     }
     if (!descriptors.length) {
       this.setStatus('No known sources for this publication. Supply an archive descriptor or a local ZIP.', 'problem');
-      this.showInputs(id, 'Read another way', archives[0] ?? '');
+      this.showInputs(id, archives[0] ?? '');
       return;
     }
     this.setStatus(`Fetching and verifying files from ${descriptors.length === 1 ? 'the source' : `${descriptors.length} sources`}…`);
@@ -240,7 +181,7 @@ export class Reader {
     if (outcome.failures.length) this.feedback.append(this.failurePanel(id, outcome.failures, !explicit));
     if (outcome.kind === 'definitive') {
       this.setStatus(`Publication failed verification (${outcome.issue.outcome}): ${outcome.issue.message}`, 'problem');
-      this.showInputs(id, 'Read another way', archives[0] ?? '');
+      this.showInputs(id, archives[0] ?? '');
       return;
     }
     if (outcome.kind === 'failed') {
@@ -253,7 +194,7 @@ export class Reader {
             : 'No source provided a verifiable copy of this publication.',
         'problem',
       );
-      this.showInputs(id, 'Read another way', archives[0] ?? '');
+      this.showInputs(id, archives[0] ?? '');
       return;
     }
     let view: VerifiedView;
@@ -261,12 +202,13 @@ export class Reader {
       view = await remoteView(outcome.publication, outcome.files);
     } catch (error) {
       this.setStatus(`Publication metadata failed verification: ${errorMessage(error)}`, 'problem');
-      this.showInputs(id, 'Read another way', archives[0] ?? '');
+      this.showInputs(id, archives[0] ?? '');
       return;
     }
     const renderer = new PublicationRenderer(view, {
       mode: this.ctx.mode,
       sidebar: this.details,
+      catalog: Boolean(this.ctx.app.dataset.sciId),
       ...(this.heading ? { heading: this.heading } : {}),
     });
     this.renderer = renderer;
@@ -276,7 +218,7 @@ export class Reader {
     void this.onlineChecks(renderer);
     await rendering;
     this.setStatus('');
-    this.showInputs(id);
+    this.showPublication(view);
   }
 
   private failurePanel(id: string, failures: SourceFailure[], reportable: boolean): HTMLElement {
@@ -421,10 +363,10 @@ export function startReader(): void {
     return;
   }
   const { sha, archives } = readerParams(location.search);
-  if (sha) void reader.openOnline(sha, archives);
+  if (sha && !app.querySelector('[data-reader-error]')) void reader.openOnline(sha, archives);
   else {
-    reader.setStatus('Choose a local ZIP, or enter a publication ID and optional archive descriptor.');
-    reader.showInputs(null, 'Open a publication');
+    const params = new URLSearchParams(location.search);
+    reader.showInputs(params.get('sha'), params.get('archive') ?? '');
   }
 }
 
