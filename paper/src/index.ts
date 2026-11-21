@@ -211,6 +211,11 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
       const prefix = digest.slice(0, 12);
       doc.font('sansBold').fontSize(9).fillColor(ink).text('SCI', margin, 23, { baseline: 'alphabetic', lineBreak: false });
       if (page === 1) {
+        const labelX = margin + doc.widthOfString('SCI') + 4;
+        doc.font('sans').fontSize(9).fillColor('#444444').text('· AI-generated paper', labelX, 23, {
+          baseline: 'alphabetic',
+          lineBreak: false,
+        });
         const address = 'https://sciscape.io/p/' + prefix;
         doc
           .font('sans')
