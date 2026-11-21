@@ -7,6 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, readdirSync, rmSync, statSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import pdfjs from 'pdfjs-dist/package.json' with { type: 'json' };
 import { prepareLandscape } from './prepare-landscape.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,12 @@ for (const path of packages) {
 }
 
 copyFileSync(join(root, 'src/client/style.css'), join(out, 'style.css'));
+const pdfjsDist = join(root, 'node_modules/pdfjs-dist/legacy');
+const pdfjsAssets = join(out, `pdfjs-${pdfjs.version}`);
+mkdirSync(pdfjsAssets);
+copyFileSync(join(pdfjsDist, 'build/pdf.worker.min.mjs'), join(pdfjsAssets, 'worker.js'));
+copyFileSync(join(pdfjsDist, 'web/pdf_viewer.css'), join(pdfjsAssets, 'viewer.css'));
+cpSync(join(pdfjsDist, 'web/images'), join(pdfjsAssets, 'images'), { recursive: true });
 const katexDist = join(root, 'node_modules/katex/dist');
 cpSync(join(katexDist, 'fonts'), join(out, 'katex/fonts'), { recursive: true });
 copyFileSync(join(katexDist, 'katex.min.css'), join(out, 'katex/katex.min.css'));
@@ -72,6 +79,7 @@ const licenses = {
   'dompurify.LICENSE.txt': 'src/client/vendor/dompurify.LICENSE',
   'dompurify.LICENSE-MPL.txt': 'src/client/vendor/dompurify.LICENSE-MPL',
   'katex.LICENSE.txt': 'node_modules/katex/LICENSE',
+  'pdfjs-dist.LICENSE.txt': 'node_modules/pdfjs-dist/LICENSE',
   'sci-core.LICENSE.txt': 'src/vendor/sci/LICENSE',
 };
 for (const [name, source] of Object.entries(licenses)) copyFileSync(join(root, source), join(out, 'licenses', name));

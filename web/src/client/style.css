@@ -508,6 +508,8 @@ button.copy-link:hover{color:var(--link);background:#f2f5f6;text-decoration:none
 .paper-access a{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;font-weight:500}
 .paper-access a:hover{background:#f7f8f9}
 .paper-access svg{width:17px;height:17px;flex:none}
+.paper-pages{position:absolute;inset:0;overflow:auto;background:#ddd}
+.pdf-viewer:has(.paper-pages) .pdf-feedback{position:relative;z-index:1;background:white}
 body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .pdf-viewer iframe{border:0;width:100%;height:100%}
 .pdf-feedback{place-self:center;text-align:center;padding:1rem;max-width:36rem}
