@@ -29,6 +29,7 @@ import {
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
+import { pdfRoute } from './routes/pdf.ts';
 import { publicationRoute } from './routes/publication.ts';
 import { readerRoute } from './routes/reader.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
@@ -117,6 +118,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
 
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
+  }
+  if (path.startsWith('/pdf/')) {
+    return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);
   }
   if (path.startsWith('/p/')) {
     const segment = path.slice(3);

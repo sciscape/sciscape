@@ -24,6 +24,7 @@ export default defineConfig({
     },
   ],
   resolve: {
+    dedupe: ['markdown-it'],
     alias: { '@sci/core': sciBundle },
   },
   test: {

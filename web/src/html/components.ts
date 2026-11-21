@@ -98,6 +98,21 @@ export function statusLabel(s: AccountStatus): string {
   return 'currently verified; not at admission';
 }
 
+export function publisherNameFor(s: AccountStatus, publisherNames: unknown) {
+  const names = Array.isArray(publisherNames) ? publisherNames : [];
+  return names.find((n: unknown) => {
+    if (!n || typeof n !== 'object') return false;
+    const v = n as { account?: Account; name?: unknown };
+    return (
+      v.account?.type === s.account.type &&
+      v.account?.id === s.account.id &&
+      typeof v.name === 'string' &&
+      v.name.length > 0 &&
+      [...v.name].length <= 80
+    );
+  }) as { name: string } | undefined;
+}
+
 /** Account associations with their verification status (catalog data). */
 export function accountBadges(
   statuses: readonly AccountStatus[],
@@ -105,21 +120,10 @@ export function accountBadges(
   compact = false,
   x: string | null = null,
 ): SafeHtml {
-  const names = Array.isArray(publisherNames) ? publisherNames : [];
   if (!statuses.length) return html``;
   return html`<span class="accounts">${statuses.map((s) => {
     const name = compact && s.account.type === 'domain' ? s.account.id : `${s.account.type}:${s.account.id}`;
-    const named = names.find((n: unknown) => {
-      if (!n || typeof n !== 'object') return false;
-      const v = n as { account?: Account; name?: unknown };
-      return (
-        v.account?.type === s.account.type &&
-        v.account?.id === s.account.id &&
-        typeof v.name === 'string' &&
-        v.name.length > 0 &&
-        [...v.name].length <= 80
-      );
-    }) as { name: string } | undefined;
+    const named = publisherNameFor(s, publisherNames);
     const publisherName = named
       ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`
       : html``;

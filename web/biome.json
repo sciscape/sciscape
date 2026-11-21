@@ -4,6 +4,7 @@
   "files": {
     "includes": [
       "src/**/*.ts",
+      "src/client/paper-worker.js",
       "tests/**/*.ts",
       "scripts/**/*.mjs",
       "landscape.mjs",

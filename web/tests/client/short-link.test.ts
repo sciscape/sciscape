@@ -25,6 +25,22 @@ describe('publication address-bar shortening', () => {
     expect(history.length).toBe(length);
     expect(document.querySelector('button')?.dataset.copyUrl).toBe(`${location.origin}/p/aaaaaaaaaaaa`);
   });
+  it.each([
+    [true, '/pdf/aaaaaaaaaaaa'],
+    [false, `/pdf/${id}`],
+  ])('shortens only a unique PDF address (%s)', async (unique, path) => {
+    history.replaceState({ paper: true }, '', `/pdf/${id}?example=1#page=2`);
+    const length = history.length;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ path: unique ? '/p/aaaaaaaaaaaa' : null })),
+    );
+    await shortenPublicationUrl(id, 'pdf');
+    expect(location.pathname).toBe(path);
+    expect(location.search + location.hash).toBe('?example=1#page=2');
+    expect(history.state).toEqual({ paper: true });
+    expect(history.length).toBe(length);
+  });
   it.each([null, '/p/bbbbbbbbbbbb', 'https://elsewhere.test/p/aaaaaaaaaaaa'])('leaves the URL unchanged for %s', async (path) => {
     history.replaceState(null, '', `/p/${id}`);
     vi.stubGlobal(

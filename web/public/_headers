@@ -6,3 +6,7 @@
 /assets/*
   Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
   Cache-Control: public, max-age=3600
+
+/paper-worker.js
+  Content-Security-Policy: default-src 'none'; connect-src 'self' https:; script-src 'self'
+  Cache-Control: public, max-age=3600
