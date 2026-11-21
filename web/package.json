@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@sciscape/paper": "file:../paper",
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "pdfjs-dist": "5.7.284"
   }
 }

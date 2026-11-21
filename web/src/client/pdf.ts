@@ -1,6 +1,5 @@
 import { shortenPublicationUrl } from './copy-link.ts';
 
-// Keep the shareable catalog URL in the address bar while the native viewer displays a local blob.
 async function openPdf(): Promise<void> {
   const status = document.querySelector<HTMLElement>('[role=status]');
   const frame = document.querySelector('iframe');
@@ -17,15 +16,36 @@ async function openPdf(): Promise<void> {
     status.textContent = detail;
   };
   worker.onerror = () => fail('Could not prepare the PDF. Reload to try again.');
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = async ({ data }) => {
     if (data.error) return fail(data.error);
     if (data.status) {
       status.textContent = data.status;
       return;
     }
     worker.terminate();
-    const url = URL.createObjectURL(new Blob([data.bytes], { type: 'application/pdf' }));
-    if (navigator.pdfViewerEnabled === false) {
+    // PDF.js transfers the byte buffer to its worker. Keep a download available if display fails.
+    const pdf = new Blob([data.bytes], { type: 'application/pdf' });
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS && !navigator.userAgent.includes('CriOS/')) {
+      status.textContent = 'Opening the PDF…';
+      try {
+        const { showPaperPages } = await import('./paper-pages.ts');
+        await showPaperPages(data.bytes);
+        status.parentElement?.setAttribute('hidden', '');
+      } catch (error) {
+        console.error('PDF viewer failed', error);
+        status.textContent = 'Could not display this PDF.';
+        download.href = URL.createObjectURL(pdf);
+        download.download = `${paper.id}.pdf`;
+        download.hidden = false;
+      }
+      return;
+    }
+
+    const url = URL.createObjectURL(pdf);
+    if (isIOS) {
+      location.replace(url);
+    } else if (navigator.pdfViewerEnabled === false) {
       download.href = url;
       download.download = `${paper.id}.pdf`;
       download.hidden = false;
