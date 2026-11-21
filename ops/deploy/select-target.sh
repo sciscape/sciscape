@@ -13,7 +13,7 @@ fi
 target=none
 while IFS= read -r path; do
   case "${path}" in
-    web/*) [[ "${target}" == all ]] || target=worker ;;
+    web/*|paper/*) [[ "${target}" == all ]] || target=worker ;;
     docs/*|infra/*|*.md|LICENSE|.gitignore|.github/workflows/checks.yml|.github/workflows/infrastructure.yml) ;;
     *) target=all ;;
   esac

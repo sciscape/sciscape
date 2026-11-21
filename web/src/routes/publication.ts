@@ -384,6 +384,7 @@ ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of
 </section>
 </section>
 <aside class="record reader-sidebar" aria-label="Publication details">
+<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>
 <div data-reader-sidebar></div>
 <section class="publication-sources"><h2>Sources</h2>
 ${
@@ -417,7 +418,7 @@ export async function lookupPrefix(sb: Supabase, prefix: string) {
 }
 
 /** `/p/{prefix}`: never cached, never indexed, uniqueness rechecked per request. */
-async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps): Promise<Response> {
+export async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps, pathFor = publicationPath): Promise<Response> {
   const headers = noindexHeaders();
   const sb = new Supabase(config, deps);
   let lookup: Awaited<ReturnType<typeof lookupPrefix>>;
@@ -429,7 +430,7 @@ async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps)
   }
   const { matches, hasMore } = lookup;
   if (matches.length === 1 && !hasMore) {
-    return redirect(publicationPath((matches[0] as { id: string }).id) + url.search, 302, { ...headers, 'Cache-Control': 'no-store' });
+    return redirect(pathFor((matches[0] as { id: string }).id) + url.search, 302, { ...headers, 'Cache-Control': 'no-store' });
   }
   if (matches.length === 0) {
     return htmlResponse(
@@ -444,7 +445,7 @@ async function prefixRoute(url: URL, prefix: string, config: Config, deps: Deps)
   }
   const items = matches.map((m) => {
     const title = m.state === 'catalog' && typeof m.title === 'string' ? m.title : null;
-    return html`<li><a class="mono" href="${publicationPath(m.id)}">${m.id}</a>${title ? html`<div>${title}</div>` : html`<div class="small muted">Registered outside the catalog</div>`}</li>`;
+    return html`<li><a class="mono" href="${pathFor(m.id)}">${m.id}</a>${title ? html`<div>${title}</div>` : html`<div class="small muted">Registered outside the catalog</div>`}</li>`;
   });
   return htmlResponse(
     messagePage({

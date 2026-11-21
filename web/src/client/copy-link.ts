@@ -48,16 +48,18 @@ export function wireCopyLinks(root: ParentNode): void {
 }
 
 /** Use a fresh, global prefix lookup, including lookup-only publications. Never guess uniqueness. */
-export async function shortenPublicationUrl(id: string): Promise<void> {
+export async function shortenPublicationUrl(id: string, view: 'p' | 'pdf' = 'p'): Promise<void> {
   try {
     const response = await fetch(`/api/publications/${id}/short-link`, { cache: 'no-store' });
     if (!response.ok) return;
     const result = (await response.json()) as { path?: unknown };
-    const shortPath = `/p/${id.slice(0, 12)}`;
-    if (result.path !== shortPath || location.pathname !== `/p/${id}`) return;
+    const prefix = id.slice(0, 12);
+    if (result.path !== `/p/${prefix}` || location.pathname !== `/${view}/${id}`) return;
+    const shortPath = `/${view}/${prefix}`;
     const url = new URL(location.href);
     url.pathname = shortPath;
     history.replaceState(history.state, '', url);
+    if (view !== 'p') return;
     for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy-url]')) {
       button.dataset.copyUrl = `${location.origin}${shortPath}`;
       button.dataset.copyTitle = 'Copy short publication link';

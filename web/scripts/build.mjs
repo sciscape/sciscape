@@ -3,7 +3,7 @@
 //   node scripts/build.mjs                client assets + Worker bundle check (wrangler dry run)
 //   node scripts/build.mjs --client-only  client assets only (used by wrangler's build hook)
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -20,7 +20,7 @@ mkdirSync(join(out, 'licenses'), { recursive: true });
 
 await esbuild.build({
   absWorkingDir: root,
-  entryPoints: { home: 'src/client/home.ts', reader: 'src/client/reader.ts' },
+  entryPoints: { home: 'src/client/home.ts', reader: 'src/client/reader.ts', pdf: 'src/client/pdf.ts' },
   outdir: out,
   bundle: true,
   splitting: true,
@@ -34,6 +34,34 @@ await esbuild.build({
   alias: { '@sci/core': './src/vendor/sci/sci.bundle.js' },
   logLevel: 'warning',
 });
+
+// Keep the renderer and its fonts out of the publication page and normal reader.
+const paper = await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: ['src/client/paper-worker.js'],
+  outfile: join(root, 'public/paper-worker.js'),
+  bundle: true,
+  platform: 'browser',
+  format: 'esm',
+  target: 'es2022',
+  loader: { '.woff': 'binary' },
+  minify: true,
+  metafile: true,
+  legalComments: 'eof',
+  alias: { '@sci/core': './src/vendor/sci/sci.bundle.js' },
+});
+const packages = new Set();
+for (const input of Object.keys(paper.metafile.inputs)) {
+  const match = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input);
+  if (match) packages.add(match[1]);
+}
+for (const path of packages) {
+  for (const name of readdirSync(join(root, path))) {
+    if (/^(license|licence|notice|copying|ofl)([.-].*)?$/i.test(name)) {
+      copyFileSync(join(root, path, name), join(out, 'licenses', `${path.replaceAll('/', '_')}-${name}`));
+    }
+  }
+}
 
 copyFileSync(join(root, 'src/client/style.css'), join(out, 'style.css'));
 const katexDist = join(root, 'node_modules/katex/dist');

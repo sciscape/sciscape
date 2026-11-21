@@ -124,3 +124,5 @@ the expected publication ID. Complete-bundle verification is a manual action.
   `supabase/tests/database/lib.sh`, applies migrations and `rest_seed.sql`,
   starts PostgREST behind a small proxy that mimics `/rest/v1` and stubs
   `/functions/v1`, and smoke-tests `wrangler dev` with curl.
+
+The publication sidebar links to `/pdf/<id>`, which accepts the same unique prefixes as a paper page. The PDF is generated in a browser worker from verified reader files and shown in the native PDF viewer. The server supplies only catalog context. The layout lives in the local `paper/` package. After changing its sources, run `npm ci` from `web/` before rebuilding.

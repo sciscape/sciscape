@@ -50,6 +50,8 @@ describe('/p/{id} states', () => {
     expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
     const body = await res.text();
     expect(body).toContain('<h1>Decoding paper</h1>');
+    expect(body).toContain(`href="/pdf/${ID_A}"`);
+    expect(body.indexOf('<h2>Access paper')).toBeLessThan(body.indexOf('data-reader-sidebar'));
     expect(body).toContain('An abstract about neural decoding.');
     expect(body).toContain('spikes · decoding');
     expect(body).toContain(`<link rel="canonical" href="https://sciscape.test/p/${ID_A}">`);
@@ -269,5 +271,48 @@ describe('/p/{prefix}', () => {
     await h.call(`/p/${'a'.repeat(64)}`);
     expect(h.sb.rpcCalls('prefix_lookup')).toHaveLength(1);
     expect(h.sb.rpcCalls('publication_page_state')).toHaveLength(1);
+  });
+});
+
+describe('/pdf publication viewer', () => {
+  it('serves a catalog-only viewer with a scoped blob frame policy', async () => {
+    const h = new Harness();
+    withState(h, { [ID_A]: 'catalog' });
+    catalogFor(h, [catalogRow(ID_A, { title: '<test>', descriptors: ['https://archive.example/sci.json'] })]);
+    const res = await h.call(`/pdf/${ID_A}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('Content-Security-Policy')).toContain("frame-src blob:; worker-src 'self'");
+    const body = await res.text();
+    expect(body).toContain('&lt;test&gt;');
+    expect(body).toContain('/assets/pdf.js');
+    expect(body).toContain('https://archive.example/sci.json');
+    const head = await h.call(`/pdf/${ID_A}`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+  });
+  it.each([
+    ['unknown', 404],
+    ['lookup_only', 404],
+    ['blocked', 410],
+  ])('handles %s', async (state, code) => {
+    const h = new Harness();
+    withState(h, { [ID_A]: String(state) });
+    expect((await h.call(`/pdf/${ID_A}`)).status).toBe(code);
+    expect(h.sb.catalogCalls('publications')).toHaveLength(0);
+  });
+  it('rejects malformed IDs and reports a catalog outage', async () => {
+    const h = new Harness();
+    expect((await h.call('/pdf/short')).status).toBe(400);
+    h.sb.rpc.publication_page_state = () => ({ status: 502 });
+    expect((await h.call(`/pdf/${ID_A}`)).status).toBe(503);
+  });
+  it('resolves unique and ambiguous prefixes in the PDF route', async () => {
+    const h = new Harness();
+    const prefix = ID_A.slice(0, 12);
+    h.sb.rpc.prefix_lookup = () => ({ body: { matches: [{ id: ID_A }], has_more: false } });
+    expect((await h.call(`/pdf/${prefix}`)).headers.get('Location')).toBe(`/pdf/${ID_A}`);
+    h.sb.rpc.prefix_lookup = () => ({ body: { matches: [{ id: ID_A }, { id: prefix + 'c'.repeat(52) }], has_more: false } });
+    expect(await (await h.call(`/pdf/${prefix}`)).text()).toContain(`href="/pdf/${ID_A}"`);
   });
 });

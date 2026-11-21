@@ -1,2 +1,3 @@
 # Build output (npm run build)
 public/assets/
+public/paper-worker.js

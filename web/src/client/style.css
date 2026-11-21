@@ -505,6 +505,12 @@ button.copy-link:hover{color:var(--link);background:#f2f5f6;text-decoration:none
 .publication[data-sci-id] .citation::marker{color:var(--muted);font-size:12px}
 .publication[data-sci-id] .reader-sidebar section{border:0;margin-bottom:24px;padding-bottom:0}
 .publication[data-sci-id] .reader-sidebar h2{font-size:15px}
+.paper-access a{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;font-weight:500}
+.paper-access a:hover{background:#f7f8f9}
+.paper-access svg{width:17px;height:17px;flex:none}
+body.pdf-viewer{height:100vh;height:100dvh;display:grid}
+.pdf-viewer iframe{border:0;width:100%;height:100%}
+.pdf-feedback{place-self:center;text-align:center;padding:1rem;max-width:36rem}
 .publication-sources .sources{font-size:12px;overflow-wrap:anywhere}
 .publication-sources .admission-date{margin-top:14px;font-size:11px}
 .file-tree,.file-tree ul{list-style:none;margin:0;padding:0}
