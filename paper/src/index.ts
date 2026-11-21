@@ -100,7 +100,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
       Title: paper.metadata.title,
       Subject: paper.metadata.abstract,
       ...(paper.metadata.keywords?.length ? { Keywords: paper.metadata.keywords.join(', ') } : {}),
-      Creator: '@sci/paper 0.0.1',
+      Creator: 'SciScape paper renderer',
       CreationDate: new Date(0),
     },
   });
@@ -1011,7 +1011,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
         gap(6);
         break;
       default:
-        throw new Error('Unsupported Markdown block in paper prototype: ' + token.type);
+        throw new Error('Unsupported Markdown block: ' + token.type);
     }
   }
 

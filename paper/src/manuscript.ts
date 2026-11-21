@@ -149,7 +149,7 @@ export function readSpans(tokens: Token[]): Span[] {
 				break;
 			default:
 				throw new Error(
-					"Unsupported inline Markdown in paper prototype: " + t.type,
+					"Unsupported inline Markdown: " + t.type,
 				);
 		}
 	}
