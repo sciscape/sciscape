@@ -12,6 +12,7 @@ create table sciscape_private.account_claims (
   first_verified_at timestamptz not null default now(),
   checked_at timestamptz not null default now(),
   invalidated_at timestamptz,
+  provider_checked_at timestamptz,
   constraint account_claims_unique unique (key_x, account_type, account_id, claim_sha256),
   constraint account_claims_type check (account_type ~ '^[a-z][a-z0-9-]{0,31}$'),
   constraint account_claims_id check (length(account_id) between 1 and 255),
@@ -114,6 +115,20 @@ begin
 end
 $$;
 
+-- The current verifier also checks the canonical owner of provider claim repositories.
+create function sciscape_private.record_provider_claim(
+  p_claim bytea, p_signature bytea, p_checked_at timestamptz, p_proven_at timestamptz default null
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  result jsonb := sciscape_private.record_account_claim(p_claim, p_signature, p_checked_at, p_proven_at);
+begin
+  if (result ->> 'ok')::boolean then
+    update sciscape_private.account_claims set provider_checked_at = greatest(provider_checked_at, p_checked_at)
+     where id = (result ->> 'claim_id')::bigint and account_type in ('github', 'huggingface');
+  end if;
+  return result;
+end $$;
+
 -- Contract: a recheck could not retrieve or verify the claim; end its current status.
 create function sciscape_private.record_account_check_failure(
   p_key_x text,
@@ -152,7 +167,8 @@ as $$
            'claim_id', c.id,
            'account', jsonb_build_object('type', c.account_type, 'id', c.account_id),
            'expires_at', c.expires_at,
-           'checked_at', c.checked_at) order by c.id), '[]'::jsonb)
+           'checked_at', case when c.account_type in ('github', 'huggingface')
+                              then coalesce(c.provider_checked_at, 'epoch'::timestamptz) else c.checked_at end) order by c.id), '[]'::jsonb)
     from sciscape_private.current_account_claims c
    where c.key_x = p_key_x
 $$;

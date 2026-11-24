@@ -1,4 +1,4 @@
-/** Signed Sciscape votes. Domain claims are admission evidence, never vote fields. */
+/** Signed Sciscape votes. Account claims are admission evidence, never vote fields. */
 import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
@@ -9,6 +9,7 @@ import { CLAIM_RECHECK_AFTER_MS, DEFAULT_SUBMIT_INTERVAL_MS } from "../_shared/p
 import { checkClaim, claimGone } from "../_shared/retrieval.ts";
 import {
   type Account,
+  checkAccountMethod,
   checkText,
   isObject,
   JsonNumber,
@@ -118,11 +119,14 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     }
     const result = await checkClaim(account, x, deps, signal);
     if (result.kind === "verified") {
-      const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>("record_account_claim", [
-        sqlArg.bytea(result.claim),
-        sqlArg.bytea(result.signature),
-        sqlArg.timestamptz(deps.now()),
-      ]);
+      const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>(
+        account.type === "domain" ? "record_account_claim" : "record_provider_claim",
+        [
+          sqlArg.bytea(result.claim),
+          sqlArg.bytea(result.signature),
+          sqlArg.timestamptz(deps.now()),
+        ],
+      );
       if (isRefusal(r)) throw refusalError(r);
       ids.add(String(r.claim_id));
     } else if (claimGone(result)) {
@@ -153,9 +157,14 @@ export async function handleVote(req: Request, deps: Deps): Promise<Response> {
   if (parts.has("account.json")) {
     try {
       hint = parseAccount(parseJsonBytes(parts.get("account.json")!));
-      if (!isQualifyingAccount(hint)) throw new Error("Expected a registrable domain account");
+      checkAccountMethod(hint);
+      if (!isQualifyingAccount(hint)) throw new Error("Ineligible account");
     } catch {
-      throw new ApiError(400, "malformed_request", "account.json must name a qualifying registrable domain");
+      throw new ApiError(
+        400,
+        "malformed_request",
+        "account.json must name a registrable domain, GitHub account, or Hugging Face account",
+      );
     }
   }
   await checkBlocks(deps, { id: vote.publicationId, keyX: vote.keyX, ...(hint ? { account: hint } : {}) });

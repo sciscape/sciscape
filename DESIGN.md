@@ -66,6 +66,8 @@ An association must pass [SCI protocol §6.6](https://github.com/azaho/sci/blob/
 
 - **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. During claim retrieval, follow a redirect only when it stays on HTTPS at the default port, targets `account.id` or `www.` followed by `account.id`, keeps the same path, and adds no query or credentials; reject any other redirect. This admits apex-to-`www` hosting without letting another subdomain, a shared host, or another path vouch for the domain.
 
+- **GitHub or Hugging Face:** verify the SCI hosted key claim for the user or organization and confirm the canonical repository name with the provider. GitHub logins use lowercase, and Hugging Face names use the Hub's spelling. Previously stored provider claims need this ownership check before they can qualify.
+
 ### `GET /api/docs`
 
 Publish these routes, parameters, examples, and response contracts. Link to the protocol and CLI instructions.
@@ -349,7 +351,7 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Relevance | Weighted text rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
-| Top rated | Net eligible domain votes |
+| Top rated | Net eligible account votes |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
 cursor bound to the filters and sort. The unfiltered all-time newest feed omits the initial query time
@@ -561,8 +563,8 @@ Category links are separated by small middle dots and show human-readable labels
 ## Signed publication votes
 
 [Signed votes](docs/voting.md) specifies the `sciscape-vote/0.1` extension:
-key-signed opinions, revision ordering, domain admission evidence, current
-opinions, and per-domain scoring. `POST /api/submit/vote` accepts exact signed
-bytes; `/api/catalog/votes` and `/api/catalog/domain_votes` expose moderated
-read views. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
+key-signed opinions, revision ordering, verified account evidence, current
+opinions, and per-account scoring. `POST /api/submit/vote` accepts exact signed
+bytes; `/api/catalog/votes` and `/api/catalog/account_votes` expose moderated
+read views. The legacy `domain_votes` view exposes the domain subset. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
 orders by net score, admission time, and ID. Credits are a separate future change.

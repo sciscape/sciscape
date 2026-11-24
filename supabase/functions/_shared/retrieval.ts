@@ -197,6 +197,34 @@ export function claimGone(r: ClaimCheck): boolean {
   return r.kind === "missing" || (r.kind === "invalid" && r.detail !== "claim.expired");
 }
 
+/** Confirm that a provider still assigns this claim repository to the asserted account.
+ * File endpoints may resolve aliases after a repository transfer or a change of case.
+ * Query metadata only after verifying the signed bytes, to conserve provider quota.
+ */
+async function checkProviderRepository(
+  account: Account,
+  claimUrl: string,
+  fetch: FetchLike,
+  signal?: AbortSignal,
+): Promise<"owned" | "missing" | "unavailable"> {
+  const github = account.type === "github";
+  const repo = github ? new URL(claimUrl).pathname.split("/")[2] : "README";
+  const expected = `${account.id}/${repo}`;
+  const url = github ? `https://api.github.com/repos/${expected}` : `https://huggingface.co/api/spaces/${expected}`;
+  const result = await getBytes(fetch, url, 256 * 1024, "manual", signal);
+  if ("error" in result) return "unavailable";
+  if (result.status === 404 || result.status === 410 || (result.status >= 300 && result.status < 400)) return "missing";
+  if (result.status !== 200) return "unavailable";
+  try {
+    const metadata = JSON.parse(new TextDecoder().decode(result.body));
+    const name = github ? metadata.full_name : metadata.id;
+    if (typeof name !== "string") return "unavailable";
+    return (github ? name.toLowerCase() : name) === expected ? "owned" : "missing";
+  } catch {
+    return "unavailable";
+  }
+}
+
 /**
  * Retrieve and verify a key claim from the account's hosting location.
  * Domain claims follow only apex <-> www redirects (DESIGN "Qualifying
@@ -246,6 +274,14 @@ export async function checkClaim(
         knownRevocation: false, // the database refuses claims of revoked keys
         retrievedFromAccountLocation: true,
       });
+      if (account.type !== "domain") {
+        const ownership = await checkProviderRepository(account, loc.json, deps.fetch, signal);
+        if (ownership !== "owned") {
+          if (ownership === "unavailable") unavailable = true;
+          lastDetail = `claim.repository_${ownership}`;
+          continue;
+        }
+      }
       return { kind: "verified", claim: json.body, signature: sig.body };
     } catch (error) {
       const issue = toIssue(error);

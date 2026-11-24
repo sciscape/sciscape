@@ -105,3 +105,25 @@ begin
   perform t.eq(t.vote(p.id, 'retry-voter', 1, 1, array[c2]) #>> '{error,code}', 'vote_conflict', 'old retry cannot revive withdrawn opinion');
   perform t.assert(t.denied('anon', format('select sciscape_private.vote_account_hints(%L,%L)', p.id, t.key_x('retry-voter'))), 'recheck hints private');
 end $$;
+
+-- Provider namespaces remain distinct even when accounts share a handle and signing key.
+do $$
+declare
+  p t.pub := t.admit('provider-votes', 'provider-author');
+  gh bigint := t.add_claim('provider-voter', 'github', 'lab');
+  hf bigint := t.add_claim('provider-voter', 'huggingface', 'lab');
+  other bigint := t.add_claim('other-provider-voter', 'github', 'lab');
+begin
+  perform t.vote(p.id, 'provider-voter', 1, 1, array[gh, hf, gh]);
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = p.id), 2::bigint, 'one point per provider account');
+  perform t.eq((select eligible_domains from sciscape_catalog_v1.votes where publication_id = p.id), '[]'::jsonb, 'legacy domains exclude providers');
+  perform t.eq((select count(*) from sciscape_catalog_v1.domain_votes where publication_id = p.id), 0::bigint, 'no provider rows in domain_votes');
+  perform t.eq(sciscape_private.vote_account_hints(p.id, t.key_x('provider-voter')),
+    '[{"type":"github","id":"lab"},{"type":"huggingface","id":"lab"}]'::jsonb, 'typed rediscovery hints');
+  perform t.vote(p.id, 'other-provider-voter', -1, 1, array[other]);
+  perform t.eq((select value from sciscape_catalog_v1.account_votes where publication_id = p.id and account_type = 'github'), 0, 'opposing GitHub keys cancel');
+  perform t.add_claim('provider-author', 'huggingface', 'lab');
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = p.id), 0::bigint, 'exclude only the author account');
+  perform t.eq((select count(*) from sciscape_catalog_v1.account_votes where publication_id = p.id), 1::bigint, 'same handle on GitHub remains eligible');
+  perform t.assert(t.denied('anon', 'delete from sciscape_catalog_v1.account_votes'), 'public account votes read-only');
+end $$;

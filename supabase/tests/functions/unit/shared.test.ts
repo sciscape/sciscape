@@ -59,12 +59,14 @@ Deno.test("PSL: vendored data file and module agree", () => {
   assertEquals(registrableDomain("b.ck", rules), null);
 });
 
-Deno.test("qualifying associations: domain accounts at their registrable domain", () => {
+Deno.test("qualifying associations: registrable domains and supported provider accounts", () => {
   assert(isQualifyingAccount({ type: "domain", id: "example.org" }));
   assert(isQualifyingAccount({ type: "domain", id: "lab.example" }));
   assert(!isQualifyingAccount({ type: "domain", id: "sub.example.org" }));
   assert(!isQualifyingAccount({ type: "domain", id: "co.uk" }));
-  assert(!isQualifyingAccount({ type: "github", id: "example" }));
+  assert(isQualifyingAccount({ type: "github", id: "example" }));
+  assert(isQualifyingAccount({ type: "huggingface", id: "Example" }));
+  assert(!isQualifyingAccount({ type: "other", id: "example" }));
 });
 
 Deno.test("multipart: exact bytes, duplicates, unknown, missing, size", () => {

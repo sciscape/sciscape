@@ -161,5 +161,5 @@ export function voteScore(id: string, up: unknown, down: unknown): SafeHtml {
   const score = u - d;
   const formatted = score.toLocaleString('en-US', { signDisplay: 'exceptZero' });
   const tone = score > 0 ? 'positive' : score < 0 ? 'negative' : 'neutral';
-  return html`<a class="citation-count vote-score ${tone}" href="/p/${id}#votes" aria-label="Net score ${formatted}: ${u} domain upvotes, ${d} domain downvotes. View votes" title="${u} domain upvotes, ${d} domain downvotes"><span aria-hidden="true">${VOTE_ICON}<span class="vote-value">${formatted}</span></span></a>`;
+  return html`<a class="citation-count vote-score ${tone}" href="/p/${id}#votes" aria-label="Net score ${formatted}: ${u} account upvotes, ${d} account downvotes. View votes" title="${u} account upvotes, ${d} account downvotes"><span aria-hidden="true">${VOTE_ICON}<span class="vote-value">${formatted}</span></span></a>`;
 }

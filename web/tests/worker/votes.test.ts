@@ -13,7 +13,7 @@ it('top-rated ordering supports negative scores and preserves citation counts', 
   expect(response.status).toBe(200);
   const body = await response.text();
   expect(body).toContain('Top rated');
-  expect(body).toContain('2 domain upvotes, 5 domain downvotes');
+  expect(body).toContain('2 account upvotes, 5 account downvotes');
   expect(body).toContain('7 citations');
 });
 
@@ -30,8 +30,8 @@ it('vote pages escape reasons, show signed records and paginate by key', async (
       reason: '<script>alert(1)</script>',
       review: `sci:sha256:${ID_B}`,
       revoked: false,
-      eligible_domains: ['reviewer.example'],
-      publisher_names: [{ account: { type: 'domain', id: 'reviewer.example' }, name: 'Reviewer <Name>' }],
+      eligible_accounts: [{ type: 'huggingface', id: 'Reviewer' }],
+      publisher_names: [{ account: { type: 'huggingface', id: 'Reviewer' }, name: 'Reviewer <Name>' }],
     })),
   });
   const response = await h.call(`/p/${ID_A}`);
@@ -41,7 +41,8 @@ it('vote pages escape reasons, show signed records and paginate by key', async (
   expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(body).toContain('Reviewer &lt;Name&gt;');
   expect(body).toContain('class="citation vote-row"');
-  expect(body).not.toContain('Eligible domains:');
+  expect(body).toContain('huggingface:Reviewer');
+  expect(body).not.toContain('not counted');
   expect(body).toContain(`href="/p/${ID_B}" rel="nofollow"`);
   expect(body).not.toContain('<script>alert(1)</script>');
   expect(body).toContain(`?votes_after=${KEY_X}#votes`);
@@ -66,6 +67,7 @@ it('new votes invalidate cached totals and vote API routes use the existing gate
   expect((await h.call('/api/submit/vote', { method: 'GET' })).status).toBe(405);
   expect((await h.call('/api/catalog/votes')).status).toBe(200);
   expect((await h.call('/api/catalog/domain_votes')).status).toBe(200);
+  expect((await h.call('/api/catalog/account_votes')).status).toBe(200);
 });
 
 it('attaching domain evidence invalidates cached pages without a new vote event', async () => {

@@ -236,7 +236,7 @@ export async function renderCatalogPage(
     ]),
     sb.catalog('votes', [
       ['publication_id', `eq.${id}`],
-      ['select', 'id,key_x,value,revision,reason,review,revoked,eligible_domains,publisher_names'],
+      ['select', 'id,key_x,value,revision,reason,review,revoked,eligible_accounts,publisher_names'],
       ['order', 'key_x.asc'],
       ['limit', '21'],
       ...(votesAfter ? [['key_x', `gt.${votesAfter}`] as [string, string]] : []),
@@ -468,13 +468,13 @@ ${
   visible.length
     ? html`<ol class="citation-list vote-list">${visible.map((v) => {
         const x = typeof v.key_x === 'string' ? v.key_x : '';
-        const domains = asStrings(v.eligible_domains);
+        const accounts = asAccounts(v.eligible_accounts);
+        const labels = accounts.map((a) => (a.type === 'domain' ? a.id : `${a.type}:${a.id}`));
         const names = Array.isArray(v.publisher_names) ? v.publisher_names : [];
         const named = names.find(
           (n) =>
             n &&
-            n.account?.type === 'domain' &&
-            domains.includes(n.account.id) &&
+            accounts.some((a) => a.type === n.account?.type && a.id === n.account?.id) &&
             typeof n.name === 'string' &&
             n.name.length > 0 &&
             [...n.name].length <= 80,
@@ -487,8 +487,8 @@ ${
         const excerpt = truncate(reason, 160);
         const label = v.value === 1 ? 'Upvote' : v.value === -1 ? 'Downvote' : 'Withdrawn';
         const tone = v.value === 1 ? 'positive' : v.value === -1 ? 'negative' : 'neutral';
-        const status = v.revoked === true ? 'revoked' : v.value !== 0 && !domains.length ? 'not counted' : '';
-        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${domains.length ? html` <span class="vote-domains">(<bdi>${domains.join(', ')}</bdi>)</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
+        const status = v.revoked === true ? 'revoked' : v.value !== 0 && !accounts.length ? 'not counted' : '';
+        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${accounts.length ? html` <span class="vote-domains">(<bdi>${labels.join(', ')}</bdi>)</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
       })}</ol>`
     : html`<p class="small">No votes to show.</p>`
 }

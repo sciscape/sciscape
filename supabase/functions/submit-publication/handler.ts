@@ -215,7 +215,7 @@ async function verifyAccounts(
     }
     if (r.kind === "verified") {
       const rec = await deps.db.call<{ ok: boolean; claim_id: number | string; account: Account }>(
-        "record_account_claim",
+        account.type === "domain" ? "record_account_claim" : "record_provider_claim",
         [
           sqlArg.bytea(r.claim),
           sqlArg.bytea(r.signature),

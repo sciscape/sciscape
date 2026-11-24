@@ -248,7 +248,7 @@ Deno.test(
       const [pub] = await h.tdb
         .admin`select accepted_at, policy_version, sci_json is not null as has_sci from sciscape_private.publications`;
       assert(pub.has_sci);
-      assertEquals(pub.policy_version, "2026-11-07");
+      assertEquals(pub.policy_version, "2026-11-24");
       const [{ n: jobs }] = await h.tdb
         .admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
       assertEquals(jobs, 1);
@@ -781,4 +781,53 @@ for (
       const r = await submit(h, request);
       assertEquals(r.body.reason, "no_qualifying_association", JSON.stringify(r.body));
     }));
+}
+
+for (
+  const provider of [
+    {
+      type: "github",
+      id: "octolab",
+      files: "https://raw.githubusercontent.com/octolab/.github/main/sci/keys/",
+      api: "https://api.github.com/repos/octolab/.github",
+      owned: { full_name: "OctoLab/.github" },
+      alias: { full_name: "another/.github" },
+    },
+    {
+      type: "huggingface",
+      id: "OctoLab",
+      files: "https://huggingface.co/spaces/OctoLab/README/resolve/main/sci/keys/",
+      api: "https://huggingface.co/api/spaces/OctoLab/README",
+      owned: { id: "OctoLab/README" },
+      alias: { id: "octolab/README" },
+    },
+  ]
+) {
+  Deno.test(
+    `${provider.type} claim admits an existing location only after key and repository verification`,
+    opts,
+    () =>
+      withHarness(async (h) => {
+        const bundle = await buildBundle();
+        const account = { type: provider.type, id: provider.id };
+        const request = { id: bundle.id, descriptors: [publishArchive(h.hosts, "archive.test", bundle)], account };
+        const claim = signClaim(CORPUS_SEED, account, daysFromNow(30));
+        const url = `${provider.files}${claim.x}.json`;
+        const wrong = signClaim(seedFrom("other"), account, daysFromNow(30));
+        h.hosts.set(url, wrong.claim);
+        h.hosts.set(url + ".sig", wrong.signature);
+        h.hosts.set(provider.api, JSON.stringify(provider.owned));
+        assertEquals((await submit(h, request)).body.status, "locations_recorded");
+        h.hosts.set(url, claim.claim);
+        h.hosts.set(url + ".sig", claim.signature);
+        h.hosts.set(provider.api, JSON.stringify(provider.alias));
+        // Pre-upgrade checks verified signed files only. They must not bypass canonical ownership.
+        await h.deps.db.call("record_account_claim", [sqlArg.bytea(claim.claim), sqlArg.bytea(claim.signature)]);
+        assertEquals((await submit(h, request)).body.status, "locations_recorded");
+        h.hosts.set(provider.api, JSON.stringify(provider.owned));
+        const admitted = await submit(h, request);
+        assertEquals(admitted.status, 201, JSON.stringify(admitted.body));
+        assertEquals(admitted.body.status, "accepted");
+      }),
+  );
 }

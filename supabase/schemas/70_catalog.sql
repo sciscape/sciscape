@@ -436,3 +436,5 @@ create trigger read_only instead of insert or update or delete on sciscape_catal
   for each row execute function sciscape_private.catalog_read_only();
 create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.domain_votes
   for each row execute function sciscape_private.catalog_read_only();
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.account_votes
+  for each row execute function sciscape_private.catalog_read_only();
