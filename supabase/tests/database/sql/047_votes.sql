@@ -114,6 +114,10 @@ declare
   hf bigint := t.add_claim('provider-voter', 'huggingface', 'lab');
   other bigint := t.add_claim('other-provider-voter', 'github', 'lab');
 begin
+  update sciscape_private.account_claims set provider_checked_at = null where id = gh;
+  perform t.eq(t.vote(p.id, 'provider-voter', 1, 1, array[gh]) #>> '{error,code}', 'no_qualifying_association', 'file-only provider claim cannot vote');
+  perform t.eq(t.submit(t.make_pub('legacy-provider', 'provider-voter'), p_claims => array[gh]) ->> 'status', 'locations_recorded', 'file-only provider claim cannot admit');
+  update sciscape_private.account_claims set provider_checked_at = now() where id = gh;
   perform t.vote(p.id, 'provider-voter', 1, 1, array[gh, hf, gh]);
   perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = p.id), 2::bigint, 'one point per provider account');
   perform t.eq((select eligible_domains from sciscape_catalog_v1.votes where publication_id = p.id), '[]'::jsonb, 'legacy domains exclude providers');

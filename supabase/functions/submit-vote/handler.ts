@@ -80,9 +80,10 @@ export function voteRecheckBucket(x: string, account: Account): string {
   return `vote-recheck:${x}:${sha256Hex(new TextEncoder().encode(accountKey(account)))}`;
 }
 
-async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account): Promise<string[]> {
+async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account) {
   const reusable = await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)]) ?? [];
   const ids = new Set<string>();
+  let providerUnavailable = false;
   const accounts = new Map<string, Account>();
   const fresh = new Set<string>();
   for (const c of reusable) {
@@ -129,6 +130,8 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
       );
       if (isRefusal(r)) throw refusalError(r);
       ids.add(String(r.claim_id));
+    } else if (result.kind === "unavailable" && account.type !== "domain") {
+      providerUnavailable = true;
     } else if (claimGone(result)) {
       await deps.db.call("record_account_check_failure", [
         sqlArg.text(x),
@@ -142,7 +145,7 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     }
     fresh.add(k);
   }
-  return [...ids];
+  return { ids: [...ids], providerUnavailable };
 }
 
 export async function handleVote(req: Request, deps: Deps): Promise<Response> {
@@ -169,17 +172,24 @@ export async function handleVote(req: Request, deps: Deps): Promise<Response> {
   }
   await checkBlocks(deps, { id: vote.publicationId, keyX: vote.keyX, ...(hint ? { account: hint } : {}) });
   // Withdrawals need no renewed affiliation; they cannot introduce a new voter.
-  const claims = vote.value === 0 ? [] : await qualifyingClaims(deps, vote.keyX, vote.publicationId, hint);
+  const claims = vote.value === 0
+    ? { ids: [], providerUnavailable: false }
+    : await qualifyingClaims(deps, vote.keyX, vote.publicationId, hint);
   const r = await deps.db.call<{ ok: boolean; http_status: number; id: string; revision: number; created: boolean }>(
     "record_vote",
     [
       sqlArg.bytea(bytes),
       sqlArg.bytea(signature),
-      sqlArg.bigintArray(claims),
+      sqlArg.bigintArray(claims.ids),
       sqlArg.inet(ip),
     ],
   );
-  if (isRefusal(r)) throw refusalError(r);
+  if (isRefusal(r)) {
+    if (r.error.code === "no_qualifying_association" && claims.providerUnavailable) {
+      throw new ApiError(503, "source_unavailable", "Account provider unavailable. Retry the same signed vote.", true);
+    }
+    throw refusalError(r);
+  }
   return jsonResponse(r.http_status, { id: r.id, revision: r.revision, created: r.created });
 }
 

@@ -215,14 +215,14 @@ Deno.test(
           [
             "github",
             "https://raw.githubusercontent.com/reviewlab/reviewlab/main",
-            "https://api.github.com/repos/reviewlab/reviewlab",
-            { full_name: "ReviewLab/ReviewLab" },
+            "https://github.com/reviewlab/reviewlab",
+            { status: 200 },
           ],
           [
             "huggingface",
             "https://huggingface.co/spaces/reviewlab/README/resolve/main",
             "https://huggingface.co/api/spaces/reviewlab/README",
-            { id: "reviewlab/README" },
+            JSON.stringify({ id: "reviewlab/README" }),
           ],
         ] as const
       ) {
@@ -230,7 +230,13 @@ Deno.test(
         const claim = signClaim(seed, account, daysFromNow(30));
         h.hosts.set(`${url}/sci/keys/${key.x}.json`, claim.claim);
         h.hosts.set(`${url}/sci/keys/${key.x}.json.sig`, claim.signature);
-        h.hosts.set(api, JSON.stringify(metadata));
+        if (type === "github") {
+          h.hosts.set(api, { status: 503 });
+          const unavailable = await send(-1, 5, account);
+          assertEquals(unavailable.status, 503);
+          assertEquals((await unavailable.json()).error.retryable, true);
+        }
+        h.hosts.set(api, metadata);
         const res = await send(-1, 5, account);
         assertEquals(res.status, type === "github" ? 201 : 200, await res.text());
       }

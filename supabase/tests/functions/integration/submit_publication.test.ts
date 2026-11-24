@@ -789,17 +789,17 @@ for (
       type: "github",
       id: "octolab",
       files: "https://raw.githubusercontent.com/octolab/.github/main/sci/keys/",
-      api: "https://api.github.com/repos/octolab/.github",
-      owned: { full_name: "OctoLab/.github" },
-      alias: { full_name: "another/.github" },
+      repo: "https://github.com/octolab/.github",
+      owned: { status: 200 },
+      alias: { status: 301, headers: { location: "https://github.com/another/.github" } },
     },
     {
       type: "huggingface",
       id: "OctoLab",
       files: "https://huggingface.co/spaces/OctoLab/README/resolve/main/sci/keys/",
-      api: "https://huggingface.co/api/spaces/OctoLab/README",
-      owned: { id: "OctoLab/README" },
-      alias: { id: "octolab/README" },
+      repo: "https://huggingface.co/api/spaces/OctoLab/README",
+      owned: JSON.stringify({ id: "OctoLab/README" }),
+      alias: JSON.stringify({ id: "octolab/README" }),
     },
   ]
 ) {
@@ -816,15 +816,33 @@ for (
         const wrong = signClaim(seedFrom("other"), account, daysFromNow(30));
         h.hosts.set(url, wrong.claim);
         h.hosts.set(url + ".sig", wrong.signature);
-        h.hosts.set(provider.api, JSON.stringify(provider.owned));
+        h.hosts.set(provider.repo, provider.owned);
         assertEquals((await submit(h, request)).body.status, "locations_recorded");
         h.hosts.set(url, claim.claim);
         h.hosts.set(url + ".sig", claim.signature);
-        h.hosts.set(provider.api, JSON.stringify(provider.alias));
         // Pre-upgrade checks verified signed files only. They must not bypass canonical ownership.
         await h.deps.db.call("record_account_claim", [sqlArg.bytea(claim.claim), sqlArg.bytea(claim.signature)]);
+        for (const status of [403, 503]) {
+          h.hosts.set(provider.repo, { status });
+          const deferred = await submit(h, request);
+          assertEquals(deferred.body.status, "locations_recorded");
+          assertMatch(deferred.body.message, /retry/i);
+          const [row] = await h.tdb
+            .admin`select invalidated_at from sciscape_private.account_claims where key_x = ${claim.x}`;
+          assertEquals(row.invalidated_at, null, "provider outages preserve retained evidence");
+        }
+        h.hosts.set(provider.repo, provider.alias);
         assertEquals((await submit(h, request)).body.status, "locations_recorded");
-        h.hosts.set(provider.api, JSON.stringify(provider.owned));
+        h.hosts.set(provider.repo, provider.owned);
+        if (provider.type === "github") {
+          h.hosts.set("https://raw.githubusercontent.com/other/.github/main/claim", claim.claim);
+          h.hosts.set(url, {
+            status: 302,
+            headers: { location: "https://raw.githubusercontent.com/other/.github/main/claim" },
+          });
+          assertEquals((await submit(h, request)).body.status, "locations_recorded");
+          h.hosts.set(url, claim.claim);
+        }
         const admitted = await submit(h, request);
         assertEquals(admitted.status, 201, JSON.stringify(admitted.body));
         assertEquals(admitted.body.status, "accepted");

@@ -44,7 +44,7 @@ key's review. Sciscape stores no review bundle, only the reference.
 opinion. Sciscape checks the hosted signed claim and reuses recent verified
 claims for the key. Registrable domains under the ICANN PSL policy, GitHub accounts, and Hugging
 Face accounts qualify. Provider claims require a canonical repository ownership
-check. Supply, for example, `{"type":"github","id":"octolab"}` or
+check. GitHub claims use raw files and a direct HEAD request to the public repository page, outside the GitHub REST API quota. Hugging Face claims use Hub metadata to confirm the exact owner and Space name. Supply, for example, `{"type":"github","id":"octolab"}` or
 `{"type":"huggingface","id":"OctoLab"}`.
 Up to 16 retained, stale, or hinted associations are fetched per request, with a 120-second
 network-verification budget. Unknown accounts cannot be discovered automatically;

@@ -96,7 +96,8 @@ begin
   end if;
   if v_value <> 0 then
     select array_agg(c.id) into v_claims from sciscape_private.account_claims c
-      where c.id = any(p_claim_ids) and c.key_x = v_x and c.account_type in ('domain', 'github', 'huggingface')
+      where c.id = any(p_claim_ids) and c.key_x = v_x
+        and (c.account_type = 'domain' or (c.account_type in ('github', 'huggingface') and c.provider_checked_at is not null))
         and c.expires_at > clock_timestamp() and c.invalidated_at is null;
     if v_claims is null and v_current.id is distinct from v_id then
       return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying account claim is required', false);

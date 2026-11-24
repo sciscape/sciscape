@@ -144,6 +144,7 @@ async function getBytes(
   maxBytes: number,
   redirect: RequestRedirect | { readonly sameSite: string },
   signal?: AbortSignal,
+  method: "GET" | "HEAD" = "GET",
 ): Promise<Got> {
   const sameSite = typeof redirect === "object" ? redirect.sameSite.toLowerCase() : null;
   let res: Response;
@@ -151,6 +152,7 @@ async function getBytes(
   for (let hop = 0;; hop++) {
     try {
       res = await fetch(current.toString(), {
+        method,
         redirect: sameSite === null ? (redirect as RequestRedirect) : "manual",
         ...(signal ? { signal } : {}),
       });
@@ -199,7 +201,7 @@ export function claimGone(r: ClaimCheck): boolean {
 
 /** Confirm that a provider still assigns this claim repository to the asserted account.
  * File endpoints may resolve aliases after a repository transfer or a change of case.
- * Query metadata only after verifying the signed bytes, to conserve provider quota.
+ * Check the repository only after verifying the signed bytes.
  */
 async function checkProviderRepository(
   account: Account,
@@ -210,16 +212,20 @@ async function checkProviderRepository(
   const github = account.type === "github";
   const repo = github ? new URL(claimUrl).pathname.split("/")[2] : "README";
   const expected = `${account.id}/${repo}`;
-  const url = github ? `https://api.github.com/repos/${expected}` : `https://huggingface.co/api/spaces/${expected}`;
-  const result = await getBytes(fetch, url, 256 * 1024, "manual", signal);
+  // GitHub redirects the public repository page on a rename/transfer. HEAD checks
+  // that location directly, outside the authenticated/unauthenticated REST quotas.
+  const result = github
+    ? await getBytes(fetch, `https://github.com/${expected}`, 0, "manual", signal, "HEAD")
+    : await getBytes(fetch, `https://huggingface.co/api/spaces/${expected}`, 256 * 1024, "manual", signal);
   if ("error" in result) return "unavailable";
   if (result.status === 404 || result.status === 410 || (result.status >= 300 && result.status < 400)) return "missing";
   if (result.status !== 200) return "unavailable";
+  if (github) return "owned";
   try {
     const metadata = JSON.parse(new TextDecoder().decode(result.body));
-    const name = github ? metadata.full_name : metadata.id;
+    const name = metadata.id;
     if (typeof name !== "string") return "unavailable";
-    return (github ? name.toLowerCase() : name) === expected ? "owned" : "missing";
+    return name === expected ? "owned" : "missing";
   } catch {
     return "unavailable";
   }
@@ -228,8 +234,8 @@ async function checkProviderRepository(
 /**
  * Retrieve and verify a key claim from the account's hosting location.
  * Domain claims follow only apex <-> www redirects (DESIGN "Qualifying
- * associations"); other methods follow guarded redirects. Hints never cause
- * a request error.
+ * associations"). GitHub raw files must resolve directly. Hugging Face may
+ * redirect resolve URLs to its content delivery service.
  */
 export async function checkClaim(
   account: Account,
@@ -243,7 +249,13 @@ export async function checkClaim(
   } catch (error) {
     return { kind: "invalid", detail: toIssue(error).code };
   }
-  const redirect = account.type === "domain" ? { sameSite: account.id } : "follow";
+  // HF resolve URLs normally redirect to provider-managed content delivery.
+  const redirect = account.type === "domain"
+    ? { sameSite: account.id }
+    : account.type === "github"
+    ? "manual"
+    : "follow";
+  const transient = (status: number) => isTransient(status) || (account.type !== "domain" && status === 403);
   let unavailable = false;
   let lastDetail = "claim.not_found";
   for (const loc of claimLocations(account, x)) {
@@ -254,13 +266,13 @@ export async function checkClaim(
       continue;
     }
     if (json.status !== 200) {
-      if (isTransient(json.status)) unavailable = true;
+      if (transient(json.status)) unavailable = true;
       lastDetail = `claim.http_${json.status}`;
       continue;
     }
     const sig = await getBytes(deps.fetch, loc.sig, 64, redirect, signal);
     if ("error" in sig || sig.status !== 200) {
-      if (("error" in sig && sig.error === "network") || ("status" in sig && isTransient(sig.status))) {
+      if (("error" in sig && sig.error === "network") || ("status" in sig && transient(sig.status))) {
         unavailable = true;
       }
       lastDetail = "claim.signature_not_found";

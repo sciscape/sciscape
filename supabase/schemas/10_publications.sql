@@ -329,6 +329,7 @@ begin
   select array_agg(c.id order by c.id) into v_qualifying
     from sciscape_private.account_claims c
    where c.id = any(v_qualifying_ids)
+     and (c.account_type = 'domain' or (c.account_type in ('github', 'huggingface') and c.provider_checked_at is not null))
      and c.key_x = v_x
      and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null;
@@ -342,6 +343,7 @@ begin
   -- Admit: the four catalog fields are written together, once.
   update sciscape_private.publications
      set accepted_at = v_now,
+         policy_version = p_policy_version,
          manifest = p_manifest,
          signature = p_signature,
          sci_json = p_sci_json,

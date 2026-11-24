@@ -180,7 +180,7 @@ async function verifyAccounts(
   hint: Account | undefined,
   signal: AbortSignal,
   loadProof: () => Promise<PublicationProof | null>,
-): Promise<{ claimIds: string[]; qualifyingIds: string[] }> {
+): Promise<{ claimIds: string[]; qualifyingIds: string[]; providerUnavailable: boolean }> {
   const now = deps.now();
   const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
   const current: { id: string; account: Account }[] = [];
@@ -196,11 +196,12 @@ async function verifyAccounts(
     }
   }
   const toCheck = new Map<string, Account>();
-  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
   if (hint && !freshAccounts.has(accountKey(hint))) {
     toCheck.set(accountKey(hint), hint);
   }
 
+  for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
+  let providerUnavailable = false;
   for (const account of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
     let r = await checkClaim(account, x, deps, signal);
     let provenAt: Date | null = null;
@@ -208,6 +209,7 @@ async function verifyAccounts(
     if (r.kind === "invalid" && r.detail === "claim.expired") {
       const candidate = await loadProof();
       const atProof = candidate && (await checkClaim(account, x, deps, signal, candidate.at));
+      if (account.type !== "domain" && atProof?.kind === "unavailable") providerUnavailable = true;
       if (atProof?.kind === "verified") {
         r = atProof;
         provenAt = candidate!.at;
@@ -229,6 +231,8 @@ async function verifyAccounts(
         continue;
       }
       current.push({ id: String(rec.claim_id), account: rec.account });
+    } else if (r.kind === "unavailable" && account.type !== "domain") {
+      providerUnavailable = true;
     } else if (claimGone(r)) {
       await deps.db.call("record_account_check_failure", [
         sqlArg.text(x),
@@ -244,7 +248,7 @@ async function verifyAccounts(
   for (const c of current) ids.set(c.id, c.account);
   const claimIds = [...ids.keys()];
   const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
-  return { claimIds, qualifyingIds };
+  return { claimIds, qualifyingIds, providerUnavailable };
 }
 
 async function verifyAndRecord(
@@ -334,7 +338,13 @@ async function verifyAndRecord(
     proofLoad ??= readArchiveProof(deps, first.pub, signature, signal);
     return proofLoad;
   };
-  const { claimIds, qualifyingIds } = await verifyAccounts(deps, x, request.account, signal, loadProof);
+  const { claimIds, qualifyingIds, providerUnavailable } = await verifyAccounts(
+    deps,
+    x,
+    request.account,
+    signal,
+    loadProof,
+  );
   // Discover optional proofs even when the author's claim is current or reused.
   // The same verified result also supplies evidence for an expired claim.
   const proof = await loadProof();
@@ -382,7 +392,10 @@ async function verifyAndRecord(
   };
   if (r.status !== "accepted") {
     if (r.reason) body.reason = r.reason;
-    if (r.message) body.message = r.message;
+    if (r.reason === "no_qualifying_association" && providerUnavailable) {
+      body.message =
+        "Locations registered. The account provider was unavailable. Retry the same submission to verify catalog eligibility.";
+    } else if (r.message) body.message = r.message;
   }
   return jsonResponse(r.http_status, body);
 }

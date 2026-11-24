@@ -66,7 +66,7 @@ An association must pass [SCI protocol §6.6](https://github.com/azaho/sci/blob/
 
 - **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. During claim retrieval, follow a redirect only when it stays on HTTPS at the default port, targets `account.id` or `www.` followed by `account.id`, keeps the same path, and adds no query or credentials; reject any other redirect. This admits apex-to-`www` hosting without letting another subdomain, a shared host, or another path vouch for the domain.
 
-- **GitHub or Hugging Face:** verify the SCI hosted key claim for the user or organization and confirm the canonical repository name with the provider. GitHub logins use lowercase, and Hugging Face names use the Hub's spelling. Previously stored provider claims need this ownership check before they can qualify.
+- **GitHub or Hugging Face:** verify the SCI hosted key claim for the user or organization and require a direct response from the GitHub repository page (HEAD), or match the canonical README Space ID returned by the Hugging Face Hub API. GitHub logins use lowercase, and Hugging Face names use the Hub's spelling. Previously stored provider claims need this ownership check before they can qualify.
 
 ### `GET /api/docs`
 
