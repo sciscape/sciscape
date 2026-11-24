@@ -154,7 +154,7 @@ export const CHECK_ICON = html`<svg class="copy-check-icon" viewBox="0 0 24 24" 
 
 export const VOTE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6-6 6 6M6 15l6 6 6-6"/></svg>`;
 
-/** Net domain contribution, with the full signed opinions on the paper page. */
+/** Net account contribution, with the full signed opinions on the paper page. */
 export function voteScore(id: string, up: unknown, down: unknown): SafeHtml {
   const u = Math.max(0, Number(up) || 0);
   const d = Math.max(0, Number(down) || 0);

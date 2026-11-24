@@ -231,6 +231,7 @@ Deno.test(
         h.hosts.set(`${url}/sci/keys/${key.x}.json`, claim.claim);
         h.hosts.set(`${url}/sci/keys/${key.x}.json.sig`, claim.signature);
         if (type === "github") {
+          assertEquals((await send(-1, 5, { type, id: "ReviewLab" })).status, 400);
           h.hosts.set(api, { status: 503 });
           const unavailable = await send(-1, 5, account);
           assertEquals(unavailable.status, 503);
@@ -239,6 +240,9 @@ Deno.test(
         h.hosts.set(api, metadata);
         const res = await send(-1, 5, account);
         assertEquals(res.status, type === "github" ? 201 : 200, await res.text());
+        const checks = h.hosts.hitCount(api);
+        assertEquals((await send(-1, 5)).status, 200);
+        assertEquals(h.hosts.hitCount(api), checks, "fresh provider verification is reused without a hint");
       }
       const [providerVote] = await h.tdb.admin`select eligible_accounts from sciscape_catalog_v1.votes where id =
         (select vote_id from sciscape_private.current_votes where publication_id = ${paper.id} and key_x = ${key.x})`;

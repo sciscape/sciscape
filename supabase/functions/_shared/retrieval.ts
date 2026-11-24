@@ -201,7 +201,7 @@ export function claimGone(r: ClaimCheck): boolean {
 
 /** Confirm that a provider still assigns this claim repository to the asserted account.
  * File endpoints may resolve aliases after a repository transfer or a change of case.
- * Check the repository only after verifying the signed bytes.
+ * Check the repository only after checking the signed bytes, including claims that have since expired.
  */
 async function checkProviderRepository(
   account: Account,
@@ -216,7 +216,7 @@ async function checkProviderRepository(
   // that location directly, outside the authenticated/unauthenticated REST quotas.
   const result = github
     ? await getBytes(fetch, `https://github.com/${expected}`, 0, "manual", signal, "HEAD")
-    : await getBytes(fetch, `https://huggingface.co/api/spaces/${expected}`, 256 * 1024, "manual", signal);
+    : await getBytes(fetch, `https://huggingface.co/api/spaces/${expected}?expand=author`, 16 * 1024, "manual", signal);
   if ("error" in result) return "unavailable";
   if (result.status === 404 || result.status === 410 || (result.status >= 300 && result.status < 400)) return "missing";
   if (result.status !== 200) return "unavailable";
@@ -256,28 +256,31 @@ export async function checkClaim(
     ? "manual"
     : "follow";
   const transient = (status: number) => isTransient(status) || (account.type !== "domain" && status === 403);
-  let unavailable = false;
+  let unavailableDetail: string | undefined;
+  let invalidDetail: string | undefined;
+  let expired = false;
   let lastDetail = "claim.not_found";
   for (const loc of claimLocations(account, x)) {
     const json = await getBytes(deps.fetch, loc.json, CLAIM_MAX_BYTES, redirect, signal);
     if ("error" in json) {
-      if (json.error === "network") unavailable = true;
       lastDetail = `claim.${json.error}`;
+      if (json.error === "network") unavailableDetail = lastDetail;
       continue;
     }
     if (json.status !== 200) {
-      if (transient(json.status)) unavailable = true;
       lastDetail = `claim.http_${json.status}`;
+      if (transient(json.status)) unavailableDetail = lastDetail;
       continue;
     }
     const sig = await getBytes(deps.fetch, loc.sig, 64, redirect, signal);
     if ("error" in sig || sig.status !== 200) {
       if (("error" in sig && sig.error === "network") || ("status" in sig && transient(sig.status))) {
-        unavailable = true;
+        unavailableDetail = "claim.signature_unavailable";
       }
       lastDetail = "claim.signature_not_found";
       continue;
     }
+    let locationExpired = false;
     try {
       verifyClaim(json.body, sig.body, {
         expectedPublicKeyX: x,
@@ -286,20 +289,33 @@ export async function checkClaim(
         knownRevocation: false, // the database refuses claims of revoked keys
         retrievedFromAccountLocation: true,
       });
-      if (account.type !== "domain") {
-        const ownership = await checkProviderRepository(account, loc.json, deps.fetch, signal);
-        if (ownership !== "owned") {
-          if (ownership === "unavailable") unavailable = true;
-          lastDetail = `claim.repository_${ownership}`;
-          continue;
-        }
-      }
-      return { kind: "verified", claim: json.body, signature: sig.body };
     } catch (error) {
       const issue = toIssue(error);
-      if (issue.outcome === "incomplete") return { kind: "unavailable", detail: issue.code };
-      return { kind: "invalid", detail: issue.code };
+      if (issue.outcome === "incomplete") {
+        unavailableDetail = issue.code;
+        continue;
+      }
+      if (issue.code !== "claim.expired") {
+        invalidDetail = issue.code;
+        continue;
+      }
+      locationExpired = true;
     }
+    if (account.type !== "domain") {
+      const ownership = await checkProviderRepository(account, loc.json, deps.fetch, signal);
+      if (ownership !== "owned") {
+        lastDetail = `claim.repository_${ownership}`;
+        if (ownership === "unavailable") unavailableDetail = lastDetail;
+        continue;
+      }
+    }
+    if (!locationExpired) return { kind: "verified", claim: json.body, signature: sig.body };
+    expired = true;
   }
-  return unavailable ? { kind: "unavailable", detail: lastDetail } : { kind: "missing", detail: lastDetail };
+  // Either GitHub repository can establish the claim. A temporary outage at
+  // one location prevents a definitive negative verdict across both.
+  if (unavailableDetail) return { kind: "unavailable", detail: unavailableDetail };
+  if (expired) return { kind: "invalid", detail: "claim.expired" };
+  if (invalidDetail) return { kind: "invalid", detail: invalidDetail };
+  return { kind: "missing", detail: lastDetail };
 }

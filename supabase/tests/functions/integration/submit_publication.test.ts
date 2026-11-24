@@ -2,6 +2,7 @@ import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
 import { createHandler } from "../../../functions/submit-publication/handler.ts";
 import { createHandler as revocationHandler } from "../../../functions/submit-key-revocation/handler.ts";
 import { createHandler as recheckHandler } from "../../../functions/source-recheck/handler.ts";
+import { checkClaim } from "../../../functions/_shared/retrieval.ts";
 import { sqlArg } from "../../../functions/_shared/db.ts";
 import { buildCanonicalZip, sha256 } from "../../../functions/_shared/sci.ts";
 import { SKIP_DB } from "../helpers/db.ts";
@@ -849,3 +850,39 @@ for (
       }),
   );
 }
+
+Deno.test(
+  "GitHub checks both authorized repositories before deciding a claim has lapsed",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const account = { type: "github", id: "octolab" };
+      const current = signClaim(CORPUS_SEED, account, daysFromNow(30));
+      const primary = `https://raw.githubusercontent.com/octolab/octolab/main/sci/keys/${current.x}.json`;
+      const alternate = `https://raw.githubusercontent.com/octolab/.github/main/sci/keys/${current.x}.json`;
+      h.hosts.set("https://github.com/octolab/octolab", { status: 200 });
+      h.hosts.set("https://github.com/octolab/.github", { status: 200 });
+      h.hosts.set(alternate, current.claim);
+      h.hosts.set(alternate + ".sig", current.signature);
+      const verify = () => checkClaim(account, current.x, h.deps);
+      for (
+        const old of [
+          signClaim(seedFrom("wrong"), account, daysFromNow(30)),
+          signClaim(CORPUS_SEED, account, daysFromNow(-1)),
+        ]
+      ) {
+        h.hosts.set(primary, old.claim);
+        h.hosts.set(primary + ".sig", old.signature);
+        assertEquals((await verify()).kind, "verified");
+      }
+      h.hosts.set(alternate, { status: 503 });
+      assertEquals((await verify()).kind, "unavailable");
+      h.hosts.delete(alternate);
+      assertEquals(await verify(), { kind: "invalid", detail: "claim.expired" });
+      h.hosts.set("https://github.com/octolab/octolab", {
+        status: 301,
+        headers: { location: "https://github.com/other/octolab" },
+      });
+      assertEquals((await verify()).kind, "missing");
+    }),
+);
