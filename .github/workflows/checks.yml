@@ -70,6 +70,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
+      - run: node --test infra/email/worker.test.mjs
       - run: npm run check
         working-directory: web
 

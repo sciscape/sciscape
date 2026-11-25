@@ -23,9 +23,11 @@ Each resource and setting has exactly one owner.
 | Resource or setting | Owner |
 | --- | --- |
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
-| Zone-apex DNS records (SPF `-all`, DMARC reject, null MX) | Terraform, production root only |
+| Domain DMARC policy | Terraform, production root only |
+| Inbound mail DNS records, destination verification and the `hi@sciscape.io` rule | Cloudflare Email Routing dashboard |
+| Contact Worker | Wrangler (`infra/email/wrangler.jsonc`) |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
-| Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
+| Website Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
 | R2 bucket `sciscape-checkpoints-<env>` | Terraform |
 | R2 Terraform state buckets and their API tokens | Manual bootstrap (one-time) |
 | Supabase project, compute size, region | Terraform |
@@ -55,6 +57,41 @@ the circular dependency between an existing Worker and its Supabase project.
 `supabase_project` and the checkpoint bucket have `prevent_destroy`. Terraform
 state contains credentials: keep the R2 state bucket private and never upload
 plans as public CI artifacts.
+
+## Contact email
+
+The **Infrastructure → contact** job deploys the `sciscape-contact` Worker when
+changes to `infra/email/` reach `main`. It can also be run manually on
+`main` after a secret change. Restrict the GitHub environment `contact-mail` to
+the `main` branch and configure these settings.
+
+| Setting | Value |
+| --- | --- |
+| Variable `CLOUDFLARE_ACCOUNT_ID` | Account that owns sciscape.io |
+| Secret `CONTACT_RECIPIENTS` | Comma-separated team inboxes |
+| Secret `CONTACT_MAIL_TOKEN` | Cloudflare token with **Workers Scripts Edit** for that account |
+
+Cloudflare grants this permission across the account, including the website Worker.
+The contact job uses no Terraform state or production environment secrets.
+
+### First activation
+
+1. In Cloudflare **Email Routing → Destination addresses**, add each team inbox.
+   Wait until all show **Verified**. Each owner can use the link Cloudflare sends.
+2. Merge the PR and confirm the **contact** job deployed `sciscape-contact`.
+   Terraform releases ownership of the legacy mail records on its next apply
+   and leaves the actual DNS records in place.
+3. In Cloudflare Email Routing, onboard `sciscape.io`. Configure the exact custom
+   address `hi@sciscape.io` with **Send to a Worker → sciscape-contact**. Leave the
+   catch-all disabled. During DNS setup replace the apex null MX (`0 .`) and the
+   old SPF record (`v=spf1 -all`) with the records Cloudflare requests. Preserve
+   the domain’s DMARC policy. Confirm that routing is active and the rule is enabled.
+4. Send a test to `hi@sciscape.io` from an address outside the list and confirm
+   receipt in every inbox before publishing the address.
+
+To change the team, verify any new destinations, update `CONTACT_RECIPIENTS`
+and rerun **Infrastructure → contact**. The Worker waits for every forward, logs failed copies
+in Workers Logs and reports an error if all forwards fail.
 
 ## Checks
 
