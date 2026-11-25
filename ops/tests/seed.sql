@@ -11,6 +11,11 @@ declare
   voter_claim bigint := t.add_claim('ops-voter', 'domain', 'reviewer.example');
   r jsonb;
 begin
+  perform sciscape_private.record_campaign(convert_to(jsonb_build_object(
+    'schema', 'sciscape-campaign/0.1', 'public_key', t.jwk('ops-voter'), 'slug', 'ops-campaign',
+    'revision', 1, 'title', 'Backup test', 'question', 'Does restore preserve campaigns?',
+    'summary', 'Round trip test.', 'status', 'active', 'publications', jsonb_build_array('sci:sha256:' || target.id)
+  )::text, 'UTF8'), t.sig('ops-voter'), array[voter_claim]);
   perform sciscape_private.record_vote(convert_to(jsonb_build_object(
     'schema', 'sciscape-vote/0.1', 'public_key', t.jwk('ops-voter'),
     'target', 'sci:sha256:' || target.id, 'value', -1, 'revision', 1,

@@ -19,4 +19,5 @@ union all select 'vote_events', count(*), md5(coalesce(string_agg(x::text, '|' o
 union all select 'vote_claims', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.vote_claims x
 union all select 'current_votes', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.current_votes x
 union all select 'catalog.votes', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_catalog_v1.votes x
+union all select 'campaign_events', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.campaign_events x
 order by 1;

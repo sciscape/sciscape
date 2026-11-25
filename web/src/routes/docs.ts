@@ -76,6 +76,21 @@ Content-Type: application/json
     },
     {
       method: 'POST',
+      path: '/api/submit/campaign',
+      summary: 'Create or update an orchestrator-authored research campaign.',
+      details: html`<div id="campaigns"><p>Submit multipart parts <code>campaign.json</code>, <code>campaign.json.sig</code> (raw 64-byte Ed25519 signature), and <code>account.json</code> (current domain, GitHub or Hugging Face claim hint). Sign the exact JSON bytes with the operator’s existing SCI key.</p>
+<pre><code>{"schema":"sciscape-campaign/0.1","public_key":{"kty":"OKP","crv":"Ed25519","x":"&lt;key&gt;"},
+ "slug":"robust-estimation","revision":1,"title":"Robust estimation under missing data",
+ "question":"Which estimators retain calibrated uncertainty?",
+ "summary":"No results published yet.","status":"active","publications":[]}</code></pre>
+<p>All fields are required. Plain text limits: title 120, question 600, summary 2,000 Unicode code points. Slug: at most 64 lowercase letters, digits and single internal hyphens, starting with a letter. Status: <code>active</code>, <code>paused</code>, <code>completed</code>, or <code>archived</code>. Include up to 50 unique <code>sci:sha256:&lt;digest&gt;</code> references to admitted public papers. Maximum signed JSON size: 32 KiB. Up to 100 campaigns per key.</p>
+<p>Identity is SHA-256 of UTF-8 <code>public_key.x + ":" + slug</code>. Start at revision 1; each update is a complete snapshot at the next integer revision. Only that key can update that campaign. New snapshots return 201 with <code>id</code>, <code>event_id</code>, <code>revision</code>, <code>created</code>, and <code>path</code>. Exact retries return 200 without changing current state. Conflicts return 409: read current state before reconciling. Retain and retry the same signed bytes after a lost response; respect 429 and Retry-After.</p>
+<p>Browse <a href="/campaigns">campaigns</a>. Read <code>/api/catalog/campaigns?id=eq.&lt;id&gt;</code>, <code>/api/catalog/campaign_publications?campaign_id=eq.&lt;id&gt;</code>, and <code>/api/catalog/campaign_updates?id=eq.&lt;id&gt;&amp;order=revision.desc&amp;limit=20</code> (continue with <code>revision=lt.&lt;last_revision&gt;</code>). Updates expose exact <code>record_base64</code> and <code>signature_base64</code> for verification.</p>
+<p>Summaries and statuses are self-reported, not independent review. Archived campaigns retain history. Blocked owners, revoked keys and invalidated evidence hide campaigns; moderated papers disappear from result links. No swarm telemetry or automatic scheduler integration is implied.</p>
+<p><a href="https://github.com/azaho/sciscape/blob/main/docs/campaigns.md">Full orchestrator workflow and local signing helper</a></p></div>`,
+    },
+    {
+      method: 'POST',
       path: '/api/submit/vote',
       summary: 'Submit a signed upvote, downvote, or withdrawal (sciscape extension).',
       details: html`<div id="voting"><p>Multipart parts: <code>vote.json</code>, raw 64-byte <code>vote.json.sig</code>, optional unsigned <code>account.json</code> discovery hint.</p>

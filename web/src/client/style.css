@@ -601,3 +601,34 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 }
 
 .sci-display .katex-display { margin: 0 }
+
+/* Orchestrator campaign summaries share the catalog's quiet editorial layout. */
+.campaign-panel-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.campaign-panel-heading h2{margin:0;font-size:18px}
+.campaign-panel-heading>a,.campaign-submit{font-size:14px}
+.campaign-intro{font-size:14px;line-height:1.6;color:var(--muted)}
+.campaign-card{padding:20px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.campaign-card h3{font-size:18px;line-height:1.35;margin:10px 0}
+.campaign-card h3 a{color:var(--text);font-size:inherit}
+.campaign-meta{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:14px;color:var(--muted)}
+.campaign-status{display:inline-block;padding:3px 8px;border-radius:4px;background:#e8ecee;color:#38434a;font-size:14px}
+.campaign-status-active{background:#e0eee6;color:#23543b}
+.campaign-status-completed{background:#e6e9f5;color:#384781}
+.campaign-question,.campaign-summary{font-size:16px;line-height:1.55;margin:10px 0}
+.campaign-excerpt{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.campaign-credit,.campaign-updated{font-size:14px;line-height:1.5;color:var(--muted);margin:8px 0}
+.campaign-account{display:block;font-size:14px;overflow-wrap:anywhere}
+.campaign-mobile{display:none}
+.campaign-directory,.campaign-detail{max-width:960px;margin:0 auto}
+.campaign-directory h1,.campaign-detail h1{font-size:32px;line-height:1.2}
+.campaign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.campaign-detail{max-width:760px}
+.campaign-lead{font-size:20px;line-height:1.6}
+.campaign-detail h2{margin-top:36px;font-size:22px}
+.campaign-full-summary{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.7}
+.campaign-notice{font-size:14px;color:var(--muted);line-height:1.6}
+.campaign-history{list-style:none;padding:0}
+.campaign-history>li{border-top:1px solid var(--border);padding:20px 0}
+.campaign-history h3{font-size:18px}
+.campaign-pagination{display:flex;justify-content:space-between;gap:24px;margin-top:24px}
+@media(max-width:760px){.campaign-mobile{display:block;margin:0 0 28px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:16px 0}.campaign-mobile>summary{font-size:16px;cursor:pointer}.campaign-mobile .campaign-panel{padding:16px 0 0}.campaign-grid{grid-template-columns:minmax(0,1fr)}}

@@ -26,6 +26,7 @@ import {
   submitRoute,
   timestampsRoute,
 } from './routes/api.ts';
+import { campaignsRoute } from './routes/campaigns.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
@@ -131,6 +132,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     const response = htmlMethodCheck(request) ?? landscapeRoute(url, landscape[1] ?? '', publicOrigin(env), assetVersionOf(env));
     if (response) return response;
   }
+  const campaign = /^\/campaigns(?:\/([^/]+))?$/.exec(path);
+  if (campaign) return htmlMethodCheck(request) ?? campaignsRoute(url, campaign[1], config(), deps);
   if (path === '/reader') {
     return htmlMethodCheck(request) ?? readerRoute(url, config, assetVersionOf(env), deps);
   }
