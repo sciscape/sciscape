@@ -43,7 +43,7 @@ export function campaignTree(
     const children = nodes.filter((n) => n.parent === node.id);
     const refs = (node.publications ?? []).filter((ref) => /^sci:sha256:[0-9a-f]{64}$/.test(ref) && visible.has(ref.slice(11)));
     const status = Object.hasOwn(NODE_STATUSES, node.status) ? node.status : 'unexplored';
-    return html`<li class="tree-item">
+    return html`<li class="tree-item tree-depth-${depth}">
 <div class="tree-line">
 ${children.length ? html`<button class="tree-toggle" type="button" hidden aria-expanded="true" aria-label="Collapse branch: ${node.title}">−</button>` : html`<span class="tree-tip" aria-hidden="true"></span>`}
 <span class="tree-node-title">${node.title}</span>

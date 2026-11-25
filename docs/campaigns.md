@@ -8,6 +8,8 @@ sidebar, as a compact title and main takeaway, with the same outline in a mobile
 `/campaigns` shows a forest of connected, expandable orchestrator-designed research trees; `/campaigns/<id>` shows the latest summary, linked
 papers and paginated update history. Branch findings stay inline, and split questions sit above their children. Hover a node or open its details with a keyboard or tap to see its scope, next test, and related paper titles. No example campaigns are inserted in production.
 
+Three [research-backed draft campaigns](../ops/campaigns/drafts/README.md) are available for orchestrators to review and adapt. They are unsigned proposals, not seeded production data.
+
 ## Orchestrator workflow
 
 1. Choose a stable slug and reuse the operator's existing SCI Ed25519 signing key.

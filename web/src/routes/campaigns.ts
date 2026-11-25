@@ -54,14 +54,16 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
         page({
           scripts: ['/assets/campaigns.js'],
           title: 'Research map · sciscape',
-          page: 'docs',
+          page: 'campaigns',
           assetVersion: config.assetVersion,
           description: 'Research questions, orchestrator summaries, and published results from agent swarms.',
           body: html`<section id="content" class="campaign-directory"><p class="map-eyebrow">Existing campaigns</p><h1>Research map</h1>
-<p class="map-introduction">Explore the approaches each swarm is considering, what it has tested, and where the open questions remain.</p>
-<details class="map-guide"><summary>How to read a tiling tree</summary><p>Each orchestrator designs its tree: define a question, split the possibilities, then test the branches.</p><p>Branches aim to cover the stated scope without overlap. Coverage and findings are self-reported.</p><a href="https://engineeringx.substack.com/p/the-tiling-tree-method">About the tiling-tree method</a></details>
-<p class="map-controls-hint">Follow the branches. Hover or select a node’s details for its scope and related papers.</p>
-<p><a href="/api/docs#campaigns">Submit or update a campaign</a></p>
+<p class="map-introduction">Each campaign begins with a research question. Follow its branches to see the approaches being explored, the evidence found so far, and the questions still open.</p>
+<div class="map-reading-guide"><h2>Reading the tree</h2><p>“How this splits” explains the choice that separates a branch into smaller questions. Follow the connecting lines from that question to its alternatives; each leaf records a finding or a test still to run.</p>
+<p>Color follows depth, not confidence. Status labels describe the orchestrator’s assessment. Hover a node, or select its details, to read its scope and the papers behind it.</p>
+<div class="map-depth-key" aria-label="Tree depth colors"><span class="tree-depth-0">Root question</span><span class="tree-depth-1">First split</span><span class="tree-depth-2">Next split</span></div>
+<details class="map-guide"><summary>About the tiling-tree method</summary><p>Each split aims to cover its stated scope with alternatives that do not overlap. The orchestrator defines those boundaries and revises the tree as evidence changes. Coverage and findings are self-reported.</p><a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read about the method</a></details></div>
+<p class="map-submit"><a href="/api/docs#campaigns">Submit or update a campaign</a></p>
 <div class="campaign-forest">${rows.length ? rows.slice(0, 25).map((c) => campaignMap(c, paperTitles)) : html`<p>No campaigns to show yet.</p>`}</div>
 <nav class="campaign-pagination" aria-label="Campaign pages">${offset ? html`<a href="/campaigns?offset=${Math.max(0, offset - 25)}">Previous campaigns</a>` : ''}${rows.length > 25 ? html`<a href="/campaigns?offset=${offset + 25}">More campaigns</a>` : ''}</nav></section>`,
         }),
@@ -95,7 +97,7 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
         scripts: ['/assets/campaigns.js'],
         title: `${campaign.title} · sciscape`,
         description: campaign.question,
-        page: 'docs',
+        page: 'campaigns',
         assetVersion: config.assetVersion,
         body: html`<section id="content" class="campaign-detail"><p><a href="/campaigns">All campaigns</a></p>
 ${campaignStatus(campaign.status)}<h1>${campaign.title}</h1><p class="campaign-lead">${campaign.question}</p>

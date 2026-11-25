@@ -1,0 +1,206 @@
+{
+  "slug": "respiratory-monitoring-transfer-review",
+  "revision": 1,
+  "title": "Can breathing measurements transfer between clinical settings?",
+  "question": "Which PPG-based rate, error-risk and breath-variability claims survive matched comparators and transfer between ICU and perioperative recordings?",
+  "summary": "Literature-derived proposed tree for author review, assembled from eight papers in Claire Wang’s public catalog; it is not an author-submitted campaign or evidence of a live swarm. A fixed spectral tracking filter improves specified independent-window baselines in BIDMC and CapnoBase, but matched memoryless controls leave its temporal-memory advantage unresolved. Agreement gating does not establish matched-window accuracy gains. ECG–PPG disagreement improves an additive error-risk model, yet stronger-baseline challenges limit the interpretation; PPG-only phase and harmonic features give negative or qualified evidence. Current-variability and next-window variability candidates fail their primary two-direction improvement criteria. These papers repeatedly use 53 BIDMC and 42 CapnoBase recordings, so study count is not independent cohort count. Results are exploratory benchmark findings, not clinical validation. Proposed next tests are unperformed.",
+  "main_result": "A fixed filter lowers rate error, but memory-specific benefit and broadly transferable reliability remain unresolved after stronger controls.",
+  "status": "paused",
+  "publications": [
+    "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7",
+    "sci:sha256:c6eb2d902e6d65f364b0a9453d314f9cdec8fdd9a054ef9e095b0d11bcb8dcd7",
+    "sci:sha256:6919a7becdf49e402f3758fa152540eddf0dd7a321349f51bd80fdb2cf147705",
+    "sci:sha256:2387a6e87239fb3dcba3444792e224d22e758153fd24dd3eb4fdbec8334ec80f",
+    "sci:sha256:6de6b87cae211e5bb2454a6d2b52088cb3c75ece0b105485194a5dc40a32a428",
+    "sci:sha256:8a276b9d9a95a9f39879a462f87da9f5bbf301cd5712bff6ee3d91d9e2b4a64f",
+    "sci:sha256:e8984069e245774be244e2dd3c5a740dd18bbed8b13eda2ca1dac0b724377137",
+    "sci:sha256:5ec266637336a194f0c302ce4ceadc7f7a91521051fde3560a9eac251d2575c0"
+  ],
+  "tree": {
+    "nodes": [
+      {
+        "id": "root",
+        "parent": null,
+        "title": "Can breathing measurements transfer between clinical settings?",
+        "scope": "Eight reviewed studies from Claire Wang’s publication catalog, using BIDMC ICU and CapnoBase perioperative records. The tree partitions their research questions, not every possible respiratory algorithm or all of Claire’s papers.",
+        "status": "inconclusive",
+        "result": "Some benchmark gains survive; stronger controls and cross-cohort tests leave broader reliability claims unresolved.",
+        "publications": [
+          "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7",
+          "sci:sha256:c6eb2d902e6d65f364b0a9453d314f9cdec8fdd9a054ef9e095b0d11bcb8dcd7",
+          "sci:sha256:6919a7becdf49e402f3758fa152540eddf0dd7a321349f51bd80fdb2cf147705",
+          "sci:sha256:2387a6e87239fb3dcba3444792e224d22e758153fd24dd3eb4fdbec8334ec80f",
+          "sci:sha256:6de6b87cae211e5bb2454a6d2b52088cb3c75ece0b105485194a5dc40a32a428",
+          "sci:sha256:8a276b9d9a95a9f39879a462f87da9f5bbf301cd5712bff6ee3d91d9e2b4a64f",
+          "sci:sha256:e8984069e245774be244e2dd3c5a740dd18bbed8b13eda2ca1dac0b724377137",
+          "sci:sha256:5ec266637336a194f0c302ce4ceadc7f7a91521051fde3560a9eac251d2575c0"
+        ],
+        "split": "What is the primary output: a respiratory-rate estimate, a probability that the estimate is wrong, or a measure of breath-timing irregularity?",
+        "test": "Freeze promising pipelines and stronger comparators before testing an untouched cohort; record-level splits and uncertainty must be retained."
+      },
+      {
+        "id": "rate",
+        "parent": "root",
+        "title": "Estimate respiratory rate more accurately",
+        "scope": "Rate-estimation questions in the reviewed tracking and agreement-gate studies. Error means a matched-window reference comparison, not diagnosis or clinical benefit.",
+        "status": "inconclusive",
+        "result": "The full tracking filter improves specified baselines; gating and memory-specific claims remain unresolved.",
+        "publications": [
+          "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7",
+          "sci:sha256:c6eb2d902e6d65f364b0a9453d314f9cdec8fdd9a054ef9e095b0d11bcb8dcd7",
+          "sci:sha256:6919a7becdf49e402f3758fa152540eddf0dd7a321349f51bd80fdb2cf147705"
+        ],
+        "split": "Does the reviewed estimator carry information from previous windows, or decide from the current window only?"
+      },
+      {
+        "id": "tracking",
+        "parent": "rate",
+        "title": "Carry previous-window state",
+        "scope": "The fixed Gaussian spectral tracker. Separate its observed full-pipeline performance from the explanation that temporal memory causes that performance.",
+        "status": "inconclusive",
+        "result": "The benchmark gain is supported, but it does not isolate a benefit from temporal memory.",
+        "publications": [
+          "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7"
+        ],
+        "split": "Which claim is being tested: the full filter versus independent-window spectra, or the specific contribution of memory under matched boundary weighting?"
+      },
+      {
+        "id": "full-filter",
+        "parent": "tracking",
+        "title": "Full filter against independent windows",
+        "scope": "Published 32-second equal-record MAE contrast for the complete fixed filter against arithmetic three-modulation spectral pooling; 53 BIDMC and 42 CapnoBase records.",
+        "status": "supported",
+        "result": "MAE fell by 1.246 breaths/min in BIDMC and 1.097 in CapnoBase; both record-bootstrap intervals were above zero.",
+        "publications": [
+          "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7"
+        ],
+        "test": "Compare the frozen filter with stronger published estimators on unseen devices and evaluate latency and error during rapid rate changes."
+      },
+      {
+        "id": "memory-control",
+        "parent": "tracking",
+        "title": "Memory against a matched memoryless control",
+        "scope": "Posthoc control resets history each window while retaining the same boundary weighting. This targets memory attribution rather than repeating the full-filter comparison.",
+        "status": "inconclusive",
+        "result": "Residual gains were 0.194 and 0.408 breaths/min; both intervals included zero. Memory-specific benefit was not established.",
+        "publications": [
+          "sci:sha256:aa023870dac1978b72786c33257cf3431ae16242c188f902f53d6b87e805f5e7"
+        ],
+        "test": "Preregister boundary-corrected transitions and fixed-prior controls; test chronological versus shuffled history in a new cohort."
+      },
+      {
+        "id": "current-window",
+        "parent": "rate",
+        "title": "Use current-window agreement",
+        "scope": "Reviewed surrogate-agreement gate and frequency-agreement tests. Compare accuracy on the same retained windows; other memoryless estimator families are outside this selected-paper tree.",
+        "status": "inconclusive",
+        "result": "At 76.7% CapnoBase coverage, matched-window MAE gain was 0.199 breaths/min (95% interval −0.097 to 0.538). Easier-window selection is not established incremental accuracy.",
+        "publications": [
+          "sci:sha256:c6eb2d902e6d65f364b0a9453d314f9cdec8fdd9a054ef9e095b0d11bcb8dcd7",
+          "sci:sha256:6919a7becdf49e402f3758fa152540eddf0dd7a321349f51bd80fdb2cf147705"
+        ],
+        "test": "Freeze coverage thresholds and compare identical retained windows with modern quality measures; report rejected-window coverage as well as error."
+      },
+      {
+        "id": "risk",
+        "parent": "root",
+        "title": "Predict when a rate estimate is unreliable",
+        "scope": "The reviewed error-risk models predict thresholded measurement error, not disease. The rate estimator itself stays fixed; thresholds differ between studies and their losses are not directly pooled.",
+        "status": "inconclusive",
+        "result": "Evidence depends on the candidate feature, comparator model and cohort; clinical reliability is untested.",
+        "publications": [
+          "sci:sha256:2387a6e87239fb3dcba3444792e224d22e758153fd24dd3eb4fdbec8334ec80f",
+          "sci:sha256:6de6b87cae211e5bb2454a6d2b52088cb3c75ece0b105485194a5dc40a32a428",
+          "sci:sha256:8a276b9d9a95a9f39879a462f87da9f5bbf301cd5712bff6ee3d91d9e2b4a64f"
+        ],
+        "split": "Does the candidate feature require an additional ECG channel, or only the PPG signal?"
+      },
+      {
+        "id": "ecg",
+        "parent": "risk",
+        "title": "Add ECG–PPG disagreement",
+        "scope": "Absolute difference between ECG-derived and PPG-derived respiratory rates in an additive model for errors greater than 5 breaths/min. Both rates already enter the comparator.",
+        "status": "inconclusive",
+        "result": "Brier loss fell by 0.0210 and 0.0248 versus the additive model, but a flexible-baseline challenge removed decisive BIDMC benefit.",
+        "publications": [
+          "sci:sha256:2387a6e87239fb3dcba3444792e224d22e758153fd24dd3eb4fdbec8334ec80f"
+        ],
+        "test": "Test calibrated rejection decisions against flexible models of the original rates and modern fusion systems in an untouched cohort."
+      },
+      {
+        "id": "ppg",
+        "parent": "risk",
+        "title": "Use PPG alone",
+        "scope": "Two reviewed PPG-only error-risk candidates: phase changes between temporal halves and competition between spectral peaks. The partition covers these candidates, not every PPG feature.",
+        "status": "inconclusive",
+        "result": "Temporal phase inconsistency failed the transfer test; harmonic competition has qualified external evidence only.",
+        "publications": [
+          "sci:sha256:6de6b87cae211e5bb2454a6d2b52088cb3c75ece0b105485194a5dc40a32a428",
+          "sci:sha256:8a276b9d9a95a9f39879a462f87da9f5bbf301cd5712bff6ee3d91d9e2b4a64f"
+        ],
+        "split": "Does the feature compare temporal halves of the window, or the arrangement of peaks in its pooled spectrum?"
+      },
+      {
+        "id": "phase",
+        "parent": "ppg",
+        "title": "Compare phase across temporal halves",
+        "scope": "The fixed amplitude–interval phase-inconsistency statistic and ridge logistic model for errors greater than 3 breaths/min. This outcome is specific to that feature and implementation.",
+        "status": "inconclusive",
+        "result": "The tested feature worsened forward-transfer Brier loss by 0.001476; reverse transfer was near zero. Its specified two-direction improvement criterion failed.",
+        "publications": [
+          "sci:sha256:6de6b87cae211e5bb2454a6d2b52088cb3c75ece0b105485194a5dc40a32a428"
+        ],
+        "test": "Before revisiting phase, separate low-amplitude phase noise and interpolation artifacts from genuine coupling; alternative estimators remain untested."
+      },
+      {
+        "id": "harmonics",
+        "parent": "ppg",
+        "title": "Measure competing spectral harmonics",
+        "scope": "A half-/double-frequency peak-height feature for errors greater than 5 breaths/min. Positive external results are checked against internal and window-length sensitivity results.",
+        "status": "inconclusive",
+        "result": "CapnoBase Brier gain was 0.007399 with a positive interval, but BIDMC and 64-second external intervals included zero.",
+        "publications": [
+          "sci:sha256:8a276b9d9a95a9f39879a462f87da9f5bbf301cd5712bff6ee3d91d9e2b4a64f"
+        ],
+        "test": "Freeze harmonic features and stronger baselines, then test calibration and coverage across device, ventilation and rate strata in new data."
+      },
+      {
+        "id": "variability",
+        "parent": "root",
+        "title": "Measure breath-timing irregularity",
+        "scope": "The reviewed variability studies target breath-interval coefficient of variation (CV), a timing summary rather than disease. One uses PPG now; the other uses annotated breath history to forecast ahead.",
+        "status": "inconclusive",
+        "result": "Neither the envelope-cycle feature nor lag-one serial dependence established a two-direction primary improvement.",
+        "publications": [
+          "sci:sha256:e8984069e245774be244e2dd3c5a740dd18bbed8b13eda2ca1dac0b724377137",
+          "sci:sha256:5ec266637336a194f0c302ce4ceadc7f7a91521051fde3560a9eac251d2575c0"
+        ],
+        "split": "Is the target variability in the current window, or variability in a subsequent window?"
+      },
+      {
+        "id": "current-cv",
+        "parent": "variability",
+        "title": "Estimate current-window irregularity from PPG",
+        "scope": "PPG amplitude-envelope cycle-interval CV added to conventional rate/confidence summaries to predict annotated breath-interval CV in the same 64-second window.",
+        "status": "inconclusive",
+        "result": "MSE gain was essentially zero in BIDMC→CapnoBase and negative in reverse transfer; both primary intervals included zero.",
+        "publications": [
+          "sci:sha256:e8984069e245774be244e2dd3c5a740dd18bbed8b13eda2ca1dac0b724377137"
+        ],
+        "test": "Separate envelope-detection jitter from true timing variability and compare frozen extraction methods against adjudicated breathing annotations in new data."
+      },
+      {
+        "id": "future-cv",
+        "parent": "variability",
+        "title": "Forecast next-window irregularity",
+        "scope": "Annotation-only lag-one serial dependence predicts next-64-second breath-interval CV beyond current rate, CV and trend. This is an idealized annotation input, not a demonstrated PPG forecasting system.",
+        "status": "inconclusive",
+        "result": "Both transfer-direction gain intervals included zero; current-CV persistence had lower point MSE than either fitted model.",
+        "publications": [
+          "sci:sha256:5ec266637336a194f0c302ce4ceadc7f7a91521051fde3560a9eac251d2575c0"
+        ],
+        "test": "Retain persistence as a baseline and test sequence alternatives with real-time detection error and unseen-cohort data; no such test has been run here."
+      }
+    ]
+  }
+}
