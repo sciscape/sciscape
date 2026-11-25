@@ -24,8 +24,12 @@ export interface CampaignTree {
   nodes: CampaignNode[];
 }
 
-/** Native disclosures preserve keyboard access and work without JavaScript. */
-export function campaignTree(tree: CampaignTree | null | undefined, visiblePublications: readonly string[] = []): SafeHtml {
+/** The full outline and native evidence disclosures also work without JavaScript. */
+export function campaignTree(
+  tree: CampaignTree | null | undefined,
+  visiblePublications: readonly string[] = [],
+  paperTitles: ReadonlyMap<string, string> = new Map(),
+): SafeHtml {
   if (!tree || !Array.isArray(tree.nodes) || !tree.nodes.length) {
     return html`<div class="tree-empty"><p>The orchestrator has not mapped the possible approaches yet.</p><p>Its published summary is shown above.</p></div>`;
   }
@@ -39,16 +43,22 @@ export function campaignTree(tree: CampaignTree | null | undefined, visiblePubli
     const children = nodes.filter((n) => n.parent === node.id);
     const refs = (node.publications ?? []).filter((ref) => /^sci:sha256:[0-9a-f]{64}$/.test(ref) && visible.has(ref.slice(11)));
     const status = Object.hasOwn(NODE_STATUSES, node.status) ? node.status : 'unexplored';
-    return html`<li class="tree-item"><details class="tree-node tree-node-${status}" open>
-<summary><span class="tree-node-title">${node.title}</span><span class="tree-state">${NODE_STATUSES[status]}</span></summary>
-<div class="tree-node-body"><p class="tree-scope">${node.scope}</p>
-${node.result ? html`<p class="tree-result">${node.result}</p>` : html`<p class="tree-pending">No finding reported yet.</p>`}
-${refs.length ? html`<div class="tree-evidence" aria-label="Supporting publications">${refs.map((ref, i) => html`<a href="${publicationPath(ref.slice(11))}">Paper ${i + 1}</a>`)}</div>` : ''}
-${node.test ? html`<p class="tree-test"><span>Next test</span> ${node.test}</p>` : ''}
-${node.split ? html`<p class="tree-split"><span>How this splits</span> ${node.split}</p>` : ''}
+    return html`<li class="tree-item">
+<div class="tree-line">
+${children.length ? html`<button class="tree-toggle" type="button" hidden aria-expanded="true" aria-label="Collapse branch: ${node.title}">−</button>` : html`<span class="tree-tip" aria-hidden="true"></span>`}
+<span class="tree-node-title">${node.title}</span>
+${node.result ? html`<span class="tree-result">— ${node.result}</span>` : ''}
+<span class="tree-state">[${NODE_STATUSES[status]}]</span>
+<details class="tree-evidence"><summary aria-label="Evidence and details for ${node.title}">${refs.length ? `${refs.length} ${refs.length === 1 ? 'paper' : 'papers'}` : 'Details'}</summary>
+<div class="tree-paper-panel"><p class="tree-panel-title">${node.title}</p><p class="tree-scope">${node.scope}</p>
+${node.test ? html`<p class="tree-test"><strong>Next test</strong> ${node.test}</p>` : ''}
+<p class="tree-panel-label">Related papers</p>
+${refs.length ? html`<ul>${refs.map((ref) => html`<li><a href="${publicationPath(ref.slice(11))}">${paperTitles.get(ref.slice(11)) || `Publication ${ref.slice(11, 23)}…`}</a></li>`)}</ul>` : html`<p class="tree-pending">No public papers linked to this branch yet.</p>`}
+</div></details>
 </div>
-${children.length ? html`<ul class="tree-children">${children.map((child) => render(child, depth + 1, next))}</ul>` : ''}
-</details></li>`;
+${depth === 0 ? html`<p class="tree-root-scope">${node.scope}</p>` : ''}
+${children.length ? html`<div class="tree-descendants"><p class="tree-split"><span>How this splits</span> ${node.split}</p><ul class="tree-children">${children.map((child) => render(child, depth + 1, next))}</ul></div>` : ''}
+</li>`;
   };
   return html`<div class="tiling-tree" aria-label="Orchestrator research tree"><ul class="tree-root">${render(root, 0, new Set())}</ul></div>`;
 }

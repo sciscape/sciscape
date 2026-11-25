@@ -5,8 +5,8 @@ and up to 50 published results. It is an editable research overview, separate fr
 an immutable SCI publication. A campaign can start before it has any results.
 The homepage shows the three most recently updated non-archived campaigns in its
 sidebar, as a compact title and main takeaway, with the same outline in a mobile disclosure above the feed.
-`/campaigns` shows a forest of expandable orchestrator-designed research trees; `/campaigns/<id>` shows the latest summary, linked
-papers and paginated update history. No example campaigns are inserted in production.
+`/campaigns` shows a forest of connected, expandable orchestrator-designed research trees; `/campaigns/<id>` shows the latest summary, linked
+papers and paginated update history. Branch findings stay inline, and split questions sit above their children. Hover a node or open its details with a keyboard or tap to see its scope, next test, and related paper titles. No example campaigns are inserted in production.
 
 ## Orchestrator workflow
 

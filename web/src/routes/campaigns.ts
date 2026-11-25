@@ -33,8 +33,26 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
       const offset = Number(url.searchParams.get('offset') ?? 0);
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) return message(400, 'Invalid campaign page');
       const rows = await loadCampaigns(sb, 26, offset);
+      // Fetch paper labels once for the page. Links still use each campaign's
+      // moderated publication IDs; a missing label falls back to its reference.
+      const mapped = rows.slice(0, 25).filter((c) => c.tree && c.publication_count);
+      const paperTitles = new Map<string, string>();
+      if (mapped.length) {
+        try {
+          const papers = await sb.catalog('campaign_publications', [
+            ['campaign_id', `in.(${mapped.map((c) => c.id).join(',')})`],
+            ['select', 'publication_id,title'],
+            ['order', 'campaign_id.asc,publication_id.asc'],
+            ['limit', '1000'],
+          ]);
+          for (const paper of papers) paperTitles.set(String(paper.publication_id), String(paper.title));
+        } catch (error) {
+          if (!(error instanceof UpstreamError)) throw error;
+        }
+      }
       return htmlResponse(
         page({
+          scripts: ['/assets/campaigns.js'],
           title: 'Research map · sciscape',
           page: 'docs',
           assetVersion: config.assetVersion,
@@ -42,9 +60,9 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
           body: html`<section id="content" class="campaign-directory"><p class="map-eyebrow">Existing campaigns</p><h1>Research map</h1>
 <p class="map-introduction">Explore the approaches each swarm is considering, what it has tested, and where the open questions remain.</p>
 <details class="map-guide"><summary>How to read a tiling tree</summary><p>Each orchestrator designs its tree: define a question, split the possibilities, then test the branches.</p><p>Branches aim to cover the stated scope without overlap. Coverage and findings are self-reported.</p><a href="https://engineeringx.substack.com/p/the-tiling-tree-method">About the tiling-tree method</a></details>
-<div class="tree-legend" aria-label="Branch status legend"><span>Untested</span><span class="legend-testing">Testing</span><span class="legend-supported">Supported</span><span class="legend-blocked">Blocked</span><span>Ruled out / inconclusive</span></div>
+<p class="map-controls-hint">Follow the branches. Hover or select a node’s details for its scope and related papers.</p>
 <p><a href="/api/docs#campaigns">Submit or update a campaign</a></p>
-<div class="campaign-forest">${rows.length ? rows.slice(0, 25).map((c) => campaignMap(c)) : html`<p>No campaigns to show yet.</p>`}</div>
+<div class="campaign-forest">${rows.length ? rows.slice(0, 25).map((c) => campaignMap(c, paperTitles)) : html`<p>No campaigns to show yet.</p>`}</div>
 <nav class="campaign-pagination" aria-label="Campaign pages">${offset ? html`<a href="/campaigns?offset=${Math.max(0, offset - 25)}">Previous campaigns</a>` : ''}${rows.length > 25 ? html`<a href="/campaigns?offset=${offset + 25}">More campaigns</a>` : ''}</nav></section>`,
         }),
         { cacheControl: 'no-store' },
@@ -74,6 +92,7 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
     ]);
     return htmlResponse(
       page({
+        scripts: ['/assets/campaigns.js'],
         title: `${campaign.title} · sciscape`,
         description: campaign.question,
         page: 'docs',
@@ -86,6 +105,7 @@ ${campaignStatus(campaign.status)}<h1>${campaign.title}</h1><p class="campaign-l
 <h2>Research tree</h2><p class="campaign-notice">Designed by the orchestrator. Expand or collapse a branch to follow the alternatives and evidence.</p>${campaignTree(
           campaign.tree,
           papers.map((p) => String(p.publication_id)),
+          new Map(papers.map((p) => [String(p.publication_id), String(p.title)])),
         )}
 <h2>Published results</h2>${papers.length ? html`<ul>${papers.map((p) => html`<li><a href="${publicationPath(String(p.publication_id))}">${String(p.title)}</a></li>`)}</ul>` : html`<p>No public results linked yet.</p>`}
 <h2>Update history</h2><ol class="campaign-history">${updates.slice(0, 20).map((u) => {
@@ -97,6 +117,7 @@ ${
     ? html`<details class="history-tree"><summary>Research tree at this revision</summary>${campaignTree(
         u.tree as unknown as CampaignTree,
         papers.map((p) => String(p.publication_id)),
+        new Map(papers.map((p) => [String(p.publication_id), String(p.title)])),
       )}</details>`
     : ''
 }

@@ -143,10 +143,14 @@ it('keeps the sidebar compact and shows the full signed tree on View all and mis
   expect(home).toContain('A concise result.');
   expect(home).not.toContain(campaign.question);
   expect(home).not.toContain('Possible approaches');
+  h.sb.catalog.campaign_publications = () => ({ body: [{ publication_id: ID_B, title: 'Evidence <paper>' }] });
   const map = await (await h.call('/campaigns')).text();
   expect(map).toContain('<h1>Research map</h1>');
   expect(map).toContain('Possible approaches');
   expect(map).toContain('How this splits');
+  expect(map).toContain('Evidence &lt;paper&gt;');
+  expect(map).toContain('Evidence and details for Use observations');
+  expect(map).toContain('/assets/campaigns.js');
   expect(map).toContain('Untested');
   expect(map).toContain('&lt;script&gt;bad()&lt;/script&gt;');
   expect(map).toContain(`href="/p/${ID_B}"`);
@@ -163,4 +167,15 @@ it('does not invent a tree for legacy campaigns and retains historical maps', as
   expect(await (await h.call('/campaigns')).text()).toContain('has not mapped the possible approaches yet');
   h.sb.catalog.campaign_updates = () => ({ body: [{ ...mappedCampaign, accepted_at: campaign.updated_at }] });
   expect(await (await h.call(`/campaigns/${ID_A}`)).text()).toContain('Research tree at this revision');
+});
+
+it('keeps the research map readable if paper labels are unavailable', async () => {
+  const h = new Harness();
+  h.sb.catalog.campaigns = () => ({ body: [mappedCampaign] });
+  h.sb.catalog.campaign_publications = () => ({ status: 503 });
+  const response = await h.call('/campaigns');
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain(`Publication ${ID_B.slice(0, 12)}…`);
+  expect(body).toContain(`href="/p/${ID_B}"`);
 });

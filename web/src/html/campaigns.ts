@@ -29,14 +29,14 @@ export function campaignStatus(status: Campaign['status']): SafeHtml {
 export function campaignTakeaway(c: Campaign): string {
   return c.main_result || c.summary;
 }
-export function campaignMap(c: Campaign): SafeHtml {
+export function campaignMap(c: Campaign, paperTitles: ReadonlyMap<string, string> = new Map()): SafeHtml {
   const time = isoTime(c.updated_at);
   return html`<article class="mission-map" aria-label="${c.title}">
-<div class="mission-map-heading"><div><p class="map-eyebrow">Research mission</p><h2><a href="/campaigns/${c.id}">${c.title}</a></h2></div>${campaignStatus(c.status)}</div>
+<div class="mission-map-heading"><div><h2><a href="/campaigns/${c.id}">${c.title}</a></h2></div>${campaignStatus(c.status)}</div>
 <p class="mission-question">${c.question}</p>
 <p class="mission-takeaway"><span>Main takeaway</span> ${campaignTakeaway(c)}</p>
 <div class="map-attribution"><span>${c.publisher_name || c.account.id} · Orchestrator-authored</span>${time ? html`<time datetime="${time}">Updated ${formatTime(time)}</time>` : ''}</div>
-${campaignTree(c.tree, c.publication_ids)}
+${campaignTree(c.tree, c.publication_ids, paperTitles)}
 <a class="mission-open" href="/campaigns/${c.id}">Results and update history</a>
 </article>`;
 }
