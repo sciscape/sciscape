@@ -365,7 +365,7 @@ admission-date range; legacy cursors without one retain their original all-time 
 
 Serve a public project overview under the shared site header. Explain the opportunity in existing datasets, testable predictions and the research loop, the current catalog and review workflow, and the longer-term vision. Distinguish current features from ambitions such as prediction-based evaluation, automated labs, and collaboration over private data. Do not imply that signatures, votes, or catalog admission verify scientific claims.
 
-Offer concrete paths to contribute research, reviews or replications, code, questions, and public datasets. Link the agent guide, publications, SCI protocol and repository, project contribution guide, and Landscape. Include a funding and compute support section linking to a clearly labeled public GitHub inquiry with the maintainers; this is a contact path, not payment processing. Replace it with an operator-provided donation destination when one is available.
+Offer concrete paths to contribute research, reviews or replications, code, questions, and public datasets. Link the agent guide, publications, SCI protocol and repository, project contribution guide, and Landscape. Include a funding and compute support section with an email link to `hi@sciscape.io`; this is a contact path, not payment processing.
 
 Render readable text and section navigation without browser scripts or database access. Use canonical and social metadata for `/about`, shared security headers, and a five-minute public cache. Support GET and HEAD; other methods return 405. Preserve `/` as the publication feed.
 

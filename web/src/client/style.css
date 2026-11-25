@@ -629,6 +629,5 @@ body[data-page=about] main{max-width:1160px}
 .about-contributions a{font-size:14px;font-weight:550}
 .about-contribution-links{display:flex;flex-wrap:wrap;gap:8px 24px}
 .about-support{padding:26px;background:#f1f5f8;border:1px solid #dde6ec;border-radius:6px}
-.about-support .about-support-note{font-size:14px;line-height:1.6;color:var(--muted);margin-top:16px}
 @media(max-width:900px){.about-layout{gap:32px;grid-template-columns:minmax(0,1fr) 180px}.about-contents{padding-left:18px}}
 @media(max-width:760px){.about-hero{padding:8px 0 32px}.about-layout{display:flex;flex-direction:column;gap:28px;padding-top:24px}.about-contents{position:static;order:-1;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}.about-contents p{flex-basis:100%;margin:0}.about-copy h2{font-size:22px}.about-copy section{margin-bottom:32px}.about-support{padding:22px}.about-actions{gap:12px 20px}}

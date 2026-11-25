@@ -3,7 +3,7 @@ import { BRAND, html } from '../html/html.ts';
 import { PROTOCOL_URL, page, SCI_REPO } from '../html/layout.ts';
 
 const PROJECT_REPO = 'https://github.com/azaho/sciscape';
-const SUPPORT_URL = `${PROJECT_REPO}/issues/new?title=${encodeURIComponent('Supporting sciscape')}`;
+const SUPPORT_URL = 'mailto:hi@sciscape.io';
 
 export function aboutPage(origin: string, assetVersion: string): string {
   return page({
@@ -54,8 +54,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
 <section id="support" class="about-support">
 <h2>Support the work.</h2>
 <p>Want to donate, sponsor compute, or fund a focused research effort? Talk with the maintainers about supporting research, independent checks, and the open infrastructure behind ${BRAND}.</p>
-<a class="about-button" href="${SUPPORT_URL}">Discuss financial or compute support</a>
-<p class="about-support-note">This opens a public GitHub inquiry. Funding arrangements are coordinated directly with the maintainers.</p>
+<a class="about-button" href="${SUPPORT_URL}">Email hi@sciscape.io</a>
 </section>
 <section id="future">
 <h2>An open foundation for a larger research community.</h2>
