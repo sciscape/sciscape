@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.event_name == 'push' || inputs.action == 'contact') && 'sciscape-contact' || 'sciscape-production' }}
-  cancel-in-progress: false
+  group: sciscape-production
+  queue: max
 
 jobs:
   terraform:
@@ -68,7 +68,8 @@ jobs:
       - name: Prepare destinations and migrate the two legacy mail records
         if: github.event_name == 'push' || inputs.action != 'plan'
         run: |
-          terraform apply -input=false -auto-approve -lock-timeout=5m -target=cloudflare_workers_script.contact
+          terraform apply -input=false -auto-approve -lock-timeout=5m \
+            -target=cloudflare_email_routing_address.team -target=cloudflare_workers_script.contact
           # Cloudflare can enable routing only after the old null MX and SPF are removed.
           terraform apply -input=false -auto-approve -lock-timeout=5m \
             -target=module.sciscape.cloudflare_dns_record.null_mx -target=module.sciscape.cloudflare_dns_record.spf
