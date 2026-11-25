@@ -24,7 +24,7 @@ Each resource and setting has exactly one owner.
 | --- | --- |
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
 | Domain DMARC policy | Terraform, production root only |
-| Inbound mail MX, SPF and DKIM records | Cloudflare Email Routing, enabled by production Terraform |
+| Inbound mail DNS records | Cloudflare Email Routing, enabled by production Terraform |
 | Contact Worker and `hi@sciscape.io` routing rule | Production Terraform (`contact.tf` and `infra/email/worker.mjs`) |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
 | Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
@@ -75,8 +75,8 @@ are verified, send a test from a third address and check both inboxes.
 To change the team, update the secret and run **Infrastructure → contact** on `main`.
 This also retries an interrupted rollout.
 
-The Worker waits for every forward and reports a failure if any copy fails.
-Retrying after a partial delivery can send another copy to an inbox that already received it.
+The Worker waits for every forward and logs failed copies. Once one inbox accepts
+the message, delivery succeeds. If every forward fails, the Worker reports an error.
 
 ## Checks
 

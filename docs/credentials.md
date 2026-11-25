@@ -79,6 +79,7 @@ separate and restricted to the state bucket. Do not use the Global API Key.
 
 | GitHub secret | Purpose | Also used/stored in |
 | --- | --- | --- |
+| `SCISCAPE_CONTACT_INBOXES` | Team inboxes for contact mail | Production Terraform state and the contact Worker binding |
 | `SUPABASE_DB_PASSWORD` | Initial and current Postgres administrator password | Supabase database; Terraform state contains initial creation value |
 | `SUPABASE_ANON_KEY` | Public client key for read-only catalog access; not the service-role key | Cloudflare Worker binding |
 | `SCISCAPE_GATEWAY_SECRET` | Authenticates Worker → Supabase Edge Functions | Same value in Worker and Supabase function secrets; Terraform state |

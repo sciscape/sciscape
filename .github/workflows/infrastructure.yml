@@ -61,10 +61,12 @@ jobs:
           test -n "$TF_VAR_cloudflare_account_id" && test -n "$TF_VAR_cloudflare_zone_id"
           test -n "$TF_VAR_supabase_organization_id" && test -n "$TF_VAR_database_password"
           test -n "$TF_VAR_gateway_secret" && test -n "$TF_VAR_cron_secret"
+          test -n "$TF_VAR_contact_inboxes"
           test -n "$SUPABASE_ACCESS_TOKEN" && test -n "$CLOUDFLARE_API_TOKEN"
           sed "s/<cloudflare_account_id>/$TF_VAR_cloudflare_account_id/g" backend.hcl.example > "$RUNNER_TEMP/backend.hcl"
           terraform init -lockfile=readonly -backend-config="$RUNNER_TEMP/backend.hcl"
       - run: terraform validate
+      - run: node --test ../../../email/worker.test.mjs
       - name: Prepare destinations and migrate the two legacy mail records
         if: github.event_name == 'push' || inputs.action != 'plan'
         run: |

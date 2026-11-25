@@ -13,9 +13,9 @@ test('waits for the second inbox even if the first forward fails', async () => {
     },
   };
 
-  await assert.rejects(worker.email(message, {
+  await worker.email(message, {
     CONTACT_RECIPIENTS: 'one@example.com, two@example.com,two@example.com',
-  }), /forwarding failed/);
+  });
   assert.deepEqual(delivered, ['two@example.com']);
 });
 
@@ -25,4 +25,11 @@ test('forwards one copy to each configured inbox', async () => {
     CONTACT_RECIPIENTS: 'one@example.com,two@example.com',
   });
   assert.deepEqual(delivered, ['one@example.com', 'two@example.com']);
+});
+
+test('reports a failure when neither inbox accepts the message', async () => {
+  const message = { forward: async () => { throw new Error('Unavailable'); } };
+  await assert.rejects(worker.email(message, {
+    CONTACT_RECIPIENTS: 'one@example.com,two@example.com',
+  }), /All contact forwards failed/);
 });
