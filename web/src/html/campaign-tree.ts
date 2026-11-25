@@ -57,7 +57,7 @@ ${refs.length ? html`<ul>${refs.map((ref) => html`<li><a href="${publicationPath
 </div></div></details>
 </div>
 ${depth === 0 ? html`<p class="tree-root-scope">${node.scope}</p>` : ''}
-${children.length ? html`<div class="tree-descendants"><p class="tree-split"><span>How this splits</span> ${node.split}</p><ul class="tree-children">${children.map((child) => render(child, depth + 1, next))}</ul></div>` : ''}
+${children.length ? html`<div class="tree-descendants"><p class="tree-split"><span>How this splits:</span> <em>${node.split}</em></p><ul class="tree-children">${children.map((child) => render(child, depth + 1, next))}</ul></div>` : ''}
 </li>`;
   };
   return html`<div class="tiling-tree" aria-label="Orchestrator research tree"><ul class="tree-root">${render(root, 0, new Set())}</ul></div>`;

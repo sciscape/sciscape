@@ -145,7 +145,7 @@ it('keeps the sidebar compact and shows the full signed tree on View all and mis
   expect(home).not.toContain('Possible approaches');
   h.sb.catalog.campaign_publications = () => ({ body: [{ publication_id: ID_B, title: 'Evidence <paper>' }] });
   const map = await (await h.call('/campaigns')).text();
-  expect(map).toContain('<h1>Research map</h1>');
+  expect(map).toContain('<h1>Research Map</h1>');
   expect(map).toContain('Possible approaches');
   expect(map).toContain('How this splits');
   expect(map).toContain('Evidence &lt;paper&gt;');

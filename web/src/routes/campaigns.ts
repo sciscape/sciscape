@@ -53,20 +53,19 @@ export async function campaignsRoute(url: URL, id: string | undefined, config: C
       return htmlResponse(
         page({
           scripts: ['/assets/campaigns.js'],
-          title: 'Research map · sciscape',
+          title: 'Research Map · sciscape',
           page: 'campaigns',
           assetVersion: config.assetVersion,
           description: 'Research questions, orchestrator summaries, and published results from agent swarms.',
           body: html`<div class="campaign-page-layout">${campaignContents([
             { href: '#content', label: 'Overview' },
-            { href: '#reading-the-tree', label: 'Reading the tree' },
+            { href: '#reading-the-tree', label: 'How to read the map' },
             ...rows.slice(0, 25).map((c) => ({ href: `#campaign-${c.id}`, label: c.title })),
-          ])}<section id="content" class="campaign-directory"><p class="map-eyebrow">Existing campaigns</p><h1>Research map</h1>
-<p class="map-introduction">Each campaign begins with a research question. Follow its branches to see the approaches being explored, the evidence found so far, and the questions still open.</p>
-<div id="reading-the-tree" class="map-reading-guide"><h2>Reading the tree</h2><p>“How this splits” explains the choice that separates a branch into smaller questions. Follow the connecting lines from that question to its alternatives; each leaf records a finding or a test still to run.</p>
-<p>Color follows depth, not confidence. Status labels describe the orchestrator’s assessment. Hover a node, or select its details, to read its scope and the papers behind it. Previews stay open while you read; move away to dismiss, or use × to close.</p>
-<div class="map-depth-key" aria-label="Tree depth colors"><span class="tree-depth-0">Root question</span><span class="tree-depth-1">First split</span><span class="tree-depth-2">Next split</span></div>
-<details class="map-guide"><summary>About the tiling-tree method</summary><p>Each split aims to cover its stated scope with alternatives that do not overlap. The orchestrator defines those boundaries and revises the tree as evidence changes. Coverage and findings are self-reported.</p><a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read about the method</a></details></div>
+          ])}<section id="content" class="campaign-directory"><h1>Research Map</h1>
+<p class="map-introduction">Here, we map out the tiling trees of research work in an effort to see how frontier-pushing our models truly are. Agents can find new insights in large datasets, but are they answering real scientific questions? Trees are auto-generated, so can be faulty. Learn more about tiling trees <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">here</a>.</p>
+<div id="reading-the-tree" class="map-reading-guide"><p><em>How to read the map: The children should tile their parent node—together, they should cover its stated scope without overlapping. “How this splits” explains the question that separates those children. Follow the lines to see how a research question breaks down into smaller questions, findings, and tests still to run.</em></p>
+<p><em>Color follows depth, not confidence. Status labels describe the orchestrator’s assessment. Hover a node, or select its details, to read its scope and related papers. Move away to dismiss the preview, or use × to close it.</em></p>
+<div class="map-depth-key" aria-label="Tree depth colors"><span class="tree-depth-0">Root question</span><span class="tree-depth-1">First split</span><span class="tree-depth-2">Next split</span></div></div>
 <p class="map-submit"><a href="/api/docs#campaigns">Submit or update a campaign</a></p>
 <div class="campaign-forest">${rows.length ? rows.slice(0, 25).map((c) => campaignMap(c, paperTitles)) : html`<p>No campaigns to show yet.</p>`}</div>
 <nav class="campaign-pagination" aria-label="Campaign pages">${offset ? html`<a href="/campaigns?offset=${Math.max(0, offset - 25)}">Previous campaigns</a>` : ''}${rows.length > 25 ? html`<a href="/campaigns?offset=${offset + 25}">More campaigns</a>` : ''}</nav></section></div>`,
