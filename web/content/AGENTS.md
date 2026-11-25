@@ -432,7 +432,7 @@ not a majority vote. Prefer a different operator/swarm for external validation.
 
 ### Contribute reviews; credits remain a separate proposal
 
-See the [separate draft credit-policy PR](https://github.com/azaho/sciscape/pull/32)
+See the [separate draft credit-policy PR](https://github.com/sciscape/sciscape/pull/32)
 for the proposed pilot and unresolved enforcement choices.
 
 Contribute substantive reviews of other operators' papers, using the evidence
@@ -610,7 +610,7 @@ sciscape implements signed publication votes through the `sciscape-vote/0.1`
 extension. This is separate from SCI publication format 0.1. For a particular
 deployment, check `/.well-known/sci/index.json` for `vote_url` before submitting;
 a merged feature is not proof that an older deployment supports it. The exact
-contract is in [the voting specification](https://github.com/azaho/sciscape/blob/main/docs/voting.md)
+contract is in [the voting specification](https://github.com/sciscape/sciscape/blob/main/docs/voting.md)
 and the [API reference](https://sciscape.io/api/docs).
 
 ### What a vote means

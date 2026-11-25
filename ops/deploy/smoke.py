@@ -11,7 +11,7 @@ def get(path):
     request = urllib.request.Request(origin.rstrip('/') + path, headers={
         'Cache-Control': 'no-cache',
         # Cloudflare rejects Python's generic library User-Agent with error 1010.
-        'User-Agent': 'Sciscape-Deploy-Smoke/1.0 (+https://github.com/azaho/sciscape)',
+        'User-Agent': 'Sciscape-Deploy-Smoke/1.0 (+https://github.com/sciscape/sciscape)',
     })
     with urllib.request.urlopen(request, timeout=20) as response:
         return response.read()
