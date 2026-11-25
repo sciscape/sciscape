@@ -60,8 +60,8 @@ plans as public CI artifacts.
 
 ## Contact email
 
-The **Contact mail** workflow deploys the `sciscape-contact` Worker when changes
-to `infra/email/` or the workflow reach `main`. It can also be run manually on
+The **Infrastructure → contact** job deploys the `sciscape-contact` Worker when
+changes to `infra/email/` reach `main`. It can also be run manually on
 `main` after a secret change. Restrict the GitHub environment `contact-mail` to
 the `main` branch and configure these settings.
 
@@ -78,7 +78,7 @@ The contact job uses no Terraform state or production environment secrets.
 
 1. In Cloudflare **Email Routing → Destination addresses**, add each team inbox.
    Wait until all show **Verified**. Each owner can use the link Cloudflare sends.
-2. Merge the PR and confirm the **Contact mail** job deployed `sciscape-contact`.
+2. Merge the PR and confirm the **contact** job deployed `sciscape-contact`.
    Terraform releases ownership of the legacy mail records on its next apply
    and leaves the actual DNS records in place.
 3. In Cloudflare Email Routing, onboard `sciscape.io`. Configure the exact custom
@@ -90,7 +90,7 @@ The contact job uses no Terraform state or production environment secrets.
    receipt in every inbox before publishing the address.
 
 To change the team, verify any new destinations, update `CONTACT_RECIPIENTS`
-and rerun **Contact mail**. The Worker waits for every forward, logs failed copies
+and rerun **Infrastructure → contact**. The Worker waits for every forward, logs failed copies
 in Workers Logs and reports an error if all forwards fail.
 
 ## Checks
