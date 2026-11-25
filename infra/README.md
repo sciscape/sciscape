@@ -24,10 +24,10 @@ Each resource and setting has exactly one owner.
 | --- | --- |
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
 | Domain DMARC policy | Terraform, production root only |
-| Inbound mail DNS records | Cloudflare Email Routing, enabled by production Terraform |
-| Contact Worker and `hi@sciscape.io` routing rule | Production Terraform (`contact.tf` and `infra/email/worker.mjs`) |
+| Inbound mail DNS records, destination verification and the `hi@sciscape.io` rule | Cloudflare Email Routing dashboard |
+| Contact Worker | Wrangler (`infra/email/wrangler.jsonc`) |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
-| Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
+| Website Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
 | R2 bucket `sciscape-checkpoints-<env>` | Terraform |
 | R2 Terraform state buckets and their API tokens | Manual bootstrap (one-time) |
 | Supabase project, compute size, region | Terraform |
@@ -60,23 +60,38 @@ plans as public CI artifacts.
 
 ## Contact email
 
-`hi@sciscape.io` forwards to the team inboxes in the production environment secret
-`SCISCAPE_CONTACT_INBOXES`, a JSON object such as `{"teammate":"name@example.com"}`.
-The Cloudflare deployment token needs account-level **Email Routing Addresses Write**
-and **Workers Scripts Write**, and zone-level **Zone Settings Write**, **Email Routing
-Rules Write** and **DNS Write**.
+The **Contact mail** workflow deploys the `sciscape-contact` Worker when changes
+to `infra/email/` or the workflow reach `main`. It can also be run manually on
+`main` after a secret change. Restrict the GitHub environment `contact-mail` to
+the `main` branch and configure these settings.
 
-Merging a contact Worker or `contact.tf` change to `main` runs **Infrastructure → contact**.
-Terraform registers each destination, uploads the Worker, retires the legacy no-mail
-records, enables Email Routing and attaches the exact-address rule. Each owner must
-click Cloudflare’s verification link before their inbox can receive mail. Once both
-are verified, send a test from a third address and check both inboxes.
+| Setting | Value |
+| --- | --- |
+| Variable `CLOUDFLARE_ACCOUNT_ID` | Account that owns sciscape.io |
+| Secret `CONTACT_RECIPIENTS` | Comma-separated team inboxes |
+| Secret `CONTACT_MAIL_TOKEN` | Cloudflare token with **Workers Scripts Edit** for that account |
 
-To change the team, update the secret and run **Infrastructure → contact** on `main`.
-This also retries an interrupted rollout.
+Cloudflare grants this permission across the account, including the website Worker.
+The contact job uses no Terraform state or production environment secrets.
 
-The Worker waits for every forward and logs failed copies. Once one inbox accepts
-the message, delivery succeeds. If every forward fails, the Worker reports an error.
+### First activation
+
+1. In Cloudflare **Email Routing → Destination addresses**, add each team inbox.
+   Wait until all show **Verified**. Each owner can use the link Cloudflare sends.
+2. Merge the PR and confirm the **Contact mail** job deployed `sciscape-contact`.
+   Terraform releases ownership of the legacy mail records on its next apply
+   and leaves the actual DNS records in place.
+3. In Cloudflare Email Routing, onboard `sciscape.io`. Configure the exact custom
+   address `hi@sciscape.io` with **Send to a Worker → sciscape-contact**. Leave the
+   catch-all disabled. During DNS setup replace the apex null MX (`0 .`) and the
+   old SPF record (`v=spf1 -all`) with the records Cloudflare requests. Preserve
+   the domain’s DMARC policy. Confirm that routing is active and the rule is enabled.
+4. Send a test to `hi@sciscape.io` from an address outside the list and confirm
+   receipt in every inbox before publishing the address.
+
+To change the team, verify any new destinations, update `CONTACT_RECIPIENTS`
+and rerun **Contact mail**. The Worker waits for every forward, logs failed copies
+in Workers Logs and reports an error if all forwards fail.
 
 ## Checks
 

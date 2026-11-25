@@ -1,19 +1,14 @@
 name: Infrastructure
-run-name: Terraform ${{ inputs.action || 'contact' }} (production)
+run-name: Terraform ${{ inputs.action }} (production)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - infra/email/worker.mjs
-      - infra/terraform/environments/production/contact.tf
   workflow_dispatch:
     inputs:
       action:
         type: choice
-        options: [plan, apply, contact]
+        options: [plan, apply]
         default: plan
-        description: Plan, apply all infrastructure, or reconcile contact email only
+        description: Plan only, or plan and apply this main commit
       attach_domains:
         type: boolean
         default: true
@@ -24,7 +19,7 @@ permissions:
 
 concurrency:
   group: sciscape-production
-  queue: max
+  cancel-in-progress: false
 
 jobs:
   terraform:
@@ -48,8 +43,7 @@ jobs:
       TF_VAR_database_password: ${{ secrets.SUPABASE_DB_PASSWORD }}
       TF_VAR_gateway_secret: ${{ secrets.SCISCAPE_GATEWAY_SECRET }}
       TF_VAR_cron_secret: ${{ secrets.SCISCAPE_CRON_SECRET }}
-      TF_VAR_attach_domains: ${{ github.event_name == 'push' && 'true' || inputs.attach_domains }}
-      TF_VAR_contact_inboxes: ${{ secrets.SCISCAPE_CONTACT_INBOXES }}
+      TF_VAR_attach_domains: ${{ inputs.attach_domains }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
@@ -61,25 +55,11 @@ jobs:
           test -n "$TF_VAR_cloudflare_account_id" && test -n "$TF_VAR_cloudflare_zone_id"
           test -n "$TF_VAR_supabase_organization_id" && test -n "$TF_VAR_database_password"
           test -n "$TF_VAR_gateway_secret" && test -n "$TF_VAR_cron_secret"
-          test -n "$TF_VAR_contact_inboxes"
           test -n "$SUPABASE_ACCESS_TOKEN" && test -n "$CLOUDFLARE_API_TOKEN"
           sed "s/<cloudflare_account_id>/$TF_VAR_cloudflare_account_id/g" backend.hcl.example > "$RUNNER_TEMP/backend.hcl"
           terraform init -lockfile=readonly -backend-config="$RUNNER_TEMP/backend.hcl"
       - run: terraform validate
-      - run: node --test ../../../email/worker.test.mjs
-      - name: Prepare destinations and migrate the two legacy mail records
-        if: github.event_name == 'push' || inputs.action != 'plan'
-        run: |
-          terraform apply -input=false -auto-approve -lock-timeout=5m \
-            -target=cloudflare_email_routing_address.team -target=cloudflare_workers_script.contact
-          # Cloudflare can enable routing only after the old null MX and SPF are removed.
-          terraform apply -input=false -auto-approve -lock-timeout=5m \
-            -target=module.sciscape.cloudflare_dns_record.null_mx -target=module.sciscape.cloudflare_dns_record.spf
-      - name: Reconcile contact email
-        if: github.event_name == 'push' || inputs.action == 'contact'
-        run: terraform apply -input=false -auto-approve -lock-timeout=5m -target=cloudflare_email_routing_rule.contact
       - name: Plan
-        if: inputs.action == 'plan' || inputs.action == 'apply'
         run: terraform plan -lock-timeout=5m -out="$RUNNER_TEMP/production.tfplan"
       - name: Apply the plan
         if: inputs.action == 'apply'

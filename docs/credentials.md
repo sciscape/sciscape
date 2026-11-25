@@ -65,8 +65,8 @@ PAT database-write grant. Retrieve the public anon key in the dashboard manually
 Prepare a token limited to the account containing sciscape.io:
 
 - Account: **Workers Scripts Edit**, **Workers R2 Storage Edit**,
-  **Account Settings Read**, **Email Routing Addresses Edit**.
-- Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**, **Zone Settings Edit**, **Email Routing Rules Edit**.
+  **Account Settings Read**.
+- Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**.
 
 Workers and R2 permissions are account-wide, not scoped to one Worker. Zone
 permissions must not include the other domains. The private `sciscape-tfstate-production` bucket was created on 2026-11-08
@@ -75,11 +75,13 @@ separate and restricted to the state bucket. Do not use the Global API Key.
 
 [Cloudflare token settings](https://dash.cloudflare.com/profile/api-tokens)
 
+The separate **contact-mail** GitHub environment holds the contact Worker token and
+recipient list. See the [mail credential scopes and setup](../infra/README.md#contact-email).
+
 ## Other secrets (not deployment API tokens)
 
 | GitHub secret | Purpose | Also used/stored in |
 | --- | --- | --- |
-| `SCISCAPE_CONTACT_INBOXES` | Team inboxes for contact mail | Production Terraform state and the contact Worker binding |
 | `SUPABASE_DB_PASSWORD` | Initial and current Postgres administrator password | Supabase database; Terraform state contains initial creation value |
 | `SUPABASE_ANON_KEY` | Public client key for read-only catalog access; not the service-role key | Cloudflare Worker binding |
 | `SCISCAPE_GATEWAY_SECRET` | Authenticates Worker → Supabase Edge Functions | Same value in Worker and Supabase function secrets; Terraform state |

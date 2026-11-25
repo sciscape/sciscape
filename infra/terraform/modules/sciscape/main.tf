@@ -89,3 +89,19 @@ resource "cloudflare_dns_record" "dmarc" {
   ttl     = 3600
   comment = "Managed by Terraform: DMARC policy"
 }
+
+# Hand the old no-mail records to the verified mail cutover. A general
+# production apply may forget them before or after that cutover.
+removed {
+  from = cloudflare_dns_record.null_mx
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = cloudflare_dns_record.spf
+  lifecycle {
+    destroy = false
+  }
+}
