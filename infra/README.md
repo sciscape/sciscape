@@ -64,19 +64,22 @@ To activate `hi@sciscape.io` in production:
 
 1. Add both team inboxes under Cloudflare **Email Routing → Destination addresses**.
    Each owner must open the verification link.
-2. Run **Infrastructure → plan**, then **apply**. Confirm the plan removes the old
+2. From `web/`, run `npm ci`. Set `CLOUDFLARE_ACCOUNT_ID` to the production account
+   and `CLOUDFLARE_API_TOKEN` to a token with Workers Scripts Write, Email Routing
+   Rules Write and Zone Read for this deployment. Prepare a file outside the checkout
+   containing `CONTACT_RECIPIENTS=first@example.com,second@example.com` with the verified inboxes.
+3. Run **Infrastructure → plan**, then **apply**. Confirm the plan removes the old
    null MX and deny-all SPF records and retains the DMARC reject policy.
-3. Onboard `sciscape.io` in **Email Routing** and accept its MX, SPF and DKIM records.
-4. From `web/`, run `npm ci`. With a token scoped for Workers Scripts Write and
-   Email Routing Rules Write on the appropriate account/zone (and Zone Read),
-   deploy the contact Worker and its exact-address rule:
+   Immediately onboard `sciscape.io` in **Email Routing**, accept its MX, SPF and
+   DKIM records, and deploy the Worker and its exact-address rule from `web/`:
    ```sh
    npx --no-install wrangler deploy --config ../infra/email/wrangler.jsonc --secrets-file /private/path/contact.env
    ```
-   Keep the file outside the checkout. It contains one line,
-   `CONTACT_RECIPIENTS=first@example.com,second@example.com`, with the verified inboxes.
-   To add a teammate, verify their inbox, update the list and redeploy.
-5. Send a message from a third address and confirm both inboxes receive it.
+4. Send a message from a third address and confirm both inboxes receive it before
+   publishing the address. To add a teammate, verify their inbox, update the list and redeploy.
+
+The Worker waits for every forward and reports a failure if any copy fails.
+Retrying after a partial delivery can send another copy to an inbox that already received it.
 
 ## Checks
 
