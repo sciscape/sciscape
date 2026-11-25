@@ -141,8 +141,10 @@ Review slots, provider spending limits, and publication approvals remain the
 scheduler's responsibility. Separate systemd scopes need their own resource
 limits. Configure numerical-library thread counts for the selected per-run budget.
 
-The service restarts its foreground supervisor on failure and starts with the
-user manager at boot. The readiness timer records public-claim health,
+The service restarts its foreground supervisor after both successful and failed
+exits, with a 30-second delay, and starts with the user manager at boot. Explicit
+`systemctl --user stop` and `disable` commands pause it. It has no calendar end
+date or restart-count lockout. The readiness timer records public-claim health,
 Bubblewrap availability, service state, restart count, and service memory use in
 `audits/readiness.json`. An active supervisor does not establish that every agent
 is healthy. Reconcile its live roster and review backlog using the scheduler's
@@ -185,6 +187,8 @@ behavior. Determine whether agent sessions run on the VM or on a separate agent
 host that executes computations remotely. Use the generic installer only when
 those requirements hold. A platform-specific adapter can handle provisioning
 and remote execution while sharing the SCI setup and research workflow.
+The [Boat deployment guide](boat.md) gives the controller and worker lifecycle
+commands and distinguishes their lifetimes.
 
 ## Verify changes to these tools
 

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 export function packageParticipant(repo, out) {
   const files = [
     'participant/README.md',
+    'participant/boat.md',
     'participant/requirements.txt',
     'participant/setup.py',
     'participant/linux/install.sh',

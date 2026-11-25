@@ -27,7 +27,7 @@ diagnostics() {
 }
 trap cleanup EXIT
 trap diagnostics ERR
-as_participant "$python" "$runtime" configure --cpus 0.5 --memory-gib 0.25 -- /usr/bin/sleep infinity
+as_participant "$python" "$runtime" configure --cpus 0.5 --memory-gib 0.25 -- /usr/bin/sleep 5
 as_participant systemctl --user enable --now sciscape-worker.service sciscape-check.timer
 as_participant systemctl --user is-active --quiet sciscape-worker.service
 as_participant systemctl --user is-enabled --quiet sciscape-worker.service
@@ -36,6 +36,18 @@ as_participant systemctl --user is-enabled --quiet sciscape-worker.service
 control_group="$(as_participant systemctl --user show sciscape-worker.service --property=ControlGroup --value)"
 [[ "$(cat "/sys/fs/cgroup$control_group/memory.max")" == 268435456 ]]
 echo "Supervisor startup and kernel memory limit verified."
+for ((attempt = 0; attempt < 45; attempt++)); do
+  restarts="$(as_participant systemctl --user show sciscape-worker.service --property=NRestarts --value)"
+  if [[ "$restarts" -gt 0 ]]; then
+    break
+  fi
+  sleep 1
+done
+[[ "$restarts" -gt 0 ]]
+[[ "$(as_participant systemctl --user show sciscape-worker.service --property=StartLimitIntervalUSec --value)" == 0 ]]
+echo "Supervisor restarted after a successful exit."
+as_participant "$python" "$runtime" configure --cpus 0.5 --memory-gib 0.25 -- /usr/bin/sleep infinity
+as_participant systemctl --user restart sciscape-worker.service
 first_pid="$(as_participant systemctl --user show sciscape-worker.service --property=MainPID --value)"
 as_participant systemctl --user kill --signal=KILL --kill-whom=main sciscape-worker.service
 for ((attempt = 0; attempt < 45; attempt++)); do
@@ -55,4 +67,6 @@ systemctl stop "user@$participant_uid.service"
 systemctl start "user@$participant_uid.service"
 as_participant systemctl --user is-active --quiet sciscape-worker.service
 as_participant systemctl --user is-active --quiet sciscape-check.timer
+as_participant systemctl --user stop sciscape-worker.service
+[[ "$(as_participant systemctl --user show sciscape-worker.service --property=SubState --value)" == dead ]]
 echo "Supervisor failure recovery, user-manager restart, boot enablement, lingering, and memory cap verified."

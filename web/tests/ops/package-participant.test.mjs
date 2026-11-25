@@ -17,6 +17,7 @@ it('exports only participant sources and a source revision with a matching downl
     expect(entries.sort()).toEqual(
       [
         'participant/README.md',
+        'participant/boat.md',
         'participant/REVISION',
         'participant/linux/cloud-init.example.yaml',
         'participant/linux/install.sh',
