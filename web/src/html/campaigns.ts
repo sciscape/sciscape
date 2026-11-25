@@ -31,7 +31,7 @@ export function campaignTakeaway(c: Campaign): string {
 }
 export function campaignMap(c: Campaign, paperTitles: ReadonlyMap<string, string> = new Map()): SafeHtml {
   const time = isoTime(c.updated_at);
-  return html`<article class="mission-map" aria-label="${c.title}">
+  return html`<article id="campaign-${c.id}" class="mission-map" aria-label="${c.title}">
 <div class="mission-map-heading"><div><h2><a href="/campaigns/${c.id}">${c.title}</a></h2></div>${campaignStatus(c.status)}</div>
 <p class="mission-question">${c.question}</p>
 <p class="mission-takeaway"><span>Main takeaway</span> ${campaignTakeaway(c)}</p>
@@ -52,4 +52,8 @@ ${
       : html`<p>No campaigns have been submitted yet.</p>`
 }
 <a class="campaign-submit" href="/api/docs#campaigns">Submit a campaign</a></section>`;
+}
+
+export function campaignContents(entries: readonly { href: string; label: string }[]): SafeHtml {
+  return html`<aside class="campaign-contents"><nav aria-label="Contents"><h2>Contents</h2><ul>${entries.map((entry) => html`<li><a href="${entry.href}">${entry.label}</a></li>`)}</ul></nav></aside>`;
 }

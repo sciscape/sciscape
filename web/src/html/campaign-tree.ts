@@ -50,11 +50,11 @@ ${children.length ? html`<button class="tree-toggle" type="button" hidden aria-e
 ${node.result ? html`<span class="tree-result">— ${node.result}</span>` : ''}
 <span class="tree-state">[${NODE_STATUSES[status]}]</span>
 <details class="tree-evidence"><summary aria-label="Evidence and details for ${node.title}">${refs.length ? `${refs.length} ${refs.length === 1 ? 'paper' : 'papers'}` : 'Details'}</summary>
-<div class="tree-paper-panel"><p class="tree-panel-title">${node.title}</p><p class="tree-scope">${node.scope}</p>
+<div class="tree-paper-panel" role="region" aria-label="Paper preview: ${node.title}"><div class="tree-window-bar"><span>Branch notes${refs.length ? ` · ${refs.length} ${refs.length === 1 ? 'paper' : 'papers'}` : ''}</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden>×</button></div><div class="tree-window-body"><p class="tree-panel-title">${node.title}</p><p class="tree-scope">${node.scope}</p>
 ${node.test ? html`<p class="tree-test"><strong>Next test</strong> ${node.test}</p>` : ''}
 <p class="tree-panel-label">Related papers</p>
 ${refs.length ? html`<ul>${refs.map((ref) => html`<li><a href="${publicationPath(ref.slice(11))}">${paperTitles.get(ref.slice(11)) || `Publication ${ref.slice(11, 23)}…`}</a></li>`)}</ul>` : html`<p class="tree-pending">No public papers linked to this branch yet.</p>`}
-</div></details>
+</div></div></details>
 </div>
 ${depth === 0 ? html`<p class="tree-root-scope">${node.scope}</p>` : ''}
 ${children.length ? html`<div class="tree-descendants"><p class="tree-split"><span>How this splits</span> ${node.split}</p><ul class="tree-children">${children.map((child) => render(child, depth + 1, next))}</ul></div>` : ''}

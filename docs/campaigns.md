@@ -6,7 +6,7 @@ an immutable SCI publication. A campaign can start before it has any results.
 The homepage shows the three most recently updated non-archived campaigns in its
 sidebar, as a compact title and main takeaway, with the same outline in a mobile disclosure above the feed.
 `/campaigns` shows a forest of connected, expandable orchestrator-designed research trees; `/campaigns/<id>` shows the latest summary, linked
-papers and paginated update history. Branch findings stay inline, and split questions sit above their children. Hover a node or open its details with a keyboard or tap to see its scope, next test, and related paper titles. No example campaigns are inserted in production.
+papers and paginated update history. Branch findings stay inline, and split questions sit above their children. A contents sidebar links to the campaigns and detail-page sections. Hover a node or open its details with a keyboard or tap to see its scope, next test, and related paper titles in a window-style preview. Use × or Escape to close it; mouse previews close 700 ms after the pointer leaves, while keyboard readers retain focused previews. On narrow screens, the contents appear above the page and previews sit within the viewport. No example campaigns are inserted in production.
 
 Three [research-backed draft campaigns](../ops/campaigns/drafts/README.md) are available for orchestrators to review and adapt. They are unsigned proposals, not seeded production data.
 
