@@ -19,6 +19,8 @@ import {
   verifyEd25519,
 } from "../_shared/sci.ts";
 
+import { verifyTree } from "./tree.ts";
+
 const MAX_BYTES = 32 * 1024;
 const RULES = {
   "campaign.json": { required: true, maxBytes: MAX_BYTES },
@@ -42,7 +44,7 @@ export function verifyCampaign(bytes: Uint8Array, signature: Uint8Array) {
       "status",
       "publications",
     ];
-    if (v.size !== fields.length || [...v.keys()].some((k) => !fields.includes(k))) {
+    if (fields.some((k) => !v.has(k)) || [...v.keys()].some((k) => ![...fields, "main_result", "tree"].includes(k))) {
       throw new Error("Unexpected campaign fields");
     }
     if (v.get("schema") !== "sciscape-campaign/0.1") throw new Error("Unsupported campaign schema");
@@ -73,6 +75,12 @@ export function verifyCampaign(bytes: Uint8Array, signature: Uint8Array) {
     ) {
       throw new Error("Expected up to 50 unique SCI publication references");
     }
+    if (v.has("main_result")) {
+      const result = v.get("main_result");
+      if (typeof result !== "string") throw new Error("Invalid main_result");
+      checkText(result, { controls: true, nonblank: true, maxCodePoints: 240 });
+    }
+    if (v.has("tree")) verifyTree(v.get("tree"), publications);
     verifyEd25519(key.bytes, bytes, signature);
     return { keyX: key.jwk.x, id: sha256Hex(new TextEncoder().encode(`${key.jwk.x}:${slug}`)) };
   } catch (error) {

@@ -251,3 +251,10 @@ visibility respects key/account moderation, revocation and claim invalidation.
 Campaign events are durable records in checkpoint exports and database backups;
 restore tests include a signed snapshot. See [campaigns.md](campaigns.md) for the
 signed format, limits, lifecycle and orchestrator workflow.
+
+Campaign snapshots also accept optional `main_result` and a bounded, flat `tree.nodes`
+graph. The Edge validator enforces one root, unique IDs, connected acyclic parents,
+six levels, at most 31 nodes, and at least two children per explained split. It does
+not certify scientific coverage. Migration `20261125140000_campaign_trees.sql` adds
+these projections to the current/history views and a moderation-filtered
+`publication_ids` array for tree evidence links. Original signed bytes are unchanged.

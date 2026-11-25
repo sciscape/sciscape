@@ -50,3 +50,33 @@ select * from sciscape_catalog_v1.campaigns;
 select * from sciscape_catalog_v1.campaign_updates;
 select * from sciscape_catalog_v1.campaign_publications;
 reset role;
+
+-- Tree payloads remain signed history; public evidence IDs honor moderation.
+do $$
+declare
+  c bigint := t.add_claim('tree-owner', 'domain', 'tree.example');
+  p t.pub := t.admit('tree-paper', 'tree-paper-owner');
+  payload jsonb;
+  r jsonb;
+  tree_id text;
+begin
+  payload := jsonb_build_object('schema', 'sciscape-campaign/0.1', 'public_key', t.jwk('tree-owner'),
+    'slug', 'tree-example', 'revision', 1, 'title', 'Tree test', 'question', 'Which approach?',
+    'summary', 'A scoped finding.', 'main_result', 'One approach has support.', 'status', 'active',
+    'publications', jsonb_build_array('sci:sha256:' || p.id),
+    'tree', jsonb_build_object('nodes', jsonb_build_array(jsonb_build_object(
+      'id', 'root', 'parent', null, 'title', 'Approach', 'scope', 'This experiment only.',
+      'status', 'supported', 'result', 'Supported within scope.', 'publications', jsonb_build_array('sci:sha256:' || p.id)))));
+  r := sciscape_private.record_campaign(convert_to(payload::text, 'UTF8'), t.sig('tree-owner'), array[c]);
+  tree_id := r ->> 'id';
+  perform t.eq(r ->> 'http_status', '201', 'tree snapshot accepted');
+  perform t.eq((select main_result from sciscape_catalog_v1.campaigns where id = tree_id), 'One approach has support.', 'takeaway visible');
+  perform t.eq((select tree from sciscape_catalog_v1.campaigns where id = tree_id), payload -> 'tree', 'tree retained');
+  perform t.eq((select publication_ids from sciscape_catalog_v1.campaigns where id = tree_id), jsonb_build_array(p.id), 'visible evidence IDs');
+  payload := payload || '{"revision":2,"main_result":"More checks needed."}'::jsonb;
+  perform sciscape_private.record_campaign(convert_to(payload::text, 'UTF8'), t.sig('tree-owner'), array[c]);
+  perform t.eq((select main_result from sciscape_catalog_v1.campaign_updates where id = tree_id and revision = 1), 'One approach has support.', 'historical takeaway unchanged');
+  perform sciscape_private.block('publication', p.id, 'test', 'tests');
+  perform t.eq((select publication_ids from sciscape_catalog_v1.campaigns where id = tree_id), '[]'::jsonb, 'hidden paper removed from tree links');
+  perform t.eq((select tree from sciscape_catalog_v1.campaign_updates where id = tree_id and revision = 1), payload -> 'tree', 'signed historical tree remains intact');
+end $$;

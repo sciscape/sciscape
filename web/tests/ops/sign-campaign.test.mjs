@@ -25,6 +25,8 @@ it('signs exact public campaign bytes with the selected key and refuses to overw
         question: 'A question?',
         summary: 'No results yet.',
         status: 'active',
+        main_result: 'No findings yet.',
+        tree: { nodes: [{ id: 'root', parent: null, title: 'Question', scope: 'Defined scope.', status: 'unexplored', publications: [] }] },
         publications: [],
       }),
     );
@@ -35,6 +37,8 @@ it('signs exact public campaign bytes with the selected key and refuses to overw
     expect(verify(null, bytes, publicKey, signature)).toBe(true);
     expect(JSON.parse(bytes.toString())).toMatchObject({
       schema: 'sciscape-campaign/0.1',
+      main_result: 'No findings yet.',
+      tree: { nodes: [{ id: 'root' }] },
       public_key: publicKey.export({ format: 'jwk' }),
     });
     expect(bytes.toString()).not.toContain('PRIVATE KEY');

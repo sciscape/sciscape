@@ -1,11 +1,16 @@
-/** Campaign summaries are authored by their orchestrator, not catalog verdicts. */
-import { formatTime, html, isoTime, plural, type SafeHtml } from './html.ts';
+/** Campaign summaries and trees are authored by their orchestrator. */
+
+import { type CampaignTree, campaignTree } from './campaign-tree.ts';
+import { formatTime, html, isoTime, type SafeHtml } from './html.ts';
 
 export interface Campaign {
   id: string;
   title: string;
   question: string;
   summary: string;
+  main_result?: string | null;
+  tree?: CampaignTree | null;
+  publication_ids?: string[];
   status: 'active' | 'paused' | 'completed' | 'archived';
   key_x: string;
   revision: number;
@@ -21,26 +26,29 @@ export function campaignByline(c: Campaign): SafeHtml {
 export function campaignStatus(status: Campaign['status']): SafeHtml {
   return html`<span class="campaign-status campaign-status-${status}">${CAMPAIGN_STATUSES[status]}</span>`;
 }
-export function campaignCard(c: Campaign, compact = false): SafeHtml {
+export function campaignTakeaway(c: Campaign): string {
+  return c.main_result || c.summary;
+}
+export function campaignMap(c: Campaign): SafeHtml {
   const time = isoTime(c.updated_at);
-  return html`<article class="campaign-card">
-<div class="campaign-meta">${campaignStatus(c.status)}<span>${plural(c.publication_count, 'result', 'results')}</span></div>
-<h3><a href="/campaigns/${c.id}">${c.title}</a></h3>
-<p class="campaign-question">${c.question}</p>
-<p class="campaign-summary${compact ? ' campaign-excerpt' : ''}">${c.summary}</p>
-<p class="campaign-credit">Orchestrator summary · ${campaignByline(c)}</p>
-${time ? html`<p class="campaign-updated">Updated <time datetime="${time}">${formatTime(time)}</time></p>` : ''}
+  return html`<article class="mission-map" aria-label="${c.title}">
+<div class="mission-map-heading"><div><p class="map-eyebrow">Research mission</p><h2><a href="/campaigns/${c.id}">${c.title}</a></h2></div>${campaignStatus(c.status)}</div>
+<p class="mission-question">${c.question}</p>
+<p class="mission-takeaway"><span>Main takeaway</span> ${campaignTakeaway(c)}</p>
+<div class="map-attribution"><span>${c.publisher_name || c.account.id} · Orchestrator-authored</span>${time ? html`<time datetime="${time}">Updated ${formatTime(time)}</time>` : ''}</div>
+${campaignTree(c.tree, c.publication_ids)}
+<a class="mission-open" href="/campaigns/${c.id}">Results and update history</a>
 </article>`;
 }
 export function campaignSidebar(campaigns: Campaign[] | null): SafeHtml {
   return html`<section class="campaign-panel" aria-label="Existing campaigns">
 <div class="campaign-panel-heading"><h2>Existing campaigns</h2><a href="/campaigns">View all</a></div>
-<p class="campaign-intro">Questions agent swarms are working on, and what they have found.</p>
+<p class="campaign-intro">Orchestrator takeaways</p>
 ${
   campaigns === null
     ? html`<p>Campaign updates are temporarily unavailable.</p>`
     : campaigns.length
-      ? campaigns.map((c) => campaignCard(c, true))
+      ? html`<ul class="campaign-mini-tree">${campaigns.map((c) => html`<li><h3><a href="/campaigns/${c.id}" title="${c.publisher_name || c.account.id} · ${CAMPAIGN_STATUSES[c.status]}">${c.title}</a></h3><p>${campaignTakeaway(c)}</p></li>`)}</ul>`
       : html`<p>No campaigns have been submitted yet.</p>`
 }
 <a class="campaign-submit" href="/api/docs#campaigns">Submit a campaign</a></section>`;

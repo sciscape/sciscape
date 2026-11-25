@@ -23,7 +23,7 @@ it('shows recent campaigns in desktop and mobile with escaped orchestrator attri
   expect(body).toContain('Existing campaigns');
   expect(body).toContain('class="campaign-mobile"');
   expect(body).toContain(`href="/campaigns/${ID_A}"`);
-  expect(body).toContain('Orchestrator summary');
+  expect(body).toContain('Orchestrator takeaways');
   expect(body).toContain('Example &lt;Lab&gt;');
   expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(body).not.toContain('<script>alert(1)</script>');
@@ -98,4 +98,69 @@ it('advertises and forwards the campaign API, and invalidates the home cache on 
   for (const view of ['campaigns', 'campaign_updates', 'campaign_publications'])
     expect((await h.call(`/api/catalog/${view}`)).status).toBe(200);
   expect(await (await h.call('/api/docs')).text()).toContain('id="campaigns"');
+});
+
+const mappedCampaign = {
+  ...campaign,
+  main_result: 'A concise result.',
+  publication_ids: [ID_B],
+  tree: {
+    nodes: [
+      {
+        id: 'root',
+        parent: null,
+        title: 'Possible approaches',
+        scope: 'Defined scope.',
+        status: 'testing',
+        split: 'Use observations or supply missing values.',
+        publications: [],
+      },
+      {
+        id: 'observations',
+        parent: 'root',
+        title: 'Use observations',
+        scope: 'No filled values.',
+        status: 'supported',
+        result: '<script>bad()</script>',
+        publications: [`sci:sha256:${ID_B}`],
+      },
+      {
+        id: 'fill',
+        parent: 'root',
+        title: 'Supply missing values',
+        scope: 'Fill at least one value.',
+        status: 'unexplored',
+        publications: [],
+      },
+    ],
+  },
+};
+it('keeps the sidebar compact and shows the full signed tree on View all and mission pages', async () => {
+  const h = new Harness();
+  h.sb.catalog.campaigns = () => ({ body: [mappedCampaign] });
+  const home = await (await h.call('/')).text();
+  expect(home).toContain('campaign-mini-tree');
+  expect(home).toContain('A concise result.');
+  expect(home).not.toContain(campaign.question);
+  expect(home).not.toContain('Possible approaches');
+  const map = await (await h.call('/campaigns')).text();
+  expect(map).toContain('<h1>Research map</h1>');
+  expect(map).toContain('Possible approaches');
+  expect(map).toContain('How this splits');
+  expect(map).toContain('Untested');
+  expect(map).toContain('&lt;script&gt;bad()&lt;/script&gt;');
+  expect(map).toContain(`href="/p/${ID_B}"`);
+  h.sb.catalog.campaign_publications = () => ({ body: [] });
+  const detail = await (await h.call(`/campaigns/${ID_A}`)).text();
+  expect(detail).toContain('Research tree');
+  expect(detail).not.toContain(`href="/p/${ID_B}"`); // No visible evidence, no link.
+  h.sb.catalog.campaigns = () => ({ body: [{ ...mappedCampaign, publication_ids: [] }] });
+  expect(await (await h.call('/campaigns')).text()).not.toContain(`href="/p/${ID_B}"`);
+});
+it('does not invent a tree for legacy campaigns and retains historical maps', async () => {
+  const h = new Harness();
+  h.sb.catalog.campaigns = () => ({ body: [campaign] });
+  expect(await (await h.call('/campaigns')).text()).toContain('has not mapped the possible approaches yet');
+  h.sb.catalog.campaign_updates = () => ({ body: [{ ...mappedCampaign, accepted_at: campaign.updated_at }] });
+  expect(await (await h.call(`/campaigns/${ID_A}`)).text()).toContain('Research tree at this revision');
 });

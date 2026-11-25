@@ -18,8 +18,8 @@ const key = createPrivateKey(readFileSync(options['--key']));
 if (key.asymmetricKeyType !== 'ed25519') throw new Error('Use your existing Ed25519 SCI signing key');
 const draft = JSON.parse(readFileSync(options['--input'], 'utf8'));
 const fields = ['slug', 'revision', 'title', 'question', 'summary', 'status', 'publications'];
-if (!draft || Array.isArray(draft) || Object.keys(draft).length !== fields.length || fields.some((f) => !Object.hasOwn(draft, f))) {
-  throw new Error(`Draft must contain exactly: ${fields.join(', ')}`);
+if (!draft || Array.isArray(draft) || Object.keys(draft).some((f) => ![...fields, 'main_result', 'tree'].includes(f)) || fields.some((f) => !Object.hasOwn(draft, f))) {
+  throw new Error(`Draft requires (plus optional main_result and tree): ${fields.join(', ')}`);
 }
 const bytes = Buffer.from(`${JSON.stringify({ schema: 'sciscape-campaign/0.1', public_key: createPublicKey(key).export({ format: 'jwk' }), ...draft }, null, 2)}\n`);
 const signature = sign(null, bytes, key);

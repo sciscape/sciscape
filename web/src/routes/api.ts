@@ -40,6 +40,7 @@ export function indexDescriptor(origin: string): Record<string, string> {
     report_url: `${origin}/api/submit/report`,
     campaign_url: `${origin}/api/submit/campaign`,
     campaign_schema: 'sciscape-campaign/0.1',
+    campaign_tree_schema: 'sciscape-tiling-tree/0.1',
     campaigns_url: `${origin}/api/catalog/campaigns`,
     vote_url: `${origin}/api/submit/vote`,
     catalog_schema: 'sciscape_catalog_v1',

@@ -52,3 +52,76 @@ Deno.test("campaign parser binds ownership and validates signed snapshots", () =
   assertThrows(() => verifyCampaign(new TextEncoder().encode(JSON.stringify({ ...base, summary: "Tampered" })), sig));
   assertThrows(() => verifyCampaign(bytes, sig.slice(1)));
 });
+
+Deno.test("tiling trees validate partitions, graph bounds and evidence references", () => {
+  const node = (id: string, parent: string | null) => ({
+    id,
+    parent,
+    title: id,
+    scope: "Within the tested setting.",
+    status: "unexplored",
+    publications: [],
+  });
+  const tree = {
+    nodes: [
+      { ...node("root", null), split: "A or not A within this scope." },
+      node("a", "root"),
+      node("not-a", "root"),
+    ],
+  };
+  const check = (t: unknown, extra = {}) => verify({ ...base, tree: t, main_result: "No result yet.", ...extra });
+  check(tree);
+  check({ nodes: [node("root", null)] });
+  const ref = `sci:sha256:${"a".repeat(64)}`;
+  check({ nodes: [node("root", null), ...[]] }, { publications: [ref] });
+  for (
+    const invalid of [
+      { nodes: [] },
+      { nodes: Array(32).fill(node("root", null)) },
+      { nodes: [node("root", null), node("other", null)] },
+      { nodes: [node("root", null), node("a", "absent")] },
+      { nodes: [node("root", null), node("a", "root")] },
+      { nodes: [{ ...node("root", null), split: "No children" }] },
+      { nodes: [node("root", null), node("a", "root"), node("b", "root")] },
+      { nodes: [...tree.nodes, node("a", "root")] },
+      { nodes: [{ ...node("root", null), status: "supported" }] },
+      { nodes: [{ ...node("root", null), publications: [ref] }] },
+      { nodes: [{ ...node("root", null), title: "x".repeat(81) }] },
+      { nodes: [{ ...node("root", null), scope: " " }] },
+      { nodes: [{ ...node("root", null), result: "\u0000" }] },
+      { nodes: [{ ...node("root", null), status: "proven" }] },
+      { nodes: [node("root", null)], layout: "anything" },
+      { nodes: [{ ...node("root", null), arbitrary: true }] },
+      {
+        nodes: [
+          node("root", null),
+          { ...node("a", "b"), split: "test" },
+          { ...node("b", "a"), split: "test" },
+          node("c", "a"),
+          node("d", "b"),
+        ],
+      },
+    ]
+  ) assertThrows(() => check(invalid));
+  const deep: Record<string, unknown>[] = [];
+  for (let i = 0; i < 7; i++) {
+    deep.push({ ...node(`n${i}`, i === 0 ? null : `n${i - 1}`), ...(i < 6 ? { split: "A or not A" } : {}) });
+    if (i > 0) deep.push(node(`s${i}`, `n${i - 1}`));
+  }
+  assertThrows(() => check({ nodes: deep }));
+  assertThrows(() => check(tree, { main_result: "x".repeat(241) }));
+  assertThrows(() => check(tree, { main_result: " " }));
+  check({
+    nodes: [{
+      ...node("root", null),
+      status: "supported",
+      result: "Supported in the stated test.",
+      publications: [ref],
+    }],
+  }, { publications: [ref] });
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...base, tree }));
+  const signature = signEd25519(seed, bytes);
+  const changed = structuredClone(tree);
+  changed.nodes[1].title = "Changed approach";
+  assertThrows(() => verifyCampaign(new TextEncoder().encode(JSON.stringify({ ...base, tree: changed })), signature));
+});
