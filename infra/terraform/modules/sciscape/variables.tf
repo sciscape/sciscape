@@ -31,7 +31,7 @@ variable "hostnames" {
 }
 
 variable "manage_zone_records" {
-  description = "Manage zone-apex DNS records (no-mail SPF, DMARC, null MX). Exactly one environment owns them: production."
+  description = "Manage the DMARC record for sciscape.io in production."
   type        = bool
   default     = false
 }

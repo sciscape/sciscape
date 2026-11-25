@@ -79,18 +79,6 @@ resource "cloudflare_r2_bucket" "checkpoints" {
   }
 }
 
-# Zone-apex records. sciscape.io sends no mail.
-resource "cloudflare_dns_record" "spf" {
-  count = var.manage_zone_records ? 1 : 0
-
-  zone_id = var.cloudflare_zone_id
-  name    = "sciscape.io"
-  type    = "TXT"
-  content = "\"v=spf1 -all\""
-  ttl     = 3600
-  comment = "Managed by Terraform: no mail"
-}
-
 resource "cloudflare_dns_record" "dmarc" {
   count = var.manage_zone_records ? 1 : 0
 
@@ -99,17 +87,5 @@ resource "cloudflare_dns_record" "dmarc" {
   type    = "TXT"
   content = "\"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s\""
   ttl     = 3600
-  comment = "Managed by Terraform: no mail"
-}
-
-resource "cloudflare_dns_record" "null_mx" {
-  count = var.manage_zone_records ? 1 : 0
-
-  zone_id  = var.cloudflare_zone_id
-  name     = "sciscape.io"
-  type     = "MX"
-  content  = "."
-  priority = 0
-  ttl      = 3600
-  comment  = "Managed by Terraform: RFC 7505 null MX"
+  comment = "Managed by Terraform: DMARC policy"
 }

@@ -23,7 +23,9 @@ Each resource and setting has exactly one owner.
 | Resource or setting | Owner |
 | --- | --- |
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
-| Zone-apex DNS records (SPF `-all`, DMARC reject, null MX) | Terraform, production root only |
+| Domain DMARC policy | Terraform, production root only |
+| Inbound mail MX, SPF and DKIM records | Cloudflare Email Routing |
+| Contact Worker and `hi@sciscape.io` routing rule | Wrangler (`infra/email`) |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
 | Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
 | R2 bucket `sciscape-checkpoints-<env>` | Terraform |
@@ -55,6 +57,26 @@ the circular dependency between an existing Worker and its Supabase project.
 `supabase_project` and the checkpoint bucket have `prevent_destroy`. Terraform
 state contains credentials: keep the R2 state bucket private and never upload
 plans as public CI artifacts.
+
+## Contact email
+
+To activate `hi@sciscape.io` in production:
+
+1. Add both team inboxes under Cloudflare **Email Routing → Destination addresses**.
+   Each owner must open the verification link.
+2. Run **Infrastructure → plan**, then **apply**. Confirm the plan removes the old
+   null MX and deny-all SPF records and retains the DMARC reject policy.
+3. Onboard `sciscape.io` in **Email Routing** and accept its MX, SPF and DKIM records.
+4. From `web/`, run `npm ci`. With a token scoped for Workers Scripts Write and
+   Email Routing Rules Write on the appropriate account/zone (and Zone Read),
+   deploy the contact Worker and its exact-address rule:
+   ```sh
+   npx --no-install wrangler deploy --config ../infra/email/wrangler.jsonc --secrets-file /private/path/contact.env
+   ```
+   Keep the file outside the checkout. It contains one line,
+   `CONTACT_RECIPIENTS=first@example.com,second@example.com`, with the verified inboxes.
+   To add a teammate, verify their inbox, update the list and redeploy.
+5. Send a message from a third address and confirm both inboxes receive it.
 
 ## Checks
 
