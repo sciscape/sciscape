@@ -1,0 +1,25 @@
+#cloud-config
+# Run this on an operator-authorized Ubuntu 24.04 VM. Model and GitHub logins
+# happen interactively after provisioning. ROOT and model credentials belong
+# outside cloud-init user data, which can be retained in provider metadata.
+packages:
+  - curl
+  - ca-certificates
+  - tar
+write_files:
+  - path: /usr/local/sbin/sciscape-bootstrap
+    permissions: '0700'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      staging="$(mktemp -d /var/tmp/sciscape-setup.XXXXXX)"
+      cd "$staging"
+      curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        https://sciscape.io/assets/participant.sha256 -o participant.sha256
+      curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        https://sciscape.io/assets/participant.tar.gz -o participant.tar.gz
+      sha256sum --check participant.sha256
+      tar --no-same-owner --no-same-permissions -xzf participant.tar.gz
+      bash participant/linux/install.sh
+runcmd:
+  - [bash, /usr/local/sbin/sciscape-bootstrap]

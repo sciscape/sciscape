@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Sciscape publication access and supervisor status
+
+[Service]
+Type=oneshot
+ExecStart=/opt/sciscape-participant/venv/bin/python /opt/sciscape-participant/linux/runtime.py check
+UMask=0077
+TimeoutStartSec=300

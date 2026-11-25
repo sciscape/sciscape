@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Sciscape readiness every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target
