@@ -1,4 +1,4 @@
--- Signed opinions and retained admission evidence. Domains are policy, not signed vote fields.
+-- Signed opinions and retained admission evidence. Accounts are policy, not signed vote fields.
 create table sciscape_private.vote_events (
   id text collate "C" primary key,
   publication_id text collate "C" not null references sciscape_private.publications(id),
@@ -42,13 +42,13 @@ create trigger vote_claims_immutable before update or delete on sciscape_private
 -- Hosted accounts retained by the current opinion remain discoverable after expiry/invalidation.
 create function sciscape_private.vote_account_hints(p_publication_id text, p_key_x text)
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('type', 'domain', 'id', a.account_id) order by a.account_id), '[]'::jsonb)
-    from (select distinct c.account_id
+  select coalesce(jsonb_agg(jsonb_build_object('type', a.account_type, 'id', a.account_id) order by a.account_type, a.account_id), '[]'::jsonb)
+    from (select distinct c.account_type, c.account_id
             from sciscape_private.current_votes v
             join sciscape_private.vote_claims vc on vc.vote_id = v.vote_id
             join sciscape_private.account_claims c on c.id = vc.claim_id
            where v.publication_id = p_publication_id and v.key_x = p_key_x
-             and c.key_x = p_key_x and c.account_type = 'domain') a
+             and c.key_x = p_key_x and c.account_type in ('domain', 'github', 'huggingface')) a
 $$;
 
 -- The edge verifies exact JSON bytes, signature and PSL qualification before this boundary.
@@ -75,7 +75,7 @@ begin
   -- Key row serializes concurrent votes (including the first vote) and revocation.
   perform 1 from sciscape_private.signing_keys where x = v_x for update;
   if not found then
-    return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying domain claim is required', false);
+    return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying account claim is required', false);
   end if;
   v_block := sciscape_private.check_request_blocks(v_pub, p_requester_ip, '{}', null, v_x);
   if not (v_block ->> 'ok')::boolean then return v_block; end if;
@@ -96,10 +96,11 @@ begin
   end if;
   if v_value <> 0 then
     select array_agg(c.id) into v_claims from sciscape_private.account_claims c
-      where c.id = any(p_claim_ids) and c.key_x = v_x and c.account_type = 'domain'
+      where c.id = any(p_claim_ids) and c.key_x = v_x
+        and (c.account_type = 'domain' or (c.account_type in ('github', 'huggingface') and c.provider_checked_at is not null))
         and c.expires_at > clock_timestamp() and c.invalidated_at is null;
     if v_claims is null and v_current.id is distinct from v_id then
-      return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying domain claim is required', false);
+      return sciscape_private.api_error(422, 'no_qualifying_association', 'A current qualifying account claim is required', false);
     end if;
   end if;
   if v_current.id = v_id then
@@ -124,10 +125,9 @@ select e.*, exists (select 1 from sciscape_private.revocations r where r.key_x =
   join sciscape_private.visible_catalog p on p.id = e.publication_id
  where not exists (select 1 from sciscape_private.blocked_signing_keys b where b.key_x = e.key_x);
 
--- Count each key once per verified domain even when several renewed claims were retained.
--- Claim expiry alone does not erase historical acceptance. Failed rechecks do suspend it.
-create view sciscape_private.eligible_vote_domains as
-select distinct v.publication_id, v.id as vote_id, v.key_x, c.account_id as domain, v.value
+-- Renewals do not multiply a key's opinion. Exclude author accounts by both type and ID.
+create view sciscape_private.eligible_vote_accounts as
+select distinct v.publication_id, v.id as vote_id, v.key_x, c.account_type, c.account_id, v.value
   from sciscape_private.visible_votes v
   join sciscape_private.vote_claims vc on vc.vote_id = v.id
   join sciscape_private.account_claims c on c.id = vc.claim_id
@@ -135,17 +135,20 @@ select distinct v.publication_id, v.id as vote_id, v.key_x, c.account_id as doma
  where v.value <> 0 and not v.revoked and c.invalidated_at is null and v.key_x <> p.key_x
    and not exists (
      select 1 from sciscape_private.account_claims author
-      where author.key_x = p.key_x and author.account_type = 'domain' and author.account_id = c.account_id
+      where author.key_x = p.key_x and author.account_type = c.account_type and author.account_id = c.account_id
    );
 
+create view sciscape_private.account_votes as
+select publication_id, account_type, account_id, sign(sum(value))::integer as value
+  from sciscape_private.eligible_vote_accounts group by publication_id, account_type, account_id;
+
 create view sciscape_private.domain_votes as
-select publication_id, domain, sign(sum(value))::integer as value
-  from sciscape_private.eligible_vote_domains group by publication_id, domain;
+select publication_id, account_id as domain, value from sciscape_private.account_votes where account_type = 'domain';
 
 create view sciscape_private.vote_counts as
 select publication_id, count(*) filter (where value = 1) as upvotes,
        count(*) filter (where value = -1) as downvotes, sum(value)::bigint as vote_score
-  from sciscape_private.domain_votes group by publication_id;
+  from sciscape_private.account_votes group by publication_id;
 
 create view sciscape_catalog_v1.votes with (security_barrier = true) as
 select v.id, v.publication_id, v.key_x, v.revision, v.value, v.accepted_at, v.revoked,
@@ -153,19 +156,25 @@ select v.id, v.publication_id, v.key_x, v.revision, v.value, v.accepted_at, v.re
        convert_from(v.record, 'UTF8')::jsonb ->> 'review' as review,
        replace(encode(v.record, 'base64'), E'\n', '') as record_base64,
        replace(encode(v.signature, 'base64'), E'\n', '') as signature_base64,
-       coalesce((select jsonb_agg(d.domain order by d.domain)
-         from sciscape_private.eligible_vote_domains d where d.vote_id = v.id), '[]'::jsonb) as eligible_domains,
-       coalesce((select jsonb_agg(jsonb_build_object('account', jsonb_build_object('type', 'domain', 'id', n.account_id),
-                                                     'name', n.record ->> 'name') order by n.account_id)
-                   from (select distinct on (c.account_id) c.account_id, convert_from(c.claim, 'UTF8')::jsonb as record
+       coalesce((select jsonb_agg(d.account_id order by d.account_id)
+         from sciscape_private.eligible_vote_accounts d where d.vote_id = v.id and d.account_type = 'domain'), '[]'::jsonb) as eligible_domains,
+       coalesce((select jsonb_agg(jsonb_build_object('account', jsonb_build_object('type', n.account_type, 'id', n.account_id),
+                                                     'name', n.record ->> 'name') order by n.account_type, n.account_id)
+                   from (select distinct on (c.account_type, c.account_id) c.account_type, c.account_id, convert_from(c.claim, 'UTF8')::jsonb as record
                            from sciscape_private.vote_claims vc
                            join sciscape_private.account_claims c on c.id = vc.claim_id
                           where vc.vote_id = v.id and c.invalidated_at is null
-                            and exists (select 1 from sciscape_private.eligible_vote_domains d
-                                         where d.vote_id = v.id and d.domain = c.account_id)
-                          order by c.account_id, c.checked_at desc, c.id desc) n
-                  where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names
+                            and exists (select 1 from sciscape_private.eligible_vote_accounts d
+                                         where d.vote_id = v.id and d.account_type = c.account_type and d.account_id = c.account_id)
+                          order by c.account_type, c.account_id, c.checked_at desc, c.id desc) n
+                  where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names,
+       coalesce((select jsonb_agg(jsonb_build_object('type', a.account_type, 'id', a.account_id)
+                                  order by a.account_type, a.account_id)
+                   from sciscape_private.eligible_vote_accounts a where a.vote_id = v.id), '[]'::jsonb) as eligible_accounts
   from sciscape_private.visible_votes v;
 
 create view sciscape_catalog_v1.domain_votes with (security_barrier = true) as
 select * from sciscape_private.domain_votes;
+
+create view sciscape_catalog_v1.account_votes with (security_barrier = true) as
+select * from sciscape_private.account_votes;

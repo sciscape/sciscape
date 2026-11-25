@@ -9,7 +9,7 @@ comment on table sciscape_private.settings is
   'Operator-tunable service policy. Edge functions read it with sciscape_private.setting(key).';
 
 insert into sciscape_private.settings (key, value) values
-  ('policy_version', '"2026-11-07"'),
+  ('policy_version', '"2026-11-24"'),
   ('timestamp_authority', '{
      "url": "https://freetsa.org/tsr",
      "ca_certificate_url": "https://freetsa.org/files/cacert.pem",

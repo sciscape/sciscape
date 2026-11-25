@@ -73,8 +73,15 @@ $$;
 create function t.add_claim(p_key_seed text, p_type text, p_id text, p_expires timestamptz default now() + interval '30 days')
 returns bigint language plpgsql as $$
 declare
-  r jsonb := sciscape_private.record_account_claim(t.claim(p_key_seed, p_type, p_id, p_expires), t.sig(p_key_seed || p_type || p_id));
+  claim bytea := t.claim(p_key_seed, p_type, p_id, p_expires);
+  sig bytea := t.sig(p_key_seed || p_type || p_id);
+  r jsonb;
 begin
+  if p_type in ('github', 'huggingface') then
+    r := sciscape_private.record_provider_claim(claim, sig, now());
+  else
+    r := sciscape_private.record_account_claim(claim, sig);
+  end if;
   if not (r ->> 'ok')::boolean then
     raise exception 'claim refused: %', r;
   end if;

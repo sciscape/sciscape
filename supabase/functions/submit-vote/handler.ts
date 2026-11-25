@@ -1,4 +1,4 @@
-/** Signed Sciscape votes. Domain claims are admission evidence, never vote fields. */
+/** Signed Sciscape votes. Account claims are admission evidence, never vote fields. */
 import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
@@ -9,6 +9,7 @@ import { CLAIM_RECHECK_AFTER_MS, DEFAULT_SUBMIT_INTERVAL_MS } from "../_shared/p
 import { checkClaim, claimGone } from "../_shared/retrieval.ts";
 import {
   type Account,
+  checkAccountMethod,
   checkText,
   isObject,
   JsonNumber,
@@ -79,9 +80,10 @@ export function voteRecheckBucket(x: string, account: Account): string {
   return `vote-recheck:${x}:${sha256Hex(new TextEncoder().encode(accountKey(account)))}`;
 }
 
-async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account): Promise<string[]> {
+async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hint?: Account) {
   const reusable = await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)]) ?? [];
   const ids = new Set<string>();
+  let providerUnavailable = false;
   const accounts = new Map<string, Account>();
   const fresh = new Set<string>();
   for (const c of reusable) {
@@ -118,13 +120,18 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     }
     const result = await checkClaim(account, x, deps, signal);
     if (result.kind === "verified") {
-      const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>("record_account_claim", [
-        sqlArg.bytea(result.claim),
-        sqlArg.bytea(result.signature),
-        sqlArg.timestamptz(deps.now()),
-      ]);
+      const r = await deps.db.call<{ ok: boolean; claim_id: string | number }>(
+        account.type === "domain" ? "record_account_claim" : "record_provider_claim",
+        [
+          sqlArg.bytea(result.claim),
+          sqlArg.bytea(result.signature),
+          sqlArg.timestamptz(deps.now()),
+        ],
+      );
       if (isRefusal(r)) throw refusalError(r);
       ids.add(String(r.claim_id));
+    } else if (result.kind === "unavailable" && account.type !== "domain") {
+      providerUnavailable = true;
     } else if (claimGone(result)) {
       await deps.db.call("record_account_check_failure", [
         sqlArg.text(x),
@@ -138,7 +145,7 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
     }
     fresh.add(k);
   }
-  return [...ids];
+  return { ids: [...ids], providerUnavailable };
 }
 
 export async function handleVote(req: Request, deps: Deps): Promise<Response> {
@@ -153,24 +160,36 @@ export async function handleVote(req: Request, deps: Deps): Promise<Response> {
   if (parts.has("account.json")) {
     try {
       hint = parseAccount(parseJsonBytes(parts.get("account.json")!));
-      if (!isQualifyingAccount(hint)) throw new Error("Expected a registrable domain account");
+      checkAccountMethod(hint);
+      if (!isQualifyingAccount(hint)) throw new Error("Ineligible account");
     } catch {
-      throw new ApiError(400, "malformed_request", "account.json must name a qualifying registrable domain");
+      throw new ApiError(
+        400,
+        "malformed_request",
+        "account.json must name a registrable domain, GitHub account, or Hugging Face account",
+      );
     }
   }
   await checkBlocks(deps, { id: vote.publicationId, keyX: vote.keyX, ...(hint ? { account: hint } : {}) });
   // Withdrawals need no renewed affiliation; they cannot introduce a new voter.
-  const claims = vote.value === 0 ? [] : await qualifyingClaims(deps, vote.keyX, vote.publicationId, hint);
+  const claims = vote.value === 0
+    ? { ids: [], providerUnavailable: false }
+    : await qualifyingClaims(deps, vote.keyX, vote.publicationId, hint);
   const r = await deps.db.call<{ ok: boolean; http_status: number; id: string; revision: number; created: boolean }>(
     "record_vote",
     [
       sqlArg.bytea(bytes),
       sqlArg.bytea(signature),
-      sqlArg.bigintArray(claims),
+      sqlArg.bigintArray(claims.ids),
       sqlArg.inet(ip),
     ],
   );
-  if (isRefusal(r)) throw refusalError(r);
+  if (isRefusal(r)) {
+    if (r.error.code === "no_qualifying_association" && claims.providerUnavailable) {
+      throw new ApiError(503, "source_unavailable", "Account provider unavailable. Retry the same signed vote.", true);
+    }
+    throw refusalError(r);
+  }
   return jsonResponse(r.http_status, { id: r.id, revision: r.revision, created: r.created });
 }
 

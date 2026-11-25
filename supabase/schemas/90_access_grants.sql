@@ -46,6 +46,7 @@ grant execute on function
   sciscape_private.location_check_reusable(text, text),
   sciscape_private.record_location_check(text, text, text, text, timestamptz),
   sciscape_private.record_account_claim(bytea, bytea, timestamptz, timestamptz),
+  sciscape_private.record_provider_claim(bytea, bytea, timestamptz, timestamptz),
   sciscape_private.record_account_check_failure(text, text, text, timestamptz),
   sciscape_private.reusable_account_claims(text),
   sciscape_private.record_revocation(bytea, bytea, timestamptz),

@@ -140,6 +140,12 @@ check("unknown target []", get(f"/citation_counts?target_key=eq.sci:sha256:{'1' 
 body = get("/totals")
 check("totals", len(body) == 1 and body[0]["publications"] == 3 and body[0]["citations"] == 3 and body[0]["updated_at"], body)
 
+# Account contributions and the legacy domain subset are both readable by anonymous clients.
+for view, columns in [("account_votes", "publication_id,account_type,account_id,value"),
+                      ("domain_votes", "publication_id,domain,value"),
+                      ("votes", "eligible_accounts,eligible_domains")]:
+    check(f"{view} readable", isinstance(get(f"/{view}?select={columns}&limit=1"), list))
+
 # --- Writes denied -----------------------------------------------------------
 for method in ("POST", "PATCH", "DELETE", "PUT"):
     path = "/publications" if method == "POST" else f"/publications?id=eq.{target}"

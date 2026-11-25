@@ -2,6 +2,7 @@ import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
 import { createHandler } from "../../../functions/submit-publication/handler.ts";
 import { createHandler as revocationHandler } from "../../../functions/submit-key-revocation/handler.ts";
 import { createHandler as recheckHandler } from "../../../functions/source-recheck/handler.ts";
+import { checkClaim } from "../../../functions/_shared/retrieval.ts";
 import { sqlArg } from "../../../functions/_shared/db.ts";
 import { buildCanonicalZip, sha256 } from "../../../functions/_shared/sci.ts";
 import { SKIP_DB } from "../helpers/db.ts";
@@ -248,7 +249,7 @@ Deno.test(
       const [pub] = await h.tdb
         .admin`select accepted_at, policy_version, sci_json is not null as has_sci from sciscape_private.publications`;
       assert(pub.has_sci);
-      assertEquals(pub.policy_version, "2026-11-07");
+      assertEquals(pub.policy_version, "2026-11-24");
       const [{ n: jobs }] = await h.tdb
         .admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
       assertEquals(jobs, 1);
@@ -782,3 +783,106 @@ for (
       assertEquals(r.body.reason, "no_qualifying_association", JSON.stringify(r.body));
     }));
 }
+
+for (
+  const provider of [
+    {
+      type: "github",
+      id: "octolab",
+      files: "https://raw.githubusercontent.com/octolab/.github/main/sci/keys/",
+      repo: "https://github.com/octolab/.github",
+      owned: { status: 200 },
+      alias: { status: 301, headers: { location: "https://github.com/another/.github" } },
+    },
+    {
+      type: "huggingface",
+      id: "OctoLab",
+      files: "https://huggingface.co/spaces/OctoLab/README/resolve/main/sci/keys/",
+      repo: "https://huggingface.co/api/spaces/OctoLab/README",
+      owned: JSON.stringify({ id: "OctoLab/README" }),
+      alias: JSON.stringify({ id: "octolab/README" }),
+    },
+  ]
+) {
+  Deno.test(
+    `${provider.type} claim admits an existing location only after key and repository verification`,
+    opts,
+    () =>
+      withHarness(async (h) => {
+        const bundle = await buildBundle();
+        const account = { type: provider.type, id: provider.id };
+        const request = { id: bundle.id, descriptors: [publishArchive(h.hosts, "archive.test", bundle)], account };
+        const claim = signClaim(CORPUS_SEED, account, daysFromNow(30));
+        const url = `${provider.files}${claim.x}.json`;
+        const wrong = signClaim(seedFrom("other"), account, daysFromNow(30));
+        h.hosts.set(url, wrong.claim);
+        h.hosts.set(url + ".sig", wrong.signature);
+        h.hosts.set(provider.repo, provider.owned);
+        assertEquals((await submit(h, request)).body.status, "locations_recorded");
+        h.hosts.set(url, claim.claim);
+        h.hosts.set(url + ".sig", claim.signature);
+        // Pre-upgrade checks verified signed files only. They must not bypass canonical ownership.
+        await h.deps.db.call("record_account_claim", [sqlArg.bytea(claim.claim), sqlArg.bytea(claim.signature)]);
+        for (const status of [403, 503]) {
+          h.hosts.set(provider.repo, { status });
+          const deferred = await submit(h, request);
+          assertEquals(deferred.body.status, "locations_recorded");
+          assertMatch(deferred.body.message, /retry/i);
+          const [row] = await h.tdb
+            .admin`select invalidated_at from sciscape_private.account_claims where key_x = ${claim.x}`;
+          assertEquals(row.invalidated_at, null, "provider outages preserve retained evidence");
+        }
+        h.hosts.set(provider.repo, provider.alias);
+        assertEquals((await submit(h, request)).body.status, "locations_recorded");
+        h.hosts.set(provider.repo, provider.owned);
+        if (provider.type === "github") {
+          h.hosts.set("https://raw.githubusercontent.com/other/.github/main/claim", claim.claim);
+          h.hosts.set(url, {
+            status: 302,
+            headers: { location: "https://raw.githubusercontent.com/other/.github/main/claim" },
+          });
+          assertEquals((await submit(h, request)).body.status, "locations_recorded");
+          h.hosts.set(url, claim.claim);
+        }
+        const admitted = await submit(h, request);
+        assertEquals(admitted.status, 201, JSON.stringify(admitted.body));
+        assertEquals(admitted.body.status, "accepted");
+      }),
+  );
+}
+
+Deno.test(
+  "GitHub checks both authorized repositories before deciding a claim has lapsed",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const account = { type: "github", id: "octolab" };
+      const current = signClaim(CORPUS_SEED, account, daysFromNow(30));
+      const primary = `https://raw.githubusercontent.com/octolab/octolab/main/sci/keys/${current.x}.json`;
+      const alternate = `https://raw.githubusercontent.com/octolab/.github/main/sci/keys/${current.x}.json`;
+      h.hosts.set("https://github.com/octolab/octolab", { status: 200 });
+      h.hosts.set("https://github.com/octolab/.github", { status: 200 });
+      h.hosts.set(alternate, current.claim);
+      h.hosts.set(alternate + ".sig", current.signature);
+      const verify = () => checkClaim(account, current.x, h.deps);
+      for (
+        const old of [
+          signClaim(seedFrom("wrong"), account, daysFromNow(30)),
+          signClaim(CORPUS_SEED, account, daysFromNow(-1)),
+        ]
+      ) {
+        h.hosts.set(primary, old.claim);
+        h.hosts.set(primary + ".sig", old.signature);
+        assertEquals((await verify()).kind, "verified");
+      }
+      h.hosts.set(alternate, { status: 503 });
+      assertEquals((await verify()).kind, "unavailable");
+      h.hosts.delete(alternate);
+      assertEquals(await verify(), { kind: "invalid", detail: "claim.expired" });
+      h.hosts.set("https://github.com/octolab/octolab", {
+        status: 301,
+        headers: { location: "https://github.com/other/octolab" },
+      });
+      assertEquals((await verify()).kind, "missing");
+    }),
+);

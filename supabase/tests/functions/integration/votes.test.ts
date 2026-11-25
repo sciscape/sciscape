@@ -50,7 +50,7 @@ Deno.test(
       const send = (
         value: number,
         revision: number,
-        account?: string,
+        account?: string | { type: string; id: string },
         target = paper.id,
         ip = freshIp(),
         tamper = false,
@@ -74,7 +74,7 @@ Deno.test(
         if (account) {
           parts.push([
             "account.json",
-            JSON.stringify({ type: "domain", id: account }),
+            JSON.stringify(typeof account === "string" ? { type: "domain", id: account } : account),
           ]);
         }
         return handler(multipartRequest("submit-vote", parts, ip));
@@ -210,6 +210,46 @@ Deno.test(
       const [events] = await h.tdb
         .admin`select count(*) from sciscape_private.vote_events where key_x = ${key.x}`;
       assertEquals(Number(events.count), 4);
+      for (
+        const [type, url, api, metadata] of [
+          [
+            "github",
+            "https://raw.githubusercontent.com/reviewlab/reviewlab/main",
+            "https://github.com/reviewlab/reviewlab",
+            { status: 200 },
+          ],
+          [
+            "huggingface",
+            "https://huggingface.co/spaces/reviewlab/README/resolve/main",
+            "https://huggingface.co/api/spaces/reviewlab/README",
+            JSON.stringify({ id: "reviewlab/README" }),
+          ],
+        ] as const
+      ) {
+        const account = { type, id: "reviewlab" };
+        const claim = signClaim(seed, account, daysFromNow(30));
+        h.hosts.set(`${url}/sci/keys/${key.x}.json`, claim.claim);
+        h.hosts.set(`${url}/sci/keys/${key.x}.json.sig`, claim.signature);
+        if (type === "github") {
+          assertEquals((await send(-1, 5, { type, id: "ReviewLab" })).status, 400);
+          h.hosts.set(api, { status: 503 });
+          const unavailable = await send(-1, 5, account);
+          assertEquals(unavailable.status, 503);
+          assertEquals((await unavailable.json()).error.retryable, true);
+        }
+        h.hosts.set(api, metadata);
+        const res = await send(-1, 5, account);
+        assertEquals(res.status, type === "github" ? 201 : 200, await res.text());
+        const checks = h.hosts.hitCount(api);
+        assertEquals((await send(-1, 5)).status, 200);
+        assertEquals(h.hosts.hitCount(api), checks, "fresh provider verification is reused without a hint");
+      }
+      const [providerVote] = await h.tdb.admin`select eligible_accounts from sciscape_catalog_v1.votes where id =
+        (select vote_id from sciscape_private.current_votes where publication_id = ${paper.id} and key_x = ${key.x})`;
+      assertEquals(providerVote.eligible_accounts.filter((a: { type: string }) => a.type !== "domain"), [
+        { type: "github", id: "reviewlab" },
+        { type: "huggingface", id: "reviewlab" },
+      ]);
     } finally {
       await h.close();
     }

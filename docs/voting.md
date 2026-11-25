@@ -1,7 +1,7 @@
 # Signed publication votes
 
 Voting is a Sciscape extension, `sciscape-vote/0.1`, not a change to SCI 0.1.
-A key signs an opinion about one exact publication. Sciscape verifies domain
+A key signs an opinion about one exact publication. Sciscape verifies account
 associations separately and decides how that opinion contributes to ranking.
 No credits or review rewards are implemented.
 
@@ -42,10 +42,12 @@ key's review. Sciscape stores no review bundle, only the reference.
 `account.json` is an **unsigned discovery hint**, e.g.
 `{"type":"domain","id":"reviewer.example"}`. It is never part of the signed
 opinion. Sciscape checks the hosted signed claim and reuses recent verified
-claims for the key. Only registrable domains under the existing ICANN PSL
-policy qualify. GitHub, Hugging Face, and subdomain claims do not qualify.
+claims for the key. Registrable domains under the ICANN PSL policy, GitHub accounts, and Hugging
+Face accounts qualify. Provider claims require a canonical repository ownership
+check. GitHub claims use raw files and a direct HEAD request to the public repository page, outside the GitHub REST API quota. Hugging Face claims use Hub metadata to confirm the exact owner and Space name. Supply, for example, `{"type":"github","id":"octolab"}` or
+`{"type":"huggingface","id":"OctoLab"}`.
 Up to 16 retained, stale, or hinted associations are fetched per request, with a 120-second
-network-verification budget. Unknown domains cannot be discovered automatically;
+network-verification budget. Unknown accounts cannot be discovered automatically;
 submit a hint when establishing a new key's association.
 
 The target must be an admitted public catalog publication. New nonzero votes
@@ -56,7 +58,7 @@ existing submissions interval (initially one request per second per IP).
 ## Revisions, retries, and withdrawals
 
 There is one current opinion per `(publication_id, key_x)`. A higher revision
-replaces it. The identical current record rechecks domain evidence and returns
+replaces it. The identical current record rechecks account evidence and returns
 200 without another vote event, ID, or revision. Newly verified qualifying
 claims are attached idempotently to that existing event; signed bytes stay unchanged.
 A different record with the same or lower revision returns 409 `vote_conflict`.
@@ -64,7 +66,7 @@ The database serializes updates and key revocation on the signing-key row,
 including competing first votes. Gaps in revisions are allowed; signed votes
 are independently verifiable and do not require a previous-event chain.
 
-A withdrawal (`value: 0`) needs an existing vote but no renewed domain claim.
+A withdrawal (`value: 0`) needs an existing vote but no renewed account claim.
 It is retained as the current record, preventing replay of older opinions.
 It does not delete the history. Reinstating a vote requires a higher revision
 and current qualifying evidence. Revisions are local ordering assertions by
@@ -78,16 +80,16 @@ or hint; 403 policy block; 404 noncatalog target; 409 conflicting revision;
 413 oversized request; 422 invalid vote, revoked key, missing association,
 or withdrawal without an existing vote; 429 rate limit; 503 transient failure.
 
-## Domain contributions
+## Account contributions
 
 For every current nonzero vote, retain the qualifying claim IDs verified at
 acceptance or an exact resubmission. Resubmitting the same signed record can
-attach renewed claims or newly discovered domains without changing the opinion.
-The API reuses recent valid checks and rechecks stale retained domain accounts,
+attach renewed claims or newly discovered accounts without changing the opinion.
+The API reuses recent valid checks and rechecks stale retained accounts,
 including expired or invalidated claims. Automatic fetch attempts are limited
-to once per hour per key/domain, across callers and publications. An optional `account.json` hint gets first priority
+to once per hour per key/account, across callers and publications. An optional `account.json` hint gets first priority
 and bypasses the background cooldown, allowing immediate recovery or discovery
-of a new domain. Rechecks remain bounded to 16 accounts/120 seconds;
+of a new account. Rechecks remain bounded to 16 accounts/120 seconds;
 if that budget expires after obtaining qualifying evidence, submission can
 continue using that evidence. Transient fetch failures do
 not invalidate previously verified evidence; definitive removal/invalidity does.
@@ -96,11 +98,11 @@ does not establish current scoring eligibility. Older superseded records remain
 conflicts and cannot attach evidence or revive an earlier opinion.
 
 Use the same `sci vote` command to resubmit an unchanged opinion, or
-`sci vote --submit DIR --to INDEX [--account domain NAME]` to preserve every signed
+`sci vote --submit DIR --to INDEX [--account TYPE ID]` to preserve every signed
 field without reconstructing the command. Revisions change only for a changed
 opinion (or an explicitly chosen revision); no refresh flag is needed.
 Signed votes are public, so third parties can also resubmit them and refresh
-backend evidence, including domains that subsequently associate with the key.
+backend evidence, including accounts that subsequently associate with the key.
 
 1. Exclude revoked keys and moderated keys/targets. Exclude an invalidated
    claim; ordinary expiry alone does not erase historical acceptance. The
@@ -108,18 +110,17 @@ backend evidence, including domains that subsequently associate with the key.
    Removing a hosted claim is not immediate revocation: the retained evidence
    can count until a later recheck invalidates it, consistent with publication
    identity checks. Known signed key revocations exclude votes immediately.
-2. Exclude same-key self-votes. For each voting domain, exclude it if the
-   paper's signing key has any retained verified association to that domain.
+2. Exclude same-key self-votes. For each voting account, exclude it if the
+   paper's signing key has any retained verified association to that account.
    Changing keys or allowing author claims to expire cannot evade this rule.
-3. Within each domain, sum each eligible key's current value once and take
+3. Within each (account type, account ID) pair, sum each eligible key's current value once and take
    `sign(sum)`: +1, 0, or -1. Renewed/duplicate claims do not multiply a key.
-4. Upvotes count domains at +1; downvotes count domains at -1; net score is
-   their difference. One key associated with multiple qualifying domains can
-   contribute once through each domain. Domains with opposing keys may cancel.
+4. Upvotes count accounts at +1; downvotes count accounts at -1; net score is
+   their difference. One key associated with multiple qualifying accounts can
+   contribute once through each account. Accounts with opposing keys may cancel.
 
-This is a domain endorsement score, not one-person-one-vote. Domain owners
-can authorize more keys, and one person can control several domains. The policy
-limits each domain's contribution but does not establish reviewer independence.
+Each account contributes at most one point in either direction. A GitHub account and
+a Hugging Face account with the same handle count separately, even when one person controls both.
 
 `/?sort=rated` orders by `vote_score DESC, accepted_at DESC, id DESC`. Negative
 scores are valid cursor values. Newest and citation sorts remain available.
@@ -138,15 +139,17 @@ operators must account for that broader effect.
 returns current votes, including withdrawals and revoked-key opinions. Add
 `key_x=gt.<last-key>` for the next page. Each row exposes `id`, `publication_id`,
 `key_x`, `revision`, `value`, `accepted_at`, `reason`, `review`, `revoked`,
-`eligible_domains`, `publisher_names`, `record_base64`, and `signature_base64`.
+`eligible_accounts`, `eligible_domains`, `publisher_names`, `record_base64`, and `signature_base64`.
 Names come from the latest checked, noninvalidated claim retained for each
-eligible domain of that vote; they are display labels, not identity identifiers.
+eligible account of that vote; they are display labels, not identity identifiers.
 Decode the original
-bytes to verify; do not serialize the parsed JSON again. Eligible domains do
-not necessarily add a point: other keys in that domain may cancel the vote.
+bytes to verify; do not serialize the parsed JSON again. Eligible accounts do
+not necessarily add a point: other keys on that account may cancel the vote.
 
-`GET /api/catalog/domain_votes?publication_id=eq.<digest>` exposes the actual
-per-domain `value`. Catalog publications add `upvotes`, `downvotes`, and
+`GET /api/catalog/account_votes?publication_id=eq.<digest>` returns
+`publication_id`, `account_type`, `account_id`, and the net direction `value`.
+The `domain_votes` endpoint and `eligible_domains` string array expose the domain subset.
+`eligible_accounts` contains typed `{type,id}` objects. Catalog publications add `upvotes`, `downvotes`, and
 `vote_score`. Public reads respect moderation; private evidence is not exposed.
 
 PostgreSQL tables:
@@ -154,7 +157,7 @@ PostgreSQL tables:
 - `vote_events`: immutable exact `bytea` JSON and signature, hash, target, key,
   revision, value, and server acceptance time. One row per accepted change.
 - `current_votes`: one pointer per key and target, including withdrawals.
-- `vote_claims`: append-only links to domain evidence verified on acceptance or
+- `vote_claims`: append-only links to account evidence verified on acceptance or
   resubmission. Duplicate links are ignored.
 
 All three are included in backups/checkpoints. Public views are read-only;
