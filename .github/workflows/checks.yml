@@ -27,7 +27,7 @@ jobs:
       - name: Keys, claims, interrupted setup, and concurrent writes
         run: |
           /tmp/sciscape-participant-tests/bin/python -m unittest discover -s participant/tests -v
-          bash -n participant/linux/install.sh participant/tests/linux-smoke.sh
+          bash -n participant/linux/install.sh participant/linux/setup-worker.sh participant/tests/linux-smoke.sh
       - name: Linux install, service restart, and boot configuration
         run: sudo --preserve-env=CI bash participant/tests/linux-smoke.sh
 

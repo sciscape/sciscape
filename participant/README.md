@@ -196,11 +196,13 @@ Run these checks from a repository checkout with the participant virtual environ
 
 ```sh
 python -m unittest discover -s participant/tests -v
-bash -n participant/linux/install.sh
+bash -n participant/linux/install.sh participant/linux/setup-worker.sh
 ```
 
 The tests use real SCI keys and signatures in temporary directories and fake
 GitHub operations. They exercise retries and verification without creating
 public identities. The package build tests verify the exact exported file set.
+The disposable Linux VM test also prepares a worker with a controlled guide
+download and verifies that a failed retry invalidates its previous ready report.
 A new provider adapter also needs a real VM pilot with namespace checks, a
 configured foreground supervisor, process failure, and an authorized reboot.

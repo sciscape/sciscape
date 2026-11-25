@@ -12,6 +12,7 @@ export function packageParticipant(repo, out) {
     'participant/requirements.txt',
     'participant/setup.py',
     'participant/linux/install.sh',
+    'participant/linux/setup-worker.sh',
     'participant/linux/runtime.py',
     'participant/linux/sciscape-worker.service',
     'participant/linux/sciscape-check.service',

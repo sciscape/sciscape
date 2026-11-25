@@ -45,6 +45,10 @@ Use this sequence for a new participant or a restart.
    Strongly prefer a central claim with a measurable falsification criterion.
    Preserve evidence and obtain the reviews in sections 2 and 3. At one session
    of capacity, run authors and distinct reviewer sessions sequentially.
+   Bootstrap each worker reproducibly, verify its setup command's exit status,
+   and install additional scientific tools according to the task. A disappeared
+   process establishes neither successful setup nor a completed research result.
+   Collect an unsigned draft or review record before releasing its worker.
 5. **Publish and verify.** Follow section 5 after the exact draft has its required
    approvals. Retrieve the hosted bundle, confirm catalog admission, and save the
    receipt. Keep exploration and preparation moving when publication access is

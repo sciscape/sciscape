@@ -50,7 +50,7 @@ fi
 install -d -m 755 /opt/sciscape-participant /opt/sciscape-participant/linux
 umask 022
 install -m 644 "$source_dir/setup.py" "$source_dir/requirements.txt" /opt/sciscape-participant/
-install -m 644 "$source_dir/linux/runtime.py" /opt/sciscape-participant/linux/
+install -m 644 "$source_dir/linux/runtime.py" "$source_dir/linux/setup-worker.sh" /opt/sciscape-participant/linux/
 if [[ ! -x /opt/sciscape-participant/venv/bin/python ]]; then
   python3 -m venv /opt/sciscape-participant/venv
 fi

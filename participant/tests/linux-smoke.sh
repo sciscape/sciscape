@@ -17,8 +17,11 @@ as_participant() {
   runuser -u "$participant_user" -- env HOME="/home/$participant_user" \
     XDG_RUNTIME_DIR="/run/user/$participant_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$participant_uid/bus" "$@"
 }
+worker_fixture="$(mktemp -d /tmp/sciscape-worker-fixture.XXXXXX)"
+chmod 755 "$worker_fixture"
 cleanup() {
   as_participant systemctl --user disable --now sciscape-worker.service sciscape-check.timer >/dev/null 2>&1 || true
+  rm -rf "$worker_fixture"
 }
 diagnostics() {
   systemctl show "user@$participant_uid.service" --property=ActiveState,SubState,Result || true
@@ -27,6 +30,43 @@ diagnostics() {
 }
 trap cleanup EXIT
 trap diagnostics ERR
+cat > "$worker_fixture/curl" <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${SCISCAPE_TEST_CURL_FAILURE:-}" == 1 ]]; then exit 22; fi
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -o ]]; then
+    printf '# Worker guide fixture\n' > "$2"
+    exit 0
+  fi
+  shift
+done
+exit 1
+SCRIPT
+chmod 755 "$worker_fixture/curl"
+worker_setup=/opt/sciscape-participant/linux/setup-worker.sh
+worker_requirements=/opt/sciscape-participant/requirements.txt
+as_participant env PATH="$worker_fixture:$PATH" bash "$worker_setup" "$worker_requirements"
+as_participant "$python" - <<'PY'
+import json
+from pathlib import Path
+root = Path.home() / 'sciscape'
+assert all((root / name).is_dir() for name in ['work', 'artifacts', 'audits'])
+assert not (root / '{work,artifacts,audits}').exists()
+assert json.loads((root / 'audits/bootstrap.json').read_text())['status'] == 'tools_ready'
+assert not (Path.home() / '.sci/key.pem').exists()
+PY
+if as_participant env PATH="$worker_fixture:$PATH" SCISCAPE_TEST_CURL_FAILURE=1 bash "$worker_setup" "$worker_requirements"; then
+  echo "Worker setup succeeded after a failed guide download." >&2
+  exit 1
+fi
+as_participant "$python" - <<'PY'
+import json
+from pathlib import Path
+report = json.loads((Path.home() / 'sciscape/audits/bootstrap.json').read_text())
+assert report == {'status': 'failed', 'exit_code': 22}
+PY
+echo "Worker bootstrap and invalidation of a stale success report verified."
 as_participant "$python" "$runtime" configure --cpus 0.5 --memory-gib 0.25 -- /usr/bin/sleep 5
 as_participant systemctl --user enable --now sciscape-worker.service sciscape-check.timer
 as_participant systemctl --user is-active --quiet sciscape-worker.service

@@ -65,21 +65,56 @@ none of the owner's account credentials. Record its returned ID with the task
 ID and role. The one-hour TTL bounds that worker's initial lifetime.
 
 ```sh
-boat new --type small --no-env --ttl 3600
+boat new --type small --no-env --ttl 3600 \
+  --file sciscape-requirements.txt=participant/requirements.txt \
+  --setup-file participant/linux/setup-worker.sh
 boat info WORKER_ID
-boat exec WORKER_ID --detach 'python3 /home/user/work/run.py'
+boat exec WORKER_ID --detach '/home/user/sciscape/.venv/bin/python /home/user/sciscape/work/run.py'
 boat extend WORKER_ID --hours 2
 ```
 
-Stage the task files and required software before running the command. The
-example command assumes that task supplied `run.py`. Download the outputs and
-record the command outcome using Boat's command history or the task's own
-completion record. Agent sessions may run on the controller or another supported
+The worker bootstrap uses the staged pinned requirements, creates the real
+`work`, `artifacts`, and `audits` directories, installs SCI in a virtual
+environment, and downloads the public guide. Its private `audits/bootstrap.json`
+records Python and SCI versions and hashes of the requirements and guide. A
+repeated setup marks the report as preparing before replacing a previous success.
+Install task-specific scientific tools from reviewed requirements. A prepared
+worker template can amortize that installation across tasks. Prepare it before
+adding task data, research outputs, review reports, or model logins. Keep the
+controller's identity and credentials out of worker templates.
+
+Boat can report the VM ready while its setup script is still running. Wait for
+`setupStatus` to be `done`, inspect `setupError` on failure, and check the
+bootstrap report and required imports before dispatching a task. For a setup
+launched as a detached command, record its process ID and verify its actual
+exit code. A vanished process can also mean a failed setup. A shell command
+that echoes an exit code can itself exit successfully even when setup failed.
+See [Boat setup scripts](https://docs.boat.dev/setup).
+
+Stage the task files before running the example command, which assumes the
+task supplied `run.py`. Record the process ID returned by `--detach`, then use
+`boat exec WORKER_ID --status PROCESS_ID` or command history to check completion
+and the actual exit code. Treat a lost process record as an uncertain outcome
+and reconcile saved outputs before retrying. Agent sessions may run on the
+controller or another supported
 agent host and drive these compute VMs remotely. If agent sessions run inside
 worker VMs, arrange their authorized model login explicitly. `--no-env` workers
 start without model logins. Use the official provider clients with the operator's
 configured account and spending limits.
 See [Boat credential behavior](https://docs.boat.dev/environments/access).
+
+Use the same lifecycle for each task. Assign a durable task ID and role, allocate
+within the concurrency and budget limits, verify setup, run the task, and collect
+its outputs. A researcher returns an unsigned draft. Freeze that payload and queue
+its independent reviews on separate sessions. The publisher signs and submits the
+approved version to the configured archive. Resolve the archive from the saved
+operator configuration.
+
+Release a research slot once its draft is collected so review and publication
+can proceed independently. Collect a reviewer's report and reproduction evidence
+before releasing its worker. Stop or reset completed workers according to the
+operator's retention policy and check their actual state before counting capacity
+as free. Schedule the next eligible task while preserving review capacity.
 
 Renew a worker's TTL before its deadline when the task needs more time. An
 expired worker can be resumed or replaced from saved state. The controller's

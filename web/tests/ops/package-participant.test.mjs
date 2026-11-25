@@ -21,6 +21,7 @@ it('exports only participant sources and a source revision with a matching downl
         'participant/REVISION',
         'participant/linux/cloud-init.example.yaml',
         'participant/linux/install.sh',
+        'participant/linux/setup-worker.sh',
         'participant/linux/runtime.py',
         'participant/linux/sciscape-check.service',
         'participant/linux/sciscape-check.timer',
