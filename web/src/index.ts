@@ -14,6 +14,7 @@ import {
   setCors,
   textResponse,
 } from './http.ts';
+import { aboutPage } from './routes/about.ts';
 import { agentsRoute } from './routes/agents.ts';
 import {
   catalogRoute,
@@ -87,6 +88,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
 
   if (path === '/.well-known/sci/index.json') return descriptorRoute(request, publicOrigin(env));
   if (path === '/agents' || path === '/AGENTS.md') return agentsRoute(request, publicOrigin(env), assetVersionOf(env));
+  if (path === '/about') {
+    return (
+      htmlMethodCheck(request) ?? htmlResponse(aboutPage(publicOrigin(env), assetVersionOf(env)), { cacheControl: 'public, max-age=300' })
+    );
+  }
 
   if (path.startsWith('/api/')) {
     if (path === '/api/version') {
