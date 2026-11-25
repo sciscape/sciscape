@@ -18,6 +18,7 @@ alias behaves consistently. Deploy the Worker before applying a new alias.
 - **Backend:** the same process also applies migrations, deploys functions, and
   updates cron before publishing the Worker. Keep migrations compatible with the
   previous code; a multi-service release is not atomic.
+- **Contact email:** Merging changes to the contact Worker or its production Terraform configuration deploys the email setup. See [contact email](../infra/README.md#contact-email).
 - **Infrastructure:** PR → merge → manually run Infrastructure with `plan`,
   inspect the plan, then run `apply` for that same main commit. Apply makes a
   fresh plan, so inspect its output as well. Keep “Attach sciscape.io and www.sciscape.io” enabled

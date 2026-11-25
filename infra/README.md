@@ -24,8 +24,8 @@ Each resource and setting has exactly one owner.
 | --- | --- |
 | Cloudflare account, `sciscape.io` zone, registrar | Manual (account setup); Terraform reads the zone ID |
 | Domain DMARC policy | Terraform, production root only |
-| Inbound mail MX, SPF and DKIM records | Cloudflare Email Routing |
-| Contact Worker and `hi@sciscape.io` routing rule | Wrangler (`infra/email`) |
+| Inbound mail MX, SPF and DKIM records | Cloudflare Email Routing, enabled by production Terraform |
+| Contact Worker and `hi@sciscape.io` routing rule | Production Terraform (`contact.tf` and `infra/email/worker.mjs`) |
 | Worker custom domains (`sciscape.io`, `test.sciscape.io`) and their DNS records | Terraform |
 | Worker code, `wrangler.jsonc` vars, static assets, Worker secrets `SCISCAPE_GATEWAY_SECRET` and `SUPABASE_ANON_KEY` | Deploy tool (`ops/deploy`, wrangler). Cloudflare provider v5 has no standalone Worker secret resource, and owning secrets in Terraform would make Terraform own the script. |
 | R2 bucket `sciscape-checkpoints-<env>` | Terraform |
@@ -60,23 +60,20 @@ plans as public CI artifacts.
 
 ## Contact email
 
-To activate `hi@sciscape.io` in production:
+`hi@sciscape.io` forwards to the team inboxes in the production environment secret
+`SCISCAPE_CONTACT_INBOXES`, a JSON object such as `{"teammate":"name@example.com"}`.
+The Cloudflare deployment token needs account-level **Email Routing Addresses Write**
+and **Workers Scripts Write**, and zone-level **Zone Settings Write**, **Email Routing
+Rules Write** and **DNS Write**.
 
-1. Add both team inboxes under Cloudflare **Email Routing → Destination addresses**.
-   Each owner must open the verification link.
-2. From `web/`, run `npm ci`. Set `CLOUDFLARE_ACCOUNT_ID` to the production account
-   and `CLOUDFLARE_API_TOKEN` to a token with Workers Scripts Write, Email Routing
-   Rules Write and Zone Read for this deployment. Prepare a file outside the checkout
-   containing `CONTACT_RECIPIENTS=first@example.com,second@example.com` with the verified inboxes.
-3. Run **Infrastructure → plan**, then **apply**. Confirm the plan removes the old
-   null MX and deny-all SPF records and retains the DMARC reject policy.
-   Immediately onboard `sciscape.io` in **Email Routing**, accept its MX, SPF and
-   DKIM records, and deploy the Worker and its exact-address rule from `web/`:
-   ```sh
-   npx --no-install wrangler deploy --config ../infra/email/wrangler.jsonc --secrets-file /private/path/contact.env
-   ```
-4. Send a message from a third address and confirm both inboxes receive it before
-   publishing the address. To add a teammate, verify their inbox, update the list and redeploy.
+Merging a contact Worker or `contact.tf` change to `main` runs **Infrastructure → contact**.
+Terraform registers each destination, uploads the Worker, retires the legacy no-mail
+records, enables Email Routing and attaches the exact-address rule. Each owner must
+click Cloudflare’s verification link before their inbox can receive mail. Once both
+are verified, send a test from a third address and check both inboxes.
+
+To change the team, update the secret and run **Infrastructure → contact** on `main`.
+This also retries an interrupted rollout.
 
 The Worker waits for every forward and reports a failure if any copy fails.
 Retrying after a partial delivery can send another copy to an inbox that already received it.

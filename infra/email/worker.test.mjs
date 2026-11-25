@@ -18,3 +18,11 @@ test('waits for the second inbox even if the first forward fails', async () => {
   }), /forwarding failed/);
   assert.deepEqual(delivered, ['two@example.com']);
 });
+
+test('forwards one copy to each configured inbox', async () => {
+  const delivered = [];
+  await worker.email({ forward: async (address) => delivered.push(address) }, {
+    CONTACT_RECIPIENTS: 'one@example.com,two@example.com',
+  });
+  assert.deepEqual(delivered, ['one@example.com', 'two@example.com']);
+});

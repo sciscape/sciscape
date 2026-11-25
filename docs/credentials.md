@@ -65,8 +65,8 @@ PAT database-write grant. Retrieve the public anon key in the dashboard manually
 Prepare a token limited to the account containing sciscape.io:
 
 - Account: **Workers Scripts Edit**, **Workers R2 Storage Edit**,
-  **Account Settings Read**.
-- Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**.
+  **Account Settings Read**, **Email Routing Addresses Edit**.
+- Zone, limited to **sciscape.io**: **Workers Routes Edit**, **DNS Edit**, **Zone Read**, **Zone Settings Edit**, **Email Routing Rules Edit**.
 
 Workers and R2 permissions are account-wide, not scoped to one Worker. Zone
 permissions must not include the other domains. The private `sciscape-tfstate-production` bucket was created on 2026-11-08
