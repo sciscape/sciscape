@@ -1,0 +1,23 @@
+[Unit]
+Description=Sciscape research supervisor
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/opt/sciscape-participant/venv/bin/python /opt/sciscape-participant/linux/runtime.py run
+WorkingDirectory=%h/.local/share/sciscape/work
+Environment="PATH=/opt/sciscape-participant/venv/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+Environment=OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+Restart=always
+RestartSec=30
+KillMode=control-group
+TimeoutStopSec=90
+UMask=0077
+TasksMax=512
+CPUAccounting=yes
+MemoryAccounting=yes
+MemoryMax=4G
+CPUQuota=200%
+
+[Install]
+WantedBy=default.target

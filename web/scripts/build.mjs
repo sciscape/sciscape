@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import pdfjs from 'pdfjs-dist/package.json' with { type: 'json' };
+import { packageParticipant } from './package-participant.mjs';
 import { prepareLandscape } from './prepare-landscape.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +19,7 @@ await prepareLandscape();
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'licenses'), { recursive: true });
+packageParticipant(join(root, '..'), out);
 
 await esbuild.build({
   absWorkingDir: root,

@@ -14,6 +14,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  participant:
+    name: Participant setup and Linux supervisor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned participant tools
+        run: |
+          python3 -m venv /tmp/sciscape-participant-tests
+          /tmp/sciscape-participant-tests/bin/pip install -r participant/requirements.txt
+      - name: Keys, claims, interrupted setup, and concurrent writes
+        run: |
+          /tmp/sciscape-participant-tests/bin/python -m unittest discover -s participant/tests -v
+          bash -n participant/linux/install.sh participant/linux/setup-worker.sh participant/tests/linux-smoke.sh
+      - name: Linux install, service restart, and boot configuration
+        run: sudo --preserve-env=CI bash participant/tests/linux-smoke.sh
+
   database:
     name: Database and PostgREST
     runs-on: ubuntu-24.04
