@@ -7,7 +7,9 @@ if [[ "${CI:-}" != true || "$EUID" -ne 0 ]]; then
 fi
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 participant_user=sciscapetest
+apparmor_before="$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true)"
 bash "$repo/participant/linux/install.sh" "$participant_user"
+[[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true)" == "$apparmor_before" ]]
 participant_uid="$(id -u "$participant_user")"
 runtime=/opt/sciscape-participant/linux/runtime.py
 python=/opt/sciscape-participant/venv/bin/python

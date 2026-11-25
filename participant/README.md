@@ -87,6 +87,12 @@ installer. Initial provisioning needs root access. Each researcher and the
 supervisor then run under a non-root account. The installer tests Bubblewrap as
 that account and stops on failure.
 
+If Ubuntu's AppArmor namespace restriction blocks the probe and no Bubblewrap
+profile is already loaded, the installer enables the distribution's
+`bwrap-userns-restrict` profile from `apparmor-profiles`. It then repeats the
+probe. Existing profiles and namespace failures on other hosts need administrator
+inspection. The global AppArmor namespace restriction is preserved.
+
 From a reviewed checkout or an extracted participant archive, run the following
 as root. The optional argument selects an existing or new non-root account.
 

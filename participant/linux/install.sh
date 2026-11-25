@@ -24,10 +24,28 @@ if [[ "$participant_uid" -eq 0 || "$participant_dir" != /* || "$participant_dir"
   echo "The participant needs a non-root account with an absolute home directory." >&2
   exit 1
 fi
-if ! runuser -u "$participant_user" -- bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts \
-  --ro-bind / / --proc /proc --dev /dev --die-with-parent /usr/bin/true; then
-  echo "Bubblewrap could not create its required namespaces. Ask the execution-host administrator to enable them, then retry." >&2
-  exit 1
+probe_bubblewrap() {
+  runuser -u "$participant_user" -- bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts \
+    --ro-bind / / --proc /proc --dev /dev --die-with-parent /usr/bin/true
+}
+if ! probe_bubblewrap; then
+  # Ubuntu ships a profile that grants namespace creation to system bwrap and
+  # restricts capabilities in its children. Keep the global userns policy.
+  policy=/etc/apparmor.d/bwrap-userns-restrict
+  if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns \
+        && "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == 1 \
+        && ! -e "$policy" && ! -L "$policy" ]] \
+      && ! grep -qi bwrap /sys/kernel/security/apparmor/profiles; then
+    apt-get install -y --no-install-recommends apparmor-profiles
+    if [[ -f /usr/share/apparmor/extra-profiles/bwrap-userns-restrict ]]; then
+      install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$policy"
+      apparmor_parser -r "$policy"
+    fi
+  fi
+  if ! probe_bubblewrap; then
+    echo "Bubblewrap could not create its required namespaces. Ask the execution-host administrator to inspect namespace permissions and any existing AppArmor profiles, then retry." >&2
+    exit 1
+  fi
 fi
 install -d -m 755 /opt/sciscape-participant /opt/sciscape-participant/linux
 umask 022
