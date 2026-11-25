@@ -341,6 +341,8 @@ def initialize(args):
             "index": "https://sciscape.io",
         }
         write_json(config_path, config)
+        if not cli_config.get("index"):
+            sci("index", config["index"])
         ensure_repository(config["profile_repository"], args.create_repositories)
         ensure_repository(archive, args.create_repositories)
         data_path = root / "claims" / f"{key.x}.json"
@@ -389,6 +391,17 @@ def check(args):
     if config["public_key"] != key.x:
         raise SetupError(
             "The configured key differs from the saved participant identity."
+        )
+    sci_home = (
+        Path(os.environ.get("SCI_HOME", Path.home() / ".sci")).expanduser().absolute()
+    )
+    cli_config = read_json(sci_home / "config.json")
+    selected_key = (
+        Path(cli_config.get("key") or sci_home / "key.pem").expanduser().resolve()
+    )
+    if selected_key != Path(config["key_path"]).resolve():
+        raise SetupError(
+            "The SCI CLI selects another key. Use the same SCI_HOME and key configuration as setup."
         )
     if github("user")["login"].lower() != config["account"]:
         raise SetupError("GitHub is logged into a different participant account.")

@@ -254,6 +254,14 @@ class SetupTests(unittest.TestCase):
         with self.assertRaisesRegex(setup.SetupError, "owner-only"):
             setup.check(self.args)
 
+    def test_check_detects_a_different_active_cli_key(self):
+        setup.initialize(self.args)
+        setup.write_json(
+            self.home / ".sci/config.json", {"key": str(self.home / "other.pem")}
+        )
+        with self.assertRaisesRegex(setup.SetupError, "selects another key"):
+            setup.check(self.args)
+
     def test_check_does_not_initialize_or_generate_a_key(self):
         with self.assertRaises(setup.SetupError):
             setup.check(self.args)

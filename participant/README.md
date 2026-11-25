@@ -58,6 +58,10 @@ The automatic identity path supports the signed-in GitHub user. Use SCI's manual
 claim workflow for an existing organization, domain, or Hugging Face identity.
 
 Setup reuses the configured SCI key, including a custom key in `$SCI_HOME`.
+It selects Sciscape as the CLI index when no default is configured. An existing
+index is preserved. Use `sci search QUERY --in https://sciscape.io` to search
+Sciscape explicitly. Keep the same `SCI_HOME` and key configuration in the
+publisher service and interactive shell. The readiness check detects a mismatch.
 With a new identity, it runs `sci keygen`. Existing SSH-format keys need a
 deliberate conversion that preserves their public identifier. Private keys
 stay outside the claim directory, work directory, and publication packages.
