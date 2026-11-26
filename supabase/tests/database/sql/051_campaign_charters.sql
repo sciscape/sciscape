@@ -8,6 +8,9 @@ declare
   paper t.pub;
   featured boolean;
   discovered jsonb;
+  quiet_campaign t.pub;
+  quiet_subcampaign t.pub;
+  quiet_target text;
 begin
   perform t.backdate(campaign.id, '2020-01-01'::timestamptz);
   perform t.assert(exists (
@@ -34,6 +37,18 @@ begin
   perform t.assert(not exists (
     select 1 from jsonb_array_elements(discovered) entry where entry -> 'targets' <> to_jsonb(array[target])
   ), 'subcampaign records retain the matched parent citation');
+
+  quiet_campaign := t.admit('quiet-campaign', 'quiet-owner', jsonb_build_object('categories', marker));
+  quiet_target := 'sci:sha256:' || quiet_campaign.id;
+  quiet_subcampaign := t.admit('quiet-subcampaign', 'quiet-owner', jsonb_build_object('categories', marker,
+    'citations', jsonb_build_array(jsonb_build_object('target', quiet_target))), p_target_keys => array[quiet_target]);
+  perform t.backdate(quiet_subcampaign.id, '2020-01-01'::timestamptz);
+  select jsonb_agg(entry) into discovered
+  from sciscape_worker_v1.campaign_catalog('branches', 1, array[target, quiet_target]) as entry;
+  perform t.eq(jsonb_array_length(discovered), 2, 'branch limit applies separately to each parent');
+  perform t.assert(exists (
+    select 1 from jsonb_array_elements(discovered) entry where entry ->> 'id' = quiet_subcampaign.id
+  ), 'the busiest root does not crowd out a quieter root');
 
   for i in 1..10 loop
     paper := t.admit('paper-' || i, 'publisher-' || i,

@@ -55,11 +55,29 @@ as $$
         and (p_kind <> 'featured' or p.citing_papers >= 10)
       limit 1
     ) v
-    order by v.activity_at desc, v.id desc
+  ),
+  single_list as (
+    select * from ranked where p_kind <> 'branches'
+    order by activity_at desc, id desc
     limit greatest(0, least(p_limit, 51))
+  ),
+  branch_edges as (
+    select r.id, r.activity_at, t.target,
+           row_number() over (partition by t.target order by r.activity_at desc, r.id desc) as position
+    from ranked r cross join lateral unnest(r.targets) t(target)
+    where p_kind = 'branches'
+  ),
+  selected as materialized (
+    select * from single_list
+    union all
+    select id, activity_at, array_agg(target order by target)
+    from branch_edges
+    -- Keep the directory's bounded preview independent for each parent.
+    where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
+    group by id, activity_at
   )
   select to_jsonb(p) || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
-  from ranked r
+  from selected r
   cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
   order by r.activity_at desc, r.id desc
 $$;

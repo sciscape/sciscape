@@ -7,7 +7,8 @@ import type { Supabase } from '../supabase.ts';
 // Bound both the response and the Worker subrequests. Each campaign also has its own full, paginated citations feed.
 const MAP_LEVELS = 4;
 const PARENTS_PER_LEVEL = 24;
-const ROWS_PER_QUERY = 48;
+const SINGLE_PARENT_LIMIT = 48;
+const BATCH_PARENT_LIMIT = 12;
 const VISIBLE_SIBLINGS = 5;
 
 interface MapEntry {
@@ -25,10 +26,10 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
   for (let level = 0; level < MAP_LEVELS && frontier.length; level++) {
     const parents = frontier.slice(0, PARENTS_PER_LEVEL);
     partial ||= parents.length < frontier.length;
-    const rows = await sb.campaignCatalog('branches', ROWS_PER_QUERY + 1, { targets: parents });
-    partial ||= rows.length > ROWS_PER_QUERY;
+    const limit = parents.length === 1 ? SINGLE_PARENT_LIMIT : BATCH_PARENT_LIMIT;
+    const rows = await sb.campaignCatalog('branches', limit + 1, { targets: parents });
     frontier = [];
-    for (const row of rows.slice(0, ROWS_PER_QUERY)) {
+    for (const row of rows) {
       if (!isDigest(row.id) || !Array.isArray(row.targets)) continue;
       const entry = {
         id: row.id,
@@ -37,13 +38,19 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
         byline: directoryOrigin ? publicationByline(row, row.id, directoryOrigin) : undefined,
       };
       const targets = new Set(row.targets);
+      let linked = false;
       for (const parent of parents) {
         if (!targets.has(`sci:sha256:${parent}`)) continue;
         const siblings = branches.get(parent) ?? [];
+        if (siblings.length >= limit) {
+          partial = true;
+          continue;
+        }
         siblings.push(entry);
+        linked = true;
         branches.set(parent, siblings);
       }
-      if (!discovered.has(row.id)) {
+      if (linked && !discovered.has(row.id)) {
         discovered.add(row.id);
         frontier.push(row.id);
       }
