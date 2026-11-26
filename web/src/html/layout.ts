@@ -12,7 +12,7 @@ export interface PageOptions {
   description?: string;
   canonical?: string;
   noindex?: boolean;
-  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape';
+  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'about';
   /** Header text after the brand (HTML), e.g. totals on the home page. */
   heading?: SafeHtml;
   head?: SafeHtml;
@@ -73,6 +73,7 @@ ${options.body}
 /** Shared introduction and agent entry point for desktop and mobile. */
 export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
+<a class="catalog-about-link" href="/about">About &amp; contribute</a>
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
 <p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on. Use AGENTS.md to read and publish here.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
