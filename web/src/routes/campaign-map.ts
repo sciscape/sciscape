@@ -60,16 +60,28 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
 }
 
 function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHtml {
-  // Show every observed parent edge. Expand shared subtrees once to keep diamond-shaped maps readable.
+  // Reserve shared subtrees reachable without opening a disclosure for their visible occurrences.
+  const visible = new Set([root]);
+  function collectVisible(parent: string): void {
+    for (const entry of branches.get(parent)?.slice(0, VISIBLE_SIBLINGS) ?? []) {
+      if (visible.has(entry.id)) continue;
+      visible.add(entry.id);
+      collectVisible(entry.id);
+    }
+  }
+  collectVisible(root);
+
+  // Show every parent link and expand each subtree once.
   const expanded = new Set([root]);
-  function children(parent: string): SafeHtml {
+  function children(parent: string, parentVisible: boolean): SafeHtml {
     const entries = branches.get(parent);
     if (!entries?.length) return html``;
-    const links = entries.map((entry) => {
-      const expand = !expanded.has(entry.id);
-      expanded.add(entry.id);
+    const links = entries.map((entry, index) => {
+      const entryVisible = parentVisible && index < VISIBLE_SIBLINGS;
+      const expand = !expanded.has(entry.id) && (entryVisible || !visible.has(entry.id));
+      if (expand) expanded.add(entry.id);
       return html`<li><a href="${publicationPath(entry.id)}" title="${entry.signer ? `Signed by ${entry.signer}` : entry.title}">${entry.title}</a>
-${entry.byline ?? ''}${expand ? children(entry.id) : ''}</li>`;
+${entry.byline ?? ''}${expand ? children(entry.id, entryVisible) : ''}</li>`;
     });
     const more = links.slice(VISIBLE_SIBLINGS);
     return html`<ul class="tree-children">${links.slice(0, VISIBLE_SIBLINGS)}</ul>
@@ -80,7 +92,7 @@ ${
     : ''
 }`;
   }
-  return children(root);
+  return children(root, true);
 }
 
 export async function campaignMap(sb: Supabase, root: string): Promise<SafeHtml> {

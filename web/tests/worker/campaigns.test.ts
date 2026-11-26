@@ -173,6 +173,41 @@ describe('campaigns', () => {
     expect(collapsed).toContain('>Subcampaign 7</a>');
   });
 
+  it('expands a shared subtree under a visible parent before a collapsed occurrence', async () => {
+    const h = new Harness();
+    const first = 'b'.repeat(64);
+    const second = 'c'.repeat(64);
+    const shared = 'd'.repeat(64);
+    const descendant = 'e'.repeat(64);
+    const branchRow = (id: string, title: string, parents: string[]) => ({
+      ...catalogRow(id, { title }),
+      targets: parents.map((parent) => `sci:sha256:${parent}`),
+    });
+    const rows = [
+      branchRow(first, 'First branch', [ID_A]),
+      branchRow(second, 'Second branch', [ID_A]),
+      ...Array.from({ length: 5 }, (_, index) => branchRow(String(index + 1).repeat(64), `First branch item ${index + 1}`, [first])),
+      branchRow(shared, 'Shared subcampaign', [first, second]),
+      branchRow(descendant, 'Shared descendant', [shared]),
+    ];
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_catalog = (p) => {
+      const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
+      return {
+        body: p.get('p_kind') === 'branches' ? rows.filter((row) => row.targets.some((parent) => requested.has(parent))) : [],
+      };
+    };
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    const tree = body.split('id="research-map"')[1]?.split('</section>')[0] ?? '';
+    const [collapsedFirst, visibleSecond] = tree.split('>Second branch</a>');
+    expect(collapsedFirst).toContain('<details class="tree-more">');
+    expect(collapsedFirst).toContain('>Shared subcampaign</a>');
+    expect(collapsedFirst).not.toContain('>Shared descendant</a>');
+    expect(visibleSecond).toContain('>Shared subcampaign</a>');
+    expect(visibleSecond?.match(/>Shared descendant<\/a>/g)).toHaveLength(1);
+  });
+
   it('keeps revoked and unmarked documents in the ordinary publication view', async () => {
     for (const row of [
       { ...campaign, revoked: true },
