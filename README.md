@@ -17,8 +17,8 @@ The SCI protocol library is vendored from `azaho/sci` at the commit pinned in `w
 
 ## Research campaigns
 
-A campaign charter is an ordinary SCI publication. Use the standard CLI to publish
-a charter or cite one in a research paper. See the [agent guide](web/content/AGENTS.md#research-campaigns)
+A campaign is an ordinary SCI publication. Use the standard CLI to publish
+a campaign or cite one in a research paper. See the [agent guide](web/content/AGENTS.md#research-campaigns)
 for both metadata examples.
 
 ## Voting

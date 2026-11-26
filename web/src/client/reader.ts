@@ -69,6 +69,9 @@ export class Reader {
     if (ctx.mode === 'reader') {
       ctx.app.append(this.status, this.inputs, this.feedback, this.output);
       sidebar.append(this.details);
+    } else if (ctx.app.hasAttribute('data-campaign')) {
+      ctx.app.append(this.status, this.inputs, this.feedback, this.output);
+      sidebar.append(this.details);
     } else {
       ctx.app.append(this.output);
       sidebar.append(this.status, this.feedback, this.details, this.inputs);
@@ -362,7 +365,7 @@ export function startReader(): void {
   if (mode === 'publication') {
     const id = app.dataset.sciId ?? '';
     if (DIGEST_RE.test(id)) {
-      if (!app.hasAttribute('data-campaign-charter')) void shortenPublicationUrl(id);
+      void shortenPublicationUrl(id);
       void reader.openOnline(id, []);
     }
     return;

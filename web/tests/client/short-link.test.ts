@@ -11,7 +11,8 @@ afterEach(() => {
 describe('publication address-bar shortening', () => {
   it('replaces the current history entry, preserves the query and anchor, and updates the copy action', async () => {
     history.replaceState({ example: 1 }, '', `/p/${id}?in_after=${'b'.repeat(64)}.2#cited-by`);
-    document.body.innerHTML = `<button data-copy-url="${location.origin}/p/${id}"></button>`;
+    const paperLink = `${location.origin}/p/${'b'.repeat(12)}`;
+    document.body.innerHTML = `<button data-copy-url="${location.origin}/p/${id}"></button><article class="pub"><button data-copy-url="${paperLink}"></button></article><button data-copy-prompt="sci:sha256:${id}"></button>`;
     const length = history.length;
     vi.stubGlobal(
       'fetch',
@@ -19,6 +20,8 @@ describe('publication address-bar shortening', () => {
     );
     await shortenPublicationUrl(id);
     expect(location.pathname).toBe('/p/aaaaaaaaaaaa');
+    expect(document.querySelector('.pub button')?.getAttribute('data-copy-url')).toBe(paperLink);
+    expect(document.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt')).toBe(`sci:sha256:${id}`);
     expect(location.search).toBe(`?in_after=${'b'.repeat(64)}.2`);
     expect(location.hash).toBe('#cited-by');
     expect(history.state).toEqual({ example: 1 });

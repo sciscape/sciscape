@@ -7,36 +7,21 @@ import {
   type Filters,
   type HomeQuery,
   homeSearch,
-  normalizeTag,
   PAGE_SIZE,
   parseHomeQuery,
   SORTS,
   type Sort,
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
-import {
-  accountBadges,
-  accountStatuses,
-  asAccounts,
-  asCategories,
-  asStrings,
-  CHECK_ICON,
-  categoryLinks,
-  FLAG_ICON,
-  keyX,
-  LINK_ICON,
-  QUOTE_ICON,
-  signerLink,
-  voteScore,
-} from '../html/components.ts';
-import { formatTime, html, isoTime, join, plural, type SafeHtml, safeJson } from '../html/html.ts';
+import { html, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
+import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
-import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
+import { DIGEST_RE } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
-import { campaignSidebar, featuredCharters } from './campaigns.ts';
+import { type CampaignSelection, campaignSidebar, homepageCampaigns } from './campaigns.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
@@ -94,11 +79,11 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
       const [result, campaigns, totals] = await Promise.all([
         loadPage(sb, query, asOf),
         indexable && !query.cursor
-          ? featuredCharters(sb).catch((error) => {
+          ? homepageCampaigns(sb).catch((error) => {
               if (error instanceof UpstreamError) return null;
               throw error;
             })
-          : [],
+          : undefined,
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
@@ -240,66 +225,12 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
   return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" rel="nofollow" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
 }
 
-function excerptSafeAbstract(value: unknown): string {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-}
-
-function keywordList(links: SafeHtml[]): SafeHtml {
-  if (!links.length) return html``;
-  const limit = 3;
-  const extra = links.slice(limit);
-  const disclosure = extra.length
-    ? html` · <details class="more-keywords"><summary><span class="sr-only">Additional keywords</span><span class="when-closed" aria-hidden="true">[…]</span><span class="when-open" aria-hidden="true">[less]</span></summary> ${join(extra, ' · ')}</details>`
-    : '';
-  return html`<div class="keywords" aria-label="Keywords">${join(links.slice(0, limit), ' · ')}${disclosure}</div>`;
-}
-
-export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}): SafeHtml {
-  const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
-  if (!id) return html``;
-  const title = typeof row.title === 'string' ? row.title : id;
-  const count = Number(row.citing_publications) || 0;
-  const categories = asCategories(row.categories);
-  const tags = new Map<string, string>();
-  for (const keyword of asStrings(row.keywords)) {
-    const tag = normalizeTag(keyword);
-    if (tag && !tags.has(tag)) tags.set(tag, keyword);
-  }
-  const tagLinks = [...tags].map(([tag, label]) => {
-    const next = [...new Set([...(filters.tags ?? []), tag])].sort();
-    return next.length > 5
-      ? html`<span>${label}</span>`
-      : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}" rel="nofollow">${label}</a>`;
-  });
-  const countLabel = plural(count, 'citation', 'citations');
-  const x = keyX(row.public_key);
-  const provenAt = isoTime(row.proven_at);
-  const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
-  const preview = firstPreviewImage(row.display);
-  const descriptors = asStrings(row.descriptors).filter((d) => checkArchiveUrl(d) !== null);
-  const thumbnail =
-    preview && descriptors.length
-      ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
-      : null;
-  return html`<article class="pub" data-id="${id}">
-<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="publication-metrics"><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
-<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>
-<div class="pub-body${thumbnail ? ' with-figure' : ''}">
-<div class="pub-text">
-<p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>
-${tagLinks.length || categories.length ? html`<div class="publication-topics">${keywordList(tagLinks)}${tagLinks.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
-</div>
-${thumbnail}
-</div>
-</article>`;
-}
-
 function renderHome(
   config: Config,
   query: HomeQuery,
   result: CatalogPage,
   totals: Totals | null,
-  campaigns: Record<string, unknown>[] | null,
+  campaigns: CampaignSelection | null | undefined,
   indexable: boolean,
   search: string,
 ): string {
@@ -319,6 +250,7 @@ function renderHome(
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
+  const campaignPanel = campaigns === undefined ? html`<a href="/campaigns">Research campaigns</a>` : campaignSidebar(campaigns);
   const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
   }</h1>`;
@@ -344,7 +276,7 @@ function renderHome(
     scripts: ['/assets/home.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="charter-mobile">${campaignSidebar(campaigns)}</div>
+<div class="campaign-mobile">${campaignPanel}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query)}
@@ -352,7 +284,7 @@ ${filterForm(query)}
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
-${catalogSidebar(campaignSidebar(campaigns))}
+${catalogSidebar(campaignPanel)}
 </div>`,
   });
 }

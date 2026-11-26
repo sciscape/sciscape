@@ -13,9 +13,7 @@ function copyStatus(): HTMLElement {
 }
 
 export function wireCopyLinks(root: ParentNode): void {
-  for (const action of root.querySelectorAll<HTMLButtonElement>(
-    'button:is([data-copy-url], [data-copy-citation]):not([data-copy-wired])',
-  )) {
+  for (const action of root.querySelectorAll<HTMLButtonElement>('button:is([data-copy-url], [data-copy-prompt]):not([data-copy-wired])')) {
     action.dataset.copyWired = '1';
     const title = action.title;
     let copying = false;
@@ -26,23 +24,23 @@ export function wireCopyLinks(root: ParentNode): void {
       action.title = action.dataset.copyTitle ?? title;
     };
     action.addEventListener('click', async () => {
-      const citation = action.dataset.copyCitation;
-      const url = citation ?? action.dataset.copyUrl;
-      if (!url || copying || action.disabled) return;
+      const prompt = action.dataset.copyPrompt;
+      const text = prompt ?? action.dataset.copyUrl;
+      if (!text || copying || action.disabled) return;
       copying = true;
       const status = copyStatus();
       status.textContent = '';
       try {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(text);
         clearTimeout(resetTimer);
         action.classList.add('is-copied');
-        action.title = citation ? 'Citation copied' : 'Link copied';
+        action.title = prompt ? 'Prompt copied' : 'Link copied';
         status.textContent = action.title;
         resetTimer = setTimeout(reset, 2000);
       } catch {
         reset();
         status.textContent = 'Automatic copy unavailable';
-        window.prompt(citation ? 'Copy this citation:' : 'Copy this publication link:', url);
+        window.prompt(prompt ? 'Copy this contribution prompt:' : 'Copy this publication link:', text);
       } finally {
         copying = false;
       }
@@ -64,6 +62,7 @@ export async function shortenPublicationUrl(id: string, view: 'p' | 'pdf' = 'p')
     history.replaceState(history.state, '', url);
     if (view !== 'p') return;
     for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy-url]')) {
+      if (button.dataset.copyUrl !== `${location.origin}/p/${id}`) continue;
       button.dataset.copyUrl = `${location.origin}${shortPath}`;
       button.dataset.copyTitle = 'Copy short publication link';
       if (!button.classList.contains('is-copied')) button.title = 'Copy short publication link';
