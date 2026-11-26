@@ -1,7 +1,6 @@
 import { keyX } from '../html/components.ts';
 import { html, type SafeHtml } from '../html/html.ts';
 import { publicationByline } from '../html/publication-row.ts';
-import { campaignCategoryFilter } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
 import type { Supabase } from '../supabase.ts';
 
@@ -18,19 +17,6 @@ interface MapEntry {
   byline?: SafeHtml;
 }
 
-export const CAMPAIGN_BYLINE_FIELDS = 'public_key,admission_accounts,current_accounts,publisher_names,proven_at';
-
-function citingCampaigns(sb: Supabase, parents: string[], directory: boolean) {
-  return sb.catalog('publications', [
-    ['select', `id,title,${directory ? CAMPAIGN_BYLINE_FIELDS : 'public_key'},mentions:citations!inner(target_key)`],
-    ['mentions.target_key', `in.(${parents.map((id) => `sci:sha256:${id}`).join(',')})`],
-    campaignCategoryFilter(true),
-    ['revoked', 'eq.false'],
-    ['order', 'campaign_activity_at.desc,id.desc'],
-    ['limit', String(ROWS_PER_QUERY + 1)],
-  ]);
-}
-
 async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: string) {
   const branches = new Map<string, MapEntry[]>();
   const discovered = new Set(roots);
@@ -39,18 +25,18 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
   for (let level = 0; level < MAP_LEVELS && frontier.length; level++) {
     const parents = frontier.slice(0, PARENTS_PER_LEVEL);
     partial ||= parents.length < frontier.length;
-    const rows = await citingCampaigns(sb, parents, !!directoryOrigin);
+    const rows = await sb.campaignCatalog('branches', ROWS_PER_QUERY + 1, { targets: parents });
     partial ||= rows.length > ROWS_PER_QUERY;
     frontier = [];
     for (const row of rows.slice(0, ROWS_PER_QUERY)) {
-      if (!isDigest(row.id) || !Array.isArray(row.mentions)) continue;
+      if (!isDigest(row.id) || !Array.isArray(row.targets)) continue;
       const entry = {
         id: row.id,
         title: String(row.title),
         signer: keyX(row.public_key),
         byline: directoryOrigin ? publicationByline(row, row.id, directoryOrigin) : undefined,
       };
-      const targets = new Set(row.mentions.map((citation) => citation.target_key));
+      const targets = new Set(row.targets);
       for (const parent of parents) {
         if (!targets.has(`sci:sha256:${parent}`)) continue;
         const siblings = branches.get(parent) ?? [];

@@ -7,6 +7,7 @@ declare
   target text := 'sci:sha256:' || campaign.id;
   paper t.pub;
   featured boolean;
+  discovered jsonb;
 begin
   perform t.backdate(campaign.id, '2020-01-01'::timestamptz);
   perform t.assert(exists (
@@ -27,6 +28,13 @@ begin
   perform t.eq((select count(*) from sciscape_catalog_v1.publications where has_campaign_parent), 2::bigint,
     'both category spellings appear under their campaign parent');
 
+  select jsonb_agg(entry) into discovered
+  from sciscape_worker_v1.campaign_catalog('branches', 49, array[target]) as entry;
+  perform t.eq(jsonb_array_length(discovered), 2, 'lookup finds both category spellings as subcampaigns');
+  perform t.assert(not exists (
+    select 1 from jsonb_array_elements(discovered) entry where entry -> 'targets' <> to_jsonb(array[target])
+  ), 'subcampaign records retain the matched parent citation');
+
   for i in 1..10 loop
     paper := t.admit('paper-' || i, 'publisher-' || i,
       jsonb_build_object('citations', jsonb_build_array(
@@ -43,6 +51,8 @@ begin
     (select campaign_activity_at from sciscape_catalog_v1.publications where id = campaign.id),
     '2020-01-11'::timestamptz, 'newest direct paper determines recent activity');
   perform sciscape_private.block('publication', paper.id, 'test', 'op');
+  perform t.eq((select count(*) from sciscape_worker_v1.campaign_catalog('papers', 51, array[target])), 9::bigint,
+    'the paper feed deduplicates repeated citations and excludes the hidden paper');
   perform t.assert(exists (
     select 1 from sciscape_catalog_v1.publications where id = campaign.id and citing_papers = 9 and campaign_activity_at = '2020-01-10'::timestamptz
   ), 'a hidden citing paper drops from the count');

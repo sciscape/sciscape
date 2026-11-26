@@ -6,14 +6,13 @@ import { html, truncate } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse } from '../http.ts';
-import { campaignCategoryFilter, isCampaignCategory } from '../shared/campaign-category.ts';
+import { isCampaignCategory } from '../shared/campaign-category.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
-import { CAMPAIGN_BYLINE_FIELDS, campaignDirectory } from './campaign-map.ts';
+import { campaignDirectory } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
-const FEATURED_MINIMUM = 10;
 
 export function campaignTopics(categories: unknown) {
   return asCategories(categories).filter((c) => !isCampaignCategory(c));
@@ -23,46 +22,20 @@ export function isCampaign(row: Record<string, unknown>): boolean {
   return row.revoked !== true && asCategories(row.categories).some(isCampaignCategory);
 }
 
-function olderThan(after?: Position | null): [string, string][] {
-  if (!after) return [];
-  return [['or', `(accepted_at.lt.${after.accepted_at},and(accepted_at.eq.${after.accepted_at},id.lt.${after.id}))`]];
-}
-
-function loadCampaigns(sb: Supabase, limit: number, extra: [string, string][], directory = false) {
-  return sb.catalog('publications', [
-    ['select', `id,title,abstract,accepted_at,citing_papers${directory ? `,${CAMPAIGN_BYLINE_FIELDS}` : ''}`],
-    campaignCategoryFilter(true),
-    ['revoked', 'eq.false'],
-    ['order', 'accepted_at.desc,id.desc'],
-    ['limit', String(limit)],
-    ...extra,
-  ]);
-}
-
 export interface CampaignSelection {
   heading: 'Active campaigns' | 'Recent campaigns';
   rows: Record<string, unknown>[];
 }
 
 export async function homepageCampaigns(sb: Supabase): Promise<CampaignSelection> {
-  const active = await loadCampaigns(sb, 3, [['citing_papers', `gte.${FEATURED_MINIMUM}`]]);
+  const active = await sb.campaignCatalog('featured', 3);
   if (active.length) return { heading: 'Active campaigns', rows: active };
-  const recent = await loadCampaigns(sb, 3, [['has_campaign_parent', 'eq.false']]);
+  const recent = await sb.campaignCatalog('roots', 3);
   return { heading: 'Recent campaigns', rows: recent };
 }
 
 export function citingPapers(sb: Supabase, id: string, limit: number, after?: Position | null) {
-  return sb.catalog('publications', [
-    [
-      'select',
-      'id,title,abstract,accepted_at,proven_at,public_key,admission_accounts,current_accounts,publisher_names,revoked,keywords,categories,citing_publications,upvotes,downvotes,display,descriptors,mentions:citations!inner()',
-    ],
-    ['mentions.target_key', `eq.sci:sha256:${id}`],
-    campaignCategoryFilter(false),
-    ['order', 'accepted_at.desc,id.desc'],
-    ['limit', String(limit)],
-    ...olderThan(after),
-  ]);
+  return sb.campaignCatalog('papers', limit, { targets: [id], before: after });
 }
 
 function nextPaperCursor(row: Record<string, unknown>): string {
@@ -99,7 +72,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     );
   }
   const sb = new Supabase(config, deps);
-  const rows = await loadCampaigns(sb, DIRECTORY_SIZE + 1, [['has_campaign_parent', 'eq.false'], ...olderThan(after)], true);
+  const rows = await sb.campaignCatalog('roots', DIRECTORY_SIZE + 1, { before: after });
   const visible = rows.slice(0, DIRECTORY_SIZE);
   const last = visible.at(-1);
   return htmlResponse(

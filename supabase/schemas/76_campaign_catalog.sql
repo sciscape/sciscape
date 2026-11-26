@@ -1,0 +1,65 @@
+-- Find candidate IDs before projecting the public catalog's expensive fields.
+create index publications_campaigns on sciscape_private.publications (accepted_at desc, id desc)
+where accepted_at is not null and (
+  metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+  or metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
+);
+
+create function sciscape_worker_v1.campaign_catalog(
+  p_kind text,
+  p_limit integer,
+  p_targets text[] default '{}',
+  p_before_at timestamptz default null,
+  p_before_id text default null
+)
+returns setof jsonb
+language sql stable security definer set search_path = ''
+as $$
+  -- Deduplicate citation sources first, retaining all selected parent links.
+  with matches as materialized (
+    select c.source_id, array_agg(distinct c.target_key) as targets
+    from sciscape_private.citations c
+    where p_kind in ('branches', 'papers')
+      and c.target_key like 'sci:sha256:%'
+      and c.target_key = any(p_targets[1:24])
+    group by c.source_id
+  ),
+  candidates as materialized (
+    select p.id, null::text[] as targets
+    from sciscape_private.publications p
+    where p_kind in ('roots', 'featured')
+      and p.accepted_at is not null
+      and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
+      and (p.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+        or p.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+    union all
+    select p.id, m.targets
+    from matches m join sciscape_private.publications p on p.id = m.source_id
+    where p.accepted_at is not null
+      and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
+      and (p_kind = 'branches') = (
+        coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+        or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
+      )
+  ),
+  -- Point lookups enforce catalog visibility and compute the requested ranking.
+  ranked as materialized (
+    select v.id, v.activity_at, c.targets
+    from candidates c
+    cross join lateral (
+      select p.id, case when p_kind = 'branches' then p.campaign_activity_at else p.accepted_at end as activity_at
+      from sciscape_catalog_v1.publications p
+      where p.id = c.id
+        and (p_kind = 'papers' or not p.revoked)
+        and (p_kind <> 'roots' or not p.has_campaign_parent)
+        and (p_kind <> 'featured' or p.citing_papers >= 10)
+      limit 1
+    ) v
+    order by v.activity_at desc, v.id desc
+    limit greatest(0, least(p_limit, 51))
+  )
+  select to_jsonb(p) || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
+  from ranked r
+  cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
+  order by r.activity_at desc, r.id desc
+$$;

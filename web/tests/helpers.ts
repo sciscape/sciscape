@@ -46,6 +46,7 @@ export class MockSupabase {
   readonly requests: Recorded[] = [];
   rpc: Record<string, RpcHandler> = {
     cache_versions: () => ({ body: DEFAULT_VERSIONS }),
+    campaign_catalog: () => ({ body: [] }),
     search_catalog: (params, request) => this.catalog.publications?.(params, request) ?? { body: [] },
   };
   catalog: Record<string, CatalogHandler> = {

@@ -3,9 +3,6 @@ import { catalogRow, Harness, ID_A, ID_B, ID_C } from '../helpers.ts';
 
 const categories = [{ scheme: 'sciscape', code: 'campaign' }];
 const legacyCategories = [{ scheme: 'sci-campaign', code: 'charter' }];
-const operands = [categories, legacyCategories].map((c) => JSON.stringify(JSON.stringify(c)));
-const campaignFilter = `(${operands.map((c) => `categories.cs.${c}`).join(',')})`;
-const paperFilter = `(${operands.map((c) => `categories.not.cs.${c}`).join(',')})`;
 const campaign = catalogRow(ID_A, { title: 'Open gait research', categories });
 const target = `sci:sha256:${ID_A}`;
 
@@ -14,20 +11,16 @@ describe('campaigns', () => {
     const h = new Harness();
     let count = 0;
     h.sb.rpc.search_catalog = () => ({ body: [] });
-    h.sb.catalog.publications = (p) => {
-      if (p.has('mentions.target_key')) {
-        expect(p.get('or')).toBe(campaignFilter);
+    h.sb.rpc.campaign_catalog = (p) => {
+      if (p.get('p_kind') === 'branches') {
         return {
-          body: p.get('mentions.target_key')?.includes(ID_A)
-            ? [catalogRow(ID_B, { title: 'A narrower question', proven_at: '2026-11-06T15:00:00Z', mentions: [{ target_key: target }] })]
+          body: p.get('p_targets')?.includes(ID_A)
+            ? [catalogRow(ID_B, { title: 'A narrower question', proven_at: '2026-11-06T15:00:00Z', targets: [target] })]
             : [],
         };
       }
-      expect(p.get('or')).toBe(campaignFilter);
-      expect(p.get('revoked')).toBe('eq.false');
-      const threshold = p.get('citing_papers');
-      if (threshold) expect(threshold).toBe('gte.10');
-      return { body: threshold && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
+      const featured = p.get('p_kind') === 'featured';
+      return { body: featured && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
     };
     const directory = await (await h.call('/campaigns')).text();
     expect(directory).toContain(`href="/p/${ID_A}"`);
@@ -59,7 +52,7 @@ describe('campaigns', () => {
     async ({ markers }) => {
       const h = new Harness();
       h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
-      h.sb.catalog.publications = (p) => ({ body: p.has('mentions.target_key') ? [] : [{ ...campaign, categories: markers }] });
+      h.sb.catalog.publications = () => ({ body: [{ ...campaign, categories: markers }] });
       const res = await h.call(`/p/${ID_A}`);
       expect(res.status).toBe(200);
       const body = await res.text();
@@ -82,16 +75,14 @@ describe('campaigns', () => {
     const h = new Harness();
     const papers = Array.from({ length: 51 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
-    h.sb.catalog.publications = (p) => {
-      if (p.get('id') === `eq.${ID_A}`) return { body: [{ ...campaign, citing_papers: 51, citing_publications: 53 }] };
-      if (p.get('mentions.target_key')?.startsWith('in.')) return { body: [] };
-      expect(p.get('and')).toBe(paperFilter);
-      expect(p.get('mentions.target_key')).toBe(`eq.${target}`);
-      expect(p.get('select')).toContain('mentions:citations!inner()');
-      expect(p.get('order')).toBe('accepted_at.desc,id.desc');
-      expect(p.get('limit')).toBe('51');
-      if (p.has('or')) {
-        expect(p.get('or')).toContain(`id.lt.${papers[49]?.id}`);
+    h.sb.catalog.publications = () => ({ body: [{ ...campaign, citing_papers: 51, citing_publications: 53 }] });
+    h.sb.rpc.campaign_catalog = (p) => {
+      if (p.get('p_kind') === 'branches') return { body: [] };
+      expect(p.get('p_kind')).toBe('papers');
+      expect(p.get('p_targets')).toBe(`{${target}}`);
+      expect(p.get('p_limit')).toBe('51');
+      if (p.has('p_before_at')) {
+        expect(p.get('p_before_id')).toBe(papers[49]?.id);
         return { body: [catalogRow(ID_B, { title: 'An older paper' })] };
       }
       return { body: papers };
@@ -119,25 +110,21 @@ describe('campaigns', () => {
       { id: paper, title: 'Leaf result', parents: [shared], question: false },
     ];
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
-    h.sb.catalog.publications = (p) => {
-      const filter = p.get('mentions.target_key');
-      if (!filter) {
-        return { body: records.filter((r) => p.get('id')?.includes(r.id)).map((r) => catalogRow(r.id, { title: r.title, categories })) };
+    h.sb.catalog.publications = (p) => ({
+      body: records.filter((r) => p.get('id')?.includes(r.id)).map((r) => catalogRow(r.id, { title: r.title, categories })),
+    });
+    h.sb.rpc.campaign_catalog = (p) => {
+      const targets = p.get('p_targets') ?? '';
+      if (p.get('p_kind') === 'papers') {
+        return { body: targets.includes(shared) ? [catalogRow(paper, { title: 'Leaf result' })] : [] };
       }
-      if (filter.startsWith('eq.')) {
-        expect(p.get('and')).toBe(paperFilter);
-        return { body: filter === `eq.sci:sha256:${shared}` ? [catalogRow(paper, { title: 'Leaf result' })] : [] };
-      }
-      expect(p.get('revoked')).toBe('eq.false');
-      expect(p.get('select')).toContain('mentions:citations!inner(target_key)');
-      expect(p.get('or')).toBe(campaignFilter);
+      expect(p.get('p_kind')).toBe('branches');
       return {
         body: records
-          .filter((r) => r.question && r.parents.some((id) => filter.includes(id)))
-          .map((r) => ({
-            ...catalogRow(r.id, { title: r.title }),
-            mentions: r.parents.filter((id) => filter.includes(id)).map((id) => ({ target_key: `sci:sha256:${id}` })),
-          })),
+          .filter((r) => r.question && r.parents.some((id) => targets.includes(id)))
+          .map((r) =>
+            catalogRow(r.id, { title: r.title, targets: r.parents.filter((id) => targets.includes(id)).map((id) => `sci:sha256:${id}`) }),
+          ),
       };
     };
     h.sb.catalog.citations = (p) => ({
@@ -170,16 +157,13 @@ describe('campaigns', () => {
     const h = new Harness();
     const children = Array.from({ length: 7 }, (_, index) => ({
       ...catalogRow(String(index + 1).repeat(64), { title: `Subcampaign ${index + 1}` }),
-      mentions: [{ target_key: target }],
+      targets: [target],
     }));
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
-    h.sb.catalog.publications = (p) => {
-      const filter = p.get('mentions.target_key');
-      if (!filter) return { body: [campaign] };
-      if (filter.startsWith('eq.')) return { body: [] };
-      expect(p.get('order')).toBe('campaign_activity_at.desc,id.desc');
-      return { body: filter.includes(ID_A) ? children : [] };
-    };
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_catalog = (p) => ({
+      body: p.get('p_kind') === 'branches' && p.get('p_targets')?.includes(ID_A) ? children : [],
+    });
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const [initial, collapsed] = body.split('id="research-map"')[1]?.split('<details class="tree-more">') ?? [];
     expect(initial).toContain('>Subcampaign 5</a>');
