@@ -1,6 +1,7 @@
 /** `GET /p/{id}` publication pages and `GET /p/{prefix}` prefix resolution. */
 import { parseCitationTarget } from '@sci/core';
 import { cached, cacheKey, cacheTag } from '../cache.ts';
+import { decodeCursor, type Position } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import {
   accountBadges,
@@ -32,13 +33,15 @@ import {
   safeExternalUrl,
 } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
+import { campaignMap } from './campaign-map.ts';
+import { campaignActivity, campaignTopics, citingPapers, isCampaign } from './campaigns.ts';
 import { unavailable } from './home.ts';
 
 const INCOMING_PAGE = 50;
 /** Non-catalog SCI citation targets whose state is resolved individually (subrequest budget). */
 const MAX_TARGET_STATE_LOOKUPS = 25;
 const PUBLICATION_COLUMNS =
-  'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications,upvotes,downvotes';
+  'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,association_checked_at,revoked,descriptors,source_status,citing_publications,citing_papers,upvotes,downvotes';
 
 type PageState = 'catalog' | 'lookup_only' | 'unknown' | 'blocked';
 
@@ -84,6 +87,11 @@ function parseIncomingAfter(url: URL): { source: string; position: number } | nu
 }
 
 async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {
+  const paperCursors = url.searchParams.getAll('papers_cursor');
+  const paperAfter = paperCursors.length ? decodeCursor(paperCursors[0] ?? '', {}, 'latest') : null;
+  if (paperCursors.length && (!paperAfter || paperCursors.length !== 1)) {
+    return message(config, 400, 'Invalid request', html`<p>Invalid citing paper cursor.</p>`);
+  }
   const votesAfter = url.searchParams.get('votes_after');
   if (url.searchParams.getAll('votes_after').length > 1 || (votesAfter !== null && !isKeyX(votesAfter))) {
     return message(config, 400, 'Invalid request', html`<p>Invalid vote pagination parameter.</p>`);
@@ -125,10 +133,10 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
     case 'catalog':
       break;
   }
-  const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}`;
+  const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}`;
   return cached(deps, ctx, cacheKey(config.origin, tag, name), config.htmlTtl, 'no-cache', async () => {
     try {
-      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter);
+      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter, 'publication', paperAfter);
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config, 'This publication');
       throw error;
@@ -139,20 +147,25 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
 interface TargetInfo {
   state: PageState;
   title?: string;
+  parentCampaign?: boolean;
 }
 
-async function resolveTargets(sb: Supabase, ids: string[]): Promise<Map<string, TargetInfo>> {
+async function resolveTargets(sb: Supabase, ids: string[], identifyParents = false): Promise<Map<string, TargetInfo>> {
   const out = new Map<string, TargetInfo>();
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
     const rows = await sb.catalog('publications', [
-      ['select', 'id,title'],
+      ['select', identifyParents ? 'id,title,categories,revoked' : 'id,title'],
       ['id', `in.(${chunk.join(',')})`],
       ['limit', '100'],
     ]);
     for (const row of rows) {
       if (typeof row.id === 'string') {
-        out.set(row.id, { state: 'catalog', ...(typeof row.title === 'string' ? { title: row.title } : {}) });
+        out.set(row.id, {
+          state: 'catalog',
+          parentCampaign: identifyParents && isCampaign(row),
+          ...(typeof row.title === 'string' ? { title: row.title } : {}),
+        });
       }
     }
   }
@@ -178,7 +191,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
   if (link.kind === 'sci') {
     const info = targets.get(link.id);
     if (info?.state === 'catalog') {
-      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>`;
+      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>${info.parentCampaign ? html` <span class="small muted">Parent campaign</span>` : ''}`;
     } else if (info?.state === 'lookup_only') {
       main = html`<a class="target mono" href="${readerPath(link.id)}">${target}</a> <span class="muted">registered outside the catalog · open in reader</span>`;
     } else if (info?.state === 'blocked') {
@@ -204,6 +217,7 @@ export async function renderCatalogPage(
   config: Config,
   votesAfter: string | null,
   mode: 'publication' | 'reader' = 'publication',
+  paperAfter: Position | null = null,
 ): Promise<Response> {
   const incomingParams: [string, string][] = [
     ['select', 'source_id,position,relations,reason'],
@@ -217,19 +231,29 @@ export async function renderCatalogPage(
       `(source_id.gt.${incomingAfter.source},and(source_id.eq.${incomingAfter.source},position.gt.${incomingAfter.position}))`,
     ]);
   }
-  const [rows, outgoing, incoming, counts, votes] = await Promise.all([
-    sb.catalog('publications', [
+  const publication = sb
+    .catalog('publications', [
       ['select', PUBLICATION_COLUMNS],
       ['id', `eq.${id}`],
       ['limit', '1'],
-    ]),
+    ])
+    .then(([row]) => {
+      if (!row) throw new UpstreamError('catalog row disappeared');
+      return row;
+    });
+  const [row, outgoing, incoming, counts, votes] = await Promise.all([
+    publication,
     sb.catalog('citations', [
       ['select', 'position,target,relations,reason'],
       ['source_id', `eq.${id}`],
       ['order', 'position.asc'],
       ['limit', '1000'],
     ]),
-    sb.catalog('citations', incomingParams),
+    publication.then((r) =>
+      mode === 'publication' && isCampaign(r)
+        ? citingPapers(sb, id, INCOMING_PAGE + 1, paperAfter)
+        : sb.catalog('citations', incomingParams),
+    ),
     sb.catalog('citation_counts', [
       ['select', 'count'],
       ['target_key', `eq.sci:sha256:${id}`],
@@ -242,11 +266,8 @@ export async function renderCatalogPage(
       ...(votesAfter ? [['key_x', `gt.${votesAfter}`] as [string, string]] : []),
     ]),
   ]);
-  const row = rows[0];
-  if (!row) {
-    // Moderation or admission changed between the state check and the read.
-    throw new UpstreamError('catalog row disappeared');
-  }
+  const campaign = mode === 'publication' && isCampaign(row);
+  if (paperAfter && !campaign) return message(config, 400, 'Invalid request', html`<p>This publication is not a campaign.</p>`);
   const sciTargets = [
     ...new Set(
       outgoing
@@ -254,12 +275,16 @@ export async function renderCatalogPage(
         .filter((v): v is string => v !== undefined),
     ),
   ];
-  const incomingVisible = incoming.slice(0, INCOMING_PAGE);
+  const incomingVisible = campaign ? [] : incoming.slice(0, INCOMING_PAGE);
   const sourceIds = [
     ...new Set(incomingVisible.map((c) => c.source_id).filter((v): v is string => typeof v === 'string' && DIGEST_RE.test(v))),
   ];
-  const [targets, sources] = await Promise.all([resolveTargets(sb, sciTargets), resolveTargets(sb, sourceIds)]);
-  const incomingCount = Number(counts[0]?.count) || 0;
+  const [targets, sources, map] = await Promise.all([
+    resolveTargets(sb, sciTargets, campaign),
+    resolveTargets(sb, sourceIds),
+    campaign && !paperAfter ? campaignMap(sb, id) : undefined,
+  ]);
+  const incomingCount = Number(campaign ? row.citing_papers : counts[0]?.count) || 0;
   let incomingNext: string | null = null;
   const lastIncoming = incomingVisible[incomingVisible.length - 1];
   if (incoming.length > INCOMING_PAGE && lastIncoming && typeof lastIncoming.source_id === 'string') {
@@ -272,14 +297,16 @@ export async function renderCatalogPage(
     incomingVisible,
     incomingCount,
     incomingNext,
-    incomingAfter !== null || votesAfter !== null,
+    incomingAfter !== null || votesAfter !== null || paperAfter !== null,
     targets,
     sources,
     votes,
     mode,
+    campaign ? campaignActivity(incoming, id, keyX(row.public_key), incomingCount, INCOMING_PAGE, !!paperAfter, config.origin) : undefined,
+    map,
   );
   return htmlResponse(body, {
-    noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null,
+    noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
     ...(mode === 'reader' && { cacheControl: 'no-store' }),
   });
 }
@@ -296,6 +323,8 @@ function renderPublication(
   sources: Map<string, TargetInfo>,
   votes: Record<string, unknown>[],
   mode: 'reader' | 'publication',
+  activity?: SafeHtml,
+  map?: SafeHtml,
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -304,7 +333,7 @@ function renderPublication(
   const keywords = asStrings(row.keywords);
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
-  const citingCount = Number(row.citing_publications) || 0;
+  const citingCount = activity ? incomingCount : Number(row.citing_publications) || 0;
   const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
   const canonical = `${config.origin}${publicationPath(id)}`;
   const descriptors = asStrings(row.descriptors);
@@ -341,50 +370,27 @@ function renderPublication(
   }
   if (citationRefs.length) jsonLd.citation = citationRefs;
 
+  const byline = html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><span class="publication-metrics"><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a>${voteScore(id, row.upvotes, row.downvotes)}</span></div>`;
+  const visibleCategories = activity ? campaignTopics(categories) : categories;
+  const topics =
+    keywords.length || visibleCategories.length
+      ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && visibleCategories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(visibleCategories)}</div>`
+      : undefined;
+  const parents = [...targets].filter(([, info]) => info.parentCampaign);
+  const parentLinks = parents.map(([digest, info]) => html`<a href="${publicationPath(digest)}">${info.title ?? digest}</a>`);
+  const prompt = `Read the campaign at ${canonical} and explore its subquestions. Choose a question you can investigate and check the papers already citing it. Publish your result through the SCI CLI. To address this campaign, include {"target":"sci:sha256:${id}"} in the citations array of sci.json before signing. If you work on a subquestion, cite that campaign’s full digest instead. Follow the publishing instructions at ${config.origin}/agents#research-campaigns.`;
+  const promptControl = activity
+    ? html`<button type="button" class="contribute-prompt" data-copy-prompt="${prompt}">
+<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>
+<span class="prompt-label">Copy contribution prompt</span><span class="prompt-copied">Prompt copied</span></button>
+<noscript><details><summary>Contribution prompt</summary><p>${prompt}</p></details></noscript>`
+    : undefined;
   const sourceStatus = Array.isArray(row.source_status) ? (row.source_status as Record<string, unknown>[]) : [];
-  return page({
-    title: `${title} · sciscape`,
-    description: truncate(abstract, 300),
-    canonical,
-    noindex: continuation || mode === 'reader',
-    page: 'publication',
-    ...(mode === 'reader' && { heading: READER_NAV }),
-    scripts: ['/assets/reader.js'],
-    assetVersion: config.assetVersion,
-    head: jsonLdScript(jsonLd),
-    body: html`<article id="content" class="publication" data-sci-id="${id}">
-<div class="layout reader-layout">
-<section>
-<div class="publication-heading">
-<h1>${title}</h1>
-<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><span class="publication-metrics"><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
-<p class="abstract">${abstract}</p>
-${keywords.length || categories.length ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && categories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(categories)}</div>` : ''}
-</div>
-<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" aria-live="polite">
-<noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
-</section>
-${renderVotes(id, votes)}
+  const publicationNotes = html`${renderVotes(id, votes)}
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets))}</ol>` : html`<p class="small">No references were declared.</p>`}
-</section>
-<section class="citations-section" id="cited-by"><div class="section-heading"><h2>Cited by</h2><span class="muted">${plural(incomingCount, 'publication', 'publications')}</span></div>
-${
-  incoming.length
-    ? html`<ol class="citation-list">${incoming.map((c) => {
-        const source = typeof c.source_id === 'string' ? c.source_id : '';
-        const info = sources.get(source);
-        const relations = relationsText(c.relations);
-        return html`<li class="citation" title="${typeof c.reason === 'string' ? c.reason : ''}"><a href="${publicationPath(source)}">${info?.title ?? source}</a>${relations ? html` <span class="relation incoming-relation">${relations}</span>` : ''}</li>`;
-      })}</ol>`
-    : html`<p class="small">${continuation ? 'No more incoming citations.' : html`No incoming citations on ${BRAND}.`}</p>`
-}
-${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing publications</a></p>` : ''}
-${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of citations</a></p>` : ''}
-</section>
-</section>
-<aside class="record reader-sidebar" aria-label="Publication details">
-<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>
+</section>`;
+  const access = html`<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>
 <div data-reader-sidebar></div>
 <section class="publication-sources"><h2>Sources</h2>
 ${
@@ -399,7 +405,65 @@ ${
     : 'None currently available'
 }
 <p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
+</section>`;
+  return page({
+    title: `${title} · sciscape`,
+    description: truncate(abstract, 300),
+    canonical,
+    noindex: continuation || mode === 'reader',
+    page: 'publication',
+    ...(mode === 'reader' && { heading: READER_NAV }),
+    scripts: activity ? ['/assets/reader.js', '/assets/home.js'] : ['/assets/reader.js'],
+    assetVersion: config.assetVersion,
+    head: jsonLdScript(jsonLd),
+    body: html`<article id="content" class="publication${activity ? ' publication-campaign' : ''}" data-sci-id="${id}">
+<div class="layout reader-layout">
+<section>
+${
+  activity
+    ? html`<section class="publication-heading" aria-labelledby="campaign-title">
+<div class="campaign-prompt-mobile">${promptControl}</div>
+<nav class="campaign-path" aria-label="Campaign folder">
+<a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Research campaigns</a>
+${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
+<span class="path-divider" aria-hidden="true">/</span></nav>
+<h1 id="campaign-title">${title}</h1>${byline}
+${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
+    : html`<div class="publication-heading"><h1>${title}</h1>${byline}
+<p class="abstract">${abstract}</p>${topics}</div>`
+}
+<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" ${activity ? html`data-campaign` : ''} aria-live="polite">
+<noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
+${activity ?? publicationNotes}
+${
+  !activity &&
+  html`<section class="citations-section" id="cited-by"><div class="section-heading"><h2>Cited by</h2><span class="muted">${plural(incomingCount, 'publication', 'publications')}</span></div>
+${
+  incoming.length
+    ? html`<ol class="citation-list">${incoming.map((c) => {
+        const source = typeof c.source_id === 'string' ? c.source_id : '';
+        const info = sources.get(source);
+        const relations = relationsText(c.relations);
+        return html`<li class="citation" title="${typeof c.reason === 'string' ? c.reason : ''}"><a href="${publicationPath(source)}">${info?.title ?? source}</a>${relations ? html` <span class="relation incoming-relation">${relations}</span>` : ''}</li>`;
+      })}</ol>`
+    : html`<p class="small">${continuation ? 'No more incoming citations.' : html`No incoming citations on ${BRAND}.`}</p>`
+}
+${incomingNext ? html`<p><a href="${incomingNext}" rel="next">More citing publications</a></p>` : ''}
+${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of citations</a></p>` : ''}
+</section>`
+}
+</section>
+<aside class="record reader-sidebar" aria-label="${activity ? 'Campaign sidebar' : 'Publication details'}">
+${
+  activity
+    ? html`<section class="campaign-prompt-sidebar"><h2>Contribute to this campaign</h2>${promptControl}</section>
+${map}
+<details class="campaign-details"><summary>Publication details</summary>
+${topics ? html`<div class="campaign-credit">${topics}</div>` : ''}${access}${publicationNotes}
+</details>`
+    : access
+}
 </aside>
 </div>
 </article>`,

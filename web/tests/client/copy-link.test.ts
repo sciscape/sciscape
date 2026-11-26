@@ -39,6 +39,23 @@ describe('publication link copying', () => {
     expect(button.title).toBe('Copy short publication link');
   });
 
+  it('copies the complete campaign prompt and offers the same text for manual copying', async () => {
+    const prompt = `Read the campaign. Cite sci:sha256:${'a'.repeat(64)}`;
+    const action = document.createElement('button');
+    action.dataset.copyPrompt = prompt;
+    document.body.append(action);
+    wireCopyLinks(document);
+    action.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(prompt);
+    expect(document.querySelector('[role=status]')?.textContent).toBe('Prompt copied');
+    const manual = vi.spyOn(window, 'prompt').mockReturnValue(null);
+    writeText.mockRejectedValueOnce(new Error('Clipboard blocked'));
+    action.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(manual).toHaveBeenCalledWith('Copy this contribution prompt:', prompt);
+  });
+
   it('ignores overlapping requests without disabling the button', async () => {
     let finish: (() => void) | undefined;
     writeText.mockImplementation(

@@ -69,6 +69,9 @@ export class Reader {
     if (ctx.mode === 'reader') {
       ctx.app.append(this.status, this.inputs, this.feedback, this.output);
       sidebar.append(this.details);
+    } else if (ctx.app.hasAttribute('data-campaign')) {
+      ctx.app.append(this.status, this.inputs, this.feedback, this.output);
+      sidebar.append(this.details);
     } else {
       ctx.app.append(this.output);
       sidebar.append(this.status, this.feedback, this.details, this.inputs);

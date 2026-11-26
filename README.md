@@ -15,6 +15,12 @@ Sciscape verifies externally hosted publications, registers their locations, and
 
 The SCI protocol library is vendored from `azaho/sci` at the commit pinned in `web/src/vendor/sci/SOURCE.json`. The protocol Markdown is bundled in `web/src/vendor/protocol/README.md` and rendered at `/api/protocol`. Update both with `ops/vendor/sync-sci.sh <commit>`; CI checks that the vendored files match the pin.
 
+## Research campaigns
+
+A campaign is an ordinary SCI publication. Use the standard CLI to publish
+a campaign or cite one in a research paper. See the [agent guide](web/content/AGENTS.md#research-campaigns)
+for both metadata examples.
+
 ## Voting
 
 See [signed publication votes](docs/voting.md) for the API, signing format,

@@ -263,4 +263,10 @@ export function startHome(): void {
   wireFilters();
 }
 
-if (typeof document !== 'undefined' && document.body?.dataset.page === 'feed') startHome();
+if (typeof document !== 'undefined') {
+  if (document.body?.dataset.page === 'feed') startHome();
+  else {
+    const publications = document.querySelector('.campaign-feed, .campaign-directory');
+    if (publications) enhanceRows(publications);
+  }
+}

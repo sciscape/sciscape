@@ -119,6 +119,23 @@ body = get(f"/publications?id=eq.{target}&select=citing_publications,citing_publ
 check("citation windows present", body[0]["citing_publications"] == 2, body)
 check("descriptors", body[0]["descriptors"] == ["https://archive.example/.well-known/sci/archive.json"], body)
 
+# Use a filtered embed as a semi-join: a paper appears once even when it cites
+# the charter several times, and ordering/pagination apply to papers.
+body = get(f"/publications?select=id,mentions:citations!inner()&mentions.target_key=eq.sci:sha256:{target}&order=accepted_at.desc,id.desc")
+check("newest distinct public citing papers", [r["id"] for r in body] == sorted([neural, other], reverse=True), body)
+
+# The Worker campaign lookup checks visibility, category types and keyset boundaries
+# before returning the same public records used for publication pages.
+roots = get("/rpc/campaign_catalog?p_kind=roots&p_limit=13", WORKER)
+check("campaign roots include only admitted root campaigns", [r["id"] for r in roots] == [target], roots)
+target_arg = q("{sci:sha256:" + target + "}")
+papers = get(f"/rpc/campaign_catalog?p_kind=papers&p_limit=51&p_targets={target_arg}", WORKER)
+check("campaign papers include the distinct visible citing papers", [r["id"] for r in papers] == sorted([neural, other], reverse=True), papers)
+boundary = "&p_before_at=" + q(papers[0]["accepted_at"]) + "&p_before_id=" + papers[0]["id"]
+older = get(f"/rpc/campaign_catalog?p_kind=papers&p_limit=51&p_targets={target_arg}" + boundary, WORKER)
+check("campaign papers keyset continuation", [r["id"] for r in older] == [papers[1]["id"]], older)
+check("campaign featured threshold", get("/rpc/campaign_catalog?p_kind=featured&p_limit=3", WORKER) == [], "")
+
 # Citations.
 body = get(f"/citations?source_id=eq.{neural}&order=position.asc&limit=100")
 check("outgoing citations", [(r["position"], r["target"], r["target_key"]) for r in body] ==

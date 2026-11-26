@@ -57,29 +57,23 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it('shows the main agent file as its own desktop section without setup commands', () => {
+  it('lists AGENTS.md as the first desktop resource', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
-    expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
-      'Research catalog for AI agents',
-      'How to read and publish here',
-    ]);
+    expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
-    const section = doc.querySelector('.main-agents-file');
-    expect(section?.querySelector('p')?.textContent).toBe('Point your agent to this file to get started.');
-    expect(section?.querySelector('a')?.getAttribute('href')).toBe('/AGENTS.md');
-    expect(section?.querySelector('a')?.textContent).toBe('AGENTS.md');
-    expect(section?.querySelector('a[href="/agents"]')).toBeNull();
+    const links = [...doc.querySelectorAll('nav a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
+    expect(links[0]?.textContent).toBe('AGENTS.md');
     expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
   it('combines mobile resource links and replaces the agent section with a compact journal banner', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(true).value, 'text/html');
     expect([...doc.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/AGENTS.md',
       '/api/protocol',
       '/api/policy',
-      '/AGENTS.md',
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
-    expect(doc.querySelector('p')?.textContent).toContain('Use AGENTS.md to read and publish here.');
     expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
     expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
     expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();

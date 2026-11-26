@@ -52,7 +52,32 @@ select p.id,
          where t.signature_sha256 = sha256(p.signature)) as proven_at,
        coalesce(vc.upvotes, 0) as upvotes,
        coalesce(vc.downvotes, 0) as downvotes,
-       coalesce(vc.vote_score, 0) as vote_score
+       coalesce(vc.vote_score, 0) as vote_score,
+       (select count(distinct c.source_id)
+          from sciscape_private.citations c
+          join sciscape_private.visible_catalog v on v.id = c.source_id
+          join sciscape_private.publications src on src.id = v.id
+         where c.target_key = 'sci:sha256:' || p.id
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       ) as citing_papers,
+       exists (
+         select 1 from sciscape_private.citations c
+         join sciscape_private.visible_catalog parent on parent.id = substr(c.target_key, 12)
+         join sciscape_private.publications pub on pub.id = parent.id
+         where c.source_id = p.id and c.target_key like 'sci:sha256:%'
+           and not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+           and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+             or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       ) as has_campaign_parent,
+       greatest(p.accepted_at, (select max(v.accepted_at)
+          from sciscape_private.citations c
+          join sciscape_private.visible_catalog v on v.id = c.source_id
+          join sciscape_private.publications src on src.id = v.id
+         where c.target_key = 'sci:sha256:' || p.id
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       )) as campaign_activity_at
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
   join sciscape_private.signing_keys k on k.x = p.key_x
@@ -79,6 +104,9 @@ comment on column sciscape_catalog_v1.publications.publisher_names is 'Display n
 comment on column sciscape_catalog_v1.publications.revoked is 'Known verified key revocation. false means none known, not proof of none.';
 comment on column sciscape_catalog_v1.publications.search_text is 'simple-config tsvector of title, keywords, abstract. Use plfts(simple).';
 comment on column sciscape_catalog_v1.publications.citing_publications is 'Distinct public catalog publications citing this one.';
+
+comment on column sciscape_catalog_v1.publications.citing_papers is 'Distinct public citing publications without the campaign category.';
+comment on column sciscape_catalog_v1.publications.campaign_activity_at is 'Latest catalog admission time of this publication or a public non-campaign publication that directly cites it.';
 
 create view sciscape_catalog_v1.citations with (security_barrier = true) as
 select c.source_id, c.position, c.target, c.relations, c.reason, c.target_key

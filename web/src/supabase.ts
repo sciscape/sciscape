@@ -95,6 +95,25 @@ export class Supabase {
     return this.getJson(`${this.config.supabaseUrl}/rest/v1/rpc/search_catalog`, WORKER_PROFILE, 'search', JSON.stringify({ p: query }));
   }
 
+  async campaignCatalog(
+    kind: 'roots' | 'featured' | 'branches' | 'papers',
+    limit: number,
+    options: {
+      targets?: string[];
+      before?: { accepted_at: string; id: string } | null;
+    } = {},
+  ): Promise<Record<string, unknown>[]> {
+    const args: Record<string, string> = { p_kind: kind, p_limit: String(limit) };
+    if (options.targets?.length) args.p_targets = `{${options.targets.map((id) => `sci:sha256:${id}`).join(',')}}`;
+    if (options.before) {
+      args.p_before_at = options.before.accepted_at;
+      args.p_before_id = options.before.id;
+    }
+    const rows = await this.rpc('campaign_catalog', args);
+    if (!Array.isArray(rows)) throw new UpstreamError('Invalid campaign catalog response');
+    return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
+  }
+
   /** Server-side catalog query (the Worker's own reads for pages). */
   async catalog(view: CatalogView, params: [string, string][], phase?: CatalogPhase): Promise<Record<string, unknown>[]> {
     const url = new URL(`${this.config.supabaseUrl}/rest/v1/${view}`);

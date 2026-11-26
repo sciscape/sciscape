@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abstractExcerpt, enhanceAbstract, loadPreview, startHome } from '../../src/client/home.ts';
-import { renderRow } from '../../src/routes/home.ts';
+import { renderRow } from '../../src/html/publication-row.ts';
 import { catalogRow, ID_A, ORIGIN } from '../helpers.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1 } from './bundle.ts';
 

@@ -156,10 +156,10 @@ describe('GET /', () => {
     expect(body).toContain('rel="next"');
     expect(body).toContain('name="sort" value="latest" checked');
     expect(body).toContain('name="range" value="all" checked');
-    expect(body).toContain('<h2>How to read and publish here</h2>');
+    expect(body).not.toContain('How to read and publish here');
     expect(body).toContain('<meta property="og:title" content="sciscape · SCI publications">');
     expect(body).toContain('<meta property="og:type" content="website">');
-    expect(body).toContain('Point your agent to this file to get started.');
+    expect(body).not.toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');
     expect(body).not.toContain('href="/agents"');
     expect(body).toContain('href="/api/protocol"');
