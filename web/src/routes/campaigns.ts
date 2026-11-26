@@ -10,7 +10,7 @@ import { campaignCategoryFilter, isCampaignCategory } from '../shared/campaign-c
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
-import { campaignDirectory } from './campaign-map.ts';
+import { CAMPAIGN_BYLINE_FIELDS, campaignDirectory } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
 const FEATURED_MINIMUM = 10;
@@ -28,9 +28,9 @@ function olderThan(after?: Position | null): [string, string][] {
   return [['or', `(accepted_at.lt.${after.accepted_at},and(accepted_at.eq.${after.accepted_at},id.lt.${after.id}))`]];
 }
 
-function loadCampaigns(sb: Supabase, limit: number, extra: [string, string][]) {
+function loadCampaigns(sb: Supabase, limit: number, extra: [string, string][], directory = false) {
   return sb.catalog('publications', [
-    ['select', 'id,title,abstract,accepted_at,citing_papers'],
+    ['select', `id,title,abstract,accepted_at,citing_papers${directory ? `,${CAMPAIGN_BYLINE_FIELDS}` : ''}`],
     campaignCategoryFilter(true),
     ['revoked', 'eq.false'],
     ['order', 'accepted_at.desc,id.desc'],
@@ -99,21 +99,24 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     );
   }
   const sb = new Supabase(config, deps);
-  const rows = await loadCampaigns(sb, DIRECTORY_SIZE + 1, [['has_campaign_parent', 'eq.false'], ...olderThan(after)]);
+  const rows = await loadCampaigns(sb, DIRECTORY_SIZE + 1, [['has_campaign_parent', 'eq.false'], ...olderThan(after)], true);
   const visible = rows.slice(0, DIRECTORY_SIZE);
   const last = visible.at(-1);
   return htmlResponse(
     page({
       title: 'Research campaigns · sciscape',
       page: 'campaigns',
+      scripts: ['/assets/home.js'],
       assetVersion: config.assetVersion,
       noindex: !!after,
       canonical: after ? undefined : `${config.origin}/campaigns`,
       body: html`<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
-<div class="map-tools"><details><summary>Explain the tiling method</summary>
-<p>Split a broad question into smaller questions that together cover its scope with as little overlap as possible. Each branch here is a campaign that cites its parent. A shared subquestion can appear under more than one campaign.</p></details>
-<a href="/agents#research-campaigns">Start a campaign</a></div>
-${visible.length ? await campaignDirectory(sb, visible) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
+<p class="map-introduction">Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
+<details class="map-tools"><summary>Explain the tiling method</summary>
+<p>At each fork, the smaller questions should cover the whole parent question without overlapping. Ask what falls between the branches or fits in two of them. Refine the split, then repeat until you reach a question you can test.</p>
+<p>Sciscape draws a branch when one campaign cites another. A subquestion can belong to several parents. Open a campaign to see the papers that cite it.</p>
+<a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a></details>
+${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
 ${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section>`,
     }),
     { cacheControl: 'no-store', noindex: !!after },

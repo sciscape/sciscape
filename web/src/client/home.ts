@@ -266,7 +266,7 @@ export function startHome(): void {
 if (typeof document !== 'undefined') {
   if (document.body?.dataset.page === 'feed') startHome();
   else {
-    const feed = document.querySelector('.campaign-feed');
-    if (feed) enhanceRows(feed);
+    const publications = document.querySelector('.campaign-feed, .campaign-directory');
+    if (publications) enhanceRows(publications);
   }
 }

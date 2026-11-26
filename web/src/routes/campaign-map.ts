@@ -1,5 +1,6 @@
 import { keyX } from '../html/components.ts';
 import { html, type SafeHtml } from '../html/html.ts';
+import { publicationByline } from '../html/publication-row.ts';
 import { campaignCategoryFilter } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
 import type { Supabase } from '../supabase.ts';
@@ -14,11 +15,14 @@ interface MapEntry {
   id: string;
   title: string;
   signer: string | null;
+  byline?: SafeHtml;
 }
 
-function citingCampaigns(sb: Supabase, parents: string[]) {
+export const CAMPAIGN_BYLINE_FIELDS = 'public_key,admission_accounts,current_accounts,publisher_names,proven_at';
+
+function citingCampaigns(sb: Supabase, parents: string[], directory: boolean) {
   return sb.catalog('publications', [
-    ['select', 'id,title,public_key,mentions:citations!inner(target_key)'],
+    ['select', `id,title,${directory ? CAMPAIGN_BYLINE_FIELDS : 'public_key'},mentions:citations!inner(target_key)`],
     ['mentions.target_key', `in.(${parents.map((id) => `sci:sha256:${id}`).join(',')})`],
     campaignCategoryFilter(true),
     ['revoked', 'eq.false'],
@@ -27,7 +31,7 @@ function citingCampaigns(sb: Supabase, parents: string[]) {
   ]);
 }
 
-async function loadBranches(sb: Supabase, roots: string[]) {
+async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: string) {
   const branches = new Map<string, MapEntry[]>();
   const discovered = new Set(roots);
   let frontier = roots;
@@ -35,12 +39,17 @@ async function loadBranches(sb: Supabase, roots: string[]) {
   for (let level = 0; level < MAP_LEVELS && frontier.length; level++) {
     const parents = frontier.slice(0, PARENTS_PER_LEVEL);
     partial ||= parents.length < frontier.length;
-    const rows = await citingCampaigns(sb, parents);
+    const rows = await citingCampaigns(sb, parents, !!directoryOrigin);
     partial ||= rows.length > ROWS_PER_QUERY;
     frontier = [];
     for (const row of rows.slice(0, ROWS_PER_QUERY)) {
       if (!isDigest(row.id) || !Array.isArray(row.mentions)) continue;
-      const entry = { id: row.id, title: String(row.title), signer: keyX(row.public_key) };
+      const entry = {
+        id: row.id,
+        title: String(row.title),
+        signer: keyX(row.public_key),
+        byline: directoryOrigin ? publicationByline(row, row.id, directoryOrigin) : undefined,
+      };
       const targets = new Set(row.mentions.map((citation) => citation.target_key));
       for (const parent of parents) {
         if (!targets.has(`sci:sha256:${parent}`)) continue;
@@ -67,7 +76,7 @@ function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHt
       const expand = !expanded.has(entry.id);
       expanded.add(entry.id);
       return html`<li><a href="${publicationPath(entry.id)}" title="${entry.signer ? `Signed by ${entry.signer}` : entry.title}">${entry.title}</a>
-${expand ? children(entry.id) : ''}</li>`;
+${entry.byline ?? ''}${expand ? children(entry.id) : ''}</li>`;
     });
     const more = links.slice(VISIBLE_SIBLINGS);
     return html`<ul class="tree-children">${links.slice(0, VISIBLE_SIBLINGS)}</ul>
@@ -90,14 +99,16 @@ ${partial ? html`<p class="small">Open a subcampaign to explore more of its bran
 </section>`;
 }
 
-export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[]): Promise<SafeHtml> {
+export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
   const { branches, partial } = await loadBranches(
     sb,
     roots.map((row) => String(row.id)),
+    origin,
   );
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
     return html`<article><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>
+${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
 ${renderBranches(branches, id)}</article>`;
   })}</div>${partial ? html`<p class="small muted">Open a campaign to explore more of its branch.</p>` : ''}`;

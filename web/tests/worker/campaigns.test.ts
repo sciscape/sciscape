@@ -19,7 +19,7 @@ describe('campaigns', () => {
         expect(p.get('or')).toBe(campaignFilter);
         return {
           body: p.get('mentions.target_key')?.includes(ID_A)
-            ? [{ id: ID_B, title: 'A narrower question', mentions: [{ target_key: target }] }]
+            ? [catalogRow(ID_B, { title: 'A narrower question', proven_at: '2026-11-06T15:00:00Z', mentions: [{ target_key: target }] })]
             : [],
         };
       }
@@ -34,6 +34,13 @@ describe('campaigns', () => {
     expect(directory).toContain('<h1>Research campaigns</h1>');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
     expect(directory).toContain('>A narrower question</a>');
+    const [root, child] = directory.split('>A narrower question</a>');
+    expect(root).toContain('>lab.example</a>');
+    expect(root).not.toContain('<time');
+    expect(root).toContain(`data-report-id="${ID_A}"`);
+    expect(child).toContain('by <time');
+    expect(child).toContain(`data-report-id="${ID_B}"`);
+    expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
     count = 9;
     const recent = await (await h.call('/')).text();
     expect(recent).toContain('<h2>Recent campaigns</h2>');
