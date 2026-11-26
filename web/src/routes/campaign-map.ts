@@ -15,6 +15,8 @@ interface MapEntry {
   id: string;
   title: string;
   signer: string | null;
+  abstract: string;
+  papers: number | null;
   byline?: SafeHtml;
 }
 
@@ -35,6 +37,8 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
         id: row.id,
         title: String(row.title),
         signer: keyX(row.public_key),
+        abstract: typeof row.abstract === 'string' ? row.abstract : '',
+        papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null,
         byline: directoryOrigin ? publicationByline(row, row.id, directoryOrigin) : undefined,
       };
       const targets = new Set(row.targets);
@@ -59,6 +63,16 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
   return { branches, partial: partial || frontier.length > 0 };
 }
 
+function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract' | 'papers'>): SafeHtml {
+  return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${entry.papers ? `${entry.papers} ${entry.papers === 1 ? 'paper' : 'papers'}` : 'Preview'}</summary>
+<div class="tree-paper-panel" role="region" aria-label="Paper preview: ${entry.title}">
+<div class="tree-window-bar"><span>Campaign preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden>×</button></div>
+<div class="tree-window-body"><p class="tree-window-title">${entry.title}</p>${entry.abstract ? html`<p class="tree-window-abstract">${entry.abstract}</p>` : ''}
+<h3>Papers citing this question</h3><div class="tree-paper-list" aria-live="polite"><p>Open the campaign to read its citing papers.</p></div>
+<p class="tree-window-note">Citations can support, critique, or review a campaign.</p>
+<a class="tree-window-all" href="${publicationPath(entry.id)}#cited-by">Open campaign and all papers</a></div></div></details>`;
+}
+
 function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHtml {
   // Reserve shared subtrees reachable without opening a disclosure for their visible occurrences.
   const visible = new Set([root]);
@@ -73,15 +87,16 @@ function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHt
 
   // Show every parent link and expand each subtree once.
   const expanded = new Set([root]);
-  function children(parent: string, parentVisible: boolean): SafeHtml {
+  function children(parent: string, parentVisible: boolean, depth: number): SafeHtml {
     const entries = branches.get(parent);
     if (!entries?.length) return html``;
     const links = entries.map((entry, index) => {
       const entryVisible = parentVisible && index < VISIBLE_SIBLINGS;
       const expand = !expanded.has(entry.id) && (entryVisible || !visible.has(entry.id));
       if (expand) expanded.add(entry.id);
-      return html`<li><a href="${publicationPath(entry.id)}" title="${entry.signer ? `Signed by ${entry.signer}` : entry.title}">${entry.title}</a>
-${entry.byline ?? ''}${expand ? children(entry.id, entryVisible) : ''}</li>`;
+      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}" title="${entry.signer ? `Signed by ${entry.signer}` : entry.title}">${entry.title}</a>${evidenceWindow(entry)}</div>
+${entry.abstract ? html`<p class="tree-abstract">${entry.abstract}</p>` : ''}
+${entry.byline ?? ''}${expand ? children(entry.id, entryVisible, depth + 1) : ''}</li>`;
     });
     const more = links.slice(VISIBLE_SIBLINGS);
     return html`<ul class="tree-children">${links.slice(0, VISIBLE_SIBLINGS)}</ul>
@@ -92,7 +107,7 @@ ${
     : ''
 }`;
   }
-  return children(root, true);
+  return children(root, true, 1);
 }
 
 export async function campaignMap(sb: Supabase, root: string): Promise<SafeHtml> {
@@ -112,7 +127,7 @@ export async function campaignDirectory(sb: Supabase, roots: Record<string, unkn
   );
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
-    return html`<article><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>
+    return html`<article class="tree-depth-0"><div class="tree-line"><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>${evidenceWindow({ id, title: String(row.title), abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
 ${renderBranches(branches, id)}</article>`;

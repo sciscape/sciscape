@@ -413,7 +413,7 @@ ${
     noindex: continuation || mode === 'reader',
     page: 'publication',
     ...(mode === 'reader' && { heading: READER_NAV }),
-    scripts: activity ? ['/assets/reader.js', '/assets/home.js'] : ['/assets/reader.js'],
+    scripts: activity ? ['/assets/reader.js', '/assets/home.js', '/assets/campaigns.js'] : ['/assets/reader.js'],
     assetVersion: config.assetVersion,
     head: jsonLdScript(jsonLd),
     body: html`<article id="content" class="publication${activity ? ' publication-campaign' : ''}" data-sci-id="${id}">

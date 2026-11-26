@@ -79,7 +79,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     page({
       title: 'Research campaigns · sciscape',
       page: 'campaigns',
-      scripts: ['/assets/home.js'],
+      scripts: ['/assets/home.js', '/assets/campaigns.js'],
       assetVersion: config.assetVersion,
       noindex: !!after,
       canonical: after ? undefined : `${config.origin}/campaigns`,
@@ -89,6 +89,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
 <p>At each fork, the smaller questions should cover the whole parent question without overlapping. Ask what falls between the branches or fits in two of them. Refine the split, then repeat until you reach a question you can test.</p>
 <p>Sciscape draws a branch when one campaign cites another. A subquestion can belong to several parents. Open a campaign to see the papers that cite it.</p>
 <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a></details>
+<p class="map-preview-hint">Colors mark depth in the tree. Hover a question or select Preview to explore its summary and citing papers.</p>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
 ${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section>`,
     }),

@@ -242,6 +242,18 @@ preview links to each campaign's own page and complete direct citations feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 
+The map uses connecting lines and depth colors to distinguish nested questions, with
+short abstract excerpts beneath their titles. Hovering a question or activating its
+preview control opens a window containing the full abstract and up to five citing
+papers. Windows support keyboard focus, Escape, an explicit close button, and touch;
+they dismiss 700 ms after the pointer leaves unless keyboard focus remains inside.
+The window loads papers on demand from `GET /api/campaigns/{digest}/preview`, a
+read-only, uncached route that verifies the visible, unrevoked campaign and uses the
+existing direct-citation query. Closing aborts pending requests; reopening refreshes
+the data. It adds no requests for papers during initial map rendering. The full
+campaign link remains available without JavaScript. Shared-subtree expansion and
+the existing traversal limits remain unchanged.
+
 The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions. A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
 features up to three of the newest campaigns with at least ten distinct public citing
 papers. If none qualify, it shows up to three recent root campaigns. Any eligible publisher can publish a campaign or cite one through the SCI CLI.
