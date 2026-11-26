@@ -97,8 +97,8 @@ ${
 }
 
 /** Compact catalog sidebar; publishing setup lives in the agent guide. */
-export function catalogSidebar(campaigns: SafeHtml = html``): SafeHtml {
-  return html`<aside class="about-sidebar">${campaigns}${catalogIntroduction()}${landscapeCard()}</aside>`;
+export function catalogSidebar(campaigns?: SafeHtml): SafeHtml {
+  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${landscapeCard()}</aside>`;
 }
 
 /** Minimal message page (errors, gone, unavailable). */

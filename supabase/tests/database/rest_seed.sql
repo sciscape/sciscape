@@ -10,7 +10,7 @@ declare
   lookup t.pub;
 begin
   target := t.admit('rest-target', 'k-rest-target',
-    '{"title":"Neural decoding of spikes","abstract":"We study neural decoding.","categories":[{"scheme":"arxiv","code":"cs.LG"}],"keywords":["neural","decoding"]}',
+    '{"title":"Neural decoding of spikes","abstract":"We study neural decoding.","categories":[{"scheme":"arxiv","code":"cs.LG"},{"scheme":"sci-campaign","code":"charter"}],"keywords":["neural","decoding"]}',
     p_domain => 'lab.example');
   neural := t.admit('rest-neural', 'k-rest-neural',
     jsonb_build_object('title', 'Spike sorting', 'abstract', 'Supports earlier neural decoding work.',

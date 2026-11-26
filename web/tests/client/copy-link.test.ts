@@ -39,6 +39,18 @@ describe('publication link copying', () => {
     expect(button.title).toBe('Copy short publication link');
   });
 
+  it('copies the full SCI citation independently of the share URL', async () => {
+    const target = `sci:sha256:${'a'.repeat(64)}`;
+    const citation = document.createElement('button');
+    citation.dataset.copyCitation = target;
+    document.body.append(citation);
+    wireCopyLinks(document);
+    citation.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(target);
+    expect(document.querySelector('[role=status]')?.textContent).toBe('Citation copied');
+  });
+
   it('ignores overlapping requests without disabling the button', async () => {
     let finish: (() => void) | undefined;
     writeText.mockImplementation(

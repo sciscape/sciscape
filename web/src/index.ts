@@ -120,6 +120,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
+  if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps);
   if (path.startsWith('/pdf/')) {
     return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);
   }
@@ -132,8 +133,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     const response = htmlMethodCheck(request) ?? landscapeRoute(url, landscape[1] ?? '', publicOrigin(env), assetVersionOf(env));
     if (response) return response;
   }
-  const campaign = /^\/campaigns(?:\/([^/]+))?$/.exec(path);
-  if (campaign) return htmlMethodCheck(request) ?? campaignsRoute(url, campaign[1], config(), deps);
   if (path === '/reader') {
     return htmlMethodCheck(request) ?? readerRoute(url, config, assetVersionOf(env), deps);
   }

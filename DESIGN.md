@@ -227,6 +227,19 @@ An unknown target returns `[]`. Include a refresh time for cached counts.
 
 Return one row with `publications`, `citations`, and `updated_at` for the catalog header. Count public catalog entries and distinct `(source_id, target_key)` citation pairs. Cache totals independently of active search filters.
 
+## Campaign charters
+
+A catalog publication with the exact SCI category `{"scheme":"sci-campaign","code":"charter"}`
+and an unrevoked publishing key has a campaign view at its normal `/p/<digest>` URL.
+Its original digest is the permanent citation target. The signed README is the charter.
+The campaign feed lists distinct public publications that cite that SCI ID, newest by
+catalog admission. Citations express the citing publisher's relationship to the charter.
+Existing catalog visibility and admission rules apply.
+
+The directory at `/campaigns` includes charters with zero citations. The homepage
+features up to three of the newest charters with at least ten distinct public citing
+papers. Any eligible publisher can publish a charter or cite one through the SCI CLI.
+
 ## Publication pages and reader
 
 ### `GET /p/{id}`

@@ -234,27 +234,3 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
-
-## Research campaigns
-
-`76_campaigns.sql` adds immutable `campaign_events` (exact signed JSON/signature,
-owner key, stable key-and-slug ID, revision, retained claim and receipt time).
-`record_campaign(bytea, bytea, bigint[], inet)` is a service-role boundary called
-only after Edge verification. It serializes revisions on the signing-key row,
-requires the next revision, validates public result references and retains exact
-retries without moving the head. Account evidence is checked on each HTTP request.
-
-Read-only `campaigns`, `campaign_updates` and `campaign_publications` views expose
-current summaries, signed history and currently visible linked papers. Campaign
-visibility respects key/account moderation, revocation and claim invalidation.
-`cache_versions.campaign_event_count` invalidates homepage summaries on updates.
-Campaign events are durable records in checkpoint exports and database backups;
-restore tests include a signed snapshot. See [campaigns.md](campaigns.md) for the
-signed format, limits, lifecycle and orchestrator workflow.
-
-Campaign snapshots also accept optional `main_result` and a bounded, flat `tree.nodes`
-graph. The Edge validator enforces one root, unique IDs, connected acyclic parents,
-six levels, at most 31 nodes, and at least two children per explained split. It does
-not certify scientific coverage. Migration `20261125140000_campaign_trees.sql` adds
-these projections to the current/history views and a moderation-filtered
-`publication_ids` array for tree evidence links. Original signed bytes are unchanged.

@@ -14,7 +14,6 @@ import {
   type Sort,
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
-import { type Campaign, campaignSidebar } from '../html/campaigns.ts';
 import {
   accountBadges,
   accountStatuses,
@@ -36,7 +35,8 @@ import { htmlResponse, redirect } from '../http.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { checkArchiveUrl, DIGEST_RE, firstPreviewImage, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
-import { loadCampaigns } from './campaigns.ts';
+
+import { campaignSidebar, featuredCharters } from './campaigns.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
@@ -91,19 +91,21 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(config.origin, tag, `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
-      const [result, totals, campaigns] = await Promise.all([
+      const [result, campaigns, totals] = await Promise.all([
         loadPage(sb, query, asOf),
+        indexable && !query.cursor
+          ? featuredCharters(sb).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            })
+          : [],
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        loadCampaigns(sb).catch((error) => {
-          if (error instanceof UpstreamError) return null;
-          throw error;
-        }),
       ]);
-      const body = renderHome(config, query, result, totals, indexable, search, campaigns);
+      const body = renderHome(config, query, result, totals, campaigns, indexable, search);
       return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null || campaigns === null ? 'no-store' : 'no-cache' });
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config);
@@ -297,9 +299,9 @@ function renderHome(
   query: HomeQuery,
   result: CatalogPage,
   totals: Totals | null,
+  campaigns: Record<string, unknown>[] | null,
   indexable: boolean,
   search: string,
-  campaigns: Campaign[] | null,
 ): string {
   const visible = result.rows.slice(0, PAGE_SIZE);
   const last = result.continuation;
@@ -342,7 +344,7 @@ function renderHome(
     scripts: ['/assets/home.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<details class="campaign-mobile"><summary>Existing campaigns</summary>${campaignSidebar(campaigns)}</details>
+<div class="charter-mobile">${campaignSidebar(campaigns)}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query)}

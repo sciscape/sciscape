@@ -96,7 +96,3 @@ verify_jwt = false
 [functions.submit-vote]
 enabled = true
 verify_jwt = false
-
-[functions.submit-campaign]
-enabled = true
-verify_jwt = false

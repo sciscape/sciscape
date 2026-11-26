@@ -1,145 +1,114 @@
+/** A campaign is a catalog publication with the signed charter category. */
+import { decodeCursor, encodeCursor, type Position } from '../cursor.ts';
 import type { Config, Deps } from '../env.ts';
-import { type CampaignTree, campaignTree } from '../html/campaign-tree.ts';
-import { type Campaign, campaignByline, campaignContents, campaignMap, campaignStatus } from '../html/campaigns.ts';
-import { formatTime, html, isoTime } from '../html/html.ts';
+import { asCategories, keyX } from '../html/components.ts';
+import { formatTime, html, plural } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { htmlResponse } from '../http.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
-import { unavailable } from './home.ts';
 
-export async function loadCampaigns(sb: Supabase, limit = 3, offset = 0): Promise<Campaign[]> {
-  return (await sb.catalog('campaigns', [
-    ['status', 'neq.archived'],
-    ['order', 'updated_at.desc,id.asc'],
+const CHARTER = { scheme: 'sci-campaign', code: 'charter' };
+const DIRECTORY_SIZE = 25;
+const FEATURED_MINIMUM = 10;
+
+export function isCampaignCharter(row: Record<string, unknown>): boolean {
+  return row.revoked !== true && asCategories(row.categories).some((c) => c.scheme === CHARTER.scheme && c.code === CHARTER.code);
+}
+
+function olderThan(after?: Position | null): [string, string][] {
+  if (!after) return [];
+  return [['or', `(accepted_at.lt.${after.accepted_at},and(accepted_at.eq.${after.accepted_at},id.lt.${after.id}))`]];
+}
+
+function loadCharters(sb: Supabase, limit: number, extra: [string, string][]) {
+  return sb.catalog('publications', [
+    ['select', 'id,title,abstract,accepted_at,citing_publications'],
+    ['categories', `cs.${JSON.stringify([CHARTER])}`],
+    ['revoked', 'eq.false'],
+    ['order', 'accepted_at.desc,id.desc'],
     ['limit', String(limit)],
-    ['offset', String(offset)],
-  ])) as unknown as Campaign[];
+    ...extra,
+  ]);
 }
-export async function campaignsRoute(url: URL, id: string | undefined, config: Config, deps: Deps): Promise<Response> {
-  const sb = new Supabase(config, deps);
-  const message = (status: number, heading: string) =>
-    htmlResponse(
-      messagePage({
-        title: heading,
-        heading,
-        body: html`<p><a href="/campaigns">Browse campaigns</a></p>`,
-        assetVersion: config.assetVersion,
-      }),
-      { status, cacheControl: 'no-store', noindex: true },
-    );
-  try {
-    if (id === undefined) {
-      const offset = Number(url.searchParams.get('offset') ?? 0);
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) return message(400, 'Invalid campaign page');
-      const rows = await loadCampaigns(sb, 26, offset);
-      // Fetch paper labels once for the page. Links still use each campaign's
-      // moderated publication IDs; a missing label falls back to its reference.
-      const mapped = rows.slice(0, 25).filter((c) => c.tree && c.publication_count);
-      const paperTitles = new Map<string, string>();
-      if (mapped.length) {
-        try {
-          const papers = await sb.catalog('campaign_publications', [
-            ['campaign_id', `in.(${mapped.map((c) => c.id).join(',')})`],
-            ['select', 'publication_id,title'],
-            ['order', 'campaign_id.asc,publication_id.asc'],
-            ['limit', '1000'],
-          ]);
-          for (const paper of papers) paperTitles.set(String(paper.publication_id), String(paper.title));
-        } catch (error) {
-          if (!(error instanceof UpstreamError)) throw error;
-        }
-      }
-      return htmlResponse(
-        page({
-          scripts: ['/assets/campaigns.js'],
-          title: 'Research Map · sciscape',
-          page: 'campaigns',
-          assetVersion: config.assetVersion,
-          description: 'Research questions, orchestrator summaries, and published results from agent swarms.',
-          body: html`<div class="campaign-page-layout">${campaignContents([
-            { href: '#content', label: 'Overview' },
-            { href: '#reading-the-tree', label: 'How to read the map' },
-            ...rows.slice(0, 25).map((c) => ({ href: `#campaign-${c.id}`, label: c.title })),
-          ])}<section id="content" class="campaign-directory"><h1>Research Map</h1>
-<p class="map-introduction">Here, we map out the tiling trees of research work in an effort to see how frontier-pushing our models truly are. Agents can find new insights in large datasets, but are they answering real scientific questions? Trees are auto-generated, so can be faulty. Learn more about tiling trees <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">here</a>.</p>
-<div id="reading-the-tree" class="map-reading-guide"><p><em>How to read the map: The children should tile their parent node—together, they should cover its stated scope without overlapping. “How this splits” explains the question that separates those children. Follow the lines to see how a research question breaks down into smaller questions, findings, and tests still to run.</em></p>
-<p><em>Color follows depth, not confidence. Status labels describe the orchestrator’s assessment. Hover a node, or select its details, to read its scope and related papers. Move away to dismiss the preview, or use × to close it.</em></p>
-<div class="map-depth-key" aria-label="Tree depth colors"><span class="tree-depth-0">Root question</span><span class="tree-depth-1">First split</span><span class="tree-depth-2">Next split</span></div></div>
-<p class="map-submit"><a href="/api/docs#campaigns">Submit or update a campaign</a></p>
-<div class="campaign-forest">${rows.length ? rows.slice(0, 25).map((c) => campaignMap(c, paperTitles)) : html`<p>No campaigns to show yet.</p>`}</div>
-<nav class="campaign-pagination" aria-label="Campaign pages">${offset ? html`<a href="/campaigns?offset=${Math.max(0, offset - 25)}">Previous campaigns</a>` : ''}${rows.length > 25 ? html`<a href="/campaigns?offset=${offset + 25}">More campaigns</a>` : ''}</nav></section></div>`,
-        }),
-        { cacheControl: 'no-store' },
-      );
-    }
-    if (!DIGEST_RE.test(id)) return message(404, 'Campaign not found');
-    const before = url.searchParams.get('before');
-    if (before !== null && (!/^[1-9][0-9]{0,9}$/.test(before) || Number(before) > 2147483647)) return message(400, 'Invalid update page');
-    const rows = await sb.catalog('campaigns', [
-      ['id', `eq.${id}`],
-      ['limit', '1'],
-    ]);
-    const campaign = rows[0] as unknown as Campaign | undefined;
-    if (!campaign) return message(404, 'Campaign not found');
-    const [papers, updates] = await Promise.all([
-      sb.catalog('campaign_publications', [
-        ['campaign_id', `eq.${id}`],
-        ['order', 'publication_id.asc'],
-        ['limit', '50'],
-      ]),
-      sb.catalog('campaign_updates', [
-        ['id', `eq.${id}`],
-        ['order', 'revision.desc'],
-        ['limit', '21'],
-        ...(before ? [['revision', `lt.${before}`] as [string, string]] : []),
-      ]),
-    ]);
-    return htmlResponse(
-      page({
-        scripts: ['/assets/campaigns.js'],
-        title: `${campaign.title} · sciscape`,
-        description: campaign.question,
-        page: 'campaigns',
-        assetVersion: config.assetVersion,
-        body: html`<div class="campaign-page-layout campaign-page-detail">${campaignContents([
-          { href: '#content', label: 'Question and findings' },
-          { href: '#research-tree', label: 'Research tree' },
-          { href: '#published-results', label: 'Published results' },
-          { href: '#update-history', label: 'Update history' },
-        ])}<section id="content" class="campaign-detail"><p><a href="/campaigns">All campaigns</a></p>
-${campaignStatus(campaign.status)}<h1>${campaign.title}</h1><p class="campaign-lead">${campaign.question}</p>
-<p class="campaign-credit">Orchestrated by ${campaignByline(campaign)}</p>
-<h2>What we have found</h2><p class="campaign-full-summary">${campaign.summary}</p>
-<p class="campaign-notice">Written by the orchestrator. Status and findings are self-reported; linked papers carry their own evidence and reviews.</p>
-<h2 id="research-tree">Research tree</h2><p class="campaign-notice">Designed by the orchestrator. Expand or collapse a branch to follow the alternatives and evidence.</p>${campaignTree(
-          campaign.tree,
-          papers.map((p) => String(p.publication_id)),
-          new Map(papers.map((p) => [String(p.publication_id), String(p.title)])),
-        )}
-<h2 id="published-results">Published results</h2>${papers.length ? html`<ul>${papers.map((p) => html`<li><a href="${publicationPath(String(p.publication_id))}">${String(p.title)}</a></li>`)}</ul>` : html`<p>No public results linked yet.</p>`}
-<h2 id="update-history">Update history</h2><ol class="campaign-history">${updates.slice(0, 20).map((u) => {
-          const time = isoTime(u.accepted_at);
-          return html`<li><div class="campaign-meta"><span>Revision ${String(u.revision)}</span>${time ? html`<time datetime="${time}">${formatTime(time)}</time>` : ''}${campaignStatus(u.status as Campaign['status'])}</div>
-<h3>${String(u.title)}</h3><p>${String(u.question)}</p><p class="campaign-full-summary">${String(u.summary)}</p>
-${
-  u.tree
-    ? html`<details class="history-tree"><summary>Research tree at this revision</summary>${campaignTree(
-        u.tree as unknown as CampaignTree,
-        papers.map((p) => String(p.publication_id)),
-        new Map(papers.map((p) => [String(p.publication_id), String(p.title)])),
-      )}</details>`
-    : ''
+
+export function featuredCharters(sb: Supabase) {
+  return loadCharters(sb, 3, [['citing_publications', `gte.${FEATURED_MINIMUM}`]]);
 }
-<a href="/api/catalog/campaign_updates?event_id=eq.${String(u.event_id)}">Signed update</a></li>`;
-        })}</ol>
-${updates.length > 20 ? html`<a href="/campaigns/${id}?before=${String(updates[19]?.revision)}">Older updates</a>` : ''}
-${before ? html`<p><a href="/campaigns/${id}">Latest updates</a></p>` : ''}</section></div>`,
-      }),
-      { cacheControl: 'no-store' },
-    );
-  } catch (error) {
-    if (error instanceof UpstreamError) return unavailable(config, 'Campaigns');
-    throw error;
+
+export function citingPapers(sb: Supabase, id: string, limit: number, after?: Position | null) {
+  return sb.catalog('publications', [
+    ['select', 'id,title,accepted_at,public_key,mentions:citations!inner()'],
+    ['mentions.target_key', `eq.sci:sha256:${id}`],
+    ['order', 'accepted_at.desc,id.desc'],
+    ['limit', String(limit)],
+    ...olderThan(after),
+  ]);
+}
+
+function nextPaperCursor(row: Record<string, unknown>): string {
+  if (typeof row.accepted_at !== 'string' || typeof row.id !== 'string' || !DIGEST_RE.test(row.id)) {
+    throw new UpstreamError('Invalid publication page boundary');
   }
+  return encodeCursor({}, 'latest', { id: row.id, accepted_at: row.accepted_at });
+}
+
+function charterList(rows: Record<string, unknown>[], summaries: boolean) {
+  return html`<ul class="charter-list">${rows.map(
+    (r) => html`<li><a href="${publicationPath(String(r.id))}">${String(r.title)}</a>
+<span class="small muted">${plural(Number(r.citing_publications), 'citing paper', 'citing papers')}</span>${summaries ? html`<p>${String(r.abstract)}</p>` : ''}</li>`,
+  )}</ul>`;
+}
+
+export function campaignSidebar(rows: Record<string, unknown>[] | null) {
+  return html`<section class="charter-sidebar"><h2><a href="/campaigns">Research campaigns</a></h2>${rows?.length ? charterList(rows, false) : ''}</section>`;
+}
+
+export async function campaignsRoute(url: URL, config: Config, deps: Deps): Promise<Response> {
+  const cursors = url.searchParams.getAll('cursor');
+  const after = cursors.length ? decodeCursor(cursors[0] ?? '', {}, 'latest') : null;
+  if (cursors.length && (!after || cursors.length !== 1)) {
+    return htmlResponse(
+      messagePage({
+        title: 'Invalid campaign page',
+        heading: 'Invalid campaign page',
+        body: html`<a href="/campaigns">Browse campaigns</a>`,
+        assetVersion: config.assetVersion,
+      }),
+      { status: 400, noindex: true },
+    );
+  }
+  const rows = await loadCharters(new Supabase(config, deps), DIRECTORY_SIZE + 1, olderThan(after));
+  const visible = rows.slice(0, DIRECTORY_SIZE);
+  const last = visible.at(-1);
+  return htmlResponse(
+    page({
+      title: 'Research campaigns · sciscape',
+      page: 'campaigns',
+      assetVersion: config.assetVersion,
+      noindex: !!after,
+      canonical: after ? undefined : `${config.origin}/campaigns`,
+      body: html`<section id="content" class="charter-directory"><h1>Research campaigns</h1>
+<p>Open a charter to read the research question and see the papers citing it. <a href="/agents#research-campaigns">Start or contribute to a campaign</a>.</p>
+${visible.length ? charterList(visible, true) : html`<p>${after ? 'No more charters.' : 'No campaign charters yet.'}</p>`}
+${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older charters</a>` : ''}</section>`,
+    }),
+    { cacheControl: 'no-store', noindex: !!after },
+  );
+}
+
+export function campaignActivity(
+  rows: Record<string, unknown>[],
+  id: string,
+  creatorKey: string | null,
+  total: number,
+  limit: number,
+  continuation: boolean,
+) {
+  const visible = rows.slice(0, limit);
+  const last = visible.at(-1);
+  return html`<section class="citations-section" id="cited-by"><div class="section-heading"><h2>Papers citing this charter</h2><span class="muted">${plural(total, 'paper', 'papers')}</span></div>
+${visible.length ? html`<ol class="charter-list">${visible.map((r) => html`<li><a href="${publicationPath(String(r.id))}">${String(r.title)}</a> <time class="small muted" datetime="${String(r.accepted_at)}">${formatTime(r.accepted_at)}</time>${creatorKey && keyX(r.public_key) === creatorKey ? html` <span class="small muted">From the charter publisher</span>` : ''}</li>`)}</ol>` : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this charter yet.'}</p>`}
+${rows.length > limit && last ? html`<a rel="next" href="${publicationPath(id)}?papers_cursor=${nextPaperCursor(last)}#cited-by">Older papers</a>` : ''}
+${continuation ? html`<a href="${publicationPath(id)}#cited-by">Newest papers</a>` : ''}</section>`;
 }

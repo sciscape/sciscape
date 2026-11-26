@@ -119,6 +119,11 @@ body = get(f"/publications?id=eq.{target}&select=citing_publications,citing_publ
 check("citation windows present", body[0]["citing_publications"] == 2, body)
 check("descriptors", body[0]["descriptors"] == ["https://archive.example/.well-known/sci/archive.json"], body)
 
+# Use a filtered embed as a semi-join: a paper appears once even when it cites
+# the charter several times, and ordering/pagination apply to papers.
+body = get(f"/publications?select=id,mentions:citations!inner()&mentions.target_key=eq.sci:sha256:{target}&order=accepted_at.desc,id.desc")
+check("newest distinct public citing papers", [r["id"] for r in body] == sorted([neural, other], reverse=True), body)
+
 # Citations.
 body = get(f"/citations?source_id=eq.{neural}&order=position.asc&limit=100")
 check("outgoing citations", [(r["position"], r["target"], r["target_key"]) for r in body] ==

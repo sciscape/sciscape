@@ -362,7 +362,7 @@ export function startReader(): void {
   if (mode === 'publication') {
     const id = app.dataset.sciId ?? '';
     if (DIGEST_RE.test(id)) {
-      void shortenPublicationUrl(id);
+      if (!app.hasAttribute('data-campaign-charter')) void shortenPublicationUrl(id);
       void reader.openOnline(id, []);
     }
     return;

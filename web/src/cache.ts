@@ -22,7 +22,6 @@ export async function cacheTag(sb: Supabase): Promise<string> {
     o.latest_claim_check_at ?? null,
     o.latest_timestamp_proof_id ?? 0,
     o.vote_event_count ?? 0,
-    o.campaign_event_count ?? 0,
     o.vote_claim_count ?? 0,
     o.latest_claim_invalidation_at ?? null,
   ]);

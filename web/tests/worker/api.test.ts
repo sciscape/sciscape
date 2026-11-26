@@ -41,11 +41,7 @@ describe('service discovery', () => {
     expect(d.catalog_schema).toBe('sciscape_catalog_v1');
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
     expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
-    expect(d.campaign_url).toBe(`${ORIGIN}/api/submit/campaign`);
-    expect(d.campaign_schema).toBe('sciscape-campaign/0.1');
-    expect(d.campaign_tree_schema).toBe('sciscape-tiling-tree/0.1');
-    expect(d.campaigns_url).toBe(`${ORIGIN}/api/catalog/campaigns`);
-    expect(Object.keys(d)).toHaveLength(21);
+    expect(Object.keys(d)).toHaveLength(17);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {

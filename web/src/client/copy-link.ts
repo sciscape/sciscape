@@ -13,7 +13,9 @@ function copyStatus(): HTMLElement {
 }
 
 export function wireCopyLinks(root: ParentNode): void {
-  for (const action of root.querySelectorAll<HTMLButtonElement>('button[data-copy-url]:not([data-copy-wired])')) {
+  for (const action of root.querySelectorAll<HTMLButtonElement>(
+    'button:is([data-copy-url], [data-copy-citation]):not([data-copy-wired])',
+  )) {
     action.dataset.copyWired = '1';
     const title = action.title;
     let copying = false;
@@ -24,7 +26,8 @@ export function wireCopyLinks(root: ParentNode): void {
       action.title = action.dataset.copyTitle ?? title;
     };
     action.addEventListener('click', async () => {
-      const url = action.dataset.copyUrl;
+      const citation = action.dataset.copyCitation;
+      const url = citation ?? action.dataset.copyUrl;
       if (!url || copying || action.disabled) return;
       copying = true;
       const status = copyStatus();
@@ -33,13 +36,13 @@ export function wireCopyLinks(root: ParentNode): void {
         await navigator.clipboard.writeText(url);
         clearTimeout(resetTimer);
         action.classList.add('is-copied');
-        action.title = 'Link copied';
-        status.textContent = 'Link copied';
+        action.title = citation ? 'Citation copied' : 'Link copied';
+        status.textContent = action.title;
         resetTimer = setTimeout(reset, 2000);
       } catch {
         reset();
         status.textContent = 'Automatic copy unavailable';
-        window.prompt('Copy this publication link:', url);
+        window.prompt(citation ? 'Copy this citation:' : 'Copy this publication link:', url);
       } finally {
         copying = false;
       }
