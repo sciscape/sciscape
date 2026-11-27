@@ -31,11 +31,16 @@ function keywordList(links: SafeHtml[]): SafeHtml {
   return html`<div class="keywords" aria-label="Keywords">${join(links.slice(0, limit), ' · ')}${disclosure}</div>`;
 }
 
+/** Compact report and copy controls, shared by catalog rows and tree leaves. */
+export function publicationActions(id: string, origin: string): SafeHtml {
+  return html`<span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span>`;
+}
+
 export function publicationByline(row: Record<string, unknown>, id: string, origin: string, attribution?: string): SafeHtml {
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
   const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
-  return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div></div>`;
+  return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span>${publicationActions(id, origin)}</span></div></div>`;
 }
 
 export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}, attribution?: string): SafeHtml {

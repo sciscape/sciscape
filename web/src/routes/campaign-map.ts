@@ -1,6 +1,5 @@
-import { keyX } from '../html/components.ts';
 import { html, type SafeHtml } from '../html/html.ts';
-import { publicationByline } from '../html/publication-row.ts';
+import { publicationActions, publicationByline } from '../html/publication-row.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
 import type { Supabase } from '../supabase.ts';
 
@@ -14,10 +13,9 @@ const VISIBLE_SIBLINGS = 5;
 interface MapEntry {
   id: string;
   title: string;
-  signer: string | null;
   abstract: string;
   papers: number | null;
-  byline?: SafeHtml;
+  actions?: SafeHtml;
 }
 
 async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: string) {
@@ -36,10 +34,9 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
       const entry = {
         id: row.id,
         title: String(row.title),
-        signer: keyX(row.public_key),
         abstract: typeof row.abstract === 'string' ? row.abstract : '',
         papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null,
-        byline: directoryOrigin ? publicationByline(row, row.id, directoryOrigin) : undefined,
+        actions: directoryOrigin ? publicationActions(row.id, directoryOrigin) : undefined,
       };
       const targets = new Set(row.targets);
       let linked = false;
@@ -94,9 +91,9 @@ function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHt
       const entryVisible = parentVisible && index < VISIBLE_SIBLINGS;
       const expand = !expanded.has(entry.id) && (entryVisible || !visible.has(entry.id));
       if (expand) expanded.add(entry.id);
-      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}" title="${entry.signer ? `Signed by ${entry.signer}` : entry.title}">${entry.title}</a>${evidenceWindow(entry)}</div>
+      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>${entry.actions ? html`<span class="tree-actions">${entry.actions}</span>` : ''}${evidenceWindow(entry)}</div>
 ${entry.abstract ? html`<p class="tree-abstract">${entry.abstract}</p>` : ''}
-${entry.byline ?? ''}${expand ? children(entry.id, entryVisible, depth + 1) : ''}</li>`;
+${expand ? children(entry.id, entryVisible, depth + 1) : ''}</li>`;
     });
     const more = links.slice(VISIBLE_SIBLINGS);
     return html`<ul class="tree-children">${links.slice(0, VISIBLE_SIBLINGS)}</ul>
@@ -113,7 +110,7 @@ ${
 export async function campaignMap(sb: Supabase, root: string): Promise<SafeHtml> {
   const { branches, partial } = await loadBranches(sb, [root]);
   if (!branches.has(root)) return html``;
-  return html`<section class="campaign-map" id="research-map" aria-labelledby="subquestions-title"><h2 id="subquestions-title">Subcampaigns</h2>
+  return html`<section class="campaign-map" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2><button type="button" data-tree-density aria-pressed="false" hidden>Minimize to titles</button></div>
 ${renderBranches(branches, root)}
 ${partial ? html`<p class="small">Open a subcampaign to explore more of its branch.</p>` : ''}
 </section>`;

@@ -47,10 +47,11 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
   }
 }
 
-/** Window-like previews: mouse dwell, keyboard focus, and explicit touch toggles. */
+/** Stable reading windows: dwell to open, grace period, cancellable fade. */
 export function wireEvidenceWindows(root: Document = document): () => void {
   const events = new AbortController();
   const options = { signal: events.signal };
+  const fadeDuration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 400;
   let keyboardMode = true;
   root.addEventListener(
     'pointerdown',
@@ -71,20 +72,32 @@ export function wireEvidenceWindows(root: Document = document): () => void {
   for (const line of root.querySelectorAll<HTMLElement>('.tree-line')) {
     const evidence = line.querySelector<HTMLDetailsElement>('.tree-evidence');
     const summary = evidence?.querySelector('summary');
+    const question = line.querySelector<HTMLElement>('.tree-question, h2 a');
     const panel = evidence?.querySelector<HTMLElement>('.tree-paper-panel');
     const closeButton = evidence?.querySelector<HTMLButtonElement>('.tree-window-close');
     if (!evidence || !summary || !panel || !closeButton) continue;
     let request: AbortController | undefined;
-    let pointerAnchor: { x: number; y: number } | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let hover = false;
+    let spawnPoint: { x: number; y: number } | undefined;
+    let showTimer: ReturnType<typeof setTimeout> | undefined;
+    let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+    let fadeTimer: ReturnType<typeof setTimeout> | undefined;
+    let overTarget = false;
+    let overPanel = false;
     let activated = false;
     let suppressed = false;
+    const cancelDeparture = () => {
+      clearTimeout(leaveTimer);
+      clearTimeout(fadeTimer);
+      panel.classList.remove('is-fading');
+    };
     const close = (restoreFocus = false) => {
-      clearTimeout(timer);
+      clearTimeout(showTimer);
+      cancelDeparture();
       request?.abort();
       suppressed = true;
       activated = false;
+      overTarget = false;
+      overPanel = false;
       if (restoreFocus && panel.contains(root.activeElement)) summary.focus({ preventScroll: true });
       evidence.open = false;
     };
@@ -94,117 +107,109 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       if (window.innerWidth <= 760) {
         panel.style.left = '';
         panel.style.top = '';
+        panel.style.height = '';
         panel.style.maxHeight = '';
         return;
       }
-      const lineBox = line.getBoundingClientRect();
       const control = summary.getBoundingClientRect();
-      const x = pointerAnchor ? lineBox.left + pointerAnchor.x : control.left;
-      const topEdge = pointerAnchor ? lineBox.top + pointerAnchor.y : control.top;
-      const bottomEdge = pointerAnchor ? topEdge : control.bottom;
+      const x = spawnPoint?.x ?? control.left;
+      const topEdge = spawnPoint?.y ?? control.top;
+      const bottomEdge = spawnPoint?.y ?? control.bottom;
       const below = window.innerHeight - bottomEdge - 28;
       const above = topEdge - 28;
       const placeBelow = below >= 220 || below >= above;
       const available = Math.max(100, placeBelow ? below : above);
+      // Reserve the reading area before loading, so arriving content cannot move it.
+      panel.style.height = `${Math.min(560, available)}px`;
       panel.style.maxHeight = `${Math.min(560, available)}px`;
       const box = panel.getBoundingClientRect();
-      const left = Math.max(16, Math.min(x + (pointerAnchor ? 12 : 0), window.innerWidth - box.width - 16));
-      const top = placeBelow ? bottomEdge + 12 : Math.max(16, topEdge - box.height - 12);
-      panel.style.left = `${left}px`;
-      panel.style.top = `${top}px`;
+      panel.style.left = `${Math.max(16, Math.min(x + (spawnPoint ? 12 : 0), window.innerWidth - box.width - 16))}px`;
+      panel.style.top = `${placeBelow ? bottomEdge + 12 : Math.max(16, topEdge - box.height - 12)}px`;
     };
     reposition.push(position);
     const open = () => {
-      clearTimeout(timer);
-      if (suppressed) return;
+      clearTimeout(showTimer);
+      cancelDeparture();
+      if (suppressed || evidence.open) return;
       for (const other of dismiss) if (other !== close) other();
-      const firstOpen = !evidence.open;
       evidence.open = true;
       position();
-      if (firstOpen) {
-        request = new AbortController();
-        void loadCampaignPapers(evidence, request.signal).then(() => {
-          if (evidence.open) position();
-        });
-      }
+      request = new AbortController();
+      void loadCampaignPapers(evidence, request.signal);
     };
     const keyboardFocused = () => keyboardMode && evidence.contains(root.activeElement);
-    line.addEventListener(
+    const scheduleDeparture = () => {
+      clearTimeout(showTimer);
+      cancelDeparture();
+      if (!evidence.open) return;
+      leaveTimer = setTimeout(() => {
+        if (overTarget || overPanel || keyboardFocused()) return;
+        panel.classList.add('is-fading');
+        fadeTimer = setTimeout(() => {
+          if (!overTarget && !overPanel && !keyboardFocused()) close();
+        }, fadeDuration);
+      }, 1200);
+    };
+    for (const target of [question, summary]) {
+      if (!target) continue;
+      target.addEventListener(
+        'pointerenter',
+        (event) => {
+          if (event.pointerType !== 'mouse') return;
+          overTarget = true;
+          suppressed = false;
+          clearTimeout(showTimer);
+          cancelDeparture();
+          if (evidence.open) return;
+          spawnPoint = { x: event.clientX, y: event.clientY };
+          showTimer = setTimeout(open, 300);
+        },
+        options,
+      );
+      target.addEventListener(
+        'pointerleave',
+        (event) => {
+          if (event.pointerType !== 'mouse') return;
+          overTarget = false;
+          scheduleDeparture();
+        },
+        options,
+      );
+    }
+    panel.addEventListener(
       'pointerenter',
       (event) => {
         if (event.pointerType !== 'mouse') return;
-        const box = line.getBoundingClientRect();
-        pointerAnchor = { x: event.clientX - box.left, y: event.clientY - box.top };
-        hover = true;
-        suppressed = false;
-        open();
-      },
-      options,
-    );
-    line.addEventListener(
-      'pointerleave',
-      (event) => {
-        if (event.pointerType !== 'mouse') return;
-        hover = false;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (!hover && !keyboardFocused()) close();
-        }, 700);
-      },
-      options,
-    );
-    line.addEventListener(
-      'pointerover',
-      (event) => {
-        if (
-          event.pointerType !== 'mouse' ||
-          !(event.target instanceof Element) ||
-          panel.contains(event.target) ||
-          !event.target.closest('a, summary')
-        )
-          return;
-        const box = line.getBoundingClientRect();
-        pointerAnchor = { x: event.clientX - box.left, y: event.clientY - box.top };
-        position();
+        overPanel = true;
+        cancelDeparture();
       },
       options,
     );
     panel.addEventListener(
-      'pointerenter',
-      () => {
-        hover = true;
-        clearTimeout(timer);
+      'pointerleave',
+      (event) => {
+        if (event.pointerType !== 'mouse') return;
+        overPanel = false;
+        scheduleDeparture();
       },
       options,
     );
     evidence.addEventListener(
       'focusin',
       (event) => {
-        if (keyboardMode) pointerAnchor = undefined;
+        if (keyboardMode && !evidence.open) spawnPoint = undefined;
         if (!(event.relatedTarget instanceof Node) || !evidence.contains(event.relatedTarget)) suppressed = false;
         open();
       },
       options,
     );
-    evidence.addEventListener(
-      'focusout',
-      () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (!hover && !evidence.contains(root.activeElement)) close();
-        }, 700);
-      },
-      options,
-    );
+    evidence.addEventListener('focusout', scheduleDeparture, options);
     summary.addEventListener(
       'click',
       (event) => {
         event.preventDefault();
-        // Pointer/focus entry may already have opened the preview. Activation keeps
-        // it available; a second touch on an open preview closes it.
-        if (evidence.open && activated) {
-          close();
-        } else {
+        if (evidence.open && activated) close();
+        else {
           suppressed = false;
           open();
           activated = true;
@@ -237,15 +242,9 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     },
     options,
   );
+  // Only a viewport resize can reposition an open window, never pointer movement or scrolling.
   window.addEventListener(
     'resize',
-    () => {
-      for (const position of reposition) position();
-    },
-    options,
-  );
-  window.addEventListener(
-    'scroll',
     () => {
       for (const position of reposition) position();
     },
@@ -256,6 +255,25 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     for (const close of dismiss) close();
   };
 }
-wireEvidenceWindows();
 
+export function wireTreeDensity(root: Document = document): () => void {
+  const events = new AbortController();
+  for (const control of root.querySelectorAll<HTMLButtonElement>('[data-tree-density]')) {
+    const tree = control.closest<HTMLElement>('.campaign-directory, .campaign-map');
+    if (!tree) continue;
+    control.hidden = false;
+    control.addEventListener(
+      'click',
+      () => {
+        const compact = tree.classList.toggle('titles-only');
+        control.setAttribute('aria-pressed', String(compact));
+        control.textContent = compact ? 'Show descriptions' : 'Minimize to titles';
+      },
+      { signal: events.signal },
+    );
+  }
+  return () => events.abort();
+}
+wireEvidenceWindows();
+wireTreeDensity();
 wirePromptPacks();

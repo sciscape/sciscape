@@ -246,7 +246,7 @@ The map uses connecting lines and depth colors to distinguish nested questions, 
 short abstract excerpts beneath their titles. Hovering a question or activating its
 preview control opens a window containing the full abstract and up to five citing
 papers. Windows support keyboard focus, Escape, an explicit close button, and touch;
-they dismiss 700 ms after the pointer leaves unless keyboard focus remains inside.
+they open after a 300 ms hover and remain fixed while reading. After the pointer leaves both link and window, they wait 1.2 seconds and fade for 400 ms (no animation with reduced motion). Re-entry cancels the fade; keyboard focus also keeps the window open.
 The window loads papers on demand from `GET /api/campaigns/{digest}/preview`, a
 read-only, uncached route that verifies the visible, unrevoked campaign and uses the
 existing direct-citation query. Closing aborts pending requests; reopening refreshes
@@ -635,3 +635,9 @@ unsigned ZIP. Authors finish provenance notes and use the existing SCI license,
 check, sign, host, and submit workflow. No new identity or write API is introduced.
 The agent guide's “Sharing reusable swarm prompts” section documents format,
 submission, campaign deduplication, attribution, revision semantics, and reuse.
+
+The map's Minimize to titles control hides summaries and root bylines while retaining
+question links and paper-preview controls. Child rows use compact report/copy icons
+beside their paper count instead of repeating author/date lines. Author identity
+remains on each publication page. The agent guide and generated launch/contribution
+prompts require plain-language descriptions for main questions and subquestions.

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { loadCampaignPapers, wireEvidenceWindows } from '../../src/client/campaigns.ts';
+import { loadCampaignPapers, wireEvidenceWindows, wireTreeDensity } from '../../src/client/campaigns.ts';
 
 let cleanup: () => void;
 let line: HTMLElement;
+let question: HTMLElement;
 let evidence: HTMLDetailsElement;
 let summary: HTMLElement;
 let close: HTMLButtonElement;
@@ -14,8 +15,9 @@ function pointer(target: Element, type: string) {
 }
 beforeEach(() => {
   vi.useFakeTimers();
-  document.body.innerHTML = `<div class="tree-line"><span>Question</span><details class="tree-evidence"><summary>1 paper</summary><div class="tree-paper-panel"><button class="tree-window-close" hidden>×</button><a href="/p/example">Evidence</a></div></details></div>`;
+  document.body.innerHTML = `<div class="tree-line"><a class="tree-question" href="/p/question">Question</a><details class="tree-evidence"><summary>1 paper</summary><div class="tree-paper-panel"><button class="tree-window-close" hidden>×</button><a href="/p/example">Evidence</a></div></details></div>`;
   line = document.querySelector('.tree-line') as HTMLElement;
+  question = document.querySelector('.tree-question') as HTMLElement;
   evidence = document.querySelector('details') as HTMLDetailsElement;
   summary = document.querySelector('summary') as HTMLElement;
   close = document.querySelector('button') as HTMLButtonElement;
@@ -27,16 +29,21 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 it('keeps the window open across a pointer gap and dismisses after a fresh leave delay', () => {
-  pointer(line, 'pointerenter');
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(300);
   expect(evidence.open).toBe(true);
-  pointer(line, 'pointerleave');
+  pointer(question, 'pointerleave');
   vi.advanceTimersByTime(600);
   expect(evidence.open).toBe(true);
-  pointer(line, 'pointerenter');
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(300);
   vi.advanceTimersByTime(800);
   expect(evidence.open).toBe(true);
-  pointer(line, 'pointerleave');
-  vi.advanceTimersByTime(700);
+  pointer(question, 'pointerleave');
+  vi.advanceTimersByTime(1200);
+  expect(evidence.open).toBe(true);
+  expect(evidence.querySelector('.tree-paper-panel')?.classList.contains('is-fading')).toBe(true);
+  vi.advanceTimersByTime(400);
   expect(evidence.open).toBe(false);
 });
 it('closes explicitly without reopening on restored focus and supports a new activation', () => {
@@ -58,7 +65,7 @@ it('closes explicitly without reopening on restored focus and supports a new act
 });
 it('keeps a keyboard reader open after the pointer leaves and closes on outside click', () => {
   summary.focus();
-  pointer(line, 'pointerleave');
+  pointer(question, 'pointerleave');
   vi.advanceTimersByTime(1000);
   expect(evidence.open).toBe(true);
   document.body.click();
@@ -120,7 +127,56 @@ it('anchors a mouse preview beside the hovered question rather than the far-away
   } as DOMRect);
   const panel = evidence.querySelector('.tree-paper-panel') as HTMLElement;
   vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ width: 460, height: 280 } as DOMRect);
-  pointer(line, 'pointerenter');
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(300);
   expect(panel.style.left).toBe('132px');
   expect(panel.style.top).toBe('132px');
+});
+
+it('does not open while passing over a link briefly', () => {
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(200);
+  pointer(question, 'pointerleave');
+  vi.advanceTimersByTime(2000);
+  expect(evidence.open).toBe(false);
+});
+it('cancels a fade on panel re-entry, allows reading, and preserves its position', () => {
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(300);
+  const panel = evidence.querySelector('.tree-paper-panel') as HTMLElement;
+  const original = [panel.style.left, panel.style.top];
+  pointer(question, 'pointerleave');
+  vi.advanceTimersByTime(1300);
+  expect(panel.classList.contains('is-fading')).toBe(true);
+  pointer(panel, 'pointerenter');
+  expect(panel.classList.contains('is-fading')).toBe(false);
+  panel.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 }));
+  window.dispatchEvent(new Event('scroll'));
+  pointer(panel, 'pointermove');
+  vi.advanceTimersByTime(2500);
+  expect(evidence.open).toBe(true);
+  expect([panel.style.left, panel.style.top]).toEqual(original);
+  pointer(panel, 'pointerleave');
+  pointer(question, 'pointerenter');
+  vi.advanceTimersByTime(300);
+  expect([panel.style.left, panel.style.top]).toEqual(original);
+  pointer(question, 'pointerleave');
+  vi.advanceTimersByTime(1600);
+  expect(evidence.open).toBe(false);
+});
+it('toggles titles-only mode with an accessible pressed state', () => {
+  const tree = document.createElement('div');
+  tree.className = 'campaign-directory';
+  tree.innerHTML = '<button data-tree-density aria-pressed="false" hidden>Minimize to titles</button>';
+  document.body.append(tree);
+  const unwire = wireTreeDensity();
+  const control = tree.querySelector('button') as HTMLButtonElement;
+  expect(control.hidden).toBe(false);
+  control.click();
+  expect(tree.classList.contains('titles-only')).toBe(true);
+  expect(control.getAttribute('aria-pressed')).toBe('true');
+  expect(control.textContent).toBe('Show descriptions');
+  control.click();
+  expect(tree.classList.contains('titles-only')).toBe(false);
+  unwire();
 });

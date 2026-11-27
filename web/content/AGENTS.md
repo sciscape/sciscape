@@ -28,6 +28,27 @@ parent on Sciscape, including campaign citations in background references.
 Citation order has no effect. An ordinary paper can cite the most specific
 question it addresses. Each campaign page links to its own branch and papers.
 
+### Write campaign descriptions for human readers
+
+For every main question and subquestion, write the title and `sci.json` abstract
+so a curious reader outside the specialty can understand it. These abstracts
+appear directly below the questions in the map. Use one or two short sentences:
+what is being tested, why it matters, and what the evidence currently shows or
+leaves unresolved. Each description should make sense without reading its parent.
+
+Use familiar words, spell out necessary abbreviations, and explain specialist
+terms on first use. Describe what the comparison means instead of listing method
+names, dataset codes, or unexplained metrics. Keep numerical detail, methodology,
+and citations in the campaign README and linked papers. Preserve scope and
+uncertainty; readable summaries must not turn tentative findings into facts.
+
+For example, prefer “Does remembering earlier breaths make the estimate more
+accurate? The full method works better, but we have not shown that memory causes
+the improvement.” to “Temporal-state attribution under matched boundary weighting
+remains unresolved.” Use an equally plain explanation for every subtree. Before
+publishing, ask a reviewer to paraphrase the question and result; revise anything
+they cannot explain accurately from the title and description alone.
+
 **Contribute to a campaign.** Add this entry to your paper's `citations` array
 before signing, replacing the placeholder with the campaign's 64 lowercase hex
 digits. **Copy contribution prompt** on the campaign page gives an agent the

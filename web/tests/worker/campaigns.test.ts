@@ -31,7 +31,8 @@ describe('campaigns', () => {
     expect(root).toContain('>lab.example</a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
-    expect(child).toContain('by <time');
+    expect(child).not.toContain('by <time');
+    expect(child).toContain('class="tree-actions"');
     expect(child).toContain(`data-report-id="${ID_B}"`);
     expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
     count = 9;
