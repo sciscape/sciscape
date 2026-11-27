@@ -1,3 +1,4 @@
+import { wirePromptPacks } from './prompt-packs.ts';
 /** Load only when a reader opens a preview; use text nodes for catalog content. */
 export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<void> {
   const id = evidence.dataset.campaignId;
@@ -227,3 +228,5 @@ export function wireEvidenceWindows(root: Document = document): () => void {
   };
 }
 wireEvidenceWindows();
+
+wirePromptPacks();

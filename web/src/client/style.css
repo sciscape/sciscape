@@ -739,3 +739,34 @@ body[data-page=about] main{max-width:1160px}
 .about-support{padding:26px;background:#f1f5f8;border:1px solid #dde6ec;border-radius:6px}
 @media(max-width:900px){.about-layout{gap:32px;grid-template-columns:minmax(0,1fr) 180px}.about-contents{padding-left:18px}}
 @media(max-width:760px){.about-hero{padding:8px 0 32px}.about-layout{display:flex;flex-direction:column;gap:28px;padding-top:24px}.about-contents{position:static;order:-1;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}.about-contents p{flex-basis:100%;margin:0}.about-copy h2{font-size:22px}.about-copy section{margin-bottom:32px}.about-support{padding:22px}.about-actions{gap:12px 20px}}
+
+/* Campaign trees and prompt windows share a quieter sans-serif reading face. */
+.campaign-map,.campaign-prompts{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.campaign-map .tree-question,.map-roots .tree-line h2 a{font-weight:500;letter-spacing:-.012em}
+.campaign-map .tree-evidence,.tree-paper-panel{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.tree-paper-panel{border:1px solid #d4dce2;border-radius:12px;box-shadow:0 12px 36px #23374920,0 2px 6px #2337490b}
+.tree-window-bar{padding:9px 16px;background:#f6f8fa;border-top:2px solid var(--question);border-bottom:1px solid #e3e8ec}
+.tree-window-bar>span{font-size:12px;letter-spacing:.04em;font-weight:500}
+.tree-window-close{width:26px;height:26px;border:0;border-radius:50%;background:transparent;font-size:20px}
+.tree-window-body{padding:20px}.tree-window-body .tree-window-title{font-weight:500;font-size:18px;line-height:1.35;letter-spacing:-.015em}
+.tree-window-body h3{font-weight:500}.tree-paper-list a{font-weight:500;text-decoration:none}.tree-paper-list a:hover{text-decoration:underline}
+.tree-paper-list .tree-paper-excerpt{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.6}
+.tree-window-all{border-top:1px solid var(--border);padding-top:12px;display:block}
+.campaign-prompts{overflow-wrap:anywhere;margin:28px 0;padding:24px;border:1px solid #dce3e9;border-radius:12px;background:#f8fafc;font-size:14px;line-height:1.6}
+.campaign-prompts h2{font-size:20px;font-weight:500;letter-spacing:-.02em;margin:0}
+.campaign-prompts h3{font-size:18px;font-weight:500;margin-bottom:4px}
+.campaign-prompts .section-heading{flex-wrap:wrap;gap:10px}.campaign-prompts .section-heading>a{font-size:13px}
+.prompt-controls{display:flex;gap:12px;align-items:end;margin:20px 0;flex-wrap:wrap}
+.prompt-controls label{flex:1;min-width:0}.campaign-prompts label{display:block}
+.campaign-prompts select,.campaign-prompts textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0 0;padding:10px 12px;border:1px solid #cbd5df;border-radius:6px;background:#fff;color:var(--text);font:14px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}
+.campaign-prompts button{border:1px solid #b9c9d6;border-radius:6px;background:#fff;padding:8px 12px;color:var(--link);font:14px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}
+.campaign-prompts button:hover{background:#edf3f8}.campaign-prompts button:disabled{opacity:.6}
+.prompt-choice{display:flex;gap:20px;justify-content:space-between;align-items:center;border-top:1px solid #dce3e9;padding:16px 0}
+.prompt-choice>div{min-width:0}.prompt-choice>button{flex:none}.prompt-choice p{margin:4px 0}.prompt-choice a{font-weight:500}
+.prompt-reader:not(:empty){border-top:1px solid #dce3e9;padding-top:12px;margin-top:8px}
+.prompt-role{border-bottom:1px solid #dce3e9;padding:10px 0}.prompt-role summary{cursor:pointer;color:var(--link)}
+.prompt-role pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:12px;background:white;border-radius:6px}
+.prompt-reader label{margin:20px 0 12px}.campaign-prompts .launch-prompt-output{margin-top:12px}
+@media(max-width:760px){.campaign-prompts{padding:16px}.prompt-choice{align-items:start;flex-direction:column;gap:8px}.prompt-controls{align-items:stretch;flex-direction:column}}
+.prompt-author{margin-top:20px;border-top:1px solid #dce3e9;padding-top:16px}.prompt-author>summary{cursor:pointer;color:var(--link)}
+.prompt-author label{margin:14px 0}.prompt-author form>button{margin-top:8px}

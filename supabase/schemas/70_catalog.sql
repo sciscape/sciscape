@@ -60,6 +60,7 @@ select p.id,
          where c.target_key = 'sci:sha256:' || p.id
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
        ) as citing_papers,
        exists (
          select 1 from sciscape_private.citations c
@@ -77,6 +78,7 @@ select p.id,
          where c.target_key = 'sci:sha256:' || p.id
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
        )) as campaign_activity_at
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
@@ -105,8 +107,8 @@ comment on column sciscape_catalog_v1.publications.revoked is 'Known verified ke
 comment on column sciscape_catalog_v1.publications.search_text is 'simple-config tsvector of title, keywords, abstract. Use plfts(simple).';
 comment on column sciscape_catalog_v1.publications.citing_publications is 'Distinct public catalog publications citing this one.';
 
-comment on column sciscape_catalog_v1.publications.citing_papers is 'Distinct public citing publications without the campaign category.';
-comment on column sciscape_catalog_v1.publications.campaign_activity_at is 'Latest catalog admission time of this publication or a public non-campaign publication that directly cites it.';
+comment on column sciscape_catalog_v1.publications.citing_papers is 'Distinct public citing publications without campaign or prompt categories.';
+comment on column sciscape_catalog_v1.publications.campaign_activity_at is 'Latest catalog admission time of this publication or a public non-campaign, non-prompt publication that directly cites it.';
 
 create view sciscape_catalog_v1.citations with (security_barrier = true) as
 select c.source_id, c.position, c.target, c.relations, c.reason, c.target_key

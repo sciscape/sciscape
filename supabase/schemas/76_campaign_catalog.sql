@@ -19,7 +19,7 @@ as $$
   with matches as materialized (
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
-    where p_kind in ('branches', 'papers')
+    where p_kind in ('branches', 'papers', 'prompts')
       and c.target_key like 'sci:sha256:%'
       and c.target_key = any(p_targets[1:24])
     group by c.source_id
@@ -37,6 +37,8 @@ as $$
     from matches m join sciscape_private.publications p on p.id = m.source_id
     where p.accepted_at is not null
       and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
+      and (p_kind <> 'papers' or not (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb))
+      and (p_kind <> 'prompts' or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
       and (p_kind = 'branches') = (
         coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
         or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb

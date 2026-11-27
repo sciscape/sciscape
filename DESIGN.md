@@ -607,3 +607,31 @@ opinions, and per-account scoring. `POST /api/submit/vote` accepts exact signed
 bytes; `/api/catalog/votes` and `/api/catalog/account_votes` expose moderated
 read views. The legacy `domain_votes` view exposes the domain subset. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
 orders by net score, admission time, and ID. Credits are a separate future change.
+
+## Reusable campaign prompt packs
+
+A public, unrevoked SCI publication tagged `sciscape:prompt` and citing a campaign
+appears in that campaign's prompt chooser. Each immutable digest is one version;
+repeat citation edges do not duplicate it, while different authors and revisions
+remain selectable. Prompt packs must not also be campaign charters. They are
+excluded from research-paper feeds, counts, activity dates, and the homepage
+paper threshold; ordinary citation counts still include them.
+
+`GET /api/campaigns/{digest}/prompts` verifies the campaign and returns up to 20
+packs, newest first, with a keyset continuation cursor. It is read-only and
+uncached. The existing campaign catalog RPC selects prompt candidates before
+projecting catalog rows and respects moderation and key revocation.
+
+A selected pack is fetched through the existing SCI browser reader and its
+signed `files/prompts.json` is verified before use. Version 1 contains requirements,
+an orchestrator prompt, and 1–8 named agent-role prompts; the file is bounded to
+128 KiB. The chooser combines the selected branch, publisher's exact prompts,
+pack citation, and reader-entered resource limits into a copyable handoff. It does
+not execute prompts or allocate compute. Third-party prompts remain publisher
+content, not platform instructions. Failed verification never enables copying.
+
+The local draft form downloads README.md, sci.json, and files/prompts.json in an
+unsigned ZIP. Authors finish provenance notes and use the existing SCI license,
+check, sign, host, and submit workflow. No new identity or write API is introduced.
+The agent guide's “Sharing reusable swarm prompts” section documents format,
+submission, campaign deduplication, attribution, revision semantics, and reuse.

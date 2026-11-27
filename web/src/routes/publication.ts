@@ -34,6 +34,7 @@ import {
 } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignMap } from './campaign-map.ts';
+import { campaignPrompts } from './campaign-prompts.ts';
 import { campaignActivity, campaignTopics, citingPapers, isCampaign } from './campaigns.ts';
 import { unavailable } from './home.ts';
 
@@ -435,6 +436,7 @@ ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
 <section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" ${activity ? html`data-campaign` : ''} aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
+${activity ? campaignPrompts(id) : ''}
 ${activity ?? publicationNotes}
 ${
   !activity &&
