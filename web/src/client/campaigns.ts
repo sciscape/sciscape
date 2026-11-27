@@ -75,6 +75,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     const closeButton = evidence?.querySelector<HTMLButtonElement>('.tree-window-close');
     if (!evidence || !summary || !panel || !closeButton) continue;
     let request: AbortController | undefined;
+    let pointerAnchor: { x: number; y: number } | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hover = false;
     let activated = false;
@@ -93,13 +94,22 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       if (window.innerWidth <= 760) {
         panel.style.left = '';
         panel.style.top = '';
+        panel.style.maxHeight = '';
         return;
       }
-      const anchor = summary.getBoundingClientRect();
+      const lineBox = line.getBoundingClientRect();
+      const control = summary.getBoundingClientRect();
+      const x = pointerAnchor ? lineBox.left + pointerAnchor.x : control.left;
+      const topEdge = pointerAnchor ? lineBox.top + pointerAnchor.y : control.top;
+      const bottomEdge = pointerAnchor ? topEdge : control.bottom;
+      const below = window.innerHeight - bottomEdge - 28;
+      const above = topEdge - 28;
+      const placeBelow = below >= 220 || below >= above;
+      const available = Math.max(100, placeBelow ? below : above);
+      panel.style.maxHeight = `${Math.min(560, available)}px`;
       const box = panel.getBoundingClientRect();
-      const left = Math.max(16, Math.min(anchor.right - box.width, window.innerWidth - box.width - 16));
-      const below = anchor.bottom + 8;
-      const top = below + box.height <= window.innerHeight - 16 ? below : Math.max(16, anchor.top - box.height - 8);
+      const left = Math.max(16, Math.min(x + (pointerAnchor ? 12 : 0), window.innerWidth - box.width - 16));
+      const top = placeBelow ? bottomEdge + 12 : Math.max(16, topEdge - box.height - 12);
       panel.style.left = `${left}px`;
       panel.style.top = `${top}px`;
     };
@@ -123,6 +133,8 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       'pointerenter',
       (event) => {
         if (event.pointerType !== 'mouse') return;
+        const box = line.getBoundingClientRect();
+        pointerAnchor = { x: event.clientX - box.left, y: event.clientY - box.top };
         hover = true;
         suppressed = false;
         open();
@@ -141,6 +153,22 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       },
       options,
     );
+    line.addEventListener(
+      'pointerover',
+      (event) => {
+        if (
+          event.pointerType !== 'mouse' ||
+          !(event.target instanceof Element) ||
+          panel.contains(event.target) ||
+          !event.target.closest('a, summary')
+        )
+          return;
+        const box = line.getBoundingClientRect();
+        pointerAnchor = { x: event.clientX - box.left, y: event.clientY - box.top };
+        position();
+      },
+      options,
+    );
     panel.addEventListener(
       'pointerenter',
       () => {
@@ -152,6 +180,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     evidence.addEventListener(
       'focusin',
       (event) => {
+        if (keyboardMode) pointerAnchor = undefined;
         if (!(event.relatedTarget instanceof Node) || !evidence.contains(event.relatedTarget)) suppressed = false;
         open();
       },

@@ -8,7 +8,7 @@ let evidence: HTMLDetailsElement;
 let summary: HTMLElement;
 let close: HTMLButtonElement;
 function pointer(target: Element, type: string) {
-  const event = new Event(type);
+  const event = new MouseEvent(type, { clientX: 120, clientY: 120 });
   Object.defineProperty(event, 'pointerType', { value: 'mouse' });
   target.dispatchEvent(event);
 }
@@ -99,4 +99,28 @@ it('distinguishes no papers, failed data, and a cancelled request', async () => 
     return Response.json({ papers: [], has_more: false });
   });
   expect(list.textContent).toBe('Loading citing papers…');
+});
+
+it('anchors a mouse preview beside the hovered question rather than the far-away paper count', () => {
+  vi.spyOn(line, 'getBoundingClientRect').mockReturnValue({
+    left: 100,
+    top: 100,
+    right: 1000,
+    bottom: 130,
+    width: 900,
+    height: 30,
+  } as DOMRect);
+  vi.spyOn(summary, 'getBoundingClientRect').mockReturnValue({
+    left: 950,
+    top: 100,
+    right: 1000,
+    bottom: 130,
+    width: 50,
+    height: 30,
+  } as DOMRect);
+  const panel = evidence.querySelector('.tree-paper-panel') as HTMLElement;
+  vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ width: 460, height: 280 } as DOMRect);
+  pointer(line, 'pointerenter');
+  expect(panel.style.left).toBe('132px');
+  expect(panel.style.top).toBe('132px');
 });

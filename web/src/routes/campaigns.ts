@@ -83,7 +83,9 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
       assetVersion: config.assetVersion,
       noindex: !!after,
       canonical: after ? undefined : `${config.origin}/campaigns`,
-      body: html`<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
+      body: html`<div class="campaign-directory-layout">
+${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${String(row.title)}</a></li>`)}</ol></nav>` : ''}
+<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
 <p class="map-introduction">Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
 <p>At each fork, the smaller questions should cover the whole parent question without overlapping. Ask what falls between the branches or fits in two of them. Refine the split, then repeat until you reach a question you can test.</p>
@@ -91,7 +93,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
 <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a></details>
 <p class="map-preview-hint">Colors mark depth in the tree. Hover a question or select Preview to explore its summary and citing papers.</p>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
-${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section>`,
+${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section></div>`,
     }),
     { cacheControl: 'no-store', noindex: !!after },
   );

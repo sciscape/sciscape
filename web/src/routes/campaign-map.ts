@@ -66,7 +66,7 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
 function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract' | 'papers'>): SafeHtml {
   return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${entry.papers ? `${entry.papers} ${entry.papers === 1 ? 'paper' : 'papers'}` : 'Preview'}</summary>
 <div class="tree-paper-panel" role="region" aria-label="Paper preview: ${entry.title}">
-<div class="tree-window-bar"><span>Campaign preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden>×</button></div>
+<div class="tree-window-bar"><span><span class="tree-window-icon" aria-hidden="true">▤</span> Paper preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden>×</button></div>
 <div class="tree-window-body"><p class="tree-window-title">${entry.title}</p>${entry.abstract ? html`<p class="tree-window-abstract">${entry.abstract}</p>` : ''}
 <h3>Papers citing this question</h3><div class="tree-paper-list" aria-live="polite"><p>Open the campaign to read its citing papers.</p></div>
 <p class="tree-window-note">Citations can support, critique, or review a campaign.</p>
@@ -127,9 +127,10 @@ export async function campaignDirectory(sb: Supabase, roots: Record<string, unkn
   );
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
-    return html`<article class="tree-depth-0"><div class="tree-line"><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>${evidenceWindow({ id, title: String(row.title), abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
+    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>${evidenceWindow({ id, title: String(row.title), abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
+<p class="map-prompt-link"><a href="${publicationPath(id)}#shared-prompts">Use or share a swarm prompt ↗</a></p>
 ${renderBranches(branches, id)}</article>`;
   })}</div>${partial ? html`<p class="small muted">Open a campaign to explore more of its branch.</p>` : ''}`;
 }
