@@ -100,7 +100,7 @@ aside p{font-size:13px;color:var(--muted);margin:10px 0}
 aside a{font-size:13px}
 .about-sidebar{position:relative;isolation:isolate;align-self:start;margin-right:16px;padding:0}
 .about-sidebar::after{content:"";position:absolute;z-index:-1;inset:-18px -16px;background:#f7f7f6;border-radius:8px;pointer-events:none}
-.sidebar-nav{display:grid;gap:10px;margin:18px 0 0}
+.sidebar-nav{display:grid;gap:4px;margin:18px 0 0}
 .sidebar-nav a{display:flex;align-items:flex-start;gap:9px;font-weight:550;line-height:1.5;padding:3px 0}
 .sidebar-nav svg{flex-shrink:0;margin-top:1px}
 .catalog-intro .catalog-intro-title{font-size:18px;line-height:1.35;font-weight:600}
