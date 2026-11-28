@@ -141,7 +141,7 @@ describe('search suggestions', () => {
   });
   it('preserves other filters and sort when choosing a subject; supports keyboard dismissal', () => {
     document.body.innerHTML =
-      '<form id="filters"><input id="search" name="q"><input type="hidden" name="subject" value="arxiv:cs.AI"><input type="hidden" name="account" value="domain:azaho.org"><input name="sort" value="cited"><div id="search-suggestions" hidden></div></form>';
+      '<form id="filters"><input id="search" name="q"><input type="hidden" name="subject" value="arxiv:cs.AI"><input type="hidden" name="account" value="domain:azaho.org"><input name="sort" value="cited"><input name="range" value="all"><div id="search-suggestions" hidden></div></form>';
     const form = document.querySelector('form');
     if (!form) throw new Error('Missing search form');
     wireSearch(form);

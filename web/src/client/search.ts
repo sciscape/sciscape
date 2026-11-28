@@ -75,12 +75,13 @@ const ICONS = {
   tag: '<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7" cy="7" r="1"/>',
 } as const;
 
-/** Preserve repeated tags and skip empty fields in shareable form URLs. */
+/** Preserve repeated tags and omit the default date range from first-page form URLs. */
 export function searchParams(form: HTMLFormElement): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
     if (typeof value === 'string' && value.trim()) params.append(key, value.trim());
   }
+  if (params.get('range') === 'all') params.delete('range');
   const subject = params.get('subject');
   if (subject) {
     const colon = subject.indexOf(':');
