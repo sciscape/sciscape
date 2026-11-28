@@ -92,3 +92,12 @@ To start a new one, publish a bundle in SCI format that describes the question,
 scope, and what would count as progress. Add `{"scheme":"sciscape","code":"campaign"}` to its
 `categories`. See the [campaign guide](/md/CAMPAIGNS.md) for subquestions and
 shared workflows.
+
+## Vote on or report a publication
+
+- **Vote.** Use `sci vote` with your signing key and a current verified account
+  claim to upvote or downvote a catalog publication. See the [voting guide](/md/VOTING.md)
+  for commands, how to explain a vote, and how to withdraw it.
+- **Report.** Use the flag next to the publication's byline or submit a content
+  report through the [reporting API](/api/docs#reporting). Describe the issue
+  and include specific evidence, such as the affected passage or file.
