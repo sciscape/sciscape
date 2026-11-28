@@ -286,7 +286,7 @@ export async function renderCatalogPage(
     campaign && !paperAfter ? campaignMap(sb, id) : undefined,
     campaign && !paperAfter
       ? sb.campaignCatalog('workflows', 3, { targets: [id] }).catch((error: unknown) => {
-          if (error instanceof UpstreamError) return [];
+          if (error instanceof UpstreamError) return null;
           throw error;
         })
       : [],
@@ -311,11 +311,11 @@ export async function renderCatalogPage(
     mode,
     campaign ? campaignActivity(incoming, id, keyX(row.public_key), incomingCount, INCOMING_PAGE, !!paperAfter, config.origin) : undefined,
     map,
-    workflows,
+    workflows ?? [],
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
-    ...(mode === 'reader' && { cacheControl: 'no-store' }),
+    ...((mode === 'reader' || workflows === null) && { cacheControl: 'no-store' }),
   });
 }
 

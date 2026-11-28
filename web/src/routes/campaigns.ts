@@ -94,12 +94,10 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
       body: html`<div class="campaign-directory-layout">
 ${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol></nav>` : ''}
 <section id="content" class="campaign-directory"><h1>Research campaigns</h1>
-<p class="map-introduction">Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
+<div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
-<p>At each fork, the smaller questions should cover the whole parent question without overlapping. Ask what falls between the branches or fits in two of them. Refine the split, then repeat until you reach a question you can test.</p>
-<p>Sciscape draws a branch when one campaign cites another. A subquestion can belong to several parents. Open a campaign to see the papers that cite it.</p>
-<a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a></details>
-<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Hover a question or select Preview to explore its summary and citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
+<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
+<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
 ${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section></div>`,
     }),

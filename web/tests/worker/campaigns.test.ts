@@ -110,6 +110,26 @@ describe('campaigns', () => {
     expect(body).not.toContain('Copy launch prompt');
   });
 
+  it('serves an uncached campaign during a workflow lookup failure and shows workflows on recovery', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    let available = false;
+    h.sb.rpc.campaign_catalog = (p) =>
+      p.get('p_kind') === 'workflows'
+        ? available
+          ? { body: [catalogRow(ID_B, { title: 'Matched-routes workflow' })] }
+          : { status: 503 }
+        : { body: [] };
+    const path = `/p/${ID_A}`;
+    const degraded = await h.call(path);
+    expect(degraded.status).toBe(200);
+    expect(degraded.headers.get('Cache-Control')).toBe('no-store');
+    expect(await degraded.text()).not.toContain('shared-workflows');
+    available = true;
+    expect(await (await h.call(path)).text()).toContain('Matched-routes workflow');
+  });
+
   it('pages through distinct citing publications in admission order at the campaign URL', async () => {
     const h = new Harness();
     const papers = Array.from({ length: 51 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));

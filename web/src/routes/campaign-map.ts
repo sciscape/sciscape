@@ -15,6 +15,8 @@ export const treeDensityToggle = html`<button type="button" data-tree-density ar
 <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12 5-5 5 5"/></svg>
 </button>`;
 
+const previewEye = html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>`;
+
 interface MapEntry {
   id: string;
   title: string;
@@ -66,13 +68,12 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
 }
 
 function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract' | 'papers'>): SafeHtml {
-  return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${entry.papers ? `${entry.papers} ${entry.papers === 1 ? 'paper' : 'papers'}` : 'Preview'}</summary>
+  return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${previewEye}${entry.papers ? `${entry.papers} ${entry.papers === 1 ? 'paper' : 'papers'}` : 'Preview'}</summary>
 <div class="tree-paper-panel" role="region" aria-label="Paper preview: ${entry.title}">
-<div class="tree-window-bar"><span><span class="tree-window-icon" aria-hidden="true">▤</span> Paper preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden>×</button></div>
+<div class="tree-window-bar"><span>Paper preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div>
 <div class="tree-window-body"><p class="tree-window-title">${entry.title}</p>${entry.abstract ? html`<p class="tree-window-abstract">${entry.abstract}</p>` : ''}
-<h3>Papers citing this question</h3><div class="tree-paper-list" aria-live="polite"><p>Open the campaign to read its citing papers.</p></div>
-<p class="tree-window-note">Citations can support, critique, or review a campaign.</p>
-<a class="tree-window-all" href="${publicationPath(entry.id)}#cited-by">Open campaign and all papers</a></div></div></details>`;
+<h3>Papers citing this question</h3><div class="tree-paper-list" aria-live="polite"><p><a href="${publicationPath(entry.id)}#cited-by">View all citing papers</a></p></div>
+</div></div></details>`;
 }
 
 function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHtml {
@@ -96,7 +97,7 @@ function renderBranches(branches: Map<string, MapEntry[]>, root: string): SafeHt
       const entryVisible = parentVisible && index < VISIBLE_SIBLINGS;
       const expand = !expanded.has(entry.id) && (entryVisible || !visible.has(entry.id));
       if (expand) expanded.add(entry.id);
-      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>${entry.actions ? html`<span class="tree-actions">${entry.actions}</span>` : ''}${evidenceWindow(entry)}</div>
+      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><div class="tree-question-preview"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>${evidenceWindow(entry)}</div>${entry.actions ? html`<span class="tree-actions">${entry.actions}</span>` : ''}</div>
 ${entry.abstract ? html`<p class="tree-abstract">${entry.abstract}</p>` : ''}
 ${expand ? children(entry.id, entryVisible, depth + 1) : ''}</li>`;
     });

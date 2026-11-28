@@ -12,6 +12,7 @@ export async function campaignPreviewRoute(request: Request, id: string, config:
   try {
     const sb = new Supabase(config(), deps);
     const [campaign] = await sb.catalog('publications', [
+      ['select', 'id,categories,revoked'],
       ['id', `eq.${id}`],
       ['limit', '1'],
     ]);

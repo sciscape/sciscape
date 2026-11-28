@@ -243,10 +243,13 @@ The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 
 The map uses connecting lines and depth colors to distinguish nested questions, with
-short abstract excerpts beneath their titles. Hovering a question or activating its
-preview control opens a window containing the full abstract and up to five citing
-papers. Windows support keyboard focus, Escape, an explicit close button, and touch;
-they open after a 300 ms hover and remain fixed while reading. After the pointer leaves both link and window, they wait 1.2 seconds and fade for 400 ms (no animation with reduced motion). Re-entry cancels the fade; keyboard focus also keeps the window open.
+short abstract excerpts beneath their titles. The eye and paper count follow each title
+and open a window containing the full abstract and up to five citing papers.
+Hovering that control opens the window after 300 ms. After the pointer leaves
+both the control and window, the preview waits 350 ms and fades out over 120 ms, with
+no animation for reduced motion. Re-entry cancels the fade. Activating the control
+keeps the window open until the reader dismisses it, including by tapping outside,
+using the close button, or pressing Escape.
 The window loads papers on demand from `GET /api/campaigns/{digest}/preview`, a
 read-only, uncached route that verifies the visible, unrevoked campaign and uses the
 existing direct-citation query. Closing aborts pending requests; reopening refreshes

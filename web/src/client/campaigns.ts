@@ -4,6 +4,9 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
   const list = evidence.querySelector<HTMLElement>('.tree-paper-list');
   if (!id || !/^[0-9a-f]{64}$/.test(id) || !list) return;
   list.textContent = 'Loading citing papers…';
+  const allPapers = document.createElement('a');
+  allPapers.href = `/p/${id}#cited-by`;
+  allPapers.textContent = 'View all citing papers';
   try {
     const response = await fetcher(`/api/campaigns/${id}/preview`, { signal, credentials: 'omit' });
     if (!response.ok) throw new Error('Preview unavailable');
@@ -38,11 +41,11 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
     else list.textContent = 'No public papers cite this question yet.';
     if (data.has_more) {
       const more = document.createElement('p');
-      more.textContent = 'Showing the five newest papers. Open the campaign for the full list.';
+      more.append('Showing the five newest papers. ', allPapers);
       list.append(more);
     }
   } catch {
-    if (!signal.aborted) list.textContent = 'The paper preview is unavailable. Open the campaign below, or reopen this window to retry.';
+    if (!signal.aborted) list.replaceChildren('The paper preview is unavailable. ', allPapers);
   }
 }
 
@@ -50,7 +53,7 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
 export function wireEvidenceWindows(root: Document = document): () => void {
   const events = new AbortController();
   const options = { signal: events.signal };
-  const fadeDuration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 400;
+  const fadeDuration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 120;
   let keyboardMode = true;
   root.addEventListener(
     'pointerdown',
@@ -71,7 +74,6 @@ export function wireEvidenceWindows(root: Document = document): () => void {
   for (const line of root.querySelectorAll<HTMLElement>('.tree-line')) {
     const evidence = line.querySelector<HTMLDetailsElement>('.tree-evidence');
     const summary = evidence?.querySelector('summary');
-    const question = line.querySelector<HTMLElement>('.tree-question, h2 a');
     const panel = evidence?.querySelector<HTMLElement>('.tree-paper-panel');
     const closeButton = evidence?.querySelector<HTMLButtonElement>('.tree-window-close');
     if (!evidence || !summary || !panel || !closeButton) continue;
@@ -83,7 +85,6 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     let overTarget = false;
     let overPanel = false;
     let activated = false;
-    let suppressed = false;
     const cancelDeparture = () => {
       clearTimeout(leaveTimer);
       clearTimeout(fadeTimer);
@@ -93,7 +94,6 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       clearTimeout(showTimer);
       cancelDeparture();
       request?.abort();
-      suppressed = true;
       activated = false;
       overTarget = false;
       overPanel = false;
@@ -106,7 +106,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       if (window.innerWidth <= 760) {
         panel.style.left = '';
         panel.style.top = '';
-        panel.style.height = '';
+        panel.style.bottom = '';
         panel.style.maxHeight = '';
         return;
       }
@@ -118,18 +118,18 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       const above = topEdge - 28;
       const placeBelow = below >= 220 || below >= above;
       const available = Math.max(100, placeBelow ? below : above);
-      // Reserve the reading area before loading, so arriving content cannot move it.
-      panel.style.height = `${Math.min(560, available)}px`;
-      panel.style.maxHeight = `${Math.min(560, available)}px`;
+      panel.style.maxHeight = `${Math.min(440, available)}px`;
       const box = panel.getBoundingClientRect();
       panel.style.left = `${Math.max(16, Math.min(x + (spawnPoint ? 12 : 0), window.innerWidth - box.width - 16))}px`;
-      panel.style.top = `${placeBelow ? bottomEdge + 12 : Math.max(16, topEdge - box.height - 12)}px`;
+      // Anchor the near edge so the panel can grow away from the control.
+      panel.style.top = placeBelow ? `${bottomEdge + 12}px` : 'auto';
+      panel.style.bottom = placeBelow ? 'auto' : `${window.innerHeight - topEdge + 12}px`;
     };
     reposition.push(position);
     const open = () => {
       clearTimeout(showTimer);
       cancelDeparture();
-      if (suppressed || evidence.open) return;
+      if (evidence.open) return;
       for (const other of dismiss) if (other !== close) other();
       evidence.open = true;
       position();
@@ -140,41 +140,37 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     const scheduleDeparture = () => {
       clearTimeout(showTimer);
       cancelDeparture();
-      if (!evidence.open) return;
+      if (!evidence.open || activated) return;
       leaveTimer = setTimeout(() => {
         if (overTarget || overPanel || keyboardFocused()) return;
         panel.classList.add('is-fading');
         fadeTimer = setTimeout(() => {
           if (!overTarget && !overPanel && !keyboardFocused()) close();
         }, fadeDuration);
-      }, 1200);
+      }, 350);
     };
-    for (const target of [question, summary]) {
-      if (!target) continue;
-      target.addEventListener(
-        'pointerenter',
-        (event) => {
-          if (event.pointerType !== 'mouse') return;
-          overTarget = true;
-          suppressed = false;
-          clearTimeout(showTimer);
-          cancelDeparture();
-          if (evidence.open) return;
-          spawnPoint = { x: event.clientX, y: event.clientY };
-          showTimer = setTimeout(open, 300);
-        },
-        options,
-      );
-      target.addEventListener(
-        'pointerleave',
-        (event) => {
-          if (event.pointerType !== 'mouse') return;
-          overTarget = false;
-          scheduleDeparture();
-        },
-        options,
-      );
-    }
+    summary.addEventListener(
+      'pointerenter',
+      (event) => {
+        if (event.pointerType !== 'mouse') return;
+        overTarget = true;
+        clearTimeout(showTimer);
+        cancelDeparture();
+        if (evidence.open) return;
+        spawnPoint = { x: event.clientX, y: event.clientY };
+        showTimer = setTimeout(open, 300);
+      },
+      options,
+    );
+    summary.addEventListener(
+      'pointerleave',
+      (event) => {
+        if (event.pointerType !== 'mouse') return;
+        overTarget = false;
+        scheduleDeparture();
+      },
+      options,
+    );
     panel.addEventListener(
       'pointerenter',
       (event) => {
@@ -193,15 +189,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       },
       options,
     );
-    evidence.addEventListener(
-      'focusin',
-      (event) => {
-        if (keyboardMode && !evidence.open) spawnPoint = undefined;
-        if (!(event.relatedTarget instanceof Node) || !evidence.contains(event.relatedTarget)) suppressed = false;
-        open();
-      },
-      options,
-    );
+    evidence.addEventListener('focusin', cancelDeparture, options);
     evidence.addEventListener('focusout', scheduleDeparture, options);
     summary.addEventListener(
       'click',
@@ -209,7 +197,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
         event.preventDefault();
         if (evidence.open && activated) close();
         else {
-          suppressed = false;
+          if (!evidence.open) spawnPoint = undefined;
           open();
           activated = true;
         }
