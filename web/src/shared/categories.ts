@@ -229,3 +229,11 @@ export function categoryLabel(scheme: string, code: string): string | undefined 
   if (scheme === 'anzsrc-for-2020') return Object.hasOwn(ANZSRC_FOR_2020, code) ? ANZSRC_FOR_2020[code] : undefined;
   return LABELS.get(`${scheme}\u0000${code}`);
 }
+
+/** Catalog rows use compact labels. The standalone reader includes the category code. */
+export function categoryTopic(scheme: string, code: string, view: 'catalog' | 'reader') {
+  const title = `${scheme}: ${code}`;
+  const label = categoryLabel(scheme, code);
+  const text = label ? (view === 'reader' ? `${code} · ${label}` : label) : view === 'catalog' && scheme === 'arxiv' ? code : title;
+  return { title, text, href: `/?${new URLSearchParams({ scheme, code })}` };
+}

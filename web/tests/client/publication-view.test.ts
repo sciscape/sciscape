@@ -92,3 +92,28 @@ describe('compact publication view', () => {
     output.dispose();
   });
 });
+
+it('shows the signed category codes and their exact catalog filters in the standalone reader', async () => {
+  const bundle = makeBundle({
+    readme: 'Article text',
+    sci: {
+      title: 'Example',
+      abstract: 'A',
+      categories: [
+        { scheme: 'arxiv', code: 'physics.optics' },
+        { scheme: 'arxiv', code: 'future.CODE' },
+        { scheme: 'example', code: 'signal & noise' },
+      ],
+    },
+  });
+  const view = await verifyLocalZip(new NodeBlob([bundle.zip]) as unknown as Blob, bundle.id);
+  const output = new PublicationRenderer(view, { mode: 'reader' });
+  await output.render();
+  const topics = output.root.querySelectorAll('.publication-topics a');
+  expect(Array.from(topics, (link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['physics.optics · Optics', '/?scheme=arxiv&code=physics.optics'],
+    ['arxiv: future.CODE', '/?scheme=arxiv&code=future.CODE'],
+    ['example: signal & noise', '/?scheme=example&code=signal+%26+noise'],
+  ]);
+  output.dispose();
+});

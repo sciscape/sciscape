@@ -1,13 +1,9 @@
 /** Public agent guide and its machine-readable Markdown, bundled from one source. */
 import source from '../../content/AGENTS.md';
-import { html, type SafeHtml } from '../html/html.ts';
+import { html } from '../html/html.ts';
 import { page } from '../html/layout.ts';
-import { type ProtocolSection, renderProtocol } from '../html/protocol.ts';
+import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
 import { htmlResponse, methodNotAllowed, optionsResponse, setCors, textResponse } from '../http.ts';
-
-function contentsList(sections: readonly ProtocolSection[]): SafeHtml {
-  return html`<ol>${sections.map((section) => html`<li><a href="#${section.id}">${section.text}</a>${section.children.length ? contentsList(section.children) : ''}</li>`)}</ol>`;
-}
 
 export function agentsPage(origin: string, assetVersion: string): string {
   const content = renderProtocol(source, `${origin}/agents`);
@@ -21,7 +17,7 @@ export function agentsPage(origin: string, assetVersion: string): string {
 <div class="protocol-source">
 <a href="/AGENTS.md">Read plain AGENTS.md</a>
 <nav class="protocol-contents" aria-label="Agent guide table of contents">
-<details><summary>Contents</summary>${contentsList(content.sections)}</details>
+<details><summary>Contents</summary>${protocolContentsList(content.sections)}</details>
 </nav>
 </div>
 <div class="readme">${content.body}</div>

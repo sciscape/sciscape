@@ -1,6 +1,6 @@
 /** HTML fragments shared by the catalog list and publication pages. */
 import { type Account, affiliation } from '../shared/affiliations.ts';
-import { categoryLabel } from '../shared/categories.ts';
+import { categoryTopic } from '../shared/categories.ts';
 import { isKeyX, SCHEME_RE, shortKey } from '../shared/ids.ts';
 import { html, type SafeHtml } from './html.ts';
 
@@ -42,20 +42,13 @@ export function keyX(publicKey: unknown): string | null {
   return isKeyX(x) ? x : null;
 }
 
-function categoryHref(c: Category): string | null {
-  if (!SCHEME_RE.test(c.scheme)) return null;
-  return `/?${new URLSearchParams({ scheme: c.scheme, code: c.code }).toString()}`;
-}
-
 /** Category links selecting the exact scheme and code. */
 export function categoryLinks(categories: readonly Category[]): SafeHtml {
   if (!categories.length) return html``;
   return html`<div class="categories">${categories.map((c, i) => {
-    const label = categoryLabel(c.scheme, c.code);
-    const text = label ? label : c.scheme === 'arxiv' ? c.code : `${c.scheme}: ${c.code}`;
-    const href = categoryHref(c);
-    const link = href
-      ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" rel="nofollow" title="${c.scheme}: ${c.code}">${text}</a>`
+    const { text, href, title } = categoryTopic(c.scheme, c.code, 'catalog');
+    const link = SCHEME_RE.test(c.scheme)
+      ? html`<a class="${i === 0 ? 'primary' : ''}" href="${href}" rel="nofollow" title="${title}">${text}</a>`
       : html`<span>${text}</span>`;
     return html`<span class="category-item">${i ? html`<span class="category-separator" aria-hidden="true"> · </span>` : ''}${link}</span>`;
   })}</div>`;

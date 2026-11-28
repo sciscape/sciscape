@@ -3,24 +3,10 @@ import { parseCitationTarget } from '@sci/core';
 import { cached, cacheKey, cacheTag } from '../cache.ts';
 import { decodeCursor, type Position } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
-import {
-  accountBadges,
-  accountStatuses,
-  affiliationLink,
-  asAccounts,
-  asCategories,
-  asStrings,
-  CHECK_ICON,
-  categoryLinks,
-  FLAG_ICON,
-  keyX,
-  LINK_ICON,
-  QUOTE_ICON,
-  signerLink,
-  voteScore,
-} from '../html/components.ts';
+import { affiliationLink, asAccounts, asCategories, asStrings, categoryLinks, keyX, signerLink } from '../html/components.ts';
 import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page, READER_NAV } from '../html/layout.ts';
+import { publicationByline } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { categoryLabel } from '../shared/categories.ts';
@@ -342,10 +328,8 @@ function renderPublication(
   const abstract = typeof row.abstract === 'string' ? row.abstract : '';
   const categories = asCategories(row.categories);
   const keywords = asStrings(row.keywords);
-  const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
   const citingCount = activity ? incomingCount : Number(row.citing_publications) || 0;
-  const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
   const canonical = `${config.origin}${publicationPath(id)}`;
   const descriptors = asStrings(row.descriptors);
   const jsonLd: Record<string, unknown> = {
@@ -381,7 +365,7 @@ function renderPublication(
   }
   if (citationRefs.length) jsonLd.citation = citationRefs;
 
-  const byline = html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}<span class="pub-time-action"><span class="pub-date" data-publication-time>${provenAt ? html`<span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}">${formatTime(provenAt)}</time></span>` : ''}</span><span class="meta-separator" aria-hidden="true">·</span><span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${canonical}" aria-label="Copy publication link" title="Copy publication link">${LINK_ICON}${CHECK_ICON}</button></span></span></div><span class="publication-metrics"><a class="citation-count" href="#cited-by" title="${plural(citingCount, 'citing publication', 'citing publications')}">${QUOTE_ICON}<span aria-hidden="true">${citingCount.toLocaleString('en-US')}</span><span class="sr-only">${plural(citingCount, 'citing publication', 'citing publications')}</span></a>${voteScore(id, row.upvotes, row.downvotes)}</span></div>`;
+  const byline = publicationByline(row, id, config.origin, { view: 'publication', citingCount });
   const visibleCategories = activity ? campaignTopics(categories) : categories;
   const topics =
     keywords.length || visibleCategories.length
