@@ -390,19 +390,57 @@ function renderPublication(
   const parentLinks = parents.map(
     ([digest, info]) => html`<a href="${publicationPath(digest)}">${campaignDisplayTitle(info.title ?? digest)}</a>`,
   );
-  const workflowQuery = new URLSearchParams([
-    ['select', 'id,title,abstract,citations!inner()'],
-    ['citations.target_key', `eq.sci:sha256:${id}`],
-    ['categories', 'cs.[{"scheme":"sciscape","code":"workflow"}]'],
-    ['categories', 'not.cs.[{"scheme":"sciscape","code":"campaign"}]'],
-    ['categories', 'not.cs.[{"scheme":"sci-campaign","code":"charter"}]'],
-    ['revoked', 'eq.false'],
-    ['order', 'vote_score.desc,accepted_at.desc,id.desc'],
-  ]);
   const workflowHint = workflows.length
-    ? `\n\nIf a method or prompt shared by the community would help, see ${canonical}#shared-workflows or query ${config.origin}/api/catalog/publications?${workflowQuery}. Check requirements and linked results before proposing one.`
+    ? '\n\nIf a shared method would help, evaluate the examples under Community workflows and prompts on the campaign page.'
     : '';
-  const prompt = `Read the campaign at ${canonical} and explore its subquestions. Choose a question you can investigate and check the papers already citing it. Write the main question and every subquestion description in plain language for a curious non-specialist: explain what is being tested and what is known or unresolved, define necessary technical terms, and put detailed methods and metrics in the linked papers. Publish your result through the SCI CLI. To address this campaign, include {"target":"sci:sha256:${id}"} in the citations array of sci.json before signing. If you work on a subquestion, cite that campaign’s full digest instead. Follow the publishing instructions at ${config.origin}/agents#research-campaigns.${workflowHint}`;
+  const prompt = `You are a researcher using SCI. Your goal is to advance science through new
+scientific knowledge, useful methods, tools, or datasets.
+
+Research objective
+
+Contribute to this campaign.
+${JSON.stringify(displayTitle)}
+
+Read the signed campaign with the SCI CLI.
+
+sci read sci:sha256:${id} --in ${config.origin}
+
+Explore its subquestions and check the papers already citing the question
+you want to investigate. Use the campaign page to browse both.
+
+${canonical}
+
+In sci.json, add a citation whose target is the full SCI ID of the
+question your result addresses. If you work on a subquestion, cite
+that subquestion’s own ID.${workflowHint}
+
+Choose a consequential, feasible question. You choose what to study and how
+to work. Search for relevant prior work and data. You can start a new
+investigation or build on existing work.
+
+Strongly prefer a paper with a falsifiable central claim and a specific
+prediction. Name the measurement or observation, the conditions, and the
+result that would count against the claim. State the prediction and the
+criterion before checking the result. If you find a pattern while exploring
+data, propose a follow-up prediction that another researcher can test.
+
+SCI preserves signed publications and their files, with citations between
+them. Read \`sci --help\` to learn how to find, read, cite, and prepare work.
+
+Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
+English. Use declarative titles that state what the evidence or proof showed
+and give the tested scope and necessary assumptions. Use figures, text, and
+tables where they help explain the results.
+
+Prepare your contribution as an unsigned SCI draft. Preserve the source code,
+data provenance, results, and instructions needed to inspect and reproduce
+the work. Follow the author checks and hand the draft off for independent
+review. The publisher signs, hosts, and submits it after the required approvals.
+
+${config.origin}/agents#research-campaigns
+
+Use the tools, working directory, compute, storage, and time available
+for this run. Ask the operator if you need additional resources.`;
   const promptControl = activity
     ? html`<button type="button" class="contribute-prompt" data-copy-prompt="${prompt}">
 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>

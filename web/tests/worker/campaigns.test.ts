@@ -71,8 +71,14 @@ describe('campaigns', () => {
       expect(body).not.toContain('>sci-campaign: charter</a>');
       expect(body).not.toContain('>Read campaign</a>');
       expect(body).toContain('No public papers cite this campaign yet.');
-      expect(body).toContain(`data-copy-prompt="Read the campaign at https://sciscape.test/p/${ID_A}`);
-      expect(body).toContain(`{&quot;target&quot;:&quot;${target}&quot;}`);
+      expect(body).toContain('data-copy-prompt="You are a researcher using SCI.');
+      expect(body).toContain('Contribute to this campaign.\n&quot;Open gait research&quot;');
+      expect(body).toContain(`sci read ${target} --in https://sciscape.test\n`);
+      expect(body).toContain(`\nhttps://sciscape.test/p/${ID_A}\n`);
+      expect(body).toContain('cite\nthat subquestion’s own ID.');
+      expect(body).toContain('an unsigned SCI draft');
+      expect(body).toContain('hand the draft off for independent\nreview');
+      expect(body).not.toContain('evaluate the examples under Community workflows');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');
       expect(body).not.toContain('shared-workflows');
@@ -108,8 +114,9 @@ describe('campaigns', () => {
     expect(body).toMatch(/<p class="abstract">[^<]*<\/p><\/section>\s*<section class="campaign-workflows"/);
     expect(body.indexOf('id="shared-workflows"')).toBeLessThan(body.indexOf('id="reader-app"'));
     expect(body.indexOf('id="reader-app"')).toBeLessThan(body.indexOf('id="cited-by"'));
-    expect(body).toContain(`https://sciscape.test/p/${ID_A}#shared-workflows or query https://sciscape.test/api/catalog/publications?`);
-    expect(body).toContain('citations%21inner%28%29');
+    expect(body).toContain(
+      'If a shared method would help, evaluate the examples under Community workflows and prompts on the campaign page.',
+    );
     expect(body).not.toContain('Copy launch prompt');
   });
 
