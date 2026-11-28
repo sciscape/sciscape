@@ -95,8 +95,9 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p')?.textContent).toBe(
-      'Signed research bundles that anyone can read, verify, and build on.',
+      'sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.',
     );
+    expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
     expect(doc.querySelector('.catalog-intro a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
     const links = [...doc.querySelectorAll('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
@@ -107,6 +108,9 @@ describe('agent guide', () => {
   });
   it('combines mobile resource links and replaces the agent section with a compact journal banner', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(true).value, 'text/html');
+    expect(doc.querySelector('.catalog-intro-title + p')?.textContent).toBe(
+      'Signed research bundles that anyone can read, verify, and build on.',
+    );
     expect([...doc.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
       '/AGENTS.md',
       '/api/protocol',
