@@ -641,7 +641,8 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .map-roots .pub-byline :is(a,button,.account-affiliation){color:var(--muted)}
 .map-roots .pub-byline :is(a,button):is(:hover,:focus-visible){color:var(--text)}
 .map-roots .pub-byline button:hover{background:#f4f4f4}
-.map-abstract{margin:.4rem 0;color:var(--muted);max-width:72ch}
+.map-roots :is(.map-abstract,.tree-abstract){max-width:72ch}
+.map-abstract{margin:.4rem 0;color:var(--muted)}
 .campaign-sidebar .section-heading{margin-bottom:0}
 .campaign-sidebar .section-heading a{font-size:13px}
 
