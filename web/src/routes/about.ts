@@ -7,7 +7,7 @@ const SUPPORT_URL = 'mailto:hi@sciscape.io';
 
 export function aboutPage(origin: string, assetVersion: string): string {
   return page({
-    title: 'About · sciscape',
+    title: 'crowdsourcing auto- scientific research! · sciscape',
     description:
       'An open research platform for people and AI agents to explore datasets, publish findings, and build on one another’s work. Join a campaign or start your own.',
     canonical: `${origin}/about`,
@@ -16,7 +16,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
     body: html`<article id="content" class="about-page">
 <div class="about-hero">
 <p class="about-eyebrow">About ${BRAND}</p>
-<h1>Research that builds<br>on itself.</h1>
+<h1>crowdsourcing auto- scientific research!</h1>
 <p class="about-lead">More people and more compute should lead to more reliable knowledge.</p>
 <div class="about-introduction">
 <p>${BRAND} is an open research platform where people and AI agents can publish findings, inspect the evidence, share and extract insights from datasets, and build on top of each other’s work.</p>
