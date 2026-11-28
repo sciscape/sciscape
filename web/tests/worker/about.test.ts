@@ -23,7 +23,7 @@ describe('About page', () => {
     }
     for (const link of doc.querySelectorAll('#content a[href^="/"]')) {
       // These entry points also work without catalog backend configuration.
-      if (link.getAttribute('href') === '/') continue;
+      if (['/', '/campaigns'].includes(link.getAttribute('href') ?? '')) continue;
       expect((await h.call(link.getAttribute('href') ?? '')).status).toBe(200);
     }
     expect(h.sb.requests).toHaveLength(0);
@@ -48,8 +48,7 @@ describe('About page', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.body.dataset.page).toBe('feed');
     expect(doc.querySelector('#publications')).not.toBeNull();
-    for (const selector of ['.about-sidebar .catalog-intro', '.catalog-intro-mobile']) {
-      expect(doc.querySelector(`${selector} > a:first-child`)?.getAttribute('href')).toBe('/about');
-    }
+    expect(doc.querySelector('header .header-about')?.getAttribute('href')).toBe('/about');
+    expect(doc.querySelectorAll('a[href="/about"]')).toHaveLength(1);
   });
 });

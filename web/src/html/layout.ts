@@ -60,6 +60,7 @@ ${options.head ?? ''}
 <header>
 <a class="brand" href="/" aria-label="sciscape home">sciscape</a>
 ${heading}
+<a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
 </header>
 ${options.body}
@@ -73,7 +74,6 @@ ${options.body}
 /** Shared introduction and agent entry point for desktop and mobile. */
 export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
-<a class="catalog-about-link" href="/about">About &amp; contribute</a>
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
 <p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
