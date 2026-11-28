@@ -17,6 +17,8 @@ import {
 } from './components.ts';
 import { formatTime, html, isoTime, join, plural, type SafeHtml, safeJson } from './html.ts';
 
+const META_SEPARATOR = html`<span class="meta-separator" aria-hidden="true">·</span>`;
+
 function excerptSafeAbstract(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
@@ -31,16 +33,41 @@ function keywordList(links: SafeHtml[]): SafeHtml {
   return html`<div class="keywords" aria-label="Keywords">${join(links.slice(0, limit), ' · ')}${disclosure}</div>`;
 }
 
-/** Compact report and copy controls, shared by catalog rows and tree leaves. */
-export function publicationActions(id: string, origin: string): SafeHtml {
-  return html`<span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}/p/${id.slice(0, 12)}" aria-label="Copy publication link" title="Copy short publication link">${LINK_ICON}${CHECK_ICON}</button></span>`;
+/** Compact report and copy controls for publication bylines and campaign trees. */
+export function publicationActions(id: string, origin: string, copy: 'short' | 'full' = 'short'): SafeHtml {
+  const copiedPath = copy === 'full' ? publicationPath(id) : `/p/${id.slice(0, 12)}`;
+  const copyTitle = copy === 'full' ? 'Copy publication link' : 'Copy short publication link';
+  return html`<span class="pub-actions"><button type="button" class="report-link report-quiet" data-report-id="${id}" aria-label="Report publication" title="Report publication">${FLAG_ICON}<span class="report-label sr-only">Report</span></button><button type="button" class="copy-link" data-copy-url="${origin}${copiedPath}" aria-label="Copy publication link" title="${copyTitle}">${LINK_ICON}${CHECK_ICON}</button></span>`;
 }
 
-export function publicationByline(row: Record<string, unknown>, id: string, origin: string, attribution?: string): SafeHtml {
+function publicationMetrics(row: Record<string, unknown>, id: string, count: number, citationHref?: string): SafeHtml {
+  const label = citationHref ? plural(count, 'citing publication', 'citing publications') : plural(count, 'citation', 'citations');
+  const citation = html`${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${label}</span>`;
+  const countMarker = citationHref
+    ? html`<a class="citation-count" href="${citationHref}" title="${label}">${citation}</a>`
+    : html`<span class="citation-count" title="${label}">${citation}</span>`;
+  return html`<span class="publication-metrics">${countMarker}${voteScore(id, row.upvotes, row.downvotes)}</span>`;
+}
+
+type BylineOptions = { view?: 'card'; attribution?: string } | { view: 'publication'; citingCount: number };
+
+export function publicationByline(row: Record<string, unknown>, id: string, origin: string, options: BylineOptions = {}): SafeHtml {
+  const publication = options.view === 'publication';
+  const attribution = publication ? undefined : options.attribution;
   const x = keyX(row.public_key);
   const provenAt = isoTime(row.proven_at);
   const statuses = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts));
-  return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${provenAt ? html`<span class="pub-date"><span class="meta-separator" aria-hidden="true">·</span><span>by <time datetime="${provenAt}" title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time">${formatTime(provenAt)}</time></span></span>` : ''}<span class="meta-separator" aria-hidden="true">·</span>${publicationActions(id, origin)}</span></div></div>`;
+  const timeTitle = publication
+    ? ''
+    : html` title="Earliest trusted timestamp retained by sciscape: this signed publication existed by this time"`;
+  const timestamp = provenAt
+    ? html`${META_SEPARATOR}<span>by <time datetime="${provenAt}"${timeTitle}>${formatTime(provenAt)}</time></span>`
+    : '';
+  // The reader needs a slot for a timestamp it discovers after the server has rendered the page.
+  const date =
+    publication || provenAt ? html`<span class="pub-date"${publication ? html` data-publication-time` : ''}>${timestamp}</span>` : '';
+  const metrics = publication ? publicationMetrics(row, id, options.citingCount, '#cited-by') : '';
+  return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${date}${META_SEPARATOR}${publicationActions(id, origin, publication ? 'full' : 'short')}</span></div>${metrics}</div>`;
 }
 
 export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}, attribution?: string): SafeHtml {
@@ -60,7 +87,6 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<span>${label}</span>`
       : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}" rel="nofollow">${label}</a>`;
   });
-  const countLabel = plural(count, 'citation', 'citations');
   const preview = firstPreviewImage(row.display);
   const descriptors = asStrings(row.descriptors).filter((d) => checkArchiveUrl(d) !== null);
   const thumbnail =
@@ -68,8 +94,8 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
       : null;
   return html`<article class="pub" data-id="${id}">
-<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a><span class="publication-metrics"><span class="citation-count" title="${countLabel}">${QUOTE_ICON}<span aria-hidden="true">${count.toLocaleString('en-US')}</span><span class="sr-only">${countLabel}</span></span>${voteScore(id, row.upvotes, row.downvotes)}</span></div>
-${publicationByline(row, id, origin, attribution)}
+<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a>${publicationMetrics(row, id, count)}</div>
+${publicationByline(row, id, origin, { attribution })}
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">
 <p class="summary"><span class="abstract-text">${excerptSafeAbstract(row.abstract)}</span></p>

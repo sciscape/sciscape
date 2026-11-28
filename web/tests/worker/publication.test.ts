@@ -67,6 +67,9 @@ describe('/p/{id} states', () => {
     expect(body).not.toContain('Public catalog entries on sciscape.');
     expect(body).toContain(KEY_X);
     expect(body).toContain('lab.example');
+    expect(body).toContain('<span class="pub-date" data-publication-time></span>');
+    expect(body).toContain(`data-copy-url="https://sciscape.test/p/${ID_A}"`);
+    expect(body).toContain('<a class="citation-count" href="#cited-by"');
     // Catalog target linked by title; lookup-only to the reader; blocked unavailable; unknown as text.
     expect(body).toContain(`<a href="/p/${ID_B}">Cited target</a>`);
     expect(body).toContain(`href="/reader?sha=${ID_C}"`);
