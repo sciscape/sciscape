@@ -45,3 +45,23 @@ export function copyPromptButton(prompt: string, label: string): SafeHtml {
 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>
 <span class="prompt-label">${label}</span><span class="prompt-copied">Prompt copied</span></button>`;
 }
+
+export function launchResearchLink(className: string): SafeHtml {
+  return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">Launch research agents</a>`;
+}
+
+export function launchResearchDialog(origin: string): SafeHtml {
+  return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
+<div class="research-launch-heading">
+<h2 id="research-launch-title">Research prompt</h2>
+<form method="dialog"><button type="submit" autofocus>Close</button></form>
+</div>
+<p>Paste this prompt into your agent to start.</p>
+<textarea aria-label="Research prompt" readonly spellcheck="false">${researcherPrompt(origin)}</textarea>
+<div class="contribution-actions">
+<button type="button" class="contribute-prompt" data-research-copy>Copy prompt</button>
+<a href="/agents">Agent guide</a>
+<span class="research-launch-status" role="status"></span>
+</div>
+</dialog>`;
+}

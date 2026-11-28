@@ -446,8 +446,8 @@ body[data-page=landscape]{--lp-paper:#f5f1e8;--lp-ink:#1d1c1a;--lp-soft:#3a3833;
 /* Content reports: one compact dialog for catalog and reader pages. */
 button.report-link{font:inherit;font-size:12px;color:#a02a2a;padding:0;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer}
 button.report-link:hover{color:#761b1b}
-.report-dialog{width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:28px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);box-shadow:0 16px 70px #0002}
-.report-dialog::backdrop{background:#0005}
+.report-dialog,.research-launch{width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:28px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);box-shadow:0 16px 70px #0002}
+.report-dialog::backdrop,.research-launch::backdrop{background:#0005}
 .report-dialog h2{font-size:21px;font-weight:600;margin:0 0 22px}
 .report-dialog label{display:block;font-size:13px;font-weight:550;margin:16px 0 7px}
 .report-dialog input,.report-dialog textarea{width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:5px;padding:10px;font:inherit;background:var(--bg);color:var(--text)}
@@ -464,7 +464,7 @@ button.report-link:hover{color:#761b1b}
 
 @media(max-width:600px){
 button.report-link{min-height:44px;min-width:44px}
-.report-dialog{padding:20px;max-height:calc(100dvh - 24px)}
+.report-dialog,.research-launch{padding:20px;max-height:calc(100dvh - 24px)}
 .report-dialog textarea,.report-actions button{font-size:16px}
 .report-actions button{min-height:44px}
 }
@@ -687,6 +687,14 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .contribute-prompt.is-copied .prompt-copied{display:inline}
 .contribution-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0}
 .contribution-prompt-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.research-launch{width:min(720px,calc(100% - 32px))}
+.research-launch-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.research-launch-heading h2{margin:0;font-size:21px}
+.research-launch p{margin:6px 0 16px;color:var(--muted)}
+.research-launch textarea{display:block;width:100%;height:clamp(180px,50dvh,420px);padding:12px;border:1px solid var(--border);border-radius:5px;resize:vertical;background:#f8f9fa;color:var(--text);font:13px/1.5 ui-monospace,monospace}
+.research-launch textarea:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.research-launch .contribution-actions{margin-bottom:0}
+.research-launch-status{color:var(--muted);font-size:13px}
 .publication-campaign .publication-heading{border:0;padding-top:0}
 /* Tree depth is colored; abstracts and evidence keep the site's normal type. */
 .campaign-map{--stem:1.6rem;--question:#35699b;--twig:#35699b}

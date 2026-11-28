@@ -1,4 +1,5 @@
 /** Page shell shared by every HTML route. */
+import { launchResearchLink } from './contribution.ts';
 import { BRAND, html, type SafeHtml } from './html.ts';
 import { landscapeCard, landscapeMobileBanner } from './landscape.ts';
 
@@ -80,7 +81,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
 <p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
-<div class="contribution-actions"><a class="contribute-prompt" href="/agents">Start research with agents</a></div>
+<div class="contribution-actions">${launchResearchLink('contribute-prompt')}</div>
 <nav class="sidebar-nav" aria-label="Protocol and catalog">
 <a href="/AGENTS.md"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>AGENTS.md</span></a>
 <a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>${mobile ? 'SCI protocol' : 'SCI protocol specification'}</span></a>

@@ -17,9 +17,12 @@ describe('About page', () => {
     expect(doc.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(`${ORIGIN}/about`);
     expect(doc.querySelector('meta[name="robots"]')).toBeNull();
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('script')).toBeNull();
+    expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
-    expect(doc.querySelector('.about-actions a[href="/agents"]')?.textContent).toBe('Start research with agents');
+    expect(doc.querySelector('.about-actions a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
+    const prompt = doc.querySelector<HTMLTextAreaElement>('#research-launch textarea');
+    expect(prompt?.readOnly).toBe(true);
+    expect(prompt?.value).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
     const diagrams = doc.querySelectorAll('figure.about-diagram');
