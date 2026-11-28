@@ -909,7 +909,4 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .campaign-field-actions,.campaign-search-actions,.scoped-search-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin:.9rem 0 1.25rem;font-size:.85rem}
 .campaign-search-link{font-weight:600}
 .campaign-editorial{background:#f1f6f9;border-left:2px solid #bfd1df;padding:.65rem .8rem;margin:.9rem 0;font-size:.88rem}
-.membership-toggle{display:flex;flex-wrap:wrap;gap:.55rem;font-size:.79rem;margin-left:.3rem}
-.membership-toggle a{padding:.15rem .3rem}
-.membership-toggle a[aria-current=page]{color:var(--text);font-weight:600}
 .scope-matches{display:flex;flex-wrap:wrap;gap:.35rem .8rem;margin-top:.35rem;color:var(--muted);font-size:.79rem}

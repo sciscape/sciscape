@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { catalogRow, Harness, ID_A, ID_B } from '../helpers.ts';
 
 describe('resolved campaign search', () => {
+  it('shows one named chip for a campaign-only search', async () => {
+    const h = new Harness();
+    h.sb.rpc.campaign_info = () => ({ body: { id: 'physics', kind: 'field', title: 'Physics' } });
+    const response = await h.call('/?campaign=physics&q=waves');
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    const filters = body.split('aria-label="Active filters">')[1]?.split('</div>')[0] ?? '';
+    expect(filters.match(/class="filter-chip"/g)).toHaveLength(1);
+    expect(filters).toContain('Campaign: Physics');
+    expect(filters).toContain('href="/?q=waves"');
+    expect(filters).not.toContain('All papers');
+    expect(filters).not.toContain('Campaign contributions');
+    expect(filters).not.toContain('Clear all');
+  });
+
   it('combines scope with normal filters and continues a bounded JSON page', async () => {
     const h = new Harness();
     h.sb.rpc.campaign_info = () => ({ body: { id: 'neuroscience', kind: 'field', title: 'Neuroscience' } });

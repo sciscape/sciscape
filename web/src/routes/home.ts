@@ -19,7 +19,7 @@ import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, jsonError, jsonResponse, methodNotAllowed, optionsResponse, redirect } from '../http.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
-import { CAMPAIGN_FIELDS, isCampaignField } from '../shared/campaign-scope.ts';
+import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
@@ -180,7 +180,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
 </details>`;
 }
 
-function filterForm(query: HomeQuery): SafeHtml {
+function filterForm(query: HomeQuery, scopeTitle?: string): SafeHtml {
   const f = query.filters;
   return html`<form id="filters" class="search-frame" role="search" method="get" action="/">
 <label class="search-label" for="search">Search publications</label>
@@ -199,14 +199,14 @@ ${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" nam
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
 ${f.account !== undefined ? html`<input type="hidden" name="account" value="${f.account}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
-${activeFilters(f, query.sort)}
+${activeFilters(f, query.sort, scopeTitle)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 ${f.campaign ? html`<input type="hidden" name="campaign" value="${f.campaign}">` : ''}
 ${f.membership ? html`<input type="hidden" name="membership" value="${f.membership}">` : ''}
 </form>`;
 }
 
-function activeFilters(f: Filters, sort: Sort): SafeHtml {
+function activeFilters(f: Filters, sort: Sort, scopeTitle?: string): SafeHtml {
   const items: SafeHtml[] = [];
   const without = (name: keyof Filters): string => {
     const copy: Filters = { ...f };
@@ -219,17 +219,10 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     return `/${homeSearch(copy, sort)}`;
   };
   if (f.campaign) {
-    const label = isCampaignField(f.campaign) ? CAMPAIGN_FIELDS[f.campaign].title : 'This campaign';
+    const label = campaignDisplayTitle(scopeTitle ?? 'This campaign');
     items.push(
-      html`<a class="filter-chip" rel="nofollow" href="${without('campaign')}" aria-label="Remove campaign filter"><span class="chip-label">${label}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('campaign')}" aria-label="Remove campaign filter for ${label}"><span class="chip-label">Campaign: ${label}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
-    if (isCampaignField(f.campaign)) {
-      const all = `/${homeSearch({ ...f, membership: undefined }, sort)}`;
-      const contributions = `/${homeSearch({ ...f, membership: 'contributions' }, sort)}`;
-      items.push(
-        html`<nav class="membership-toggle" aria-label="Paper membership"><a href="${all}" aria-current="${f.membership ? 'false' : 'page'}">All papers</a><a href="${contributions}" aria-current="${f.membership ? 'page' : 'false'}">Campaign contributions</a></nav>`,
-      );
-    }
   }
   if (f.prefix !== undefined)
     items.push(
@@ -265,7 +258,11 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     );
   }
   if (!items.length) return html``;
-  return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" rel="nofollow" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
+  const clearAll =
+    f.campaign && items.length === 1
+      ? ''
+      : html`<a class="clear-filters" rel="nofollow" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a>`;
+  return html`<div class="active-filters" aria-label="Active filters">${items}${clearAll}</div>`;
 }
 
 function scopedAttribution(matches: unknown): SafeHtml {
@@ -354,7 +351,7 @@ function renderHome(
 <div class="campaign-mobile">${campaignPanel}</div>
 <div class="layout">
 <section id="content">
-${filterForm(query)}
+${filterForm(query, scopeTitle)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
