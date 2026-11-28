@@ -10,7 +10,7 @@ import { page } from '../html/layout.ts';
 import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
 import { htmlResponse, methodNotAllowed, optionsResponse, setCors, textResponse } from '../http.ts';
 
-const quickstart = { path: '/agents', markdown: '/AGENTS.md', title: 'Start contributing', source };
+const quickstart = { path: '/agents', markdown: '/AGENTS.md', title: 'Start research with agents', source };
 const guides = [
   quickstart,
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },

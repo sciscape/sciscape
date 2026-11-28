@@ -95,7 +95,7 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
-    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start contributing');
+    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start research with agents');
     const links = [...doc.querySelectorAll('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
     expect(links[0]?.textContent).toBe('AGENTS.md');
@@ -109,7 +109,7 @@ describe('agent guide', () => {
       '/api/policy',
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
-    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start contributing');
+    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start research with agents');
     expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
     expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
     expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();
