@@ -71,6 +71,7 @@ begin
   perform t.eq((select citing_publications_24h from sciscape_catalog_v1.publications where id = target.id), 0::bigint, 'blocked source not in window');
   perform t.refresh_totals();
   perform t.eq((select citations from sciscape_catalog_v1.totals), 2::bigint, 'totals exclude blocked source');
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.sitemap_snapshot(0)), 3, 'snapshot excludes blocked source');
   perform sciscape_private.clear_block('publication', s2.id, 'test', 'op');
 
   -- Sitemaps.
@@ -78,6 +79,9 @@ begin
   perform t.eq(jsonb_array_length(sciscape_private.sitemap_shards(2)), 2, 'two shards of 2');
   perform t.eq((select count(*) from sciscape_private.sitemap_entries(1, 2)), 2::bigint, 'entries in shard 1');
   perform t.eq((select id from sciscape_private.sitemap_entries(0, 2) limit 1), s3.id, 'oldest first');
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.sitemap_snapshot(0)), 4, 'snapshot includes all admitted entries');
+  perform t.eq(sciscape_worker_v1.sitemap_snapshot(0) #>> '{0,id}', s3.id, 'snapshot preserves chronological order');
+  perform t.eq(sciscape_worker_v1.sitemap_snapshot(1), '[]'::jsonb, 'missing snapshot is empty');
 
   -- Timestamp proofs: bounded, dedup by bytes, served concatenated.
   perform t.eq(sciscape_private.record_timestamp_proof(sha256(target.signature), '\x3001', now(), 'FreeTSA', 'job') ->> 'status', 'retained', 'retain 1');

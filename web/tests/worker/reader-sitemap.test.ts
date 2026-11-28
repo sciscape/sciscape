@@ -137,18 +137,15 @@ describe('sitemaps', () => {
     expect(xml).not.toContain('publications-2.xml');
   });
 
-  it('shards page through PostgREST and stop at 50,000 URLs', async () => {
+  it('reads each shard in one snapshot and stops at 50,000 URLs', async () => {
     const h = new Harness();
-    h.env = { ...h.env, SITEMAP_PAGE_SIZE: '10000' };
-    h.sb.rpc.sitemap_entries = (p) => {
+    h.sb.rpc.sitemap_snapshot = (p) => {
       expect(p.get('part')).toBe('0');
-      expect(p.get('order')).toBe('accepted_at.asc,id.asc');
-      const offset = Number(p.get('offset'));
-      const limit = Number(p.get('limit'));
+      expect(Array.from(p.keys())).toEqual(['part']);
       // Pretend the shard is larger than allowed; the Worker must still cap the output.
       return {
-        body: Array.from({ length: limit }, (_, i) => ({
-          id: (offset + i).toString(16).padStart(64, '0'),
+        body: Array.from({ length: SITEMAP_MAX_URLS + 1 }, (_, i) => ({
+          id: i.toString(16).padStart(64, '0'),
           accepted_at: '2026-11-07T12:00:00+00:00',
         })),
       };
@@ -158,25 +155,27 @@ describe('sitemaps', () => {
     const xml = await res.text();
     expect(xml.match(/<url>/g)).toHaveLength(SITEMAP_MAX_URLS);
     expect(new TextEncoder().encode(xml).length).toBeLessThan(50 * 1024 * 1024);
-    expect(h.sb.rpcCalls('sitemap_entries')).toHaveLength(5);
+    expect(h.sb.rpcCalls('sitemap_snapshot')).toHaveLength(1);
     expect(xml).toContain(`<loc>${ORIGIN}/p/${'0'.repeat(64)}</loc>`);
   });
 
-  it('short shard stops paging; empty shard is 404; malformed part is 404', async () => {
+  it('serves a small shard and rejects empty shards, malformed parts, and invalid snapshots', async () => {
     const h = new Harness();
-    h.sb.rpc.sitemap_entries = (p) => ({ body: p.get('part') === '3' ? [{ id: ID_A, accepted_at: '2026-11-07T12:00:00Z' }] : [] });
+    h.sb.rpc.sitemap_snapshot = (p) => ({ body: p.get('part') === '3' ? [{ id: ID_A, accepted_at: '2026-11-07T12:00:00Z' }] : [] });
     const res = await h.call('/sitemaps/publications-3.xml');
     expect(res.status).toBe(200);
-    expect(h.sb.rpcCalls('sitemap_entries')).toHaveLength(1);
+    expect(h.sb.rpcCalls('sitemap_snapshot')).toHaveLength(1);
     expect((await h.call('/sitemaps/publications-4.xml')).status).toBe(404);
     expect((await h.call('/sitemaps/publications-01.xml')).status).toBe(404);
     expect((await h.call('/sitemaps/publications-x.xml')).status).toBe(404);
+    h.sb.rpc.sitemap_snapshot = () => ({ body: {} });
+    expect((await h.call('/sitemaps/publications-5.xml')).status).toBe(503);
   });
 
   it('503 when moderation state is unavailable; regenerated after a moderation change', async () => {
     const h = new Harness();
     let ids = [ID_A, 'b'.repeat(64)];
-    h.sb.rpc.sitemap_entries = () => ({ body: ids.map((id) => ({ id, accepted_at: '2026-11-07T12:00:00Z' })) });
+    h.sb.rpc.sitemap_snapshot = () => ({ body: ids.map((id) => ({ id, accepted_at: '2026-11-07T12:00:00Z' })) });
     expect(await (await h.call('/sitemaps/publications-0.xml')).text()).toContain(ID_A);
     ids = ['b'.repeat(64)];
     // Same versions: cached shard.

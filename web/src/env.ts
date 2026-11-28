@@ -23,8 +23,6 @@ export interface Env {
   SCISCAPE_COMMIT?: string;
   /** Seconds a rendered page may be served from the edge cache (default 300). */
   HTML_CACHE_TTL?: string;
-  /** Rows per sitemap RPC page; must not exceed PostgREST max_rows (default 1000). */
-  SITEMAP_PAGE_SIZE?: string;
   ASSETS?: AssetsBinding;
 }
 
@@ -46,7 +44,6 @@ export interface Config {
   anonKey: string;
   gatewaySecret: string;
   htmlTtl: number;
-  sitemapPageSize: number;
   assetVersion: string;
 }
 
@@ -90,7 +87,6 @@ export function loadConfig(env: Env): Config {
     anonKey,
     gatewaySecret: env.SCISCAPE_GATEWAY_SECRET ?? '',
     htmlTtl: positiveInt(env.HTML_CACHE_TTL, 300, 3600),
-    sitemapPageSize: positiveInt(env.SITEMAP_PAGE_SIZE, 1000, 50000),
     assetVersion: (env.SCISCAPE_COMMIT ?? 'dev').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40) || 'dev',
   };
 }
