@@ -142,6 +142,50 @@ pathlib.Path(os.environ['TEST_LOG']).write_text(json.dumps(sys.argv[1:]))
         self.commit()
         self.assertEqual(self.target(ui), 'all')
 
+    def release_check(self, event, *, current_sha='a' * 40, pages=None):
+        self.env.update(GITHUB_REPOSITORY='test/repo', GITHUB_EVENT_NAME=event,
+                        RELEASE_SHA='a' * 40, TEST_MAIN_SHA=current_sha,
+                        TEST_CHECKS=json.dumps(pages))
+        self.fake('gh', '''import json, os, sys
+args = sys.argv[1:]
+if args == ['api', 'repos/test/repo/commits/main', '--jq', '.sha']:
+    print(os.environ['TEST_MAIN_SHA'])
+else:
+    assert args == ['api', '--paginate', 'repos/test/repo/actions/workflows/checks.yml/runs'
+                    '?head_sha=' + os.environ['RELEASE_SHA'] + '&per_page=100'], args
+    for page in json.loads(os.environ['TEST_CHECKS']):
+        print(json.dumps({'workflow_runs': page}))
+''')
+        return subprocess.run(['bash', 'ops/deploy/check-release.sh'], cwd=self.repo,
+                              env=self.env, text=True, capture_output=True)
+
+    def test_automatic_release_uses_trigger_and_still_requires_tip_of_main(self):
+        passed = self.release_check('workflow_run')
+        self.assertEqual(passed.returncode, 0, passed.stderr + passed.stdout)
+        stale = self.release_check('workflow_run', current_sha='b' * 40)
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn('superseded', stale.stdout)
+
+    def test_manual_release_requires_successful_checks_from_main_and_exact_sha(self):
+        valid = {'head_sha': 'a' * 40, 'head_branch': 'main',
+                 'head_repository': {'full_name': 'test/repo'}, 'event': 'push',
+                 'status': 'completed', 'conclusion': 'success'}
+        rejected = [dict(valid, **overrides) for overrides in (
+            {'head_sha': 'b' * 40},
+            {'head_branch': 'feature'},
+            {'head_repository': {'full_name': 'fork/repo'}},
+            {'event': 'pull_request'},
+            {'status': 'in_progress'},
+            {'conclusion': 'failure'},
+        )]
+        failure = self.release_check('workflow_dispatch', pages=[rejected])
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn('No completed, successful Checks run', failure.stdout)
+        for event in ('push', 'workflow_dispatch'):
+            with self.subTest(event=event):
+                passed = self.release_check('workflow_dispatch', pages=[rejected, [dict(valid, event=event)]])
+                self.assertEqual(passed.returncode, 0, passed.stderr + passed.stdout)
+
     def test_release_baseline_requires_an_executed_successful_smoke_step(self):
         self.env['GITHUB_REPOSITORY'] = 'test/repo'
         self.fake('gh', '''import json, sys
