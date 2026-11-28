@@ -23,6 +23,8 @@ describe('campaigns', () => {
       return { body: featured && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
     };
     const directory = await (await h.call('/campaigns')).text();
+    expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
+    expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
@@ -59,6 +61,8 @@ describe('campaigns', () => {
       const res = await h.call(`/p/${ID_A}`);
       expect(res.status).toBe(200);
       const body = await res.text();
+      expect(body.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
+      expect(body).not.toContain('catalog-about-link');
       expect(body).not.toContain('Copy citation');
       expect(body).not.toContain('>sciscape: campaign</a>');
       expect(body).not.toContain('>sci-campaign: charter</a>');

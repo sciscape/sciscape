@@ -18,13 +18,28 @@ describe('About page', () => {
     expect(doc.querySelector('meta[name="robots"]')).toBeNull();
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('script')).toBeNull();
+    expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
+    expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
+    expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
+    const diagrams = doc.querySelectorAll('figure.about-diagram');
+    expect(diagrams).toHaveLength(3);
+    for (const diagram of diagrams) {
+      expect(diagram.getAttribute('aria-labelledby')).toBe(diagram.querySelector('figcaption')?.id);
+      expect(diagram.querySelector('svg:not([aria-hidden="true"])')).toBeNull();
+    }
     for (const link of doc.querySelectorAll('a[href^="#"]')) {
       expect(doc.getElementById((link.getAttribute('href') ?? '').slice(1))).not.toBeNull();
     }
     for (const link of doc.querySelectorAll('#content a[href^="/"]')) {
       // These entry points also work without catalog backend configuration.
-      if (link.getAttribute('href') === '/') continue;
-      expect((await h.call(link.getAttribute('href') ?? '')).status).toBe(200);
+      const [path = '', fragment] = (link.getAttribute('href') ?? '').split('#');
+      if (path === '/' || path === '/campaigns') continue;
+      const target = await h.call(path);
+      expect(target.status).toBe(200);
+      if (fragment) {
+        const targetDoc = new DOMParser().parseFromString(await target.text(), 'text/html');
+        expect(targetDoc.getElementById(fragment)).not.toBeNull();
+      }
     }
     expect(h.sb.requests).toHaveLength(0);
   });
@@ -48,8 +63,9 @@ describe('About page', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.body.dataset.page).toBe('feed');
     expect(doc.querySelector('#publications')).not.toBeNull();
-    for (const selector of ['.about-sidebar .catalog-intro', '.catalog-intro-mobile']) {
-      expect(doc.querySelector(`${selector} > a:first-child`)?.getAttribute('href')).toBe('/about');
-    }
+    const aboutLink = doc.querySelector('header .header-about');
+    expect(aboutLink?.getAttribute('href')).toBe('/about');
+    expect(aboutLink?.getAttribute('aria-current')).toBeNull();
+    expect(doc.querySelectorAll('a[href="/about"]')).toHaveLength(1);
   });
 });
