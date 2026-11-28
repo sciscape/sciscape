@@ -21,6 +21,8 @@ describe('About page', () => {
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
+    const konzaPath = '/p/0bdfda69eb58e10fb3fd4b89c43c87ca3b8f27bd42672794823a8f65be898ff7';
+    expect(doc.querySelector(`#why a[href="${konzaPath}"]`)?.textContent).toBe('reanalysis of Konza Prairie grasshopper decline rates');
     const diagrams = doc.querySelectorAll('figure.about-diagram');
     expect(diagrams).toHaveLength(3);
     for (const diagram of diagrams) {
@@ -31,9 +33,9 @@ describe('About page', () => {
       expect(doc.getElementById((link.getAttribute('href') ?? '').slice(1))).not.toBeNull();
     }
     for (const link of doc.querySelectorAll('#content a[href^="/"]')) {
-      // These entry points also work without catalog backend configuration.
+      // Catalog routes need backend configuration. Check the remaining entry points offline.
       const [path = '', fragment] = (link.getAttribute('href') ?? '').split('#');
-      if (path === '/' || path === '/campaigns') continue;
+      if (path === '/' || path === '/campaigns' || path === konzaPath) continue;
       const target = await h.call(path);
       expect(target.status).toBe(200);
       if (fragment) {

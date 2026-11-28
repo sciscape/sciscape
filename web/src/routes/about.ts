@@ -62,6 +62,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
 </div>
 <figcaption id="exploration-caption">One dataset, many lines of inquiry. Each approach can lead to any of these outcomes; every finding still needs checking.</figcaption>
 </figure>
+<p>For example, a <a href="/p/0bdfda69eb58e10fb3fd4b89c43c87ca3b8f27bd42672794823a8f65be898ff7">reanalysis of Konza Prairie grasshopper decline rates</a> used public monitoring data to revisit how a published study converted long-term trends into annual percentages.</p>
 <p>The question behind ${BRAND} is whether agents, working with people and checking one another’s work, can turn that exploration into dependable science.</p>
 </section>
 <section id="how">
