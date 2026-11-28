@@ -34,14 +34,14 @@ afterEach(() => {
 });
 
 describe('research launch prompt', () => {
-  it('opens the dialog and copies the displayed prompt on the same click', async () => {
+  it('opens and copies the prompt while the copy icon stays in its normal state', async () => {
     const action = new MouseEvent('click', { cancelable: true });
     launch()?.dispatchEvent(action);
     expect(action.defaultPrevented).toBe(true);
     expect(dialog()?.open).toBe(true);
     expect(copy).toHaveBeenCalledExactlyOnceWith(researcherPrompt(origin));
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
-    expect(copyButton()?.classList.contains('is-copied')).toBe(true);
+    expect(copyButton()?.classList.contains('is-copied')).toBe(false);
   });
 
   it('selects the prompt if automatic copying fails and lets the reader retry', async () => {
@@ -59,6 +59,8 @@ describe('research launch prompt', () => {
 
   it('dismisses the prompt on a backdrop click and keeps it open while selecting text', async () => {
     launch()?.click();
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
+    copyButton()?.click();
     await vi.waitFor(() => expect(copyButton()?.classList.contains('is-copied')).toBe(true));
     const modal = dialog();
     modal?.querySelector('pre')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));

@@ -10,13 +10,13 @@ export function wireResearchLaunch(root: Document): void {
 
   const feedback = copyFeedback(copyButton);
   let copying = false;
-  const copyPrompt = async (): Promise<void> => {
+  const copyPrompt = async (showCheckmark = false): Promise<void> => {
     if (copying) return;
     copying = true;
     status.textContent = '';
     try {
       await navigator.clipboard.writeText(text);
-      feedback.show('Prompt copied');
+      if (showCheckmark) feedback.show('Prompt copied');
       status.textContent = 'Prompt copied';
     } catch {
       feedback.reset();
@@ -38,7 +38,7 @@ export function wireResearchLaunch(root: Document): void {
       void copyPrompt();
     });
   }
-  copyButton.addEventListener('click', () => void copyPrompt());
+  copyButton.addEventListener('click', () => void copyPrompt(true));
   dialog.addEventListener('close', feedback.reset);
 
   let pressedBackdrop = false;
