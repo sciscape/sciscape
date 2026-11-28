@@ -90,7 +90,7 @@ describe('browser timestamp-based affiliation', () => {
     const app = await open(mode, source);
     const evidence = app.querySelector('.evidence');
     expect(evidence?.querySelector('bdi.publisher-name')?.textContent).toBe('Test Publisher');
-    expect(evidence?.querySelector('.ok a[href="/?account=domain%3Alab.example"] .affiliation-icon--domain')).not.toBeNull();
+    expect(evidence?.querySelector('.ok a[href="https://lab.example/"] .affiliation-icon--domain')).not.toBeNull();
     expect(evidence?.textContent).toContain('domain:lab.example: verified for this publication');
     expect(evidence?.textContent).toContain('Claim remains hosted. The verified publication timestamp');
     expect(evidence?.textContent).toContain('2026-11-07T13:00:00Z');

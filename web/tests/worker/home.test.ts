@@ -356,7 +356,7 @@ describe('GET /', () => {
     expect(body).toContain('by <time datetime="2026-11-06T10:00:00.000Z"');
     expect(body).not.toContain('datetime="2026-11-07T12:00:00.123Z"');
     expect(body).toContain(`href="/?key=${KEY_X}"`);
-    expect(body).toContain('href="/?account=domain%3Alab.example"');
+    expect(body).toContain('href="https://lab.example/"');
     expect(body).toContain('verified at admission; not currently verified');
     expect(body).toContain('href="/?scheme=arxiv&amp;code=cs.LG"');
     expect(body).toContain('data-sci-path="files/fig.PNG"');

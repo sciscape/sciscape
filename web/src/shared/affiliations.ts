@@ -1,3 +1,5 @@
+import { isValidClaimDomain } from '@sci/core';
+
 export interface Account {
   type: string;
   id: string;
@@ -57,12 +59,15 @@ export function affiliation(account: Account, includeDomainType = false) {
       }
       break;
     case 'domain':
-      return {
-        text: includeDomainType ? `domain:${id}` : id,
-        icon: type,
-        href: `/?${new URLSearchParams({ account: `domain:${id}` })}`,
-        label: `Filter publications by domain: ${id}`,
-      };
+      if (isValidClaimDomain(id)) {
+        return {
+          text: includeDomainType ? `domain:${id}` : id,
+          icon: type,
+          href: `https://${id}/`,
+          label: `Website: ${id}`,
+        };
+      }
+      break;
   }
   return { text: `${type}:${id}` };
 }
