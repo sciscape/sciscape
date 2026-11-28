@@ -41,7 +41,8 @@ describe('service discovery', () => {
     expect(d.catalog_schema).toBe('sciscape_catalog_v1');
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
     expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
-    expect(Object.keys(d)).toHaveLength(17);
+    expect(d.campaign_search_url).toBe(`${ORIGIN}/api/search`);
+    expect(Object.keys(d)).toHaveLength(18);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {

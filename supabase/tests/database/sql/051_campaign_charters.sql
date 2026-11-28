@@ -33,7 +33,13 @@ begin
 
   select jsonb_agg(entry) into discovered
   from sciscape_worker_v1.campaign_catalog('branches', 49, array[target]) as entry;
-  perform t.eq(jsonb_array_length(discovered), 2, 'lookup finds both category spellings as subcampaigns');
+  perform t.eq(jsonb_array_length(discovered), 1, 'cross-signer citations require editorial placement');
+  perform sciscape_private.curate_campaign('parent', (
+    select id from sciscape_catalog_v1.publications where title = 'Title legacy-subquestion'
+  ), campaign.id, 'add', 'Test approved cross-publisher placement');
+  select jsonb_agg(entry) into discovered
+  from sciscape_worker_v1.campaign_catalog('branches', 49, array[target]) as entry;
+  perform t.eq(jsonb_array_length(discovered), 2, 'both category spellings work in the curated graph');
   perform t.assert(not exists (
     select 1 from jsonb_array_elements(discovered) entry where entry -> 'targets' <> to_jsonb(array[target])
   ), 'subcampaign records retain the matched parent citation');

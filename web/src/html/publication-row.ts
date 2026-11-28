@@ -70,7 +70,14 @@ export function publicationByline(row: Record<string, unknown>, id: string, orig
   return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${date}${META_SEPARATOR}${publicationActions(id, origin, publication ? 'full' : 'short')}</span></div>${metrics}</div>`;
 }
 
-export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}, attribution?: string): SafeHtml {
+export function renderRow(
+  row: Record<string, unknown>,
+  sort: Sort,
+  origin: string,
+  filters: Filters = {},
+  attribution?: string,
+  scopeMatches?: SafeHtml,
+): SafeHtml {
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -103,5 +110,6 @@ ${tagLinks.length || categories.length ? html`<div class="publication-topics">${
 </div>
 ${thumbnail}
 </div>
+${scopeMatches ?? ''}
 </article>`;
 }

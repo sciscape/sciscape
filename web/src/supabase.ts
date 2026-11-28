@@ -96,14 +96,16 @@ export class Supabase {
   }
 
   async campaignCatalog(
-    kind: 'roots' | 'featured' | 'branches' | 'papers' | 'workflows',
+    kind: 'roots' | 'featured' | 'branches' | 'papers' | 'workflows' | 'field',
     limit: number,
     options: {
       targets?: string[];
+      field?: string;
       before?: { accepted_at: string; id: string } | null;
     } = {},
   ): Promise<Record<string, unknown>[]> {
     const args: Record<string, string> = { p_kind: kind, p_limit: String(limit) };
+    if (options.field) args.p_targets = `{${options.field}}`;
     if (options.targets?.length) args.p_targets = `{${options.targets.map((id) => `sci:sha256:${id}`).join(',')}}`;
     if (options.before) {
       args.p_before_at = options.before.accepted_at;

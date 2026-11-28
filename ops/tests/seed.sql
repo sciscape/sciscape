@@ -30,3 +30,10 @@ begin
   perform sciscape_private.rate_limit_take('submit:192.0.2.1', 1000);
   update sciscape_private.settings set value = '"2026-11-08"' where key = 'policy_version';
 end $$;
+
+-- Editorial decisions must survive both the dump and checkpoint restore paths.
+select sciscape_private.curate_campaign(
+  'field',
+  (t.admit('curated-backup-charter', 'curated-backup-signer', '{"categories":[{"scheme":"sciscape","code":"campaign"}]}'::jsonb)).id,
+  'neuroscience', 'add', 'backup test'
+);

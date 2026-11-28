@@ -8,6 +8,7 @@ union all select 'revocations', count(*), md5(coalesce(string_agg(x::text, '|' o
 union all select 'account_claims', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.account_claims x
 union all select 'admission_claims', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.admission_claims x
 union all select 'timestamp_proofs', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.timestamp_proofs x
+union all select 'campaign_curation', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.campaign_curation x
 union all select 'block_events', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.block_events x
 union all select 'reports', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.reports x
 union all select 'jobs', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.jobs x

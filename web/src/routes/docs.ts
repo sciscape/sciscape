@@ -99,6 +99,21 @@ Content-Type: application/json
     },
     {
       method: 'GET',
+      path: '/api/campaigns · /api/campaigns/{id}',
+      summary: 'Discover fields or inspect a field or signed campaign.',
+      details: html`<p>The field list includes the slugs accepted by campaign search. Look up a field slug or full campaign digest for its title and up to 20 immediate children. A signed campaign also includes its canonical ID and effective parents.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/search',
+      summary: 'Search or browse the catalog within an optional campaign or field.',
+      details: html`<p>Use <code>campaign</code> with a field slug or full campaign digest. Results include descendant campaigns and editor-linked equivalents. Field scopes include mapped categories. Use <code>membership=contributions</code> for papers with a campaign citation.</p>
+<pre>GET /api/search?campaign=neuroscience&amp;q=neural+decoding
+GET /api/search?campaign=neuroscience&amp;membership=contributions&amp;limit=10</pre>
+<p>Search accepts the catalog filters <code>q</code>, <code>publisher</code>, <code>account</code>, <code>key</code>, <code>scheme</code> and <code>code</code>, <code>tag</code>, <code>range</code>, and <code>sort</code>. Omit <code>q</code> to browse. Continue with the same query and <code>cursor</code> set to the response’s <code>next_cursor</code>. Each scoped result includes <code>campaign_matches</code> with the matching subjects and cited campaign digests. The index descriptor advertises this endpoint as <code>campaign_search_url</code>.</p>`,
+    },
+    {
+      method: 'GET',
       path: '/api/catalog/{publications|citations|citation_counts|totals|votes|account_votes|domain_votes}',
       summary: 'Read-only PostgREST views of schema sciscape_catalog_v1 (GET, HEAD, and CORS preflight only).',
       details: html`<p>The gateway forces <code>Accept-Profile: sciscape_catalog_v1</code> and needs no key. PostgREST query syntax, <code>Content-Range</code>, and native errors are preserved; other methods return <code>405</code>.</p>

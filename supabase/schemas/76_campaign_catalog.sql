@@ -19,10 +19,15 @@ as $$
   with matches as materialized (
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
-    where p_kind in ('branches', 'papers', 'workflows')
-      and c.target_key like 'sci:sha256:%'
+    where p_kind in ('papers', 'workflows')
       and c.target_key = any(p_targets[1:24])
     group by c.source_id
+    union all
+    select e.child_id, array_agg('sci:sha256:' || requested.id order by requested.id)
+    from sciscape_private.campaign_identities requested
+    join sciscape_private.campaign_parents e on e.parent_id = requested.canonical_id
+    where p_kind = 'branches' and 'sci:sha256:' || requested.id = any(p_targets[1:24])
+    group by e.child_id
   ),
   candidates as materialized (
     select p.id, null::text[] as targets
@@ -32,6 +37,11 @@ as $$
       and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
       and (p.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
         or p.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+    union all
+    select m.campaign_id, null::text[] from sciscape_private.campaign_field_members m
+    join sciscape_private.publications p on p.id = m.campaign_id
+    where p_kind = 'field' and m.slug = p_targets[1] and m.decision = 'add'
+      and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
     union all
     select p.id, m.targets
     from matches m join sciscape_private.publications p on p.id = m.source_id
@@ -53,7 +63,12 @@ as $$
       from sciscape_catalog_v1.publications p
       where p.id = c.id
         and (p_kind = 'papers' or not p.revoked)
-        and (p_kind <> 'roots' or not p.has_campaign_parent)
+        and (p_kind not in ('roots', 'featured') or exists (
+          select 1 from sciscape_private.campaign_identities i where i.id = p.id and i.canonical_id = p.id
+        ))
+        and (p_kind <> 'roots' or not exists (
+          select 1 from sciscape_private.campaign_parents e where e.child_id = p.id
+        ))
         and (p_kind <> 'featured' or p.citing_papers >= 10)
       limit 1
     ) v

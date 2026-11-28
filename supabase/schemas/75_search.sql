@@ -45,6 +45,7 @@ as $$
              else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
+           greatest(1, least(100, coalesce((p ->> 'pageSize')::integer, 20))) as page_size,
            p ->> 'prefix' as prefix,
            p ->> 'scheme' as scheme,
            p ->> 'code' as code,
@@ -60,12 +61,30 @@ as $$
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
     from args
+  ), campaign_scope as materialized (
+    select * from sciscape_private.campaign_search_scope(p ->> 'campaign')
+    where p ->> 'campaign' is not null
+  ), scope_papers as (
+    select c.source_id as id
+    from campaign_scope scope
+    join sciscape_private.citations c on c.target_key = any(scope.target_keys)
+    union
+    select pub.id
+    from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) category
+    join sciscape_private.publications pub on pub.metadata -> 'categories' @> jsonb_build_array(category)
+    where coalesce(p ->> 'membership', 'all') <> 'contributions'
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
     from sciscape_private.publications pub
     join sciscape_private.visible_catalog visible on visible.id = pub.id
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
+      and (p ->> 'campaign' is null or pub.id in (select id from scope_papers))
+      and (p ->> 'campaign' is null or not (
+        coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
+        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
+      ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
@@ -107,7 +126,7 @@ as $$
     cross join lateral (
       select e.id, e.accepted_at from eligible e
       where a.after_date is null or (e.accepted_at, e.id) < (a.after_date, a.after_id)
-      order by e.accepted_at desc, e.id desc limit 21
+      order by e.accepted_at desc, e.id desc limit (select page_size + 1 from query)
     ) n
     where a.q is null and a.sort = 'latest'
   ), ranked as (
@@ -129,7 +148,7 @@ as $$
     select r.* from ranked r cross join query a
     where a.after_date is null or (r.sort_value, r.accepted_at, r.id) < (a.after_count, a.after_date, a.after_id)
     order by r.sort_value desc, r.accepted_at desc, r.id desc
-    limit 21
+    limit (select page_size + 1 from query)
   )
   select coalesce(jsonb_agg(
     jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
@@ -137,7 +156,20 @@ as $$
       'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
       'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
       'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
-      'sort_value', page.sort_value)
+      'sort_value', page.sort_value) || case when p ->> 'campaign' is null then '{}'::jsonb else
+      jsonb_build_object('campaign_matches', jsonb_build_object(
+        'subjects', coalesce((
+          select jsonb_agg(cat order by cat ->> 'scheme', cat ->> 'code')
+          from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) cat
+          where d.categories @> jsonb_build_array(cat)
+        ), '[]'::jsonb),
+        'cited_campaigns', coalesce((
+          select jsonb_agg(distinct jsonb_build_object('id', i.id, 'title', i.title, 'canonical_id', i.canonical_id))
+          from campaign_scope scope
+          join sciscape_private.citations c on c.source_id = d.id and c.target_key = any(scope.target_keys)
+          join sciscape_private.campaign_identities i on c.target_key = 'sci:sha256:' || i.id
+        ), '[]'::jsonb)
+      )) end
     order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
   from page
   cross join lateral (

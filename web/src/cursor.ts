@@ -5,6 +5,7 @@
  * rejected unless it decodes to exactly that shape and its filters and sort equal the request's.
  */
 import { parseAccountFilter, parseAccountSearch } from './shared/affiliations.ts';
+import { parseCampaignScope } from './shared/campaign-scope.ts';
 import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts';
 
 export const SORTS = {
@@ -19,7 +20,7 @@ export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
 const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range'] as const;
+const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range', 'campaign', 'membership'] as const;
 const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
 const RANGES = ['24h', '7d', 'all'] as const;
 export type DateRange = (typeof RANGES)[number];
@@ -43,6 +44,8 @@ export function defaultSort(filters: Filters): Sort {
 }
 export interface Filters {
   q?: string;
+  campaign?: string;
+  membership?: string;
   prefix?: string;
   scheme?: string;
   code?: string;
@@ -88,6 +91,10 @@ function checkFilters(f: Filters): string | null {
   if (f.q !== undefined && (codePoints(f.q) > MAX_QUERY_LENGTH || /[\u0000-\u001f\u007f]/.test(f.q))) {
     return `Search text is limited to ${MAX_QUERY_LENGTH} characters.`;
   }
+  if (f.campaign !== undefined && parseCampaignScope(f.campaign) !== f.campaign) return 'Unknown campaign scope.';
+  if (f.membership !== undefined && (f.membership !== 'contributions' || !f.campaign)) {
+    return 'The contributions filter needs a campaign scope.';
+  }
   if (f.prefix !== undefined && !FILTER_PREFIX_RE.test(f.prefix)) {
     return 'The prefix filter takes 1–63 lowercase hexadecimal characters.';
   }
@@ -122,7 +129,7 @@ export function isFiltered(filters: Filters): boolean {
   return Object.values(filters).some((v) => v !== undefined);
 }
 
-export function parseHomeQuery(params: URLSearchParams): HomeParse {
+export function parseHomeQuery(params: URLSearchParams, legacyCursors = true): HomeParse {
   const seen = new Map<string, string>();
   let needsRedirect = false;
   const tags: string[] = [];
@@ -148,6 +155,15 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const q = accountSearch ? undefined : searchText;
   if (q) filters.q = q;
   if (q !== seen.get('q') && seen.has('q')) needsRedirect = true;
+  const rawCampaign = get('campaign');
+  if (rawCampaign !== undefined) {
+    const scope = parseCampaignScope(rawCampaign);
+    if (!scope) return { kind: 'error', message: 'Unknown campaign scope.' };
+    filters.campaign = scope;
+    if (scope !== rawCampaign) needsRedirect = true;
+  }
+  const membership = get('membership');
+  if (membership !== undefined) filters.membership = membership;
   const prefix = get('prefix');
   if (prefix !== undefined) filters.prefix = prefix;
   let scheme = get('scheme');
@@ -190,7 +206,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const problem = checkFilters(filters);
   if (problem) return { kind: 'error', message: problem };
   const cursor = get('cursor') ?? null;
-  if (cursor && filters.range === undefined) {
+  if (legacyCursors && cursor && filters.range === undefined) {
     // Pre-date-filter cursors always covered all time. New links carry an explicit range.
     const legacySorts = get('sort') ? [get('sort')] : [defaultSort(filters), 'latest'];
     for (const legacySort of legacySorts) {

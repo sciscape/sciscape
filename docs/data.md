@@ -37,6 +37,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `revocations` | Revoked key | First verified record and signature. Permanent. |
 | `timestamp_proofs` | (signature hash, proof bytes) | Trusted `TimeStampResp` values for publication or revocation signatures; at most `settings.timestamp_proofs.max_per_signature` (4). |
 | `block_events` | Block change | Append-only (trigger). Latest event per target decides. |
+| `campaign_curation` | Operator campaign decision | Append-only through the operator function. Latest event for each effective pair controls placement. |
 | `reports` | Report case | Identical open reports combine (`report_count`). |
 | `jobs` | Work item | Unique `work_key`; `timestamp` and `source_recheck` kinds. |
 | `verification_locks` | Publication ID | Transient. |
@@ -234,3 +235,20 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+
+### Campaign curation
+
+Apply decisions through `sciscape_private.curate_campaign(kind, campaign_id,
+target, decision, reason)` as a catalog operator. The kinds are `field` (field
+slug), `parent` (parent digest), and `same` (canonical digest). Decisions are
+`add`, `remove`, or `default`. The last option returns a parent link to
+citation-based inference. For field and equivalence links it clears the
+explicit placement. Operator changes are recorded with a reason and invalidate
+cached campaign pages. Campaign curation is included in backups and checkpoints.
+
+```sql
+select sciscape_private.curate_campaign(
+  'field', '<full campaign digest>', 'neuroscience', 'add', 'Confirmed neuroimaging campaign'
+);
+```

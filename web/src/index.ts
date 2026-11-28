@@ -28,9 +28,9 @@ import {
   timestampsRoute,
 } from './routes/api.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
-import { campaignsRoute } from './routes/campaigns.ts';
+import { campaignInfoRoute, campaignsRoute } from './routes/campaigns.ts';
 import { docsPage } from './routes/docs.ts';
-import { homeRoute, unavailable } from './routes/home.ts';
+import { homeRoute, searchRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
 import { pdfRoute } from './routes/pdf.ts';
 import { publicationRoute } from './routes/publication.ts';
@@ -97,6 +97,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   }
 
   if (path.startsWith('/api/')) {
+    if (path === '/api/search') return searchRoute(request, config, deps);
     if (path === '/api/version') {
       return htmlMethodCheck(request) ?? jsonResponse({ commit: assetVersionOf(env) }, 200, 'no-store');
     }
@@ -111,6 +112,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     }
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
     if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
+    if (path === '/api/campaigns') return campaignInfoRoute(request, null, config, deps);
+    const campaign = /^\/api\/campaigns\/([^/]+)$/.exec(path);
+    if (campaign?.[1]) return campaignInfoRoute(request, campaign[1], config, deps);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);

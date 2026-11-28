@@ -384,6 +384,7 @@ set search_path = ''
 as $$
   select jsonb_build_object(
     'moderation_event_id', coalesce((select max(b.id) from sciscape_private.block_events b), 0),
+    'campaign_curation_id', coalesce((select max(c.id) from sciscape_private.campaign_curation c), 0),
     'latest_admission_at', (select max(p.accepted_at) from sciscape_private.publications p),
     'latest_revocation_at', (select max(r.verified_at) from sciscape_private.revocations r),
     'latest_claim_check_at', (select max(c.checked_at) from sciscape_private.account_claims c),

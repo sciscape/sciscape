@@ -13,13 +13,15 @@ import {
   type Sort,
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
+import { asCategories } from '../html/components.ts';
 import { html, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
-import { htmlResponse, redirect } from '../http.ts';
+import { htmlResponse, jsonError, jsonResponse, methodNotAllowed, optionsResponse, redirect } from '../http.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
+import { CAMPAIGN_FIELDS, isCampaignField } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
-import { DIGEST_RE } from '../shared/ids.ts';
+import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
 import { type CampaignSelection, campaignSidebar, homepageCampaigns } from './campaigns.ts';
@@ -60,6 +62,26 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   if (parsed.kind === 'error') return badRequest(parsed.message, config);
   if (parsed.kind === 'redirect') return redirect(parsed.location, 302, { 'X-Robots-Tag': 'noindex' });
   const query = parsed.query;
+  if (query.filters.campaign) {
+    const sb = new Supabase(config, deps);
+    const [result, scope] = await Promise.all([
+      loadPage(sb, query, query.after?.asOf ?? deps.now().toISOString()),
+      sb.rpc('campaign_info', { p_scope: query.filters.campaign }),
+    ]);
+    if (!scope)
+      return htmlResponse(
+        messagePage({
+          title: 'Campaign not found',
+          heading: 'Campaign not found',
+          body: html`<p><a href="/campaigns">Browse campaigns</a></p>`,
+          assetVersion: config.assetVersion,
+        }),
+        { status: 404, noindex: true, cacheControl: 'no-store' },
+      );
+    const title =
+      typeof (scope as Record<string, unknown>).title === 'string' ? String((scope as Record<string, unknown>).title) : 'Campaign papers';
+    return htmlResponse(renderHome(config, query, result, null, undefined, false, '', title), { noindex: true, cacheControl: 'no-store' });
+  }
   const indexable =
     Object.keys(query.filters).every((key) => key === 'range') && dateRange(query.filters) === 'all' && query.sort === 'latest';
   const sb = new Supabase(config, deps);
@@ -101,7 +123,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, pageSize = PAGE_SIZE): Promise<CatalogPage> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   const rows = await sb.searchCatalog({
@@ -110,16 +132,17 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
     since,
     asOf,
     after: query.after,
+    ...(pageSize === PAGE_SIZE ? {} : { pageSize }),
   });
   if (
     !Array.isArray(rows) ||
-    rows.length > PAGE_SIZE + 1 ||
-    rows.some((row) => !row || typeof row.id !== 'string' || !DIGEST_RE.test(row.id))
+    rows.length > pageSize + 1 ||
+    rows.some((row) => !row || typeof row.id !== 'string' || !DIGEST_RE.test(row.id) || typeof row.accepted_at !== 'string')
   ) {
     console.error('sciscape invalid search results', { phase: 'search' });
     throw new UpstreamError('invalid catalog search results');
   }
-  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf };
+  return { rows, continuation: rows.length > pageSize ? rows[pageSize - 1] : null, asOf };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
@@ -179,6 +202,8 @@ ${f.account !== undefined ? html`<input type="hidden" name="account" value="${f.
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
 ${activeFilters(f, query.sort)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
+${f.campaign ? html`<input type="hidden" name="campaign" value="${f.campaign}">` : ''}
+${f.membership ? html`<input type="hidden" name="membership" value="${f.membership}">` : ''}
 </form>`;
 }
 
@@ -187,12 +212,26 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
   const without = (name: keyof Filters): string => {
     const copy: Filters = { ...f };
     delete copy[name];
+    if (name === 'campaign') delete copy.membership;
     if (name === 'scheme' || name === 'code') {
       delete copy.scheme;
       delete copy.code;
     }
     return `/${homeSearch(copy, sort)}`;
   };
+  if (f.campaign) {
+    const label = isCampaignField(f.campaign) ? CAMPAIGN_FIELDS[f.campaign].title : 'This campaign';
+    items.push(
+      html`<a class="filter-chip" rel="nofollow" href="${without('campaign')}" aria-label="Remove campaign filter"><span class="chip-label">${label}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+    if (isCampaignField(f.campaign)) {
+      const all = `/${homeSearch({ ...f, membership: undefined }, sort)}`;
+      const contributions = `/${homeSearch({ ...f, membership: 'contributions' }, sort)}`;
+      items.push(
+        html`<nav class="membership-toggle" aria-label="Paper membership"><a href="${all}" aria-current="${f.membership ? 'false' : 'page'}">All papers</a><a href="${contributions}" aria-current="${f.membership ? 'page' : 'false'}">Campaign contributions</a></nav>`,
+      );
+    }
+  }
   if (f.prefix !== undefined)
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('prefix')}" aria-label="Remove ID prefix filter"><span class="chip-label">ID: ${f.prefix}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
@@ -230,6 +269,26 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
   return html`<div class="active-filters" aria-label="Active filters">${items}<a class="clear-filters" rel="nofollow" href="/${homeSearch({ q: f.q, range: f.range }, sort)}">Clear all</a></div>`;
 }
 
+function scopedAttribution(matches: unknown): SafeHtml {
+  if (!matches || typeof matches !== 'object') return html``;
+  const record = matches as Record<string, unknown>;
+  const subjects = asCategories(record.subjects).map(({ scheme, code }) => categoryLabel(scheme, code) ?? code);
+  const charters = Array.isArray(record.cited_campaigns)
+    ? record.cited_campaigns
+        .slice(0, 3)
+        .flatMap((row: { id?: unknown; title?: unknown }) =>
+          typeof row?.id === 'string' && DIGEST_RE.test(row.id) && typeof row.title === 'string'
+            ? [html`<a href="${publicationPath(row.id)}">${row.title}</a>`]
+            : [],
+        )
+    : [];
+  const citations = charters.map((link, index) => html`${index ? ' · ' : ''}${link}`);
+  return html`<div class="scope-matches">
+    ${subjects.length ? html`<span>Subjects ${subjects.join(' · ')}</span>` : ''}
+    ${citations.length ? html`<span>Cites ${citations}</span>` : ''}
+  </div>`;
+}
+
 function renderHome(
   config: Config,
   query: HomeQuery,
@@ -238,6 +297,7 @@ function renderHome(
   campaigns: CampaignSelection | null | undefined,
   indexable: boolean,
   search: string,
+  scopeTitle?: string,
 ): string {
   const visible = result.rows.slice(0, PAGE_SIZE);
   const last = result.continuation;
@@ -256,11 +316,22 @@ function renderHome(
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
   const campaignPanel = campaigns === undefined ? html`<a href="/campaigns">Research campaigns</a>` : campaignSidebar(campaigns);
-  const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
-    totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
-  }</h1>`;
+  const heading = scopeTitle
+    ? html`<h1 class="header-title">${scopeTitle}</h1>`
+    : html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
+        totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
+      }</h1>`;
   const list = visible.length
-    ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
+    ? visible.map((row) =>
+        renderRow(
+          row,
+          query.sort,
+          config.origin,
+          query.filters,
+          undefined,
+          query.filters.campaign ? scopedAttribution(row.campaign_matches) : undefined,
+        ),
+      )
     : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
   const title = indexable ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
   const canonicalSearch =
@@ -280,7 +351,7 @@ function renderHome(
     heading,
     scripts: ['/assets/home.js'],
     assetVersion: config.assetVersion,
-    body: html`${catalogIntroduction(true)}
+    body: html`${scopeTitle ? html`<nav class="scoped-search-nav"><a href="/campaigns">Research campaigns</a><span aria-hidden="true">/</span><span>Search papers</span></nav>` : catalogIntroduction(true)}
 <div class="campaign-mobile">${campaignPanel}</div>
 <div class="layout">
 <section id="content">
@@ -292,4 +363,56 @@ ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters
 ${catalogSidebar(campaignPanel)}
 </div>`,
   });
+}
+/** JSON representation of the same catalog query used by the HTML search. */
+export async function searchRoute(request: Request, config: () => Config, deps: Deps): Promise<Response> {
+  if (request.method === 'OPTIONS') return optionsResponse(request, ['GET', 'HEAD']);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD', 'OPTIONS']);
+  const url = new URL(request.url);
+  const limits = url.searchParams.getAll('limit');
+  const limit = limits[0] ?? String(PAGE_SIZE);
+  if (limits.length > 1 || !/^(?:[1-9][0-9]?|100)$/.test(limit)) {
+    return jsonError(400, 'invalid_search', 'The result limit must be between 1 and 100.');
+  }
+  const pageSize = Number(limit);
+  url.searchParams.delete('limit');
+  const parsed = parseHomeQuery(url.searchParams, false);
+  if (parsed.kind === 'error') return jsonError(400, 'invalid_search', parsed.message);
+  if (parsed.kind === 'redirect') {
+    const normalized = new URL(parsed.location, url);
+    if (pageSize !== PAGE_SIZE) normalized.searchParams.set('limit', limit);
+    return redirect(`/api/search${normalized.search}`, 302, { 'Access-Control-Allow-Origin': '*' });
+  }
+
+  const query = parsed.query;
+  const sb = new Supabase(config(), deps);
+  const scope = query.filters.campaign ? await sb.rpc('campaign_info', { p_scope: query.filters.campaign }) : null;
+  if (query.filters.campaign && !scope) return jsonError(404, 'campaign_not_found', 'Campaign not found.');
+  const result = await loadPage(sb, query, query.after?.asOf ?? deps.now().toISOString(), pageSize);
+  const last = result.continuation;
+  return jsonResponse(
+    {
+      scope,
+      results: result.rows.slice(0, pageSize).map((row) => ({
+        id: row.id,
+        title: row.title,
+        abstract: row.abstract,
+        public_key: row.public_key,
+        accepted_at: row.accepted_at,
+        categories: row.categories,
+        keywords: row.keywords,
+        ...(row.campaign_matches === undefined ? {} : { campaign_matches: row.campaign_matches }),
+      })),
+      next_cursor: last
+        ? encodeCursor(query.filters, query.sort, {
+            accepted_at: String(last.accepted_at),
+            id: String(last.id),
+            count: Number(last.sort_value) || 0,
+            asOf: result.asOf,
+          })
+        : null,
+    },
+    200,
+    'no-store',
+  );
 }

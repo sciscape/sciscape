@@ -20,6 +20,7 @@ RECORD_TABLES=(
   admission_claims
   timestamp_proofs
   block_events
+  campaign_curation
   reports
   jobs
 )

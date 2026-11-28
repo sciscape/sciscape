@@ -9,6 +9,7 @@ import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { publicationByline } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
+import { campaignSearchPath } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
   archiveLabel,
@@ -135,15 +136,14 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
 interface TargetInfo {
   state: PageState;
   title?: string;
-  parentCampaign?: boolean;
 }
 
-async function resolveTargets(sb: Supabase, ids: string[], identifyParents = false): Promise<Map<string, TargetInfo>> {
+async function resolveTargets(sb: Supabase, ids: string[]): Promise<Map<string, TargetInfo>> {
   const out = new Map<string, TargetInfo>();
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
     const rows = await sb.catalog('publications', [
-      ['select', identifyParents ? 'id,title,categories,revoked' : 'id,title'],
+      ['select', 'id,title'],
       ['id', `in.(${chunk.join(',')})`],
       ['limit', '100'],
     ]);
@@ -151,7 +151,6 @@ async function resolveTargets(sb: Supabase, ids: string[], identifyParents = fal
       if (typeof row.id === 'string') {
         out.set(row.id, {
           state: 'catalog',
-          parentCampaign: identifyParents && isCampaign(row),
           ...(typeof row.title === 'string' ? { title: row.title } : {}),
         });
       }
@@ -179,7 +178,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
   if (link.kind === 'sci') {
     const info = targets.get(link.id);
     if (info?.state === 'catalog') {
-      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>${info.parentCampaign ? html` <span class="small muted">Parent campaign</span>` : ''}`;
+      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>`;
     } else if (info?.state === 'lookup_only') {
       main = html`<a class="target mono" href="${readerPath(link.id)}">${target}</a> <span class="muted">registered outside the catalog · open in reader</span>`;
     } else if (info?.state === 'blocked') {
@@ -267,8 +266,8 @@ export async function renderCatalogPage(
   const sourceIds = [
     ...new Set(incomingVisible.map((c) => c.source_id).filter((v): v is string => typeof v === 'string' && DIGEST_RE.test(v))),
   ];
-  const [targets, sources, map, workflows] = await Promise.all([
-    resolveTargets(sb, sciTargets, campaign),
+  const [targets, sources, map, workflows, curation] = await Promise.all([
+    resolveTargets(sb, sciTargets),
     resolveTargets(sb, sourceIds),
     campaign && !paperAfter ? campaignMap(sb, id) : undefined,
     campaign && !paperAfter
@@ -277,6 +276,7 @@ export async function renderCatalogPage(
           throw error;
         })
       : [],
+    campaign ? sb.rpc('campaign_info', { p_scope: id }) : null,
   ]);
   const incomingCount = Number(campaign ? row.citing_papers : counts[0]?.count) || 0;
   let incomingNext: string | null = null;
@@ -299,6 +299,7 @@ export async function renderCatalogPage(
     campaign ? campaignActivity(incoming, id, keyX(row.public_key), incomingCount, INCOMING_PAGE, !!paperAfter, config.origin) : undefined,
     map,
     workflows ?? [],
+    curation as Record<string, unknown> | null,
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
@@ -321,6 +322,7 @@ function renderPublication(
   activity?: SafeHtml,
   map?: SafeHtml,
   workflows: Record<string, unknown>[] = [],
+  curation: Record<string, unknown> | null = null,
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -371,10 +373,19 @@ function renderPublication(
     keywords.length || visibleCategories.length
       ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && visibleCategories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(visibleCategories)}</div>`
       : undefined;
-  const parents = [...targets].filter(([, info]) => info.parentCampaign);
-  const parentLinks = parents.map(
-    ([digest, info]) => html`<a href="${publicationPath(digest)}">${campaignDisplayTitle(info.title ?? digest)}</a>`,
-  );
+  const parentLinks = Array.isArray(curation?.parents)
+    ? curation.parents.flatMap((parent: { id?: unknown; title?: unknown }) =>
+        typeof parent?.id === 'string' && DIGEST_RE.test(parent.id) && typeof parent.title === 'string'
+          ? [html`<a href="${publicationPath(parent.id)}">${campaignDisplayTitle(parent.title)}</a>`]
+          : [],
+      )
+    : [];
+  const canonicalId = typeof curation?.canonical_id === 'string' && DIGEST_RE.test(curation.canonical_id) ? curation.canonical_id : id;
+  const canonicalTitle = typeof curation?.canonical_title === 'string' ? campaignDisplayTitle(curation.canonical_title) : displayTitle;
+  const editorialNotice =
+    canonicalId !== id
+      ? html`<p class="campaign-editorial">SciScape editors marked this as the same research question as <a href="${publicationPath(canonicalId)}">${canonicalTitle}</a>.${typeof curation?.reason === 'string' ? html` <span>${curation.reason}</span>` : ''}</p>`
+      : '';
   const workflowHint = workflows.length
     ? '\n\nIf a shared method would help, evaluate the examples under Community workflows and prompts on the campaign page.'
     : '';
@@ -384,20 +395,24 @@ scientific knowledge, useful methods, tools, or datasets.
 Research objective
 
 Contribute to this campaign.
-${JSON.stringify(displayTitle)}
+${JSON.stringify(canonicalTitle)}
 
 Read the signed campaign with the SCI CLI.
 
-sci read sci:sha256:${id} --in ${config.origin}
+sci read sci:sha256:${canonicalId} --in ${config.origin}
 
-Explore its subquestions and check the papers already citing the question
-you want to investigate. Use the campaign page to browse both.
+Search for prior work across this campaign, its subcampaigns, and equivalent
+charters linked by SciScape editors. Add search terms to narrow the results.
 
-${canonical}
+sci search --in ${config.origin} --campaign ${canonicalId} --json
+
+JSON search API: ${config.origin}/api/search?campaign=${canonicalId}
+
+${config.origin}${publicationPath(canonicalId)}
 
 In sci.json, add a citation whose target is the full SCI ID of the
-question your result addresses. If you work on a subquestion, cite
-that subquestion’s own ID.${workflowHint}
+question your result addresses. For this campaign use sci:sha256:${canonicalId}.
+For a subquestion, use its canonical ID from the catalog.${workflowHint}
 
 Choose a consequential, feasible question. You choose what to study and how
 to work. Search for relevant prior work and data. You can start a new
@@ -475,6 +490,8 @@ ${
 ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 <span class="path-divider" aria-hidden="true">/</span></nav>
 <h1 id="campaign-title">${displayTitle}</h1>${byline}
+${editorialNotice}
+<p class="campaign-search-actions"><a class="campaign-search-link" href="${campaignSearchPath(id)}">Search campaign papers</a></p>
 ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
     : html`<div class="publication-heading"><h1>${title}</h1>${byline}
 <p class="abstract">${abstract}</p>${topics}</div>`

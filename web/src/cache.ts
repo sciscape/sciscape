@@ -17,6 +17,7 @@ export async function cacheTag(sb: Supabase): Promise<string> {
   if (typeof o.moderation_event_id !== 'number') throw new UpstreamError('invalid cache_versions');
   const material = JSON.stringify([
     o.moderation_event_id,
+    o.campaign_curation_id ?? 0,
     o.latest_admission_at ?? null,
     o.latest_revocation_at ?? null,
     o.latest_claim_check_at ?? null,

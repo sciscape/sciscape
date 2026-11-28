@@ -236,8 +236,12 @@ Sciscape also recognizes the earlier `sci-campaign:charter` category on signed p
 Its original digest is the permanent citation target. The signed README describes the research question and how to contribute.
 The campaign feed lists distinct public papers that directly cite that SCI ID, newest by
 catalog admission. The feed and its count exclude campaign charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
-Sciscape draws a subquestion under every distinct public, unrevoked campaign it
-cites. The campaign tree follows those edges recursively. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
+Sciscape infers a parent from plain citations to public, unrevoked charters signed
+by the same key. An inferred link is eligible when the child cites at most four
+distinct campaign charters as potential parents. Operators can add or suppress a
+parent, place a campaign under a field, or link an equivalent charter to one
+canonical charter. Campaign pages and searches use the effective graph. The
+catalog citation views and documented direct-citation counts retain their signed meaning. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
 preview links to each campaign's own page and complete direct citations feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
@@ -257,7 +261,19 @@ the data. It adds no requests for papers during initial map rendering. The full
 campaign link remains available without JavaScript. Shared-subtree expansion and
 the existing traversal limits remain unchanged.
 
-The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions. A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
+`GET /api/search` exposes the normal catalog search as JSON. The optional
+`campaign` filter accepts a configured field slug or full SCI digest. Search
+traverses effective campaign children and expands equivalent charters to their
+signed digest sets. Papers match on a direct citation to a digest in that set.
+Field scopes also include mapped arXiv and ANZSRC categories unless
+`membership=contributions` is selected. Results are deduplicated before sorting
+and pagination and carry their matching subjects and charter citations. The
+existing paper previews and direct feeds continue to show exact backlinks.
+
+The Research campaigns page at `/campaigns` offers field navigation and pages
+through root campaigns with their subquestions. A canonical campaign with no
+effective campaign parent is a root, including one with zero citations.
+Field pages show editor-placed branches and link to scoped paper search. The homepage
 features up to three of the newest campaigns with at least ten distinct public citing
 papers. If none qualify, it shows up to three recent root campaigns. Any eligible publisher can publish a campaign or cite one through the SCI CLI.
 

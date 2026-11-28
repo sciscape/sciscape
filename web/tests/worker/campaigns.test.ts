@@ -75,7 +75,7 @@ describe('campaigns', () => {
       expect(body).toContain('Contribute to this campaign.\n&quot;Open gait research&quot;');
       expect(body).toContain(`sci read ${target} --in https://sciscape.test\n`);
       expect(body).toContain(`\nhttps://sciscape.test/p/${ID_A}\n`);
-      expect(body).toContain('cite\nthat subquestion’s own ID.');
+      expect(body).toContain('For a subquestion, use its canonical ID from the catalog.');
       expect(body).toContain('an unsigned SCI draft');
       expect(body).toContain('hand the draft off for independent\nreview');
       expect(body).not.toContain('evaluate the examples under Community workflows');
@@ -208,6 +208,19 @@ describe('campaigns', () => {
     expect(first?.match(/>Shared question<\/a>/g)).toHaveLength(1);
     expect(second?.match(/>Shared question<\/a>/g)).toHaveLength(1);
     expect(sidebar).not.toContain('Leaf result');
+    h.sb.rpc.campaign_info = (p) => ({
+      body:
+        p.get('p_scope') === shared
+          ? {
+              parents: [
+                { id: ID_B, title: 'Second branch' },
+                { id: ID_C, title: 'First branch' },
+              ],
+            }
+          : p.get('p_scope') === ID_B
+            ? { parents: [{ id: ID_A, title: 'Root' }] }
+            : null,
+    });
     const leafPage = await (await h.call(`/p/${shared}`)).text();
     expect(leafPage.split('id="cited-by"')[1]?.split('</section>')[0]).toContain('>Leaf result</a>');
     const parentNav = leafPage.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0] ?? '';
@@ -219,8 +232,6 @@ describe('campaigns', () => {
     const singleNav = singlePage.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0] ?? '';
     expect(singleNav).toContain(`<a href="/p/${ID_A}">Root</a>`);
     expect(singleNav).not.toContain('<details');
-    expect(leafPage).toContain('>First branch</a> <span class="small muted">Parent campaign');
-    expect(leafPage).toContain('>Second branch</a> <span class="small muted">Parent campaign');
   });
 
   it('shows the five most recently active subcampaigns before the disclosure', async () => {

@@ -101,7 +101,7 @@ fi
 
 {
   # Identity sequences continue after restored ids.
-  for table in account_claims timestamp_proofs block_events jobs; do
+  for table in account_claims timestamp_proofs block_events campaign_curation jobs; do
     echo "select setval(pg_get_serial_sequence('sciscape_private.${table}', 'id'), coalesce((select max(id) from sciscape_private.${table}), 0) + 1, false);"
   done
   echo "select sciscape_private.rebuild_derived();"
