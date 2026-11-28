@@ -62,6 +62,7 @@ ${options.head ?? ''}
 <header>
 <a class="brand" href="/" aria-label="sciscape home">sciscape</a>
 ${heading}
+<a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
 </header>

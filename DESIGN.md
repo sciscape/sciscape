@@ -175,7 +175,7 @@ Use `Accept-Profile: sciscape_catalog_v1`, or let the gateway supply it by defau
 | `revoked` | Known signing-key revocation |
 | `descriptors`, `source_status` | Permitted external locations and retrieval status |
 | `search_text` | Search document derived from title, abstract, and keywords |
-| `citing_papers` | Distinct public citing publications without the campaign category |
+| `citing_papers` | Distinct public citing publications without campaign or standalone workflow categories |
 | `citing_publications` | Incoming citation count under the citation-count rules below |
 | `citing_publications_24h`, `citing_publications_48h`, `citing_publications_7d` | Counts restricted to citing publications admitted within each period |
 
@@ -235,12 +235,27 @@ and an unrevoked publishing key has a campaign view at its normal `/p/<digest>` 
 Sciscape also recognizes the earlier `sci-campaign:charter` category on signed publications.
 Its original digest is the permanent citation target. The signed README describes the research question and how to contribute.
 The campaign feed lists distinct public papers that directly cite that SCI ID, newest by
-catalog admission. The feed and its count exclude publications with the campaign category. Citations express the citing publisher's relationship to the campaign.
+catalog admission. The feed and its count exclude campaign charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
 Sciscape draws a subquestion under every distinct public, unrevoked campaign it
 cites. The campaign tree follows those edges recursively. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
 preview links to each campaign's own page and complete direct citations feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
+
+The map uses connecting lines and depth colors to distinguish nested questions, with
+short abstract excerpts beneath their titles. The eye and paper count follow each title
+and open a window containing the full abstract and up to five citing papers.
+Hovering that control opens the window after 300 ms. After the pointer leaves
+both the control and window, the preview waits 350 ms and fades out over 120 ms, with
+no animation for reduced motion. Re-entry cancels the fade. Activating the control
+keeps the window open until the reader dismisses it, including by tapping outside,
+using the close button, or pressing Escape.
+The window loads papers on demand from `GET /api/campaigns/{digest}/preview`, a
+read-only, uncached route that verifies the visible, unrevoked campaign and uses the
+existing direct-citation query. Closing aborts pending requests; reopening refreshes
+the data. It adds no requests for papers during initial map rendering. The full
+campaign link remains available without JavaScript. Shared-subtree expansion and
+the existing traversal limits remain unchanged.
 
 The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions. A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
 features up to three of the newest campaigns with at least ten distinct public citing
@@ -597,3 +612,24 @@ opinions, and per-account scoring. `POST /api/submit/vote` accepts exact signed
 bytes; `/api/catalog/votes` and `/api/catalog/account_votes` expose moderated
 read views. The legacy `domain_votes` view exposes the domain subset. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
 orders by net score, admission time, and ID. Credits are a separate future change.
+
+## Community workflows
+
+A public SCI publication with an unrevoked signer, the category
+`sciscape:workflow`, and a direct citation to a campaign is eligible for the
+campaign's **Community workflows and prompts** list. Campaign charters are
+excluded. List up to three workflows using the standard publication row and order
+by net account votes, catalog admission time, and digest, all descending. The campaign catalog
+RPC applies visibility and deduplicates citing publication IDs before ranking.
+A results paper can attach a workflow without taking the standalone workflow tag.
+
+Standalone workflows are excluded from campaign paper feeds, counts, and activity
+dates. General catalog citations include them. The Copy contribution prompt
+references the list and an equivalent existing public catalog query when there
+are workflows. The list opens each signed publication through the normal reader.
+
+The map's Minimize to titles control hides summaries and root bylines while retaining
+question links and paper-preview controls. Child rows use compact report/copy icons
+beside their paper count instead of repeating author/date lines. Author identity
+remains on each publication page. The agent guide and contribution prompt require
+plain-language descriptions for main questions and subquestions.

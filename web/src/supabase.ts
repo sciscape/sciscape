@@ -96,7 +96,7 @@ export class Supabase {
   }
 
   async campaignCatalog(
-    kind: 'roots' | 'featured' | 'branches' | 'papers',
+    kind: 'roots' | 'featured' | 'branches' | 'papers' | 'workflows',
     limit: number,
     options: {
       targets?: string[];

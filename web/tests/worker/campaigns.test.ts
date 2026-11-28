@@ -3,7 +3,7 @@ import { catalogRow, Harness, ID_A, ID_B, ID_C } from '../helpers.ts';
 
 const categories = [{ scheme: 'sciscape', code: 'campaign' }];
 const legacyCategories = [{ scheme: 'sci-campaign', code: 'charter' }];
-const campaign = catalogRow(ID_A, { title: 'Open gait research', categories });
+const campaign = catalogRow(ID_A, { title: 'Campaign: open gait research', categories });
 const target = `sci:sha256:${ID_A}`;
 
 describe('campaigns', () => {
@@ -15,7 +15,7 @@ describe('campaigns', () => {
       if (p.get('p_kind') === 'branches') {
         return {
           body: p.get('p_targets')?.includes(ID_A)
-            ? [catalogRow(ID_B, { title: 'A narrower question', proven_at: '2026-11-06T15:00:00Z', targets: [target] })]
+            ? [catalogRow(ID_B, { title: 'Campaign: a narrower question', proven_at: '2026-11-06T15:00:00Z', targets: [target] })]
             : [],
         };
       }
@@ -23,21 +23,28 @@ describe('campaigns', () => {
       return { body: featured && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
     };
     const directory = await (await h.call('/campaigns')).text();
+    expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
+    expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
+    expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
+    expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);
     expect(directory).toContain('>A narrower question</a>');
+    expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
     expect(root).toContain('>lab.example</a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
-    expect(child).toContain('by <time');
+    expect(child).not.toContain('by <time');
+    expect(child).toContain('class="tree-actions"');
     expect(child).toContain(`data-report-id="${ID_B}"`);
     expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
     count = 9;
     const recent = await (await h.call('/')).text();
+    expect(recent.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
     expect(recent).toContain('<h2>Recent campaigns</h2>');
-    expect(recent).toContain('Open gait research');
+    expect(recent).toContain('>Open gait research</a>');
     expect(recent).toContain('An abstract about neural decoding.');
     count = 10;
     h.cache.store.clear();
@@ -56,14 +63,25 @@ describe('campaigns', () => {
       const res = await h.call(`/p/${ID_A}`);
       expect(res.status).toBe(200);
       const body = await res.text();
+      expect(body.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
+      expect(body.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
+      expect(body).not.toContain('catalog-about-link');
       expect(body).not.toContain('Copy citation');
       expect(body).not.toContain('>sciscape: campaign</a>');
       expect(body).not.toContain('>sci-campaign: charter</a>');
       expect(body).not.toContain('>Read campaign</a>');
       expect(body).toContain('No public papers cite this campaign yet.');
-      expect(body).toContain(`data-copy-prompt="Read the campaign at https://sciscape.test/p/${ID_A}`);
-      expect(body).toContain(`{&quot;target&quot;:&quot;${target}&quot;}`);
+      expect(body).toContain('data-copy-prompt="You are a researcher using SCI.');
+      expect(body).toContain('Contribute to this campaign.\n&quot;Open gait research&quot;');
+      expect(body).toContain(`sci read ${target} --in https://sciscape.test\n`);
+      expect(body).toContain(`\nhttps://sciscape.test/p/${ID_A}\n`);
+      expect(body).toContain('cite\nthat subquestion’s own ID.');
+      expect(body).toContain('an unsigned SCI draft');
+      expect(body).toContain('hand the draft off for independent\nreview');
+      expect(body).not.toContain('evaluate the examples under Community workflows');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
+      expect(body).toContain('"name":"Campaign: open gait research"');
+      expect(body).not.toContain('shared-workflows');
       expect(body).toContain('id="reader-app"');
       expect(body.indexOf('data-copy-prompt')).toBeLessThan(body.indexOf('id="campaign-title"'));
       expect(body).not.toContain('id="research-map"');
@@ -71,13 +89,64 @@ describe('campaigns', () => {
     },
   );
 
+  it('shows community workflows directly below the abstract and links discovery from the handoff', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [{ ...campaign, citing_papers: 1 }] });
+    h.sb.rpc.campaign_catalog = (p) => {
+      if (p.get('p_kind') === 'workflows') {
+        expect(p.get('p_targets')).toBe(`{${target}}`);
+        expect(p.get('p_limit')).toBe('3');
+        return {
+          body: [catalogRow(ID_B, { title: 'Matched-routes workflow' }), catalogRow(ID_C, { title: 'Repeat measurements workflow' })],
+        };
+      }
+      return { body: p.get('p_kind') === 'papers' ? [catalogRow('d'.repeat(64), { title: 'Measured routes' })] : [] };
+    };
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    const workflows = body.split('<section class="campaign-workflows"')[1]?.split('</section>')[0];
+    const papers = body.split('<section class="campaign-feed"')[1]?.split('</section>')[0];
+    expect(workflows).toContain('<h2 id="workflow-heading">Community workflows and prompts</h2>');
+    expect(workflows).toContain(`class="pub" data-id="${ID_B}"`);
+    expect(workflows).toContain('Repeat measurements workflow');
+    expect(papers).toContain('Measured routes');
+    expect(papers).not.toContain('Matched-routes workflow');
+    expect(body).toMatch(/<p class="abstract">[^<]*<\/p><\/section>\s*<section class="campaign-workflows"/);
+    expect(body.indexOf('id="shared-workflows"')).toBeLessThan(body.indexOf('id="reader-app"'));
+    expect(body.indexOf('id="reader-app"')).toBeLessThan(body.indexOf('id="cited-by"'));
+    expect(body).toContain(
+      'If a shared method would help, evaluate the examples under Community workflows and prompts on the campaign page.',
+    );
+    expect(body).not.toContain('Copy launch prompt');
+  });
+
+  it('serves an uncached campaign during a workflow lookup failure and shows workflows on recovery', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    let available = false;
+    h.sb.rpc.campaign_catalog = (p) =>
+      p.get('p_kind') === 'workflows'
+        ? available
+          ? { body: [catalogRow(ID_B, { title: 'Matched-routes workflow' })] }
+          : { status: 503 }
+        : { body: [] };
+    const path = `/p/${ID_A}`;
+    const degraded = await h.call(path);
+    expect(degraded.status).toBe(200);
+    expect(degraded.headers.get('Cache-Control')).toBe('no-store');
+    expect(await degraded.text()).not.toContain('shared-workflows');
+    available = true;
+    expect(await (await h.call(path)).text()).toContain('Matched-routes workflow');
+  });
+
   it('pages through distinct citing publications in admission order at the campaign URL', async () => {
     const h = new Harness();
     const papers = Array.from({ length: 51 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
     h.sb.catalog.publications = () => ({ body: [{ ...campaign, citing_papers: 51, citing_publications: 53 }] });
     h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'branches') return { body: [] };
+      if (p.get('p_kind') === 'branches' || p.get('p_kind') === 'workflows') return { body: [] };
       expect(p.get('p_kind')).toBe('papers');
       expect(p.get('p_targets')).toBe(`{${target}}`);
       expect(p.get('p_limit')).toBe('51');
@@ -103,7 +172,7 @@ describe('campaigns', () => {
     const shared = 'd'.repeat(64);
     const paper = 'e'.repeat(64);
     const records = [
-      { id: ID_A, title: 'Root', parents: [], question: true },
+      { id: ID_A, title: 'Campaign: Root', parents: [], question: true },
       { id: ID_B, title: 'First branch', parents: [ID_A], question: true },
       { id: ID_C, title: 'Second branch', parents: [ID_A], question: true },
       { id: shared, title: 'Shared question', parents: [ID_C, ID_B, ID_C], question: true },
@@ -115,6 +184,7 @@ describe('campaigns', () => {
     });
     h.sb.rpc.campaign_catalog = (p) => {
       const targets = p.get('p_targets') ?? '';
+      if (p.get('p_kind') === 'workflows') return { body: [] };
       if (p.get('p_kind') === 'papers') {
         return { body: targets.includes(shared) ? [catalogRow(paper, { title: 'Leaf result' })] : [] };
       }

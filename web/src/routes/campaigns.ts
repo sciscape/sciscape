@@ -6,11 +6,11 @@ import { html, truncate } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse } from '../http.ts';
-import { isCampaignCategory } from '../shared/campaign-category.ts';
+import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
-import { campaignDirectory } from './campaign-map.ts';
+import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
 
@@ -38,6 +38,14 @@ export function citingPapers(sb: Supabase, id: string, limit: number, after?: Po
   return sb.campaignCatalog('papers', limit, { targets: [id], before: after });
 }
 
+export function communityWorkflows(rows: Record<string, unknown>[], origin: string) {
+  if (!rows.length) return html``;
+  return html`<section class="campaign-workflows" id="shared-workflows" aria-labelledby="workflow-heading">
+<h2 id="workflow-heading">Community workflows and prompts</h2>
+${rows.map((row) => renderRow(row, 'rated', origin))}
+</section>`;
+}
+
 function nextPaperCursor(row: Record<string, unknown>): string {
   if (typeof row.accepted_at !== 'string' || typeof row.id !== 'string' || !DIGEST_RE.test(row.id)) {
     throw new UpstreamError('Invalid publication page boundary');
@@ -50,7 +58,7 @@ export function campaignSidebar(selection: CampaignSelection | null) {
 ${
   selection?.rows.length
     ? html`<ul class="campaign-list">${selection.rows.map(
-        (row) => html`<li><h3><a href="${publicationPath(String(row.id))}">${String(row.title)}</a></h3>
+        (row) => html`<li><h3><a href="${publicationPath(String(row.id))}">${campaignDisplayTitle(String(row.title))}</a></h3>
 ${row.abstract ? html`<p>${truncate(String(row.abstract), 145)}</p>` : ''}</li>`,
       )}</ul>`
     : html`<p class="small muted">${selection === null ? 'Campaigns are temporarily unavailable.' : 'No campaigns yet.'}</p>`
@@ -79,18 +87,19 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     page({
       title: 'Research campaigns · sciscape',
       page: 'campaigns',
-      scripts: ['/assets/home.js'],
+      scripts: ['/assets/home.js', '/assets/campaigns.js'],
       assetVersion: config.assetVersion,
       noindex: !!after,
       canonical: after ? undefined : `${config.origin}/campaigns`,
-      body: html`<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
-<p class="map-introduction">Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
+      body: html`<div class="campaign-directory-layout">
+${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol></nav>` : ''}
+<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
+<div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
-<p>At each fork, the smaller questions should cover the whole parent question without overlapping. Ask what falls between the branches or fits in two of them. Refine the split, then repeat until you reach a question you can test.</p>
-<p>Sciscape draws a branch when one campaign cites another. A subquestion can belong to several parents. Open a campaign to see the papers that cite it.</p>
-<a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a></details>
+<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
+<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
-${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section>`,
+${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section></div>`,
     }),
     { cacheControl: 'no-store', noindex: !!after },
   );

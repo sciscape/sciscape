@@ -27,6 +27,7 @@ import {
   submitRoute,
   timestampsRoute,
 } from './routes/api.ts';
+import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
@@ -108,6 +109,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       setCors(r.headers);
       return r;
     }
+    const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
+    if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);
