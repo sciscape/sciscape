@@ -40,7 +40,7 @@ describe('publisher names', () => {
       expect(response.status).toBe(200);
       const body = await response.text();
       expect(body).toContain('Andrii Zahorodnii</bdi>');
-      expect(body).toContain('href="/?domain=lab.example" rel="nofollow"');
+      expect(body).toContain('href="/?account=domain%3Alab.example" rel="nofollow"');
       expect(body).toContain('affiliation-icon--domain" aria-hidden="true"></span><bdi>lab.example</bdi>');
       expect(body).toContain(
         'class="account-affiliation">(<a href="https://github.com/azaho" rel="nofollow" aria-label="GitHub profile: azaho"',

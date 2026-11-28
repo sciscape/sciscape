@@ -10,7 +10,7 @@ function rows(n: number): Record<string, unknown>[] {
 
 describe('cursor encoding', () => {
   it('round-trips and binds filters and sort', () => {
-    const f: Filters = { q: 'neural decoding', domain: 'lab.example' };
+    const f: Filters = { q: 'neural decoding', account: 'domain:lab.example' };
     const c = encodeCursor(f, 'latest', POS);
     expect(decodeCursor(c, f, 'latest')).toEqual(POS);
     const cited = encodeCursor(f, 'cited', { ...POS, count: 4 });
@@ -114,6 +114,39 @@ describe('cursor encoding', () => {
     });
   });
 
+  it('canonicalizes old domain links and reissues matching cursors', () => {
+    const cursor = Buffer.from(
+      JSON.stringify({ v: 1, s: 'latest', f: { domain: 'lab.example', range: 'all' }, a: POS.accepted_at, i: ID_A }),
+    ).toString('base64url');
+    const parsed = parseHomeQuery(new URLSearchParams({ domain: 'Lab.Example.', range: 'all', cursor }));
+    if (parsed.kind !== 'redirect') throw new Error('Expected a compatibility redirect');
+    expect(parsed.location).toBe(
+      `/?account=domain%3Alab.example&range=all&cursor=${encodeCursor({ account: 'domain:lab.example', range: 'all' }, 'latest', POS)}`,
+    );
+    const next = parseHomeQuery(new URL(parsed.location, ORIGIN).searchParams);
+    expect(next).toMatchObject({ kind: 'ok', query: { filters: { account: 'domain:lab.example', range: 'all' }, after: POS } });
+  });
+
+  it('uses provider-specific account syntax and scopes each cursor to its account', () => {
+    const parse = (s: string) => parseHomeQuery(new URLSearchParams(s));
+    expect(parse('q=github%3A%40TestLab&tag=eeg')).toEqual({
+      kind: 'redirect',
+      location: '/?account=github%3Atestlab&tag=eeg',
+    });
+    expect(parse('q=hf%3A%40TestLab&account=domain%3Alab.example')).toEqual({
+      kind: 'redirect',
+      location: '/?account=huggingface%3ATestLab',
+    });
+    expect(parse('q=%40TestLab')).toMatchObject({ kind: 'ok', query: { filters: { q: '@TestLab' } } });
+    expect(parse('account=githubx').kind).toBe('error');
+    expect(parse('account=gitlab%3Atestlab').kind).toBe('error');
+    expect(parse('account=huggingface%3ATest..Lab').kind).toBe('error');
+    const github = { account: 'github:testlab', range: 'all' } as const;
+    const cursor = encodeCursor(github, 'latest', POS);
+    expect(decodeCursor(cursor, github, 'latest')).toEqual(POS);
+    expect(decodeCursor(cursor, { ...github, account: 'huggingface:testlab' }, 'latest')).toBeNull();
+  });
+
   it('validates query parameters', () => {
     const parse = (s: string) => parseHomeQuery(new URLSearchParams(s));
     expect(parse('').kind).toBe('ok');
@@ -131,13 +164,27 @@ describe('cursor encoding', () => {
     expect(parse('sort=latest')).toEqual({ kind: 'redirect', location: '/' });
     expect(parse('sort=cited')).toMatchObject({ kind: 'ok', query: { sort: 'cited' } });
     expect(parse('q=&subject=arxiv%3Acs.LG&sort=cited')).toEqual({ kind: 'redirect', location: '/?scheme=arxiv&code=cs.LG&sort=cited' });
-    expect(parse('domain=Lab.Example')).toEqual({ kind: 'redirect', location: '/?domain=lab.example' });
+    expect(parse('domain=Lab.Example')).toEqual({ kind: 'redirect', location: '/?account=domain%3Alab.example' });
     expect(parse('utm_source=x')).toEqual({ kind: 'redirect', location: '/' });
   });
 });
 
 describe('GET /', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('sends the exact account and text filter to search and renders its removable chip', async () => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = (params) => {
+      expect(JSON.parse(params.get('p') ?? '{}')).toMatchObject({ account: 'huggingface:TestLab', q: 'photon' });
+      return { body: rows(1) };
+    };
+    const res = await h.call('/?q=photon&account=huggingface%3ATestLab');
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('name="account" value="huggingface:TestLab"');
+    expect(body).toContain('href="/?q=photon" aria-label="Remove Hugging Face filter"');
+    expect(body).toContain('Hugging Face: @TestLab');
+  });
+
   it('renders rows, totals, sidebar, and a crawlable next link; unfiltered latest is indexable', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (p) => {
@@ -309,7 +356,7 @@ describe('GET /', () => {
     expect(body).toContain('by <time datetime="2026-11-06T10:00:00.000Z"');
     expect(body).not.toContain('datetime="2026-11-07T12:00:00.123Z"');
     expect(body).toContain(`href="/?key=${KEY_X}"`);
-    expect(body).toContain('href="/?domain=lab.example"');
+    expect(body).toContain('href="/?account=domain%3Alab.example"');
     expect(body).toContain('verified at admission; not currently verified');
     expect(body).toContain('href="/?scheme=arxiv&amp;code=cs.LG"');
     expect(body).toContain('data-sci-path="files/fig.PNG"');

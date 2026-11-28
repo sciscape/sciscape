@@ -4,6 +4,7 @@
  * A cursor carries the last row's sort values, the active filters, and the sort mode. It is
  * rejected unless it decodes to exactly that shape and its filters and sort equal the request's.
  */
+import { parseAccountFilter, parseAccountSearch } from './shared/affiliations.ts';
 import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts';
 
 export const SORTS = {
@@ -18,8 +19,7 @@ export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
 const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'publisher', 'range'] as const;
+const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range'] as const;
 const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
 const RANGES = ['24h', '7d', 'all'] as const;
 export type DateRange = (typeof RANGES)[number];
@@ -41,15 +41,12 @@ export function defaultSort(filters: Filters): Sort {
   if (filters.q) return 'relevance';
   return dateRange(filters) === '24h' && !hasDiscoveryFilters(filters) ? 'cited' : 'latest';
 }
-/** Form-only parameter: `subject=<scheme>:<code>` from the grouped selector. */
-const FORM_PARAMS = ['subject', 'add_tag'] as const;
-
 export interface Filters {
   q?: string;
   prefix?: string;
   scheme?: string;
   code?: string;
-  domain?: string;
+  account?: string;
   key?: string;
   publisher?: string;
   range?: DateRange;
@@ -103,7 +100,6 @@ function checkFilters(f: Filters): string | null {
   if (f.range !== undefined && !RANGES.includes(f.range)) return 'Unknown publication date range.';
   if (f.tags && (f.tags.length > MAX_TAGS || f.tags.some((tag) => !tag || codePoints(tag) > 64 || /[\u0000-\u001f\u007f]/.test(tag))))
     return 'Use up to five keywords, each up to 64 characters.';
-  if (f.domain !== undefined && !DOMAIN_RE.test(f.domain)) return 'Invalid domain.';
   if (f.key !== undefined && !isKeyX(f.key)) return 'The key filter takes a canonical Ed25519 JWK x value (43 characters).';
   return null;
 }
@@ -140,15 +136,16 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
     }
     if (seen.has(name)) return { kind: 'error', message: `Parameter "${name}" appears more than once.` };
     seen.set(name, value);
-    const known = (KNOWN_PARAMS as readonly string[]).includes(name) || (FORM_PARAMS as readonly string[]).includes(name);
-    if (!known || value === '' || (FORM_PARAMS as readonly string[]).includes(name)) needsRedirect = true;
+    if (!(KNOWN_PARAMS as readonly string[]).includes(name) || value === '') needsRedirect = true;
   }
   const get = (name: string): string | undefined => {
     const v = seen.get(name);
     return v === undefined || v === '' ? undefined : v;
   };
   const filters: Filters = {};
-  const q = get('q')?.trim();
+  const searchText = get('q')?.trim();
+  const accountSearch = searchText ? parseAccountSearch(searchText) : null;
+  const q = accountSearch ? undefined : searchText;
   if (q) filters.q = q;
   if (q !== seen.get('q') && seen.has('q')) needsRedirect = true;
   const prefix = get('prefix');
@@ -165,10 +162,12 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   if (scheme !== undefined) filters.scheme = scheme;
   if (code !== undefined) filters.code = code;
   const domainRaw = get('domain');
-  if (domainRaw !== undefined) {
-    const domain = domainRaw.trim().toLowerCase().replace(/\.$/, '');
-    if (domain !== domainRaw) needsRedirect = true;
-    filters.domain = domain;
+  const accountRaw = get('account') ?? (domainRaw === undefined ? undefined : `domain:${domainRaw}`);
+  if (accountRaw !== undefined || accountSearch) {
+    const account = accountSearch ?? parseAccountFilter(accountRaw ?? '');
+    if (!account) return { kind: 'error', message: 'Invalid account filter.' };
+    filters.account = `${account.type}:${account.id}`;
+    if (filters.account !== get('account')) needsRedirect = true;
   }
   const key = get('key')?.trim();
   if (key !== undefined) {
@@ -224,7 +223,8 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
 
   if (needsRedirect) {
     // Form submissions start a new listing; an explicit cursor survives only if it still matches.
-    const keep = subject === undefined && cursor !== null && decodeCursor(cursor, filters, sort) !== null ? cursor : null;
+    const position = subject === undefined && cursor !== null ? decodeCursor(cursor, filters, sort) : null;
+    const keep = position && domainRaw !== undefined ? encodeCursor(filters, sort, position) : position && cursor;
     return { kind: 'redirect', location: `/${homeSearch(filters, sort, keep)}` };
   }
   let after: Position | null = null;
@@ -304,6 +304,9 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
     if (name === 'tags') {
       if (!Array.isArray(v) || !v.every((tag) => typeof tag === 'string')) return null;
       decoded.tags = v;
+    } else if (name === 'domain' || name === 'account') {
+      if (typeof v !== 'string' || decoded.account !== undefined) return null;
+      decoded.account = name === 'domain' ? `domain:${v}` : v;
     } else {
       if (!(SCALAR_FILTERS as readonly string[]).includes(name) || typeof v !== 'string') return null;
       if (name === 'range') {

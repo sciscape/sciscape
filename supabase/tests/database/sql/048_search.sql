@@ -29,6 +29,34 @@ begin
 
 end $$;
 
+do $$
+declare
+  github_p t.pub := t.make_pub('github-optics', 'k-search-github', '{"title":"Prism alignment guidelines"}');
+  hub_p t.pub := t.make_pub('hub-optics', 'k-search-hub', '{"title":"Prism calibration","categories":[{"scheme":"arxiv","code":"physics.optics"}]}');
+  github_claim bigint := t.add_claim('k-search-github', 'github', 'orbitlab');
+  hub_claim bigint := t.add_claim('k-search-hub', 'huggingface', 'OrbitLab');
+  rows jsonb;
+begin
+  perform t.submit(github_p, p_claims => array[github_claim]);
+  perform t.submit(hub_p, p_claims => array[hub_claim]);
+  perform t.admit('current-only-account', 'k-search-current-only', '{"title":"Prism assembly"}');
+  perform t.add_claim('k-search-current-only', 'github', 'orbitlab');
+  update sciscape_private.account_claims set invalidated_at = now() where id = github_claim;
+
+  rows := sciscape_worker_v1.search_catalog('{"account":"github:orbitlab"}');
+  perform t.eq(jsonb_array_length(rows), 1, 'only the matching admission account, including lapsed claims');
+  perform t.eq(rows #>> '{0,id}', github_p.id, 'same handle on a different provider stays separate');
+  rows := sciscape_worker_v1.search_catalog('{"account":"huggingface:OrbitLab","q":"prism","scheme":"arxiv","code":"physics.optics"}');
+  perform t.eq(jsonb_array_length(rows), 1, 'account, text and subject filters compose');
+  perform t.eq(rows #>> '{0,id}', hub_p.id, 'Hugging Face keeps exact spelling');
+  perform t.eq(sciscape_worker_v1.search_catalog('{"account":"huggingface:orbitlab"}'), '[]'::jsonb, 'Hugging Face is case-sensitive');
+  perform t.eq(sciscape_worker_v1.search_catalog('{"domain":"lab.example"}'),
+    sciscape_worker_v1.search_catalog('{"account":"domain:lab.example"}'), 'older workers use the same domain filter');
+
+  perform sciscape_private.block('publication', github_p.id, 'test', 'op');
+  perform t.eq(sciscape_worker_v1.search_catalog('{"account":"github:orbitlab"}'), '[]'::jsonb, 'account filters respect visibility');
+end $$;
+
 set role anon;
 select sciscape_worker_v1.search_catalog('{"q":"photon transport","sort":"relevance"}');
 reset role;
