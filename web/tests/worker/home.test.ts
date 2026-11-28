@@ -204,6 +204,7 @@ describe('GET /', () => {
     expect(body).toContain('5 Citations');
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
+    expect(body).toContain('<a href="/archive">Browse publications by date</a>');
     expect(body).toContain('name="sort" value="latest" checked');
     expect(body).toContain('name="range" value="all" checked');
     expect(body).not.toContain('How to read and publish here');

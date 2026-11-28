@@ -208,6 +208,9 @@ a.more{text-align:center;width:max-content;max-width:100%}
 .data-label{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
 .message{max-width:720px}
 .message h1{font-size:24px;font-weight:550;margin:0 0 16px}
+.publication-archive li+li{margin-top:6px}
+.archive-pagination{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.archive-pagination a{padding:4px 8px;border:1px solid var(--border);border-radius:4px}
 .archive-form{display:grid;gap:8px;max-width:560px;margin-top:20px}
 .archive-form button{justify-self:start;padding:6px 14px;border:1px solid var(--border);border-radius:4px}
 .prefix-matches li{margin:10px 0}

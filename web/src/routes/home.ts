@@ -301,6 +301,7 @@ ${filterForm(query)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
+${isHomepage ? html`<p class="pager-start"><a href="/archive">Browse publications by date</a></p>` : ''}
 </section>
 ${catalogSidebar(campaignPanel)}
 </div>`,

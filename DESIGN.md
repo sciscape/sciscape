@@ -592,6 +592,10 @@ Return a sitemap index listing the current `/sitemaps/publications-<part>.xml` s
 
 Generate shards from the catalog's current visibility rule, excluding all publications affected by [operator blocks](#operator-blocks). Limit shards to 50,000 canonical URLs and 50 MB uncompressed. Regenerate affected shards after block changes; do not serve outdated cached shards.
 
+### `GET /archive` and date pages
+
+Link the homepage to `/archive`, a server-rendered list of UTC catalog admission dates. Each `/archive/YYYY-MM-DD` page lists up to 100 visible publications in admission order, with a direct HTML link to every additional page for that date. Each `/archive/YYYY-MM-DD/<page>` has its own canonical URL and links to the corresponding full-hash publication pages. Use the catalog's visibility rule and moderation-aware cache. Read a day's page count and rows in one database snapshot.
+
 ### Publisher display names
 
 SCI claim schema 0.1 accepts an optional publisher `name`, using title character rules with an 80-code-point limit. Validation remains in the vendored SCI library.

@@ -12,7 +12,7 @@ export interface PageOptions {
   description?: string;
   canonical?: string;
   noindex?: boolean;
-  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'campaigns' | 'about';
+  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'campaigns' | 'about' | 'archive';
   /** Header text after the brand (HTML), e.g. totals on the home page. */
   heading?: SafeHtml;
   head?: SafeHtml;
