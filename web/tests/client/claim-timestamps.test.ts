@@ -89,7 +89,8 @@ describe('browser timestamp-based affiliation', () => {
   ] as const)('verifies %s affiliation using a real %s timestamp', async (mode, source) => {
     const app = await open(mode, source);
     const evidence = app.querySelector('.evidence');
-    expect(evidence?.querySelector('bdi')?.textContent).toBe('Test Publisher');
+    expect(evidence?.querySelector('bdi.publisher-name')?.textContent).toBe('Test Publisher');
+    expect(evidence?.querySelector('.ok a[href="/?domain=lab.example"] .affiliation-icon--domain')).not.toBeNull();
     expect(evidence?.textContent).toContain('domain:lab.example: verified for this publication');
     expect(evidence?.textContent).toContain('Claim remains hosted. The verified publication timestamp');
     expect(evidence?.textContent).toContain('2026-11-07T13:00:00Z');
@@ -105,7 +106,7 @@ describe('browser timestamp-based affiliation', () => {
     const evidence = app.querySelector('.evidence');
     expect(evidence?.textContent).toContain('Claim is still hosted, but no verified publication timestamp before its expiry is available');
     expect(evidence?.textContent).not.toContain('verified for this publication');
-    expect(evidence?.querySelector('bdi')).toBeNull();
+    expect(evidence?.querySelector('bdi.publisher-name')).toBeNull();
   });
 
   it('shows the compact publication timestamp indicator only after a real proof verifies', async () => {

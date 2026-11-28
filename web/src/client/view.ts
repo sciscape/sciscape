@@ -1,5 +1,6 @@
 /** Rendering of a verified publication view. All publisher text goes through textContent or the sanitizer. */
 import { APPROVED_LICENSE_SHA256, BASELINE_LICENSE_SHA256, parseCitationTarget, sha256Hex, zipSizeOf } from '@sci/core';
+import { type Account, affiliation } from '../shared/affiliations.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
@@ -12,6 +13,22 @@ import { reportButton } from './reports.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_INLINE_TEXT = 1024 * 1024;
+
+function evidenceAffiliation(account: Account): HTMLElement {
+  const { text, href, icon, label } = affiliation(account, true);
+  const handle = h('bdi', { text });
+  if (!href) return handle;
+  return h(
+    'a',
+    { attrs: { href, rel: 'nofollow', 'aria-label': label ?? text } },
+    h('span', { className: `affiliation-icon affiliation-icon--${icon}`, attrs: { 'aria-hidden': 'true' } }),
+    handle,
+  );
+}
+
+function evidenceAffiliations(accounts: Account[]) {
+  return accounts.length ? accounts.flatMap((account, i) => [i ? ', ' : '', evidenceAffiliation(account)]) : ['none'];
+}
 
 export interface ViewOptions {
   /** `publication`: catalog metadata is already on the page; show verified metadata collapsed. */
@@ -388,15 +405,11 @@ export class PublicationRenderer {
     const box = h('div');
     if (catalogError) box.append(h('p', { className: 'small problem', text: `Catalog evidence unavailable: ${catalogError}` }));
     else if (catalog) {
-      const admission = catalog.admission_accounts.map((a) => `${a.type}:${a.id}`);
-      const current = catalog.current_accounts.map((a) => `${a.type}:${a.id}`);
+      const checkedAt = catalog.association_checked_at ? ` (last checked ${catalog.association_checked_at})` : '';
       box.append(
         h('p', { className: 'data-label', text: 'Catalog data (sciscape)' }),
-        h('p', { className: 'small', text: `Verified at admission: ${admission.length ? admission.join(', ') : 'none'}` }),
-        h('p', {
-          className: 'small',
-          text: `Currently verified: ${current.length ? current.join(', ') : 'none'}${catalog.association_checked_at ? ` (last checked ${catalog.association_checked_at})` : ''}`,
-        }),
+        h('p', { className: 'small' }, 'Verified at admission: ', ...evidenceAffiliations(catalog.admission_accounts)),
+        h('p', { className: 'small' }, 'Currently verified: ', ...evidenceAffiliations(catalog.current_accounts), checkedAt),
       );
     } else {
       box.append(h('p', { className: 'small', text: 'Not in the sciscape catalog: no admission-time evidence.' }));
@@ -406,11 +419,13 @@ export class PublicationRenderer {
     for (const c of checks) {
       const name = `${c.account.type}:${c.account.id}`;
       if (c.verified && c.name)
-        box.append(h('p', {}, h('span', { text: 'Publisher: ' }), h('bdi', { text: c.name }), h('span', { text: ` · ${name}` })));
+        box.append(
+          h('p', {}, 'Publisher: ', h('bdi', { className: 'publisher-name', text: c.name }), ' (', evidenceAffiliation(c.account), ')'),
+        );
       if (c.verified && c.note) box.append(h('p', { className: 'small', text: c.note }));
       if (c.verified && c.publicationTimestamp) {
         box.append(
-          h('p', { className: 'small ok', text: `${name}: verified for this publication` }),
+          h('p', { className: 'small ok' }, evidenceAffiliation(c.account), ': verified for this publication'),
           h('p', {
             className: 'small',
             text: `Claim remains hosted. The verified publication timestamp (${c.publicationTimestamp}) precedes the claim’s expiry (${c.expires}).`,
@@ -419,7 +434,7 @@ export class PublicationRenderer {
       } else
         box.append(
           c.verified
-            ? h('p', { className: 'small ok', text: `${name}: verified (claim expires ${c.expires})` })
+            ? h('p', { className: 'small ok' }, evidenceAffiliation(c.account), `: verified (claim expires ${c.expires})`)
             : h('p', { className: 'small warn', text: `${name}: not verified — ${c.issue.message} (${c.issue.outcome})` }),
         );
     }
