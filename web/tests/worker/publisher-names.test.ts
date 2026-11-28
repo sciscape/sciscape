@@ -72,5 +72,6 @@ describe('publisher names', () => {
     expect(affiliationLink({ type: 'domain', id: 'lab.example@elsewhere.example' }).value).toBe(
       '<bdi>domain:lab.example@elsewhere.example</bdi>',
     );
+    expect(affiliationLink({ type: 'domain', id: 'localhost' }).value).toBe('<bdi>domain:localhost</bdi>');
   });
 });

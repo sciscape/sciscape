@@ -59,7 +59,7 @@ export function affiliation(account: Account, includeDomainType = false) {
       }
       break;
     case 'domain':
-      if (isValidClaimDomain(id)) {
+      if (id.includes('.') && isValidClaimDomain(id)) {
         return {
           text: includeDomainType ? `domain:${id}` : id,
           icon: type,
