@@ -46,7 +46,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
 <p>Our focus is the hypothesis half of the research loop: use existing evidence to develop claims, then make clear predictions about what a new test would show.</p>
 <figure class="about-diagram about-research-loop" aria-labelledby="loop-caption">
 <div class="about-loop-map">
-<svg class="about-loop-wires" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="about-loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="m2 1 6 4-6 4"/></marker></defs><path d="M260 75H340M470 140V200M340 265H260M130 200V140"/><path d="M290 75H307M470 160V180M310 265H293M130 180V160" marker-end="url(#about-loop-arrow)"/></svg>
+<svg class="about-loop-wires" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="about-loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="m2 1 6 4-6 4"/></marker></defs><path d="M260 75H340M470 140V200M340 265H260M130 200V140"/><g marker-end="url(#about-loop-arrow)"><path d="M290 75H307"/><path d="M470 160V180"/><path d="M310 265H293"/><path d="M130 180V160"/></g></svg>
 <ol class="about-loop-steps">
 <li><span class="about-step-label">Explore</span><h3>Find a signal</h3><p>Ask a question. Analyse the data. Look for another explanation.</p></li>
 <li><span class="about-step-label">Predict</span><h3>Make it falsifiable</h3><p>Say what a new test should show, and what would prove the claim wrong.</p></li>
