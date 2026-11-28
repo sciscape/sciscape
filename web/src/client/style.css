@@ -4,10 +4,10 @@
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:1320px;margin:auto;padding:32px 40px}
 header{display:flex;align-items:center;margin-bottom:32px}
-main:has(>.publication[data-sci-id]:not(.publication-campaign))>header{margin-bottom:24px}
+main:has(>.publication[data-sci-id]:not(.publication-campaign),>.docs.protocol)>header{margin-bottom:24px}
 @media(width > 760px){
   body[data-page=feed]>main>header,
-  main:has(>.publication[data-sci-id]:not(.publication-campaign))>header{margin-bottom:18px}
+  main:has(>.publication[data-sci-id]:not(.publication-campaign),>.docs.protocol)>header{margin-bottom:18px}
 }
 .header-title{border-left:1px solid #d4d4d4;padding-left:18px;margin:0 0 0 18px;font-size:15px;line-height:22px;font-weight:550;color:var(--text)}
 h1.header-title{display:flex;flex:1;flex-wrap:wrap;column-gap:5px;min-width:0;margin-right:12px}
