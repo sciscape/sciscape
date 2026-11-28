@@ -125,6 +125,8 @@ describe('cursor encoding', () => {
     );
     const next = parseHomeQuery(new URL(parsed.location, ORIGIN).searchParams);
     expect(next).toMatchObject({ kind: 'ok', query: { filters: { account: 'domain:lab.example', range: 'all' }, after: POS } });
+    const account = new URLSearchParams({ account: 'domain:Lab.Example', range: 'all', cursor });
+    expect(parseHomeQuery(account)).toEqual(parsed);
   });
 
   it('uses provider-specific account syntax and scopes each cursor to its account', () => {
@@ -139,6 +141,7 @@ describe('cursor encoding', () => {
     });
     expect(parse('q=%40TestLab')).toMatchObject({ kind: 'ok', query: { filters: { q: '@TestLab' } } });
     expect(parse('account=githubx').kind).toBe('error');
+    expect(parse('account=+github+%3A+TestLab')).toEqual({ kind: 'redirect', location: '/?account=github%3Atestlab' });
     expect(parse('account=gitlab%3Atestlab').kind).toBe('error');
     expect(parse('account=huggingface%3ATest..Lab').kind).toBe('error');
     const github = { account: 'github:testlab', range: 'all' } as const;

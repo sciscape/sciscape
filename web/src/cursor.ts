@@ -224,7 +224,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   if (needsRedirect) {
     // Form submissions start a new listing; an explicit cursor survives only if it still matches.
     const position = subject === undefined && cursor !== null ? decodeCursor(cursor, filters, sort) : null;
-    const keep = position && domainRaw !== undefined ? encodeCursor(filters, sort, position) : position && cursor;
+    const keep = position ? encodeCursor(filters, sort, position) : null;
     return { kind: 'redirect', location: `/${homeSearch(filters, sort, keep)}` };
   }
   let after: Position | null = null;

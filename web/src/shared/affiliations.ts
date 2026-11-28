@@ -19,7 +19,7 @@ function isHuggingFaceHandle(id: string): boolean {
 export function parseAccountFilter(value: string): { type: AccountType; id: string } | null {
   const separator = value.indexOf(':');
   if (separator < 0) return null;
-  const type = value.slice(0, separator).toLowerCase();
+  const type = value.slice(0, separator).trim().toLowerCase();
   const id = value.slice(separator + 1).trim();
   switch (type) {
     case 'domain': {
