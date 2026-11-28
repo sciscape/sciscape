@@ -64,7 +64,7 @@ as $$
   ), campaign_scope as materialized (
     select * from sciscape_private.campaign_search_scope(p ->> 'campaign')
     where p ->> 'campaign' is not null
-  ), scope_papers as (
+  ), scope_papers as materialized (
     select c.source_id as id
     from campaign_scope scope
     join sciscape_private.citations c on c.target_key = any(scope.target_keys)
@@ -73,18 +73,26 @@ as $$
     from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) category
     join sciscape_private.publications pub on pub.metadata -> 'categories' @> jsonb_build_array(category)
     where coalesce(p ->> 'membership', 'all') <> 'contributions'
+  ), search_pool as not materialized (
+    -- Keep the unscoped index path and join scoped IDs as a relation. An OR
+    -- around an IN subplan can rescan thousands of scoped IDs per publication.
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
+    from sciscape_private.publications pub
+    where p ->> 'campaign' is null
+    union all
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
+    from scope_papers scope join sciscape_private.publications pub on pub.id = scope.id
+    where p ->> 'campaign' is not null and not (
+      coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+      or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
+      or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
+    )
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
-    from sciscape_private.publications pub
+    from search_pool pub
     join sciscape_private.visible_catalog visible on visible.id = pub.id
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
-      and (p ->> 'campaign' is null or pub.id in (select id from scope_papers))
-      and (p ->> 'campaign' is null or not (
-        coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
-        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
-      ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)

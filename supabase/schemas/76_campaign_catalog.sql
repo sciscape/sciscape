@@ -20,6 +20,7 @@ as $$
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
     where p_kind in ('papers', 'workflows')
+      and c.target_key like 'sci:sha256:%'
       and c.target_key = any(p_targets[1:24])
     group by c.source_id
     union all

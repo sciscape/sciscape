@@ -184,7 +184,7 @@ $$;
 
 create function sciscape_private.campaign_search_scope(p_scope text)
 returns table (target_keys text[], categories jsonb)
-language sql stable set search_path = ''
+language sql stable rows 1 set search_path = ''
 as $$
   with recursive edges as materialized (
     select child_id, parent_id from sciscape_private.campaign_parents
