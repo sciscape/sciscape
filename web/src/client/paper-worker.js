@@ -1,6 +1,11 @@
 import { isDisplayCandidate, PngStructure } from '@sci/core';
 import { renderPaper } from '@sciscape/paper';
+import githubIcon from '../../public/icons/github.svg';
+import globeIcon from '../../public/icons/globe.svg';
+import huggingFaceIcon from '../../public/icons/huggingface.svg';
 import { openRemote, readerFetch, remoteView } from './model.ts';
+
+const accountIcons = { domain: globeIcon.replace('currentColor', '#666'), github: githubIcon, huggingface: huggingFaceIcon };
 
 async function citationTitles(citations = []) {
   const prefix = 'sci:sha256:';
@@ -39,7 +44,7 @@ self.onmessage = async ({ data: { id, descriptors, context } }) => {
     }
     self.postMessage({ status: 'Preparing pages…' });
     context.citationTitles = await citationTitles(paper.metadata.citations).catch(() => ({}));
-    const bytes = await renderPaper({ ...paper, files }, context);
+    const bytes = await renderPaper({ ...paper, files }, context, accountIcons);
     self.postMessage({ bytes }, [bytes.buffer]);
   } catch (error) {
     self.postMessage({ error: error.message || 'Could not open this paper.' });

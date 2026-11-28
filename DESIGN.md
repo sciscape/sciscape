@@ -604,6 +604,8 @@ Catalog cards, campaign bylines, and publication pages lead with publisher names
 
 Category links are separated by small middle dots and show human-readable labels for known arXiv and ANZSRC 2020 Fields of Research codes. The ANZSRC lookup is vendored from ABS Table 3 (24 October 2025 corrections). Exact scheme/code pairs remain in link targets and tooltips; unknown codes keep their identifiers.
 
+The publication PDF shows the signing key and its catalog affiliations. It uses the same globe, GitHub, and Hugging Face icons as the catalog, followed by the domain or handle as selectable text. The byline includes any declared publisher name and marks accounts verified only at admission. The embedded catalog snapshot records each account and its verification status.
+
 ## Signed publication votes
 
 [Signed votes](docs/voting.md) specifies the `sciscape-vote/0.1` extension:

@@ -50,7 +50,7 @@ const paper = await esbuild.build({
   platform: 'browser',
   format: 'esm',
   target: 'es2022',
-  loader: { '.woff': 'binary' },
+  loader: { '.woff': 'binary', '.svg': 'text' },
   minify: true,
   metafile: true,
   legalComments: 'eof',

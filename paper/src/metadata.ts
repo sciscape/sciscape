@@ -41,7 +41,7 @@ export function embedMetadata(
 				.filter((name): name is string => Boolean(name)),
 		),
 	];
-	// Several domains can represent the same signer; conflicting aliases are not a coauthor list.
+	// Several accounts can represent the same signer; conflicting aliases are not a coauthor list.
 	const authors =
 		context?.authors === undefined
 			? publisherNames.length === 1
@@ -97,10 +97,12 @@ export function embedMetadata(
 		const snapshot = {
 			digest,
 			signerKey,
-			accounts: accounts?.map(({ name, domain, status }) => ({
-				name,
-				domain,
-				status,
+			accounts: accounts?.map((account) => ({
+				name: account.name,
+				...("domain" in account
+					? { domain: account.domain }
+					: { type: account.type, id: account.id }),
+				status: account.status,
 			})),
 			revoked,
 			provenAt,

@@ -294,6 +294,30 @@ describe('/pdf publication viewer', () => {
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
   });
+  it('includes domain and hosted accounts with their publisher names and verification status', async () => {
+    const h = new Harness();
+    const domain = { type: 'domain', id: 'lab.example' };
+    const github = { type: 'github', id: 'research-lab' };
+    const huggingface = { type: 'huggingface', id: 'Research-Lab' };
+    withState(h, { [ID_A]: 'catalog' });
+    catalogFor(h, [
+      catalogRow(ID_A, {
+        admission_accounts: [domain, github, huggingface, { type: 'other', id: 'lab' }],
+        current_accounts: [domain, github],
+        publisher_names: [{ account: github, name: 'Research & Development' }],
+      }),
+    ]);
+    const body = await (await h.call(`/pdf/${ID_A}`)).text();
+    expect(body).toContain(
+      JSON.stringify([
+        { domain: domain.id, status: 'current' },
+        { ...github, name: 'Research & Development', status: 'current' },
+        { ...huggingface, status: 'at-admission' },
+      ])
+        .replaceAll('&', '&amp;')
+        .replaceAll('"', '&quot;'),
+    );
+  });
   it.each([
     ['unknown', 404],
     ['lookup_only', 404],

@@ -41,15 +41,18 @@ export interface VerifiedPaper {
   readonly files: ReadonlyMap<string, Uint8Array>;
 }
 
+type PaperAccount = {
+  readonly name?: string;
+  readonly status: 'current' | 'at-admission';
+} & ({ readonly domain: string } | { readonly type: 'github' | 'huggingface'; readonly id: string });
+
+type AccountIcons = Readonly<Partial<Record<'domain' | 'github' | 'huggingface', string>>>;
+
 /** Optional catalog snapshot supplied by the caller, independently of the signed bundle. */
 export interface PaperContext {
   readonly digest: string;
   readonly signerKey: string;
-  readonly accounts?: readonly {
-    readonly domain: string;
-    readonly name?: string;
-    readonly status: 'current' | 'at-admission';
-  }[];
+  readonly accounts?: readonly PaperAccount[];
   readonly revoked?: boolean;
   /** Earliest trusted timestamp for the publication signature, in ISO UTC. */
   readonly provenAt?: string;
@@ -67,8 +70,10 @@ type Piece = {
   paint(x: number, baseline: number): void;
 };
 
+type LayoutSpan = Span & { prefix?: Pick<Piece, 'width' | 'paint'> };
+
 /** Render an already verified SCI publication entirely in memory. */
-export async function renderPaper(paper: VerifiedPaper, context?: PaperContext): Promise<Uint8Array> {
+export async function renderPaper(paper: VerifiedPaper, context?: PaperContext, accountIcons?: AccountIcons): Promise<Uint8Array> {
   const digest = paper.manifest.digest;
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('Expected a full SCI publication digest');
   if (context !== undefined && (context?.digest !== digest || context.signerKey !== paper.manifest.publicKey.x))
@@ -314,7 +319,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
   }
 
   function layoutLines(
-    spans: Span[],
+    spans: LayoutSpan[],
     size: number,
     defaultFont: string,
     color: string,
@@ -417,6 +422,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
       const font = span.code ? 'mono' : span.bold ? 'bold' : span.italic ? 'italic' : defaultFont;
       const point = span.code ? size * 0.88 : size;
       const measure = (s: string) => doc.font(font).fontSize(point).widthOfString(s);
+      let prefix = span.prefix;
       for (const part of span.text.match(/\n|[^\S\n]+|\S+/g) ?? []) {
         if (part === '\n') {
           finishRun();
@@ -426,18 +432,23 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
           space += measure(part);
           continue;
         }
-        const emit = (word: string) =>
+        const emit = (word: string) => {
+          // Keep an affiliation mark with the first text fragment on a wrapped line.
+          const leading = prefix;
+          const leadingWidth = leading?.width ?? 0;
+          prefix = undefined;
           add(
             {
-              width: measure(word),
+              width: leadingWidth + measure(word),
               ascent: size * 0.78,
               descent: size * 0.24,
               paint(x, baseline) {
+                leading?.paint(x, baseline);
                 doc
                   .font(font)
                   .fontSize(point)
                   .fillColor(span.link ? linkInk : color)
-                  .text(word, x, baseline, {
+                  .text(word, x + leadingWidth, baseline, {
                     baseline: 'alphabetic',
                     lineBreak: false,
                     link: span.link,
@@ -447,21 +458,25 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
             span.code ? '\uFFFC' : word,
             /^[.,;:!?]$/.test(word),
           );
+        };
         // Anchor offsets and font advances can differ by a fractional ULP.
-        if (measure(part) <= available + 1e-7) emit(part);
+        if (measure(part) + (prefix?.width ?? 0) <= available + 1e-7) emit(part);
         else {
           let group = '',
             advance = 0;
           for (const ch of part) {
             const w = measure(ch);
-            if (advance + w > available && group) {
+            // Long affiliations may contain kerning pairs that expand their total width.
+            const nextWidth = span.prefix ? measure(group + ch) : advance + w;
+            if (nextWidth + (prefix?.width ?? 0) > available && group) {
               emit(group);
               finishRun();
-              group = '';
-              advance = 0;
+              group = ch;
+              advance = w;
+            } else {
+              group += ch;
+              advance = nextWidth;
             }
-            group += ch;
-            advance += w;
           }
           if (group) emit(group);
         }
@@ -478,7 +493,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
     }
   }
   function paragraph(
-    spans: Span[],
+    spans: LayoutSpan[],
     size: number,
     font = 'body',
     color: string = ink,
@@ -524,32 +539,60 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
   }
 
   function signingKey() {
-    const byline = (context?.accounts ?? []).map((account) => {
-      const label = account.name ? account.name + ' (' + account.domain + ')' : account.domain;
-      return account.status === 'current' ? label : label + ' (at admission)';
-    });
-    if (context?.revoked) byline.push('key revoked');
+    const size = 10;
+    const iconSize = 10;
+    const measure = (text: string) => doc.font('body').fontSize(size).widthOfString(text);
+    const paintText = (text: string, x: number, baseline: number) => {
+      doc.font('body').fontSize(size).fillColor(ink).text(text, x, baseline, { baseline: 'alphabetic', lineBreak: false });
+    };
+    const byline: LayoutSpan[] = [];
+    for (const account of context?.accounts ?? []) {
+      if (byline.length) byline.push({ text: ' · ' });
+      const type = 'domain' in account ? 'domain' : account.type;
+      const svg = accountIcons?.[type];
+      const status = account.status === 'at-admission' ? ' (at admission)' : '';
+      const id = 'domain' in account ? account.domain : account.id;
+      if (!svg) {
+        const affiliation = type === 'domain' ? id : `${type === 'github' ? 'GitHub' : 'Hugging Face'} @${id}`;
+        byline.push({ text: (account.name ? `${account.name} (${affiliation})` : affiliation) + status });
+        continue;
+      }
+      if (account.name) byline.push({ text: `${account.name} ` });
+      const open = account.name ? '(' : '';
+      const openWidth = measure(open);
+      byline.push({
+        text: id + (account.name ? ')' : '') + status,
+        prefix: {
+          width: openWidth + iconSize + 2.5,
+          paint(x, baseline) {
+            if (open) paintText(open, x, baseline);
+            drawSvg(doc, svg, x + openWidth, baseline - 8, { width: iconSize, height: iconSize, assumePt: true });
+          },
+        },
+      });
+    }
+    if (context?.revoked) byline.push({ text: byline.length ? ' · key revoked' : 'key revoked' });
     if (context?.accounts?.length) {
-      const names = byline.join(' · ');
       const key = 'key ' + paper.manifest.publicKey.x;
-      const prefix = names + '  ·  ';
-      const prefixWidth = doc.font('body').fontSize(10).widthOfString(prefix);
+      const separator = '  ·  ';
+      const spanWidths = byline.map((span) => measure(span.text) + (span.prefix?.width ?? 0));
+      const prefixWidth = spanWidths.reduce((total, w) => total + w, measure(separator));
       const keyWidth = doc.font('mono').fontSize(7.6).widthOfString(key);
-      if (!names.includes('\n') && prefixWidth + keyWidth <= width) {
+      if (prefixWidth + keyWidth <= width && !byline.some((span) => span.text.includes('\n'))) {
         ensure(13);
-        doc
-          .font('body')
-          .fontSize(10)
-          .fillColor(ink)
-          .text(prefix, margin, y + 8, {
-            baseline: 'alphabetic',
-            lineBreak: false,
-          });
+        const baseline = y + 8;
+        let x = margin;
+        for (const [i, span] of byline.entries()) {
+          span.prefix?.paint(x, baseline);
+          paintText(span.text, x + (span.prefix?.width ?? 0), baseline);
+          x += spanWidths[i];
+        }
+        paintText(separator, x, baseline);
         doc
           .font('mono')
           .fontSize(7.6)
           .fillColor('#444444')
-          .text(key, margin + prefixWidth, y + 8, {
+          .text(key, margin + prefixWidth, baseline, {
             baseline: 'alphabetic',
             lineBreak: false,
           });
@@ -559,8 +602,7 @@ export async function renderPaper(paper: VerifiedPaper, context?: PaperContext):
     }
 
     if (byline.length) {
-      const spans = [{ text: byline.join(' · ') }];
-      paragraph(spans, 10, 'body');
+      paragraph(byline, size, 'body');
       y += 2;
     }
 

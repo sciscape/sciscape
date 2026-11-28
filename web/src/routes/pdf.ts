@@ -32,14 +32,24 @@ export async function pdfRoute(url: URL, segment: string, config: Config, deps: 
   if (row?.id !== segment) return problem(404, 'Publication unavailable');
   const signerKey = keyX(row.public_key);
   if (!signerKey) return problem(503, 'Catalog temporarily unavailable');
-  const accounts = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts))
-    .filter((s) => s.account.type === 'domain')
-    .map((s) => ({
-      domain: s.account.id,
-      name: publisherNameFor(s, row.publisher_names)?.name,
-      status: s.current ? 'current' : 'at-admission',
-    }));
-  const context = { digest: segment, signerKey, accounts, revoked: row.revoked === true, provenAt: isoTime(row.proven_at) || undefined };
+  const accounts = accountStatuses(asAccounts(row.admission_accounts), asAccounts(row.current_accounts)).flatMap((s) => {
+    const { type, id } = s.account;
+    if (type !== 'domain' && type !== 'github' && type !== 'huggingface') return [];
+    return [
+      {
+        ...(type === 'domain' ? { domain: id } : { type, id }),
+        name: publisherNameFor(s, row.publisher_names)?.name,
+        status: s.current ? 'current' : 'at-admission',
+      },
+    ];
+  });
+  const context = {
+    digest: segment,
+    signerKey,
+    accounts,
+    revoked: row.revoked === true,
+    provenAt: isoTime(row.proven_at) || undefined,
+  };
   const args = { id: segment, descriptors: asStrings(row.descriptors), context };
   const response = htmlResponse(
     html`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${String(row.title ?? segment)} · PDF</title>
