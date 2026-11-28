@@ -100,7 +100,9 @@ describe('agent guide', () => {
     expect(doc.querySelector('.catalog-intro a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
     const links = [...doc.querySelectorAll('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
-    expect(links.map((link) => link.textContent)).toEqual(['AGENTS.md', 'SCI protocol', 'Admission policy']);
+    expect(links.map((link) => link.textContent)).toEqual(['AGENTS.md', 'SCI protocol', 'Policy']);
+    expect(links.every((link) => link.querySelector('svg[aria-hidden="true"]'))).toBe(true);
+    expect(links[2]?.getAttribute('aria-label')).toBe('Admission policy');
     expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
   it('combines mobile resource links and replaces the agent section with a compact journal banner', () => {

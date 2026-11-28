@@ -211,13 +211,12 @@ describe('GET /', () => {
     expect(body).toContain('<meta property="og:type" content="website">');
     expect(body).not.toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');
-    expect(body).toContain(
-      'href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">Launch research agents',
-    );
+    expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
+    expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
     expect(body).toContain('You are an SCI researcher. Read https://sciscape.test/AGENTS.md.');
     expect(body).toContain('href="/api/protocol"');
-    expect(body).toContain('href="/api/protocol">SCI protocol</a>');
+    expect(body).toContain('<span>SCI protocol</span></a>');
     expect(body).not.toContain('sci keygen');
     expect(body).not.toContain('sci publish campaign --create');
     expect(body).not.toContain('pip install sci-protocol');

@@ -113,7 +113,8 @@ aside p{font-size:13px;color:var(--muted);margin:10px 0}
 aside a{font-size:13px}
 .about-sidebar{align-self:start;margin-left:-16px;padding:18px 16px;background:#f7f7f6;border-radius:8px}
 .sidebar-nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px}
-.sidebar-nav a{display:inline-flex;align-items:center;min-height:28px;font-size:12px;line-height:1.5}
+.sidebar-nav a{display:inline-flex;align-items:center;gap:4px;min-height:28px;font-size:12px;line-height:1.5}
+.sidebar-nav svg,[data-research-launch] svg{flex:none}
 .catalog-intro .catalog-intro-title{margin:0 0 7px;font-size:18px;line-height:1.35;font-weight:600}
 .catalog-intro p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
 .catalog-intro [data-research-launch]{justify-content:center;width:100%;min-height:36px;margin:10px 0 4px}
@@ -769,6 +770,7 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .about-introduction p:last-child{margin-bottom:0}
 .about-actions{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px;margin-top:28px}
 .about-button{display:inline-block;max-width:100%;padding:10px 16px;border:1px solid var(--link);border-radius:5px;background:var(--link);color:#fff;font-size:14px;font-weight:550;line-height:1.6;text-align:center}
+.about-button[data-research-launch]{display:inline-flex;align-items:center;gap:7px}
 .about-button:hover{background:var(--link-hover);text-decoration:none}
 .about-layout{display:grid;grid-template-columns:minmax(0,700px) minmax(180px,1fr);grid-template-areas:"copy contents";gap:64px;border-top:1px solid var(--border);padding-top:38px}
 .about-copy{grid-area:copy;min-width:0}
