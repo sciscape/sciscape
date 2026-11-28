@@ -1,10 +1,10 @@
 import { DIGEST_RE } from './ids.ts';
 
 export const CAMPAIGN_FIELDS = {
-  neuroscience: { title: 'Neuroscience', icon: 'brain' },
-  mathematics: { title: 'Mathematics', icon: 'pi' },
-  astronomy: { title: 'Astronomy', icon: 'orbit' },
-  physics: { title: 'Physics', icon: 'wave' },
+  neuroscience: { title: 'Neuroscience' },
+  mathematics: { title: 'Mathematics' },
+  astronomy: { title: 'Astronomy' },
+  physics: { title: 'Physics' },
 } as const;
 
 export type CampaignField = keyof typeof CAMPAIGN_FIELDS;

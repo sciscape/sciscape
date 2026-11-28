@@ -7,6 +7,26 @@ const campaign = catalogRow(ID_A, { title: 'Campaign: open gait research', categ
 const target = `sci:sha256:${ID_A}`;
 
 describe('campaigns', () => {
+  it('places field tabs between the persistent introduction and the citation preview', async () => {
+    const h = new Harness();
+    h.sb.rpc.campaign_catalog = (p) => ({
+      body: p.get('p_kind') === 'field' ? [campaign] : [],
+    });
+    const selected = await (await h.call('/campaigns?field=neuroscience')).text();
+    expect(selected).toContain('<title>Research campaigns · sciscape</title>');
+    expect(selected).toContain('<h1>Research campaigns</h1>');
+    expect(selected).toContain('href="/campaigns?field=neuroscience" aria-current="page">Neuroscience');
+    expect(selected).toContain('Search Neuroscience papers');
+    const intro = selected.indexOf('Explain the tiling method');
+    const tabs = selected.indexOf('aria-label="Campaign fields"');
+    const preview = selected.indexOf('Select the eye icon to preview citing papers.');
+    expect(intro).toBeGreaterThan(-1);
+    expect(tabs).toBeGreaterThan(intro);
+    expect(preview).toBeGreaterThan(tabs);
+    const all = await (await h.call('/campaigns')).text();
+    expect(all).toContain('aria-label="All campaigns" aria-current="page">All');
+  });
+
   it('shows recent campaigns until there are campaigns with ten distinct citing papers', async () => {
     const h = new Harness();
     let count = 0;

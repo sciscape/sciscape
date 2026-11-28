@@ -14,23 +14,15 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
-const fieldIcons = {
-  brain:
-    'M12 19a3 3 0 0 1-5.8 1A3.5 3.5 0 0 1 4 14a3 3 0 0 1 1.5-5.2A3.5 3.5 0 0 1 12 6a3.5 3.5 0 0 1 6.5 2.8A3 3 0 0 1 20 14a3.5 3.5 0 0 1-2.2 6A3 3 0 0 1 12 19Zm0 0V6m-4 4c0 2-1 3-3 3m11-3c0 2 1 3 3 3m-7 3c0-2 2-3 4-3m-8 0c2 0 4 1 4 3',
-  pi: 'M4 8h16M9 8v6a6 6 0 0 1-2 5m8-11v8c0 2 1 3 3 3h1',
-  orbit: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm-4 5C3 12 1 16 3 18s9-1 14-5c5-4 6-7 4-8-2-1-5 0-8 2',
-  wave: 'M2 12h3c2 0 2-7 5-7s3 14 6 14 3-7 5-7h1',
-} as const;
+const DIRECTORY_TITLE = 'Research campaigns';
 
 function fieldNavigation(active: CampaignField | null) {
-  return html`<nav class="campaign-field-picker" aria-label="Campaign fields">
-    ${(Object.keys(CAMPAIGN_FIELDS) as CampaignField[]).map((slug) => {
-      const field = CAMPAIGN_FIELDS[slug];
-      return html`<a href="/campaigns?field=${slug}" ${active === slug ? html`aria-current="page"` : ''}>
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${fieldIcons[field.icon]}"/></svg>
-        <span>${field.title}</span></a>`;
-    })}
+  return html`<nav class="campaign-field-tabs" aria-label="Campaign fields">
+    <a href="/campaigns" aria-label="All campaigns"${active === null ? html` aria-current="page"` : ''}>All</a>
+    ${(Object.keys(CAMPAIGN_FIELDS) as CampaignField[]).map(
+      (slug) =>
+        html`<a href="/campaigns?field=${slug}"${active === slug ? html` aria-current="page"` : ''}>${CAMPAIGN_FIELDS[slug].title}</a>`,
+    )}
   </nav>`;
 }
 
@@ -111,7 +103,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
   const last = visible.at(-1);
   return htmlResponse(
     page({
-      title: `${fieldTitle ?? 'Research campaigns'} · sciscape`,
+      title: `${DIRECTORY_TITLE} · sciscape`,
       page: 'campaigns',
       scripts: ['/assets/home.js', '/assets/campaigns.js'],
       assetVersion: config.assetVersion,
@@ -119,16 +111,12 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
       canonical: after ? undefined : `${config.origin}${directoryPath}`,
       body: html`<div class="campaign-directory-layout">
 ${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol></nav>` : ''}
-<section id="content" class="campaign-directory"><h1>${fieldTitle ?? 'Research campaigns'}</h1>
-${fieldNavigation(field)}
-${
-  field
-    ? html`<div class="campaign-field-actions"><a href="/campaigns">All campaigns</a><a class="campaign-search-link" href="${campaignSearchPath(field)}">Search ${fieldTitle} papers</a></div>`
-    : html`
+<section id="content" class="campaign-directory"><h1>${DIRECTORY_TITLE}</h1>
 <div class="map-introduction"><p>Browse a field or follow a campaign from its main question to the questions contributors can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
-<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Sciscape uses signed campaign citations and editorial placements. A subquestion can have several parents. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>`
-}
+<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Sciscape uses signed campaign citations and editorial placements. A subquestion can have several parents. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
+${fieldNavigation(field)}
+${field ? html`<div class="campaign-field-actions"><a class="campaign-search-link" href="${campaignSearchPath(field)}">Search ${fieldTitle} papers</a></div>` : ''}
 ${visible.length ? html`<div class="tree-toolbar"><p class="map-preview-hint">Select the eye icon to preview citing papers.</p>${treeDensityToggle}</div>` : ''}
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : field ? 'No research campaigns have been placed in this field yet.' : 'No campaigns yet.'}</p>`}
 ${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="${directoryPath}${field ? '&' : '?'}cursor=${encodeCursor(filters, 'latest', { accepted_at: String(last.accepted_at), id: String(last.id) })}">Older campaigns</a>` : ''}</section></div>`,
