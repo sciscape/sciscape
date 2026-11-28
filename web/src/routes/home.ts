@@ -13,6 +13,7 @@ import {
   type Sort,
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
+import { launchResearchDialog } from '../html/contribution.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
@@ -291,7 +292,7 @@ function renderHome(
     noindex: !indexable,
     page: 'feed',
     heading,
-    scripts: ['/assets/home.js'],
+    scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
 <div class="campaign-mobile">${campaignPanel}</div>
@@ -303,6 +304,7 @@ ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next'
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
 ${catalogSidebar(campaignPanel)}
-</div>`,
+</div>
+${launchResearchDialog(config.origin)}`,
   });
 }

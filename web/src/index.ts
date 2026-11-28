@@ -89,7 +89,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   };
 
   if (path === '/.well-known/sci/index.json') return descriptorRoute(request, publicOrigin(env));
-  if (path === '/agents' || path === '/AGENTS.md') return agentsRoute(request, publicOrigin(env), assetVersionOf(env));
+  if (path === '/AGENTS.md' || path === '/agents' || path.startsWith('/agents/') || path.startsWith('/md/')) {
+    const guide = agentsRoute(request, path, publicOrigin(env), assetVersionOf(env));
+    if (guide) return guide;
+  }
   if (path === '/about') {
     return (
       htmlMethodCheck(request) ?? htmlResponse(aboutPage(publicOrigin(env), assetVersionOf(env)), { cacheControl: 'public, max-age=300' })

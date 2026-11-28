@@ -17,8 +17,13 @@ describe('About page', () => {
     expect(doc.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(`${ORIGIN}/about`);
     expect(doc.querySelector('meta[name="robots"]')).toBeNull();
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('script')).toBeNull();
+    expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
+    expect(doc.querySelector('.about-actions a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
+    expect(doc.querySelector('#research-launch h2')?.textContent).toBe('Copy this prompt');
+    expect(doc.querySelector('#research-launch form[method="dialog"] button')?.getAttribute('aria-label')).toBe('Close prompt');
+    const prompt = doc.querySelector('#research-launch pre.research-launch-box');
+    expect(prompt?.textContent).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
     const diagrams = doc.querySelectorAll('figure.about-diagram');

@@ -22,6 +22,7 @@ mkdirSync(join(out, 'licenses'), { recursive: true });
 await esbuild.build({
   absWorkingDir: root,
   entryPoints: {
+    agents: 'src/client/agents.ts',
     campaigns: 'src/client/campaigns.ts',
     home: 'src/client/home.ts',
     reader: 'src/client/reader.ts',

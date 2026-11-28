@@ -93,9 +93,9 @@ Content-Type: application/json
       method: 'POST',
       path: '/api/submit/report',
       summary: 'Mirror-failure or content report (JSON).',
-      details: html`<pre><code>{"id":"${id}","kind":"mirror_failure","descriptor":"https://archive.example/.well-known/sci/archive.json","reason":"fetch_failed"}
+      details: html`<div id="reporting"><pre><code>{"id":"${id}","kind":"mirror_failure","descriptor":"https://archive.example/.well-known/sci/archive.json","reason":"fetch_failed"}
 {"id":"${id}","kind":"content","reason":"Free-text reason, at most 2,000 characters"}</code></pre>
-<p><code>202</code> with <code>report_id</code>. Mirror reasons match <code>^[a-z][a-z0-9_]{0,63}$</code> and the descriptor must be registered for the ID.</p>`,
+<p><code>202</code> with <code>report_id</code>. Mirror reasons match <code>^[a-z][a-z0-9_]{0,63}$</code> and the descriptor must be registered for the ID.</p></div>`,
     },
     {
       method: 'GET',

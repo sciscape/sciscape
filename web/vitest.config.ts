@@ -9,7 +9,7 @@ export default defineConfig({
     {
       name: 'bundled-markdown',
       load(id) {
-        return id.endsWith('/src/vendor/protocol/README.md') || id.endsWith('/content/AGENTS.md')
+        return id.endsWith('/src/vendor/protocol/README.md') || /\/content\/[A-Z]+\.md$/.test(id)
           ? `export default ${JSON.stringify(readFileSync(id, 'utf8'))};`
           : null;
       },

@@ -1,4 +1,5 @@
 /** Page shell shared by every HTML route. */
+import { launchResearchLink } from './contribution.ts';
 import { BRAND, html, type SafeHtml } from './html.ts';
 import { landscapeCard, landscapeMobileBanner } from './landscape.ts';
 
@@ -6,6 +7,8 @@ export const READER_NAV = html`<a class="header-title" href="/reader">Reader</a>
 export const SCI_REPO = 'https://github.com/azaho/sci';
 export const PROTOCOL_URL = '/api/protocol';
 export const CLI_URL = 'https://github.com/azaho/sci/blob/main/cli/README.md';
+const DOCUMENT_ICON = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>`;
+const POLICY_ICON = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg>`;
 
 export interface PageOptions {
   title: string;
@@ -80,11 +83,14 @@ export function catalogIntroduction(mobile = false): SafeHtml {
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
 <p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
-<nav class="sidebar-nav" aria-label="Protocol and catalog">
-<a href="/AGENTS.md"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>AGENTS.md</span></a>
-<a href="${PROTOCOL_URL}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>${mobile ? 'SCI protocol' : 'SCI protocol specification'}</span></a>
-<a href="/api/policy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg><span>Admission policy</span></a>
+<div class="catalog-intro-actions">
+${launchResearchLink('contribute-prompt')}
+<nav class="sidebar-nav" aria-label="Catalog resources">
+<a href="/AGENTS.md">${DOCUMENT_ICON}<span>AGENTS.md</span></a>
+<a href="${PROTOCOL_URL}">${DOCUMENT_ICON}<span>SCI protocol</span></a>
+<a href="/api/policy" aria-label="Admission policy" title="Admission policy">${POLICY_ICON}<span>Policy</span></a>
 </nav>
+</div>
 </section>
 ${mobile ? landscapeMobileBanner() : ''}
 </div>`;
