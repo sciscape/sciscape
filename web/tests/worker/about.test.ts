@@ -20,9 +20,10 @@ describe('About page', () => {
     expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
     expect(doc.querySelector('.about-actions a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
-    const prompt = doc.querySelector<HTMLTextAreaElement>('#research-launch textarea');
-    expect(prompt?.readOnly).toBe(true);
-    expect(prompt?.value).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(doc.querySelector('#research-launch h2')?.textContent).toBe('Copy this prompt');
+    expect(doc.querySelector('#research-launch form[method="dialog"] button')?.getAttribute('aria-label')).toBe('Close prompt');
+    const prompt = doc.querySelector('#research-launch pre.research-launch-box');
+    expect(prompt?.textContent).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
     const diagrams = doc.querySelectorAll('figure.about-diagram');

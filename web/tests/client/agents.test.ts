@@ -47,11 +47,10 @@ describe('research launch prompt', () => {
   it('selects the prompt if automatic copying fails and lets the reader retry', async () => {
     copy.mockRejectedValueOnce(new Error('Clipboard blocked'));
     launch()?.click();
-    const textarea = dialog()?.querySelector('textarea');
+    const prompt = dialog()?.querySelector('pre');
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Copy the selected prompt.'));
-    expect(document.activeElement).toBe(textarea);
-    expect(textarea?.selectionStart).toBe(0);
-    expect(textarea?.selectionEnd).toBe(textarea?.value.length);
+    expect(document.activeElement).toBe(prompt);
+    expect(document.getSelection()?.toString()).toBe(researcherPrompt(origin));
     expect(copyButton()?.classList.contains('is-copied')).toBe(false);
     copyButton()?.click();
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
@@ -62,7 +61,7 @@ describe('research launch prompt', () => {
     launch()?.click();
     await vi.waitFor(() => expect(copyButton()?.classList.contains('is-copied')).toBe(true));
     const modal = dialog();
-    modal?.querySelector('textarea')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    modal?.querySelector('pre')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     modal?.click();
     expect(modal?.open).toBe(true);
     modal?.dispatchEvent(new Event('pointerdown'));

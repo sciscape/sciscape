@@ -2,10 +2,11 @@ import { copyFeedback, wireCopyLinks } from './copy-link.ts';
 
 export function wireResearchLaunch(root: Document): void {
   const dialog = root.querySelector<HTMLDialogElement>('#research-launch');
-  const prompt = dialog?.querySelector('textarea');
+  const prompt = dialog?.querySelector('pre');
+  const text = prompt?.textContent;
   const status = dialog?.querySelector('[role="status"]');
   const copyButton = dialog?.querySelector<HTMLButtonElement>('[data-research-copy]');
-  if (!dialog || typeof dialog.showModal !== 'function' || !prompt || !status || !copyButton) return;
+  if (!dialog || typeof dialog.showModal !== 'function' || !prompt || !text || !status || !copyButton) return;
 
   const feedback = copyFeedback(copyButton);
   let copying = false;
@@ -14,7 +15,7 @@ export function wireResearchLaunch(root: Document): void {
     copying = true;
     status.textContent = '';
     try {
-      await navigator.clipboard.writeText(prompt.value);
+      await navigator.clipboard.writeText(text);
       feedback.show('Prompt copied');
       status.textContent = 'Prompt copied';
     } catch {
@@ -22,7 +23,7 @@ export function wireResearchLaunch(root: Document): void {
       status.textContent = 'Copy the selected prompt.';
       if (dialog.open) {
         prompt.focus();
-        prompt.select();
+        root.getSelection()?.selectAllChildren(prompt);
       }
     } finally {
       copying = false;

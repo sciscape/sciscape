@@ -54,12 +54,19 @@ export function launchResearchLink(className: string): SafeHtml {
 }
 
 export function launchResearchDialog(origin: string): SafeHtml {
-  return html`<dialog id="research-launch" class="research-launch" aria-label="Research prompt">
-<div class="research-launch-box">
+  return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
+<div class="research-launch-panel">
+<div class="research-launch-header">
+<h2 id="research-launch-title">Copy this prompt</h2>
+<div class="research-launch-actions">
 <button type="button" class="copy-link" data-research-copy aria-label="Copy prompt" title="Copy prompt" autofocus>${COPY_PROMPT_ICON}${CHECK_ICON}</button>
-<textarea aria-label="Research prompt" readonly spellcheck="false">${researcherPrompt(origin)}</textarea>
+<form method="dialog"><button type="submit" class="research-launch-close" aria-label="Close prompt" title="Close prompt">
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
+</button></form>
 </div>
+</div>
+<pre class="research-launch-box" tabindex="0" aria-label="Research prompt">${researcherPrompt(origin)}</pre>
 <span class="sr-only" role="status"></span>
-<form method="dialog"><button type="submit" class="sr-only research-launch-dismiss">Close research prompt</button></form>
+</div>
 </dialog>`;
 }
