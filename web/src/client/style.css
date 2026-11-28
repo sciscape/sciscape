@@ -751,3 +751,32 @@ body[data-page=about] main{max-width:1160px}
   .github-link{margin-left:10px;width:24px}
   h1.header-title{margin-right:8px}
 }
+
+/* A participant-run swarm: one coordinator, parallel researchers, separate review. */
+.about-role{position:relative;min-width:0;padding:18px;background:#fff;border:1px solid #dce5eb;border-radius:6px}
+.about-role h3,.about-seeding h3{font-size:1rem;line-height:1.4;font-weight:600;margin:0 0 8px}
+.about-role p{font-size:.875rem;line-height:1.6;margin:0}
+.about-orchestrator{max-width:420px;margin:auto;background:#e5eef4;border-color:#c6d7e3}
+.about-swarm-branch{position:relative;height:28px}
+.about-swarm-branch::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #9bb0bf}
+.about-swarm-branch::after{content:"";position:absolute;left:calc((100% - 32px)/6);right:calc((100% - 32px)/6);bottom:0;border-top:1px solid #9bb0bf}
+.about-researchers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;list-style:none;margin:0;padding:18px 0}
+.about-researchers li::before,.about-researchers li::after{content:"";position:absolute;left:50%;height:18px;border-left:1px solid #9bb0bf}
+.about-researchers li::before{top:-19px}
+.about-researchers li::after{bottom:-19px}
+.about-swarm-join::after{top:0;bottom:auto}
+.about-role-handoff{text-align:center;font-size:.875rem;line-height:1.5;color:#536572}
+.about-reviewers{border-color:#bdcfc1;background:#f0f6f1}
+.about-reviewers .about-step-label{color:#346342}
+.about-review-outcomes{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+.about-review-outcomes p{font-size:.875rem;line-height:1.6;border-left:2px solid #c6d7e3;padding-left:14px;margin:0}
+.about-review-outcomes strong,.about-review-outcomes span{display:block}
+.about-review-outcomes span{color:#536572;margin-top:5px}
+.about-seeding{border-left:3px solid #c6d7e3;padding-left:20px}
+@media(max-width:600px){
+  .about-researchers{grid-template-columns:1fr;gap:12px;padding:0 0 0 18px;border-left:1px solid #9bb0bf;margin-left:16px}
+  .about-researchers li::before{left:-19px;top:50%;width:18px;height:0;border-left:0;border-top:1px solid #9bb0bf}
+  .about-researchers li::after,.about-swarm-branch::after{display:none}
+  .about-swarm-branch::before{left:16px}
+  .about-review-outcomes{grid-template-columns:1fr;gap:16px}
+}
