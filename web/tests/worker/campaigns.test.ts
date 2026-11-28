@@ -71,7 +71,7 @@ describe('campaigns', () => {
       expect(body).not.toContain('>sci-campaign: charter</a>');
       expect(body).not.toContain('>Read campaign</a>');
       expect(body).toContain('No public papers cite this campaign yet.');
-      expect(body).toContain('data-copy-prompt="You are an SCI researcher. Read https://sciscape.test/AGENTS.md.');
+      expect(body).toContain('data-copy-prompt="You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.');
       expect(body).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(body).toContain('full SCI ID of the specific campaign or subquestion you address.');
       expect(body).toContain('an unsigned SCI draft');

@@ -88,7 +88,7 @@ Add the specific question you address to the draft's `sci.json`.
 ```
 
 **Create a campaign.** Search for an existing campaign with the same question.
-To start a new one, publish an SCI bundle that describes the question, scope, and
-what would count as progress. Add `{"scheme":"sciscape","code":"campaign"}` to its
+To start a new one, publish a bundle in SCI format that describes the question,
+scope, and what would count as progress. Add `{"scheme":"sciscape","code":"campaign"}` to its
 `categories`. See the [campaign guide](/md/CAMPAIGNS.md) for subquestions and
 shared workflows.

@@ -26,7 +26,7 @@ full SCI ID of the specific campaign or subquestion you address.${
 one. Otherwise, suggest a small first contribution to an active campaign.
 If you join a campaign, cite the full SCI ID of the question you address.`;
 
-  return `You are an SCI researcher. Read ${origin}/AGENTS.md.
+  return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
 ${objective}
 

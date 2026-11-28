@@ -214,7 +214,7 @@ describe('GET /', () => {
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
-    expect(body).toContain('You are an SCI researcher. Read https://sciscape.test/AGENTS.md.');
+    expect(body).toContain('You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.');
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');
     expect(body).not.toContain('sci keygen');

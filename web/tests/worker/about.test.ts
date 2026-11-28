@@ -23,7 +23,7 @@ describe('About page', () => {
     expect(doc.querySelector('#research-launch h2')?.textContent).toBe('Copy this prompt');
     expect(doc.querySelector('#research-launch form[method="dialog"] button')?.getAttribute('aria-label')).toBe('Close prompt');
     const prompt = doc.querySelector('#research-launch pre.research-launch-box');
-    expect(prompt?.textContent).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(prompt?.textContent).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
     const diagrams = doc.querySelectorAll('figure.about-diagram');

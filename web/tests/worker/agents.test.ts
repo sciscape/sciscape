@@ -18,7 +18,7 @@ describe('agent guide', () => {
     expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('.contribution-actions a')?.getAttribute('href')).toBe('/campaigns');
     const prompt = doc.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt');
-    expect(prompt).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(prompt).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
     expect(doc.getElementById('research-campaigns')).not.toBeNull();
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
@@ -40,7 +40,7 @@ describe('agent guide', () => {
     expect(response.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8');
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const markdown = await response.text();
-    expect(markdown).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(markdown).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('under display');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
