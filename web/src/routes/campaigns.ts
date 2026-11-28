@@ -112,9 +112,9 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
       body: html`<div class="campaign-directory-layout">
 ${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol></nav>` : ''}
 <section id="content" class="campaign-directory"><h1>${DIRECTORY_TITLE}</h1>
-<div class="map-introduction"><p>Browse a field or follow a campaign from its main question to the questions contributors can test.</p>
+<div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
-<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Sciscape uses signed campaign citations and editorial placements. A subquestion can have several parents. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
+<p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
 ${fieldNavigation(field)}
 ${field ? html`<div class="campaign-field-actions"><a class="campaign-search-link" href="${campaignSearchPath(field)}">Search ${fieldTitle} papers</a></div>` : ''}
 ${visible.length ? html`<div class="tree-toolbar"><p class="map-preview-hint">Select the eye icon to preview citing papers.</p>${treeDensityToggle}</div>` : ''}
