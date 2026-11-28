@@ -1,7 +1,7 @@
 /** Rendering of a verified publication view. All publisher text goes through textContent or the sanitizer. */
 import { APPROVED_LICENSE_SHA256, BASELINE_LICENSE_SHA256, parseCitationTarget, sha256Hex, zipSizeOf } from '@sci/core';
 import { type Account, affiliation } from '../shared/affiliations.ts';
-import { categoryLabel } from '../shared/categories.ts';
+import { categoryTopic } from '../shared/categories.ts';
 import { citationLink, displayKind, isDigest, publicationPath } from '../shared/ids.ts';
 import { button, errorMessage, formatBytes, h, link, saveBytes } from './dom.ts';
 import { renderableImage, sizeFigure } from './images.ts';
@@ -215,12 +215,10 @@ export class PublicationRenderer {
     );
     const topics = h('div', { className: 'publication-topics' });
     if (m.keywords?.length) topics.append(h('span', { className: 'keywords', text: m.keywords.join(' · ') }));
-    for (const c of m.categories ?? []) {
+    for (const { scheme, code } of m.categories ?? []) {
       if (topics.childNodes.length) topics.append(' · ');
-      const label = categoryLabel(c.scheme, c.code);
-      topics.append(
-        link(label ? `${c.code} · ${label}` : `${c.scheme}: ${c.code}`, `/?${new URLSearchParams({ scheme: c.scheme, code: c.code })}`),
-      );
+      const { text, href } = categoryTopic(scheme, code, 'reader');
+      topics.append(link(text, href));
     }
     if (topics.childNodes.length) heading.append(topics);
   }

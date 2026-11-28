@@ -1,7 +1,7 @@
 /** Server-rendered, bundled protocol Markdown; no browser scripts or upstream requests. */
 import markdownit, { type Token } from '../client/vendor/markdown-it-15.0.3.mjs';
 import { PINNED_PROTOCOL_URL } from '../shared/protocol.ts';
-import { escapeHtml, SafeHtml } from './html.ts';
+import { escapeHtml, html, SafeHtml } from './html.ts';
 
 const markdown = markdownit({ html: true, linkify: false, typographer: false });
 markdown.disable('image');
@@ -16,6 +16,10 @@ export interface ProtocolSection {
   id: string;
   text: string;
   children: ProtocolSection[];
+}
+
+export function protocolContentsList(sections: readonly ProtocolSection[]): SafeHtml {
+  return html`<ol>${sections.map((section) => html`<li><a href="#${section.id}">${section.text}</a>${section.children.length ? protocolContentsList(section.children) : ''}</li>`)}</ol>`;
 }
 
 export function renderProtocol(source: string, baseUrl = PINNED_PROTOCOL_URL): { body: SafeHtml; sections: ProtocolSection[] } {

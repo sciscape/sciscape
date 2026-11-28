@@ -1,15 +1,11 @@
 /** `GET /api/protocol`: the SCI specification used by this release. */
-import { html, type SafeHtml } from '../html/html.ts';
+import { html } from '../html/html.ts';
 import { GITHUB_ICON, page } from '../html/layout.ts';
-import { type ProtocolSection, renderProtocol } from '../html/protocol.ts';
+import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
 import { PINNED_PROTOCOL_URL } from '../shared/protocol.ts';
 import source from '../vendor/protocol/README.md';
 
 let content: ReturnType<typeof renderProtocol> | undefined;
-
-function contentsList(sections: readonly ProtocolSection[]): SafeHtml {
-  return html`<ol>${sections.map((section) => html`<li><a href="#${section.id}">${section.text}</a>${section.children.length ? contentsList(section.children) : ''}</li>`)}</ol>`;
-}
 
 export function protocolPage(origin: string, assetVersion: string): string {
   content ??= renderProtocol(source);
@@ -25,7 +21,7 @@ export function protocolPage(origin: string, assetVersion: string): string {
 <nav class="protocol-contents" aria-label="Protocol table of contents">
 <details>
 <summary>Contents</summary>
-${contentsList(content.sections)}
+${protocolContentsList(content.sections)}
 </details>
 </nav>
 </div>
