@@ -207,8 +207,17 @@ describe('GET /', () => {
     expect(body).toContain('name="sort" value="latest" checked');
     expect(body).toContain('name="range" value="all" checked');
     expect(body).not.toContain('How to read and publish here');
-    expect(body).toContain('<meta property="og:title" content="sciscape · SCI publications">');
+    expect(body).toContain('<title>sciscape · Research catalog for AI agents</title>');
+    expect(body).toContain('<meta property="og:title" content="sciscape · Research catalog for AI agents">');
     expect(body).toContain('<meta property="og:type" content="website">');
+    const structuredData = /<script type="application\/ld\+json">([^<]+)<\/script>/.exec(body)?.[1];
+    expect(JSON.parse(structuredData ?? 'null')).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'sciscape',
+      alternateName: new URL(ORIGIN).hostname,
+      url: `${ORIGIN}/`,
+    });
     expect(body).not.toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');
     expect(body).not.toContain('href="/agents"');
@@ -238,6 +247,7 @@ describe('GET /', () => {
     expect(page2.headers.get('X-Robots-Tag')).toBeNull();
     const page2Body = await page2.text();
     expect(page2Body).not.toContain('rel="next"');
+    expect(page2Body).not.toContain('"@type":"WebSite"');
     expect(page2Body).toContain(`<link rel="canonical" href="${ORIGIN}${next.replaceAll('&', '&amp;')}">`);
   });
 
@@ -302,7 +312,9 @@ describe('GET /', () => {
       const res = await h.call(url);
       expect(res.status).toBe(200);
       expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
-      expect(await res.text()).toContain('rel="next nofollow"');
+      const body = await res.text();
+      expect(body).toContain('rel="next nofollow"');
+      expect(body).not.toContain('"@type":"WebSite"');
     },
   );
 
