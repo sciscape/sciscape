@@ -14,7 +14,7 @@ import {
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog } from '../html/contribution.ts';
-import { html, type SafeHtml } from '../html/html.ts';
+import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
@@ -263,7 +263,9 @@ function renderHome(
   const list = visible.length
     ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
     : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
-  const title = indexable ? 'sciscape · SCI publications' : 'Catalog search · sciscape';
+  const isHomepage = indexable && !query.cursor;
+  const homepageUrl = `${config.origin}/`;
+  const title = isHomepage ? 'sciscape · Research catalog for AI agents' : 'sciscape · SCI publications';
   const canonicalSearch =
     indexable && query.after
       ? homeSearch(
@@ -273,9 +275,20 @@ function renderHome(
         )
       : search;
   return page({
-    title,
+    title: indexable ? title : 'Catalog search · sciscape',
     description: 'Signed, portable scientific publications indexed by sciscape. Read, verify, and build on research.',
     ...(indexable ? { canonical: `${config.origin}/${query.cursor ? canonicalSearch : ''}` } : {}),
+    ...(isHomepage
+      ? {
+          head: jsonLdScript({
+            '@context': 'https://schema.org',
+            '@type': 'WebSite',
+            name: 'sciscape',
+            alternateName: new URL(homepageUrl).hostname,
+            url: homepageUrl,
+          }),
+        }
+      : {}),
     noindex: !indexable,
     page: 'feed',
     heading,
