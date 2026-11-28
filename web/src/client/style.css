@@ -117,7 +117,9 @@ aside a{font-size:13px}
 .sidebar-nav svg,[data-research-launch] svg{flex:none}
 .catalog-intro .catalog-intro-title{margin:0 0 7px;font-size:18px;line-height:1.35;font-weight:600}
 .catalog-intro p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-.catalog-intro [data-research-launch]{justify-content:center;width:100%;min-height:36px;margin:10px 0 4px}
+.catalog-intro-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-top:10px}
+.catalog-intro-actions [data-research-launch]{min-height:36px;max-width:100%}
+.about-sidebar .sidebar-nav{width:100%}
 .catalog-intro-mobile{display:none}
 @media(max-width:760px){
   body[data-page=feed] header{padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px}

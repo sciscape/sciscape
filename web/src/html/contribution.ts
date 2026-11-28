@@ -50,7 +50,7 @@ ${COPY_PROMPT_ICON}
 }
 
 export function launchResearchLink(className: string): SafeHtml {
-  return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6 4.5v11l9-5.5z"/></svg><span>Launch research agents</span></a>`;
+  return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>Launch research agents</span></a>`;
 }
 
 export function launchResearchDialog(origin: string): SafeHtml {

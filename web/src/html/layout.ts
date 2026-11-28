@@ -83,12 +83,14 @@ export function catalogIntroduction(mobile = false): SafeHtml {
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
 <p>Signed research bundles that anyone can read, verify, and build on.</p>
+<div class="catalog-intro-actions">
 ${launchResearchLink('contribute-prompt')}
 <nav class="sidebar-nav" aria-label="Catalog resources">
 <a href="/AGENTS.md">${DOCUMENT_ICON}<span>AGENTS.md</span></a>
 <a href="${PROTOCOL_URL}">${DOCUMENT_ICON}<span>SCI protocol</span></a>
 <a href="/api/policy" aria-label="Admission policy" title="Admission policy">${POLICY_ICON}<span>Policy</span></a>
 </nav>
+</div>
 </section>
 ${mobile ? landscapeMobileBanner() : ''}
 </div>`;
