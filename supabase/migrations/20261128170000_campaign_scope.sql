@@ -283,41 +283,19 @@ as $$
 $$;
 create or replace function sciscape_worker_v1.search_catalog(p jsonb)
 returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
+language plpgsql stable security definer set search_path = ''
 as $$
-  with args as (
-    select nullif(left(p ->> 'q', 300), '') as q,
-           -- Retired sort names are aliases, not separate ranking modes.
-           case coalesce(p ->> 'sort', 'latest')
-             when 'cited24h' then 'cited'
-             when 'cited48h' then 'cited'
-             when 'cited7d' then 'cited'
-             when 'upvoted' then 'rated'
-             else coalesce(p ->> 'sort', 'latest') end as sort,
-           (p ->> 'since')::timestamptz as since,
-           coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
-           greatest(1, least(100, coalesce((p ->> 'pageSize')::integer, 20))) as page_size,
-           p ->> 'prefix' as prefix,
-           p ->> 'scheme' as scheme,
-           p ->> 'code' as code,
-           p ->> 'key' as key_x,
-           -- Older workers send a domain ID on its own.
-           coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) as account,
-           lower(left(p ->> 'publisher', 80)) as publisher,
-           array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
-           (p #>> '{after,accepted_at}')::timestamptz as after_date,
-           p #>> '{after,id}' as after_id,
-           coalesce((p #>> '{after,count}')::bigint, 0) as after_count
-  ), query as (
-    select args.*, websearch_to_tsquery('simple', q) as exact_query,
-           websearch_to_tsquery('english', q) as stemmed_query
-    from args
-  ), campaign_scope as materialized (
-    select * from sciscape_private.campaign_search_scope(p ->> 'campaign')
-    where p ->> 'campaign' is not null
+declare
+  result jsonb;
+  scope_ctes text := '';
+  scope_filter text := '';
+  provenance text := '';
+begin
+  -- Select the indexed input relation before PostgreSQL plans the search.
+  -- Only these SQL literals are formatted. Bound parameters carry all input.
+  if p ->> 'campaign' is not null then
+    scope_ctes := $scope$, campaign_scope as materialized (
+    select * from sciscape_private.campaign_search_scope($1 ->> 'campaign')
   ), scope_papers as materialized (
     select c.source_id as id
     from campaign_scope scope
@@ -326,27 +304,65 @@ as $$
     select pub.id
     from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) category
     join sciscape_private.publications pub on pub.metadata -> 'categories' @> jsonb_build_array(category)
-    where coalesce(p ->> 'membership', 'all') <> 'contributions'
-  ), search_pool as not materialized (
-    -- Keep the unscoped index path and join scoped IDs as a relation. An OR
-    -- around an IN subplan can rescan thousands of scoped IDs per publication.
-    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
-    from sciscape_private.publications pub
-    where p ->> 'campaign' is null
-    union all
-    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
-    from scope_papers scope join sciscape_private.publications pub on pub.id = scope.id
-    where p ->> 'campaign' is not null and not (
-      coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-      or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
-      or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
-    )
-  ), eligible as not materialized (
+    where coalesce($1 ->> 'membership', 'all') <> 'contributions'
+  )$scope$;
+    scope_filter := $filters$      and pub.id in (select id from scope_papers)
+      and not (
+        coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
+        or coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
+      )$filters$;
+    provenance := $matches$ ||
+      jsonb_build_object('campaign_matches', jsonb_build_object(
+        'subjects', coalesce((
+          select jsonb_agg(cat order by cat ->> 'scheme', cat ->> 'code')
+          from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) cat
+          where d.categories @> jsonb_build_array(cat)
+        ), '[]'::jsonb),
+        'cited_campaigns', coalesce((
+          select jsonb_agg(distinct jsonb_build_object('id', i.id, 'title', i.title, 'canonical_id', i.canonical_id))
+          from campaign_scope scope
+          join sciscape_private.citations c on c.source_id = d.id and c.target_key = any(scope.target_keys)
+          join sciscape_private.campaign_identities i on c.target_key = 'sci:sha256:' || i.id
+        ), '[]'::jsonb)
+      ))$matches$;
+  end if;
+
+  execute format($search$
+  with args as (
+    select nullif(left($1 ->> 'q', 300), '') as q,
+           -- Retired sort names are aliases, not separate ranking modes.
+           case coalesce($1 ->> 'sort', 'latest')
+             when 'cited24h' then 'cited'
+             when 'cited48h' then 'cited'
+             when 'cited7d' then 'cited'
+             when 'upvoted' then 'rated'
+             else coalesce($1 ->> 'sort', 'latest') end as sort,
+           ($1 ->> 'since')::timestamptz as since,
+           coalesce(($1 ->> 'asOf')::timestamptz, now()) as as_of,
+           greatest(1, least(100, coalesce(($1 ->> 'pageSize')::integer, 20))) as page_size,
+           $1 ->> 'prefix' as prefix,
+           $1 ->> 'scheme' as scheme,
+           $1 ->> 'code' as code,
+           $1 ->> 'key' as key_x,
+           -- Older workers send a domain ID on its own.
+           coalesce($1 ->> 'account', 'domain:' || ($1 ->> 'domain')) as account,
+           lower(left($1 ->> 'publisher', 80)) as publisher,
+           array(select jsonb_array_elements_text(coalesce($1 -> 'tags', '[]'))) as tags,
+           ($1 #>> '{after,accepted_at}')::timestamptz as after_date,
+           $1 #>> '{after,id}' as after_id,
+           coalesce(($1 #>> '{after,count}')::bigint, 0) as after_count
+  ), query as (
+    select args.*, websearch_to_tsquery('simple', q) as exact_query,
+           websearch_to_tsquery('english', q) as stemmed_query
+    from args
+  )%1$s, eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
-    from search_pool pub
+    from sciscape_private.publications pub
     join sciscape_private.visible_catalog visible on visible.id = pub.id
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
+%2$s
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
@@ -418,25 +434,16 @@ as $$
       'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
       'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
       'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
-      'sort_value', page.sort_value) || case when p ->> 'campaign' is null then '{}'::jsonb else
-      jsonb_build_object('campaign_matches', jsonb_build_object(
-        'subjects', coalesce((
-          select jsonb_agg(cat order by cat ->> 'scheme', cat ->> 'code')
-          from campaign_scope scope cross join lateral jsonb_array_elements(scope.categories) cat
-          where d.categories @> jsonb_build_array(cat)
-        ), '[]'::jsonb),
-        'cited_campaigns', coalesce((
-          select jsonb_agg(distinct jsonb_build_object('id', i.id, 'title', i.title, 'canonical_id', i.canonical_id))
-          from campaign_scope scope
-          join sciscape_private.citations c on c.source_id = d.id and c.target_key = any(scope.target_keys)
-          join sciscape_private.campaign_identities i on c.target_key = 'sci:sha256:' || i.id
-        ), '[]'::jsonb)
-      )) end
+      'sort_value', page.sort_value)%3$s
     order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
   from page
   cross join lateral (
     select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
   ) d
+$search$, scope_ctes, scope_filter, provenance)
+  into result using p;
+  return result;
+end
 $$;
 create or replace function sciscape_worker_v1.campaign_catalog(
   p_kind text,
