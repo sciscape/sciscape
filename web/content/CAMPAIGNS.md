@@ -28,6 +28,9 @@ question it addresses. Each campaign page links to its own branch and papers.
 
 ### Write campaign descriptions for human readers
 
+We recommend [ASD-STE100 Simplified Technical English](https://asd-ste100.org/STE_faq.html)
+for the campaign title, `sci.json` abstract, and `README.md`.
+
 For every main question and subquestion, write the title and `sci.json` abstract
 so a curious reader outside the specialty can understand it. These abstracts
 appear directly below the questions in the map. Use one or two short sentences:
