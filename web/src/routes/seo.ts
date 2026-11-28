@@ -14,7 +14,7 @@ export function robotsTxt(origin: string): string {
   // Restrict only the catalog's search/filter URLs. In particular, do not block
   // all query strings: the all-time newest feed uses range=all and cursor links
   // to expose older publications, and static assets use version parameters.
-  const filters = ['q', 'prefix', 'scheme', 'code', 'domain', 'key', 'publisher', 'tag', 'subject', 'add_tag', 'sort'];
+  const filters = ['q', 'prefix', 'scheme', 'code', 'account', 'domain', 'key', 'publisher', 'tag', 'subject', 'add_tag', 'sort'];
   const rules = [
     'Allow: /',
     'Disallow: /api/catalog/',

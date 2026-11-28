@@ -10,7 +10,11 @@ describe('search suggestions', () => {
       field: 'subject',
       value: 'arxiv:q-bio.NC',
     });
-    expect(searchSuggestions('cs.AI').map((s) => s.field)).toEqual(['q', 'subject', 'domain', 'publisher', 'tag']);
+    expect(
+      searchSuggestions('cs.AI')
+        .filter((s) => s.field === 'account')
+        .map((s) => s.value),
+    ).toEqual(['domain:cs.ai', 'huggingface:cs.AI']);
     expect(
       searchSuggestions('machine learning')
         .filter((s) => s.field === 'subject')
@@ -32,7 +36,7 @@ describe('search suggestions', () => {
     ).toContain('arxiv:q-bio.NC');
   });
   it('offers publisher and tag interpretations while keeping text search first', () => {
-    expect(searchSuggestions('AZAHO.ORG')[1]).toMatchObject({ field: 'domain', value: 'azaho.org' });
+    expect(searchSuggestions('AZAHO.ORG')[1]).toMatchObject({ field: 'account', value: 'domain:azaho.org' });
     const key = 'wQDucupjyU0oPIM6Wc6oyYOayDfL98k7mxs_86n-LSM';
     expect(searchSuggestions(key)[1]).toMatchObject({ field: 'key', value: key });
     expect(searchSuggestions('some arbitrary publication title')).toEqual([
@@ -48,9 +52,29 @@ describe('search suggestions', () => {
     expect(searchSuggestions('')).toEqual([]);
   });
 
+  it('disambiguates a handle by provider and preserves Hugging Face spelling', () => {
+    for (const input of ['TestLab', '@TestLab']) {
+      const options = searchSuggestions(input);
+      expect(options[0]?.field).toBe('q');
+      expect(options.filter((s) => s.field === 'account')).toEqual([
+        { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
+        { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+      ]);
+    }
+    expect(
+      searchSuggestions('@Test_Lab')
+        .slice(1)
+        .map((s) => s.value),
+    ).toEqual(['huggingface:Test_Lab']);
+    expect(searchSuggestions('hf:@TestLab')).toEqual([
+      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+    ]);
+    expect(searchSuggestions('@Test..Lab').map((s) => s.field)).toEqual(['q']);
+  });
+
   it('keeps other filters when selecting a publisher or adding a tag', () => {
     document.body.innerHTML =
-      '<form id="filters"><input id="search" name="q"><input type="hidden" name="publisher" value="Old name"><input type="hidden" name="subject" value="custom:topic"><input type="hidden" name="domain" value="lab.example"><input type="hidden" name="tag" value="existing"><input name="sort" value="rated"><input name="range" value="7d"><div id="search-suggestions" hidden></div></form>';
+      '<form id="filters"><input id="search" name="q"><input type="hidden" name="publisher" value="Old name"><input type="hidden" name="subject" value="custom:topic"><input type="hidden" name="account" value="domain:lab.example"><input type="hidden" name="tag" value="existing"><input name="sort" value="rated"><input name="range" value="7d"><div id="search-suggestions" hidden></div></form>';
     const form = document.querySelector('form');
     const input = document.querySelector<HTMLInputElement>('#search');
     if (!form || !input) throw new Error('Missing search form');
@@ -64,7 +88,7 @@ describe('search suggestions', () => {
       publisher: 'Claire Wang',
       scheme: 'custom',
       code: 'topic',
-      domain: 'lab.example',
+      account: 'domain:lab.example',
       tag: 'existing',
       sort: 'rated',
       range: '7d',
@@ -74,6 +98,20 @@ describe('search suggestions', () => {
     expect(tag.get('publisher')).toBe('Old name');
     expect(tag.has('q')).toBe(false);
     expect(tag.get('range')).toBe('7d');
+
+    input.value = 'TestLab';
+    input.dispatchEvent(new Event('input'));
+    expect(option('GitHub')?.querySelector('.suggestion-icon.affiliation-icon--github')).toBeInstanceOf(HTMLSpanElement);
+    expect(option('Hugging Face')?.querySelector('.suggestion-icon.affiliation-icon--huggingface')).toBeInstanceOf(HTMLSpanElement);
+    expect(Object.fromEntries(new URL(option('Hugging Face')?.href ?? '').searchParams)).toEqual({
+      account: 'huggingface:TestLab',
+      publisher: 'Old name',
+      scheme: 'custom',
+      code: 'topic',
+      tag: 'existing',
+      sort: 'rated',
+      range: '7d',
+    });
 
     input.value = 'existing';
     input.dispatchEvent(new Event('input'));
@@ -103,7 +141,7 @@ describe('search suggestions', () => {
   });
   it('preserves other filters and sort when choosing a subject; supports keyboard dismissal', () => {
     document.body.innerHTML =
-      '<form id="filters"><input id="search" name="q"><input type="hidden" name="subject" value="arxiv:cs.AI"><input type="hidden" name="domain" value="azaho.org"><input name="sort" value="cited"><div id="search-suggestions" hidden></div></form>';
+      '<form id="filters"><input id="search" name="q"><input type="hidden" name="subject" value="arxiv:cs.AI"><input type="hidden" name="account" value="domain:azaho.org"><input name="sort" value="cited"><input name="range" value="all"><div id="search-suggestions" hidden></div></form>';
     const form = document.querySelector('form');
     if (!form) throw new Error('Missing search form');
     wireSearch(form);
@@ -117,7 +155,7 @@ describe('search suggestions', () => {
     expect(Object.fromEntries(new URL(textOption.href).searchParams)).toEqual({
       scheme: 'arxiv',
       code: 'cs.AI',
-      domain: 'azaho.org',
+      account: 'domain:azaho.org',
       q: 'neuro',
     });
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
@@ -126,7 +164,7 @@ describe('search suggestions', () => {
     const suggestion = document.querySelector<HTMLAnchorElement>('#search-option-1');
     if (!suggestion) throw new Error('Missing subject suggestion');
     const url = new URL(suggestion.href);
-    expect(Object.fromEntries(url.searchParams)).toEqual({ domain: 'azaho.org', sort: 'cited', subject: 'arxiv:q-bio.NC' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ account: 'domain:azaho.org', sort: 'cited', subject: 'arxiv:q-bio.NC' });
     input.focus();
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));

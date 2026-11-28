@@ -1,5 +1,5 @@
 /** HTML fragments shared by the catalog list and publication pages. */
-import { type Account, affiliation } from '../shared/affiliations.ts';
+import { ACCOUNT_LABELS, type Account, affiliation, parseAccountFilter } from '../shared/affiliations.ts';
 import { categoryTopic } from '../shared/categories.ts';
 import { isKeyX, SCHEME_RE, shortKey } from '../shared/ids.ts';
 import { html, type SafeHtml } from './html.ts';
@@ -118,16 +118,22 @@ export function accountBadges(
   if (!statuses.length) return html``;
   return html`<span class="accounts">${statuses.map((s) => {
     const named = publisherNameFor(s, publisherNames);
-    const publisherName = named
-      ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`
-      : html``;
-    const publisher = named
-      ? compact && x
-        ? html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}">${publisherName}</a>`
-        : publisherName
-      : compact && x
-        ? signerLink(x)
-        : html``;
+    let publisher = html``;
+    if (named) {
+      const name = html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`;
+      const account = compact && s.atAdmission ? parseAccountFilter(`${s.account.type}:${s.account.id}`) : null;
+      if (account) {
+        const href = `/?${new URLSearchParams({ account: `${account.type}:${account.id}` })}`;
+        const label = ACCOUNT_LABELS[account.type];
+        publisher = html`<a class="publisher-link" href="${href}" rel="nofollow" title="Filter publications by ${label} account ${account.id}">${name}</a>`;
+      } else if (compact && x) {
+        publisher = html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}">${name}</a>`;
+      } else {
+        publisher = name;
+      }
+    } else if (compact && x) {
+      publisher = signerLink(x);
+    }
     const cls = s.current ? 'account current' : 'account lapsed';
     const label = statusLabel(s);
     const inner = affiliationLink(s.account, !compact);

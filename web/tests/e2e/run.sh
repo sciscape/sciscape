@@ -93,7 +93,9 @@ home="$(curl -s "${base}/")"
 contains "home lists target" "${home}" "Neural decoding of spikes"
 contains "home totals" "${home}" "3 Publications"
 if grep -q "Blocked neural decoding paper" <<<"${home}"; then fail "home hides blocked"; else pass "home hides blocked"; fi
-check "home filter domain" "$(curl -s "${base}/?domain=other.example" | grep -c 'class="pub"' || true)" 1
+check "home redirects old domain links" "$(header Location "${base}/?domain=other.example")" "/?account=domain%3Aother.example"
+check "home account filter for domains" "$(curl -s "${base}/?account=domain%3Aother.example" | grep -c 'class="pub"' || true)" 1
+check "home accepts qualified handles from the search form" "$(header Location "${base}/?q=github%3A%40octolab")" "/?account=github%3Aoctolab"
 check "home q search" "$(curl -s "${base}/?q=chemistry" | grep -c 'class="pub"' || true)" 1
 check "/p catalog 200" "$(status "${base}/p/${target}")" 200
 contains "/p catalog cited-by" "$(curl -s "${base}/p/${target}")" "Spike sorting"

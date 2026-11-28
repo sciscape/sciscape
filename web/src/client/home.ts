@@ -4,6 +4,7 @@
  */
 import { openPublication } from '@sci/core';
 import { defaultSort, parseHomeQuery } from '../cursor.ts';
+import { parseAccountSearch } from '../shared/affiliations.ts';
 import { checkArchiveUrl, DIGEST_RE } from '../shared/ids.ts';
 import { wireCopyLinks } from './copy-link.ts';
 import { renderableImage, sizeFigure } from './images.ts';
@@ -229,7 +230,8 @@ function wireFilters(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const params = searchParams(form);
-    if ((params.get('q') ?? '') !== originalQuery && !event.submitter?.classList.contains('catalog-options-apply')) {
+    const text = params.get('q') ?? '';
+    if (text !== originalQuery && !parseAccountSearch(text) && !event.submitter?.classList.contains('catalog-options-apply')) {
       params.delete('sort');
       params.delete('range');
     }

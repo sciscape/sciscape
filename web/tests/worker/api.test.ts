@@ -455,6 +455,8 @@ describe('robots and static fallbacks', () => {
         '/?code=cs.AI&scheme=arxiv',
         '/?publisher=Claire',
         '/?domain=lab.example',
+        '/?account=domain%3Alab.example',
+        '/?range=all&account=github%3Aorbitlab',
         '/?key=abc',
         '/?prefix=abc',
         '/?subject=arxiv%3Acs.AI',

@@ -17,6 +17,7 @@ import { html, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
+import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { DIGEST_RE } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
@@ -170,11 +171,11 @@ function filterForm(query: HomeQuery): SafeHtml {
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
-<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, domain, subject, keyword, or signer key.</p>
+<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, account, subject, keyword, or signer key. Enter a handle with or without @ to see GitHub and Hugging Face options.</p>
 ${f.publisher !== undefined ? html`<input type="hidden" name="publisher" value="${f.publisher}">` : ''}
 ${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
-${f.domain !== undefined ? html`<input type="hidden" name="domain" value="${f.domain}">` : ''}
+${f.account !== undefined ? html`<input type="hidden" name="account" value="${f.account}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
 ${activeFilters(f, query.sort)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
@@ -202,10 +203,14 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
       html`<a class="filter-chip" rel="nofollow" href="${without('scheme')}" aria-label="Remove subject filter" title="${f.scheme}: ${f.code}"><span class="chip-label">Subject: ${label || f.code}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
-  if (f.domain !== undefined)
+  const account = f.account === undefined ? null : parseAccountFilter(f.account);
+  if (account) {
+    const label = ACCOUNT_LABELS[account.type];
+    const id = account.type === 'domain' ? account.id : `@${account.id}`;
     items.push(
-      html`<a class="filter-chip" rel="nofollow" href="${without('domain')}" aria-label="Remove domain filter"><span class="chip-label">Domain: ${f.domain}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter for ${id}"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
+  }
   if (f.key !== undefined)
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('key')}" aria-label="Remove signer key filter" title="${f.key}"><span class="chip-label">Key: ${f.key.slice(0, 8)}…${f.key.slice(-4)}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
