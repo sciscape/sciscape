@@ -697,7 +697,8 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .tree-paper-panel{position:fixed;left:16px;right:16px;bottom:16px;top:auto;width:auto;max-width:none;max-height:60vh}
 }
 .campaign-feed{margin:2rem 0;border-top:1px solid var(--border);padding-top:18px}
-.campaign-feed h2{margin:0 0 .3rem}
+.campaign-feed h2,.campaign-workflows h2{margin:0 0 .45rem;font-size:clamp(20px,2.4vw,22px);font-weight:600;line-height:1.25;letter-spacing:-.02em}
+.campaign-feed h2 .muted{font-size:inherit}
 .campaign-feed .pub{border-bottom:0;padding:.85rem 0}
 .campaign-credit{margin:0 0 1.4rem;overflow-wrap:anywhere}
 .publication-campaign .reader-sidebar .citations-section{border-top:0}
@@ -741,7 +742,7 @@ body[data-page=about] main{max-width:1160px}
 @media(max-width:760px){.about-hero{padding:8px 0 32px}.about-layout{display:flex;flex-direction:column;gap:28px;padding-top:24px}.about-contents{position:static;order:-1;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}.about-contents p{flex-basis:100%;margin:0}.about-copy h2{font-size:22px}.about-copy section{margin-bottom:32px}.about-support{padding:22px}.about-actions{gap:12px 20px}}
 
 /* Campaign trees and prompt windows share a quieter sans-serif reading face. */
-.campaign-map,.campaign-prompts{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.campaign-map{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .campaign-map .tree-question,.map-roots .tree-line h2 a{font-weight:500;letter-spacing:-.012em}
 .campaign-map .tree-evidence,.tree-paper-panel{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
 .tree-paper-panel{border:1px solid #d4dce2;border-radius:12px;box-shadow:0 12px 36px #23374920,0 2px 6px #2337490b}
@@ -752,38 +753,22 @@ body[data-page=about] main{max-width:1160px}
 .tree-window-body h3{font-weight:500}.tree-paper-list a{font-weight:500;text-decoration:none}.tree-paper-list a:hover{text-decoration:underline}
 .tree-paper-list .tree-paper-excerpt{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.6}
 .tree-window-all{border-top:1px solid var(--border);padding-top:12px;display:block}
-.campaign-prompts{overflow-wrap:anywhere;margin:28px 0;padding:24px;border:1px solid #dce3e9;border-radius:12px;background:#f8fafc;font-size:14px;line-height:1.6}
-.campaign-prompts h2{font-size:20px;font-weight:500;letter-spacing:-.02em;margin:0}
-.campaign-prompts h3{font-size:18px;font-weight:500;margin-bottom:4px}
-.campaign-prompts .section-heading{flex-wrap:wrap;gap:10px}.campaign-prompts .section-heading>a{font-size:13px}
-.prompt-controls{display:flex;gap:12px;align-items:end;margin:20px 0;flex-wrap:wrap}
-.prompt-controls label{flex:1;min-width:0}.campaign-prompts label{display:block}
-.campaign-prompts select,.campaign-prompts textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0 0;padding:10px 12px;border:1px solid #cbd5df;border-radius:6px;background:#fff;color:var(--text);font:14px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}
-.campaign-prompts button{border:1px solid #b9c9d6;border-radius:6px;background:#fff;padding:8px 12px;color:var(--link);font:14px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}
-.campaign-prompts button:hover{background:#edf3f8}.campaign-prompts button:disabled{opacity:.6}
-.prompt-choice{display:flex;gap:20px;justify-content:space-between;align-items:center;border-top:1px solid #dce3e9;padding:16px 0}
-.prompt-choice>div{min-width:0}.prompt-choice>button{flex:none}.prompt-choice p{margin:4px 0}.prompt-choice a{font-weight:500}
-.prompt-reader:not(:empty){border-top:1px solid #dce3e9;padding-top:12px;margin-top:8px}
-.prompt-role{border-bottom:1px solid #dce3e9;padding:10px 0}.prompt-role summary{cursor:pointer;color:var(--link)}
-.prompt-role pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:12px;background:white;border-radius:6px}
-.prompt-reader label{margin:20px 0 12px}.campaign-prompts .launch-prompt-output{margin-top:12px}
-@media(max-width:760px){.campaign-prompts{padding:16px}.prompt-choice{align-items:start;flex-direction:column;gap:8px}.prompt-controls{align-items:stretch;flex-direction:column}}
-.prompt-author{margin-top:20px;border-top:1px solid #dce3e9;padding-top:16px}.prompt-author>summary{cursor:pointer;color:var(--link)}
-.prompt-author label{margin:14px 0}.prompt-author form>button{margin-top:8px}
+.campaign-workflows{margin:1.5rem 0 2rem;padding:1rem clamp(12px,2.5vw,20px) .25rem;border:1px solid var(--border);border-radius:8px;background:#f8faf9}
+.campaign-workflows h2{margin:0;padding-bottom:.75rem;border-bottom:1px solid var(--border)}
+.campaign-workflows .pub:last-child{border-bottom:0}
 
 .campaign-directory-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:40px;max-width:1240px;margin:2rem auto;align-items:start}
 .campaign-directory-layout .campaign-directory{margin:0;min-width:0;max-width:none}
-.campaign-directory h1::before{display:none}
 .campaign-contents{position:sticky;top:28px;padding-right:18px;border-right:1px solid var(--border);font:14px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif}
 .campaign-contents h2{font-size:14px;font-weight:500;margin:4px 0 14px;color:var(--muted)}
 .campaign-contents ol{list-style:none;padding:0;margin:0}.campaign-contents li{margin:0 0 16px}.campaign-contents a{display:block;overflow-wrap:anywhere}
-.map-roots article{scroll-margin-top:24px}.map-prompt-link{font-size:14px;margin:12px 0 18px}
+.map-roots article{scroll-margin-top:24px}
 .tree-paper-panel{border:1px solid #aab6c0;border-radius:7px;box-shadow:0 0 0 1px #fff inset,0 12px 32px #17293830,0 2px 5px #17293818}
 .tree-window-bar{background:linear-gradient(#f7f9fb,#e4e9ef);border-top:0;border-bottom:1px solid #b9c4cd;padding:7px 10px 7px 14px;box-shadow:inset 0 1px 0 #fff}
 .tree-window-bar>span{letter-spacing:0;font-size:13px;color:#465563}.tree-window-icon{margin-right:7px;color:var(--question)}
 .tree-window-close{border:1px solid #bac5cf;border-radius:4px;background:#f9fbfc;width:25px;height:23px;font-size:19px;line-height:1}
 @media(max-width:1000px){.campaign-directory-layout{grid-template-columns:160px minmax(0,1fr);gap:24px}}
-@media(max-width:760px){.campaign-directory-layout{display:block;margin:1.5rem auto}.campaign-contents{position:static;border:0;border-bottom:1px solid var(--border);padding:0 0 12px;margin-bottom:24px}.campaign-contents li{margin-bottom:10px}}
+@media(max-width:760px){.campaign-directory-layout{display:block;margin:1.5rem auto}.campaign-contents{display:none}}
 .campaign-map .tree-question{flex:0 1 auto}.campaign-map .tree-evidence{margin-left:auto}
 .campaign-directory-layout>.campaign-directory:only-child{grid-column:1/-1}
 .tree-paper-panel{opacity:1;transition:opacity 120ms ease;overscroll-behavior:contain}
@@ -791,13 +776,16 @@ body[data-page=about] main{max-width:1160px}
 @media(prefers-reduced-motion:reduce){.tree-paper-panel,.tree-paper-panel.is-fading{transition:none}}
 .tree-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:1rem 0;flex-wrap:wrap}
 .tree-toolbar .map-preview-hint,.tree-toolbar h2{margin:0}.tree-toolbar .map-preview-hint{flex:1;min-width:220px}
-.tree-toolbar button{flex:none;border:1px solid #cbd5df;border-radius:5px;background:#fff;color:var(--link);font:13px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:7px 10px;cursor:pointer}
-.tree-toolbar button:hover,.tree-toolbar button[aria-pressed=true]{background:#edf3f8}
+.tree-toolbar [data-tree-density]{flex:none;width:40px;height:34px;margin-inline-start:auto;padding:0;border:0;border-radius:999px;background:#eff4f2;color:var(--muted);cursor:pointer}
+.tree-toolbar [data-tree-density]:not([hidden]){display:grid;place-items:center}
+.tree-toolbar [data-tree-density]:hover,.tree-toolbar [data-tree-density][aria-pressed=true]{background:#e0eee9;color:#26796b}
+[data-tree-density][aria-pressed=true] svg{transform:rotate(180deg)}
+@media(pointer:coarse){.tree-toolbar [data-tree-density]{width:44px;height:44px}}
 .tree-actions{display:flex;align-items:center;margin-left:auto}.tree-actions .pub-actions{display:flex;align-items:center;gap:8px}
 .tree-actions .report-link,.tree-actions .copy-link{color:#7b8790;padding:0;border:0;background:none;line-height:1;min-height:0}
 .tree-actions .report-link:hover,.tree-actions .copy-link:hover{color:var(--link)}
 .campaign-map .tree-actions + .tree-evidence{margin-left:0}
-.titles-only :is(.tree-abstract,.map-abstract,.pub-meta,.map-prompt-link,.tree-actions){display:none}
+.titles-only :is(.tree-abstract,.map-abstract,.pub-meta,.tree-actions){display:none}
 .titles-only .tree-children>li{padding-bottom:.45rem}.titles-only .tree-children{margin-top:.4rem}
 .titles-only .map-roots article{margin:1.2rem 0;padding-top:1rem}
 .titles-only .tree-line{align-items:baseline}

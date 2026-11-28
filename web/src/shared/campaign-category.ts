@@ -6,3 +6,11 @@ const campaignCategories = [
 export function isCampaignCategory(category: { scheme: string; code: string }): boolean {
   return campaignCategories.some(({ scheme, code }) => scheme === category.scheme && code === category.code);
 }
+
+/** Campaign pages and maps already identify the publication type. */
+export function campaignDisplayTitle(title: string): string {
+  const prefix = 'Campaign: ';
+  if (!title.startsWith(prefix)) return title;
+  const question = title.slice(prefix.length).trimStart();
+  return question.replace(/^\p{Ll}/u, (initial) => initial.toUpperCase()) || title;
+}

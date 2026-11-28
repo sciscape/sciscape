@@ -1,5 +1,6 @@
 import { html, type SafeHtml } from '../html/html.ts';
 import { publicationActions, publicationByline } from '../html/publication-row.ts';
+import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
 import type { Supabase } from '../supabase.ts';
 
@@ -9,6 +10,10 @@ const PARENTS_PER_LEVEL = 24;
 const SINGLE_PARENT_LIMIT = 48;
 const BATCH_PARENT_LIMIT = 12;
 const VISIBLE_SIBLINGS = 5;
+
+export const treeDensityToggle = html`<button type="button" data-tree-density aria-label="Titles only" aria-pressed="false" title="Hide descriptions" hidden>
+<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12 5-5 5 5"/></svg>
+</button>`;
 
 interface MapEntry {
   id: string;
@@ -33,7 +38,7 @@ async function loadBranches(sb: Supabase, roots: string[], directoryOrigin?: str
       if (!isDigest(row.id) || !Array.isArray(row.targets)) continue;
       const entry = {
         id: row.id,
-        title: String(row.title),
+        title: campaignDisplayTitle(String(row.title)),
         abstract: typeof row.abstract === 'string' ? row.abstract : '',
         papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null,
         actions: directoryOrigin ? publicationActions(row.id, directoryOrigin) : undefined,
@@ -110,7 +115,7 @@ ${
 export async function campaignMap(sb: Supabase, root: string): Promise<SafeHtml> {
   const { branches, partial } = await loadBranches(sb, [root]);
   if (!branches.has(root)) return html``;
-  return html`<section class="campaign-map" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2><button type="button" data-tree-density aria-pressed="false" hidden>Minimize to titles</button></div>
+  return html`<section class="campaign-map" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>
 ${renderBranches(branches, root)}
 ${partial ? html`<p class="small">Open a subcampaign to explore more of its branch.</p>` : ''}
 </section>`;
@@ -124,10 +129,10 @@ export async function campaignDirectory(sb: Supabase, roots: Record<string, unkn
   );
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
-    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${String(row.title)}</a></h2>${evidenceWindow({ id, title: String(row.title), abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
+    const title = campaignDisplayTitle(String(row.title));
+    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
-<p class="map-prompt-link"><a href="${publicationPath(id)}#shared-prompts">Use or share a swarm prompt ↗</a></p>
 ${renderBranches(branches, id)}</article>`;
   })}</div>${partial ? html`<p class="small muted">Open a campaign to explore more of its branch.</p>` : ''}`;
 }

@@ -1,4 +1,3 @@
-import { wirePromptPacks } from './prompt-packs.ts';
 /** Load only when a reader opens a preview; use text nodes for catalog content. */
 export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<void> {
   const id = evidence.dataset.campaignId;
@@ -267,7 +266,7 @@ export function wireTreeDensity(root: Document = document): () => void {
       () => {
         const compact = tree.classList.toggle('titles-only');
         control.setAttribute('aria-pressed', String(compact));
-        control.textContent = compact ? 'Show descriptions' : 'Minimize to titles';
+        control.title = compact ? 'Show descriptions' : 'Hide descriptions';
       },
       { signal: events.signal },
     );
@@ -276,4 +275,3 @@ export function wireTreeDensity(root: Document = document): () => void {
 }
 wireEvidenceWindows();
 wireTreeDensity();
-wirePromptPacks();

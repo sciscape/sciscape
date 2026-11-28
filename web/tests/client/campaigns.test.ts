@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadCampaignPapers, wireEvidenceWindows, wireTreeDensity } from '../../src/client/campaigns.ts';
+import { treeDensityToggle } from '../../src/routes/campaign-map.ts';
 
 let cleanup: () => void;
 let line: HTMLElement;
@@ -164,19 +165,24 @@ it('cancels a fade on panel re-entry, allows reading, and preserves its position
   vi.advanceTimersByTime(1600);
   expect(evidence.open).toBe(false);
 });
-it('toggles titles-only mode with an accessible pressed state', () => {
+it.each(['campaign-directory', 'campaign-map'])('toggles titles-only mode in the %s', (treeClass) => {
   const tree = document.createElement('div');
-  tree.className = 'campaign-directory';
-  tree.innerHTML = '<button data-tree-density aria-pressed="false" hidden>Minimize to titles</button>';
+  tree.className = treeClass;
+  tree.innerHTML = treeDensityToggle.value;
   document.body.append(tree);
   const unwire = wireTreeDensity();
   const control = tree.querySelector('button') as HTMLButtonElement;
   expect(control.hidden).toBe(false);
+  expect(control.title).toBe('Hide descriptions');
+  expect(control.getAttribute('aria-pressed')).toBe('false');
   control.click();
   expect(tree.classList.contains('titles-only')).toBe(true);
   expect(control.getAttribute('aria-pressed')).toBe('true');
-  expect(control.textContent).toBe('Show descriptions');
+  expect(control.getAttribute('aria-label')).toBe('Titles only');
+  expect(control.title).toBe('Show descriptions');
   control.click();
   expect(tree.classList.contains('titles-only')).toBe(false);
+  expect(control.getAttribute('aria-pressed')).toBe('false');
+  expect(control.title).toBe('Hide descriptions');
   unwire();
 });

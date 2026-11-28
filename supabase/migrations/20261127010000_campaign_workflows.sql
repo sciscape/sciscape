@@ -1,4 +1,4 @@
--- Prompt packs are signed publications, discovered through direct campaign citations.
+-- Community workflows are signed publications, discovered through direct campaign citations.
 create or replace view sciscape_catalog_v1.publications with (security_barrier = true) as
 select p.id,
        k.public_key,
@@ -54,7 +54,7 @@ select p.id,
          where c.target_key = 'sci:sha256:' || p.id
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
        ) as citing_papers,
        exists (
          select 1 from sciscape_private.citations c
@@ -72,7 +72,7 @@ select p.id,
          where c.target_key = 'sci:sha256:' || p.id
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
+           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
        )) as campaign_activity_at
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
@@ -101,8 +101,8 @@ comment on column sciscape_catalog_v1.publications.revoked is 'Known verified ke
 comment on column sciscape_catalog_v1.publications.search_text is 'simple-config tsvector of title, keywords, abstract. Use plfts(simple).';
 comment on column sciscape_catalog_v1.publications.citing_publications is 'Distinct public catalog publications citing this one.';
 
-comment on column sciscape_catalog_v1.publications.citing_papers is 'Distinct public citing publications without campaign or prompt categories.';
-comment on column sciscape_catalog_v1.publications.campaign_activity_at is 'Latest catalog admission time of this publication or a public non-campaign, non-prompt publication that directly cites it.';
+comment on column sciscape_catalog_v1.publications.citing_papers is 'Distinct public citing publications without campaign or workflow categories.';
+comment on column sciscape_catalog_v1.publications.campaign_activity_at is 'Latest catalog admission time of this publication or a public non-campaign, non-workflow publication that directly cites it.';
 
 create or replace function sciscape_worker_v1.campaign_catalog(
   p_kind text,
@@ -118,7 +118,7 @@ as $$
   with matches as materialized (
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
-    where p_kind in ('branches', 'papers', 'prompts')
+    where p_kind in ('branches', 'papers', 'workflows')
       and c.target_key like 'sci:sha256:%'
       and c.target_key = any(p_targets[1:24])
     group by c.source_id
@@ -136,8 +136,8 @@ as $$
     from matches m join sciscape_private.publications p on p.id = m.source_id
     where p.accepted_at is not null
       and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
-      and (p_kind <> 'papers' or not (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb))
-      and (p_kind <> 'prompts' or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb)
+      and (p_kind <> 'papers' or not (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb))
+      and (p_kind <> 'workflows' or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
       and (p_kind = 'branches') = (
         coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
         or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
@@ -145,10 +145,10 @@ as $$
   ),
   -- Point lookups enforce catalog visibility and compute the requested ranking.
   ranked as materialized (
-    select v.id, v.activity_at, c.targets
+    select v.id, v.activity_at, c.targets, v.vote_score
     from candidates c
     cross join lateral (
-      select p.id, case when p_kind = 'branches' then p.campaign_activity_at else p.accepted_at end as activity_at
+      select p.id, p.vote_score, case when p_kind = 'branches' then p.campaign_activity_at else p.accepted_at end as activity_at
       from sciscape_catalog_v1.publications p
       where p.id = c.id
         and (p_kind = 'papers' or not p.revoked)
@@ -158,8 +158,8 @@ as $$
     ) v
   ),
   single_list as (
-    select * from ranked where p_kind <> 'branches'
-    order by activity_at desc, id desc
+    select id, activity_at, targets from ranked where p_kind <> 'branches'
+    order by case when p_kind = 'workflows' then vote_score else 0 end desc, activity_at desc, id desc
     limit greatest(0, least(p_limit, 51))
   ),
   branch_edges as (
@@ -180,7 +180,7 @@ as $$
   select to_jsonb(p) || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
   from selected r
   cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
-  order by r.activity_at desc, r.id desc
+  order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
 notify pgrst, 'reload schema';

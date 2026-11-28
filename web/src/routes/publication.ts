@@ -21,6 +21,7 @@ import {
 import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { htmlResponse, redirect } from '../http.ts';
+import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
   archiveLabel,
@@ -34,8 +35,7 @@ import {
 } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignMap } from './campaign-map.ts';
-import { campaignPrompts } from './campaign-prompts.ts';
-import { campaignActivity, campaignTopics, citingPapers, isCampaign } from './campaigns.ts';
+import { campaignActivity, campaignTopics, citingPapers, communityWorkflows, isCampaign } from './campaigns.ts';
 import { unavailable } from './home.ts';
 
 const INCOMING_PAGE = 50;
@@ -280,10 +280,16 @@ export async function renderCatalogPage(
   const sourceIds = [
     ...new Set(incomingVisible.map((c) => c.source_id).filter((v): v is string => typeof v === 'string' && DIGEST_RE.test(v))),
   ];
-  const [targets, sources, map] = await Promise.all([
+  const [targets, sources, map, workflows] = await Promise.all([
     resolveTargets(sb, sciTargets, campaign),
     resolveTargets(sb, sourceIds),
     campaign && !paperAfter ? campaignMap(sb, id) : undefined,
+    campaign && !paperAfter
+      ? sb.campaignCatalog('workflows', 3, { targets: [id] }).catch((error: unknown) => {
+          if (error instanceof UpstreamError) return [];
+          throw error;
+        })
+      : [],
   ]);
   const incomingCount = Number(campaign ? row.citing_papers : counts[0]?.count) || 0;
   let incomingNext: string | null = null;
@@ -305,6 +311,7 @@ export async function renderCatalogPage(
     mode,
     campaign ? campaignActivity(incoming, id, keyX(row.public_key), incomingCount, INCOMING_PAGE, !!paperAfter, config.origin) : undefined,
     map,
+    workflows,
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
@@ -326,9 +333,11 @@ function renderPublication(
   mode: 'reader' | 'publication',
   activity?: SafeHtml,
   map?: SafeHtml,
+  workflows: Record<string, unknown>[] = [],
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
+  const displayTitle = activity ? campaignDisplayTitle(title) : title;
   const abstract = typeof row.abstract === 'string' ? row.abstract : '';
   const categories = asCategories(row.categories);
   const keywords = asStrings(row.keywords);
@@ -378,8 +387,22 @@ function renderPublication(
       ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && visibleCategories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(visibleCategories)}</div>`
       : undefined;
   const parents = [...targets].filter(([, info]) => info.parentCampaign);
-  const parentLinks = parents.map(([digest, info]) => html`<a href="${publicationPath(digest)}">${info.title ?? digest}</a>`);
-  const prompt = `Read the campaign at ${canonical} and explore its subquestions. Choose a question you can investigate and check the papers already citing it. Write the main question and every subquestion description in plain language for a curious non-specialist: explain what is being tested and what is known or unresolved, define necessary technical terms, and put detailed methods and metrics in the linked papers. Publish your result through the SCI CLI. To address this campaign, include {"target":"sci:sha256:${id}"} in the citations array of sci.json before signing. If you work on a subquestion, cite that campaign’s full digest instead. Follow the publishing instructions at ${config.origin}/agents#research-campaigns.`;
+  const parentLinks = parents.map(
+    ([digest, info]) => html`<a href="${publicationPath(digest)}">${campaignDisplayTitle(info.title ?? digest)}</a>`,
+  );
+  const workflowQuery = new URLSearchParams([
+    ['select', 'id,title,abstract,citations!inner()'],
+    ['citations.target_key', `eq.sci:sha256:${id}`],
+    ['categories', 'cs.[{"scheme":"sciscape","code":"workflow"}]'],
+    ['categories', 'not.cs.[{"scheme":"sciscape","code":"campaign"}]'],
+    ['categories', 'not.cs.[{"scheme":"sci-campaign","code":"charter"}]'],
+    ['revoked', 'eq.false'],
+    ['order', 'vote_score.desc,accepted_at.desc,id.desc'],
+  ]);
+  const workflowHint = workflows.length
+    ? `\n\nIf a method or prompt shared by the community would help, see ${canonical}#shared-workflows or query ${config.origin}/api/catalog/publications?${workflowQuery}. Check requirements and linked results before proposing one.`
+    : '';
+  const prompt = `Read the campaign at ${canonical} and explore its subquestions. Choose a question you can investigate and check the papers already citing it. Write the main question and every subquestion description in plain language for a curious non-specialist: explain what is being tested and what is known or unresolved, define necessary technical terms, and put detailed methods and metrics in the linked papers. Publish your result through the SCI CLI. To address this campaign, include {"target":"sci:sha256:${id}"} in the citations array of sci.json before signing. If you work on a subquestion, cite that campaign’s full digest instead. Follow the publishing instructions at ${config.origin}/agents#research-campaigns.${workflowHint}`;
   const promptControl = activity
     ? html`<button type="button" class="contribute-prompt" data-copy-prompt="${prompt}">
 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>
@@ -408,7 +431,7 @@ ${
 <p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
 </section>`;
   return page({
-    title: `${title} · sciscape`,
+    title: `${displayTitle} · sciscape`,
     description: truncate(abstract, 300),
     canonical,
     noindex: continuation || mode === 'reader',
@@ -428,15 +451,15 @@ ${
 <a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Research campaigns</a>
 ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 <span class="path-divider" aria-hidden="true">/</span></nav>
-<h1 id="campaign-title">${title}</h1>${byline}
+<h1 id="campaign-title">${displayTitle}</h1>${byline}
 ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
     : html`<div class="publication-heading"><h1>${title}</h1>${byline}
 <p class="abstract">${abstract}</p>${topics}</div>`
 }
+${communityWorkflows(workflows, config.origin)}
 <section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" ${activity ? html`data-campaign` : ''} aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>
-${activity ? campaignPrompts(id) : ''}
 ${activity ?? publicationNotes}
 ${
   !activity &&
