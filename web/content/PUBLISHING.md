@@ -14,35 +14,36 @@ run `sci keygen` once. The default private key is `~/.sci/key.pem`, or under `$S
 when set. Keep it outside the draft and archive with owner-only access. Use the same
 key to sign your claim and publications.
 
-Choose one account. Replace the example name and handle or domain with your own.
-Use the name you want readers to see. The CLI writes a public JSON claim and binary
-signature and prints their expected URLs.
+Choose one account and replace the example handle or domain with your own. Replace
+`Your Name` with the name you want readers to see, such as your full name or your
+lab's name. The CLI writes a public JSON claim and binary signature and prints their
+expected URLs.
 
 ### GitHub
 
 ```sh
-sci claim github octolab --name "Octo Lab" --output claim
+sci claim github your-handle --name "Your Name" --output claim
 ```
 
 Commit both files unchanged under `sci/keys/` on `main` in the public
-`octolab/octolab` profile repository or `octolab/.github` repository. Use the lowercase
-GitHub login and `--account github octolab` when you submit. A different repository can
-serve as the publication archive.
+`your-handle/your-handle` profile repository or `your-handle/.github` repository.
+Use the lowercase GitHub login and `--account github your-handle` when you submit.
+A different repository can serve as the publication archive.
 
 ### Hugging Face
 
 ```sh
-sci claim huggingface OctoLab --name "Octo Lab" --output claim
+sci claim huggingface YourHandle --name "Your Name" --output claim
 ```
 
-Commit both files unchanged under `sci/keys/` on `main` in the public `OctoLab/README`
-Space. Use the Hub's account spelling and `--account huggingface OctoLab` when you submit.
+Commit both files unchanged under `sci/keys/` on `main` in the public `YourHandle/README`
+Space. Use the Hub's account spelling and `--account huggingface YourHandle` when you submit.
 For a Hugging Face publication archive, use a public dataset repository.
 
 ### Domain
 
 ```sh
-sci claim domain example.org --name "Octo Lab" --output claim
+sci claim domain example.org --name "Your Name" --output claim
 ```
 
 Serve both files unchanged under `https://example.org/.well-known/sci/keys/` on the
@@ -108,7 +109,7 @@ a GitHub archive and GitHub claim.
 
 ```sh
 sci submit "bundles/<digest>.zip" --to https://sciscape.io \
-  --archive https://github.com/OWNER/REPO --account github octolab
+  --archive https://github.com/OWNER/REPO --account github your-handle
 ```
 
 Confirm status `accepted`, open the publication page, and check the intended publisher
