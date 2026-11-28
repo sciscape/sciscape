@@ -119,6 +119,34 @@ body = get(f"/publications?id=eq.{target}&select=citing_publications,citing_publ
 check("citation windows present", body[0]["citing_publications"] == 2, body)
 check("descriptors", body[0]["descriptors"] == ["https://archive.example/.well-known/sci/archive.json"], body)
 
+# Every computed citation column can be selected, combined, filtered and
+# ordered under a category filter and on unfiltered pages (regression: these
+# timed out as PGRST000 when computed per citation for every catalog entry).
+campaigns = "categories=cs." + q('[{"scheme":"sciscape","code":"campaign"}]')
+COMPUTED = ["has_campaign_parent", "citing_publications", "citing_publications_24h", "citing_publications_48h",
+            "citing_publications_7d", "citing_papers", "campaign_activity_at", "vote_score", "revoked"]
+expected = {"has_campaign_parent": False, "citing_publications": 2, "citing_publications_24h": 0,
+            "citing_publications_48h": 0, "citing_publications_7d": 0, "citing_papers": 2,
+            "campaign_activity_at": "2026-11-02T00:00:00+00:00", "vote_score": 0, "revoked": False}
+for column in COMPUTED:
+    body = get(f"/publications?{campaigns}&select=id,{column}&limit=3")
+    check(f"campaign filter selects {column}", body == [{"id": target, column: expected[column]}], body)
+    body = get(f"/publications?select=id&order={column}.desc.nullslast,id.desc&limit=20")
+    check(f"unfiltered page orders by {column}", len(body) == 3, body)
+body = get(f"/publications?{campaigns}&select=id,title,abstract,accepted_at,{','.join(COMPUTED)}&limit=3")
+check("campaign filter selects all computed columns together",
+      len(body) == 1 and {k: body[0][k] for k in COMPUTED} == expected, body)
+body = get(f"/publications?{campaigns}&select=id&order=campaign_activity_at.desc.nullslast&limit=3")
+check("campaign filter orders by campaign_activity_at", body == [{"id": target}], body)
+body = get("/publications?select=id,campaign_activity_at,citing_papers,has_campaign_parent&order=campaign_activity_at.desc,id.desc")
+check("campaign_activity_at is the latest own or citing-paper admission",
+      [(r["id"], r["campaign_activity_at"]) for r in body]
+      == sorted([(target, "2026-11-02T00:00:00+00:00"), (neural, "2026-11-02T00:00:00+00:00"),
+                 (other, "2026-11-02T00:00:00+00:00")], key=lambda r: (r[1], r[0]), reverse=True), body)
+check("papers under a campaign have a campaign parent",
+      {r["id"]: r["has_campaign_parent"] for r in body} == {target: False, neural: True, other: True}, body)
+check("hidden citing papers do not count", {r["id"]: r["citing_papers"] for r in body}[target] == 2, body)
+
 # Use a filtered embed as a semi-join: a paper appears once even when it cites
 # the charter several times, and ordering/pagination apply to papers.
 body = get(f"/publications?select=id,mentions:citations!inner()&mentions.target_key=eq.sci:sha256:{target}&order=accepted_at.desc,id.desc")

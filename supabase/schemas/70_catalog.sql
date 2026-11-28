@@ -31,10 +31,15 @@ select p.id,
                    from sciscape_private.permitted_locations l
                   where l.publication_id = p.id), '[]'::jsonb) as source_status,
        p.search_text,
-       cc.citing_publications,
-       cc.citing_publications_24h,
-       cc.citing_publications_48h,
-       cc.citing_publications_7d,
+       -- Citation columns are scalar subqueries over citation_edges, so a query
+       -- pays only for the ones it selects, filters, or orders by.
+       (select count(*) from sciscape_private.citation_edges e where e.target_id = p.id) as citing_publications,
+       (select count(*) from sciscape_private.citation_edges e
+         where e.target_id = p.id and e.source_accepted_at >= now() - interval '24 hours') as citing_publications_24h,
+       (select count(*) from sciscape_private.citation_edges e
+         where e.target_id = p.id and e.source_accepted_at >= now() - interval '48 hours') as citing_publications_48h,
+       (select count(*) from sciscape_private.citation_edges e
+         where e.target_id = p.id and e.source_accepted_at >= now() - interval '7 days') as citing_publications_7d,
        coalesce((select jsonb_agg(jsonb_build_object('account', jsonb_build_object('type', n.account_type, 'id', n.account_id),
                                                      'name', n.record ->> 'name') order by n.account_type, n.account_id)
                    from (select distinct on (c.account_type, c.account_id)
@@ -53,46 +58,16 @@ select p.id,
        coalesce(vc.upvotes, 0) as upvotes,
        coalesce(vc.downvotes, 0) as downvotes,
        coalesce(vc.vote_score, 0) as vote_score,
-       (select count(distinct c.source_id)
-          from sciscape_private.citations c
-          join sciscape_private.visible_catalog v on v.id = c.source_id
-          join sciscape_private.publications src on src.id = v.id
-         where c.target_key = 'sci:sha256:' || p.id
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
-       ) as citing_papers,
-       exists (
-         select 1 from sciscape_private.citations c
-         join sciscape_private.visible_catalog parent on parent.id = substr(c.target_key, 12)
-         join sciscape_private.publications pub on pub.id = parent.id
-         where c.source_id = p.id and c.target_key like 'sci:sha256:%'
-           and not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-           and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-             or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-       ) as has_campaign_parent,
-       greatest(p.accepted_at, (select max(v.accepted_at)
-          from sciscape_private.citations c
-          join sciscape_private.visible_catalog v on v.id = c.source_id
-          join sciscape_private.publications src on src.id = v.id
-         where c.target_key = 'sci:sha256:' || p.id
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-           and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
-       )) as campaign_activity_at
+       (select count(*) from sciscape_private.citation_edges e
+         where e.target_id = p.id and e.source_is_paper) as citing_papers,
+       exists (select 1 from sciscape_private.citation_edges e
+                where e.source_id = p.id and e.parent_campaign) as has_campaign_parent,
+       greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
+                                 where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
   join sciscape_private.signing_keys k on k.x = p.key_x
-  left join sciscape_private.vote_counts vc on vc.publication_id = p.id
-  cross join lateral (
-    select count(distinct c.source_id) as citing_publications,
-           count(distinct c.source_id) filter (where s.accepted_at >= now() - interval '24 hours') as citing_publications_24h,
-           count(distinct c.source_id) filter (where s.accepted_at >= now() - interval '48 hours') as citing_publications_48h,
-           count(distinct c.source_id) filter (where s.accepted_at >= now() - interval '7 days') as citing_publications_7d
-      from sciscape_private.citations c
-      join sciscape_private.visible_catalog s on s.id = c.source_id
-     where c.target_key = 'sci:sha256:' || p.id
-  ) cc;
+  left join sciscape_private.vote_counts vc on vc.publication_id = p.id;
 
 comment on view sciscape_catalog_v1.publications is
   'Public catalog entries: admitted, not blocked. Keyset order: accepted_at desc, id desc.';

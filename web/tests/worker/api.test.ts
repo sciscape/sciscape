@@ -304,6 +304,27 @@ describe('catalog proxy', () => {
     expectCors(failed);
     expect(await failed.text()).not.toContain('10.0.0.5');
   });
+
+  it('names statement timeouts instead of reporting a generic outage', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({
+      status: 500,
+      body: { code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null },
+    });
+    const res = await h.call('/api/catalog/publications?select=id,campaign_activity_at');
+    expect(res.status).toBe(504);
+    expect(res.headers.get('Retry-After')).toBe('30');
+    expectCors(res);
+    const body = (await res.json()) as { code: string; message: string; hint: string };
+    expect(body.code).toBe('57014');
+    expect(body.message).toContain('statement timeout');
+    expect(body.hint).toContain('narrow the query');
+    h.sb.catalog.publications = () => ({ status: 503, body: { code: 'PGRST000', message: 'pool timeout 10.0.0.5' } });
+    const down = await h.call('/api/catalog/publications');
+    expect(down.status).toBe(503);
+    expect(down.headers.get('Retry-After')).toBe('30');
+    expect(((await down.json()) as { code: string }).code).toBe('PGRST000');
+  });
 });
 
 describe('submission forwarding', () => {

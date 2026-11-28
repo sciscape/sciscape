@@ -139,7 +139,7 @@ export function docsPage(origin: string, assetVersion: string): string {
 <ul>
 <li>All public API responses, including errors and preflight responses, send <code>Access-Control-Allow-Origin: *</code> and expose <code>Content-Range</code>, <code>Range-Unit</code>, <code>Retry-After</code>, and <code>Location</code>.</li>
 <li>Errors use <code>{"error":{"code":"policy_refused","message":"…","retryable":false}}</code>, except catalog routes, which keep PostgREST’s native error contract.</li>
-<li>Status codes: 400 malformed request; 403 policy refusal (including <code>not_baseline</code>); 404 absent record or proof; 409 conflicting state; 413 request or sidecar limit; 422 failed protocol, signature, or content check; 429 rate limit or busy verifier (with <code>Retry-After</code>); 503 temporary failure.</li>
+<li>Status codes: 400 malformed request; 403 policy refusal (including <code>not_baseline</code>); 404 absent record or proof; 409 conflicting state; 413 request or sidecar limit; 422 failed protocol, signature, or content check; 429 rate limit or busy verifier (with <code>Retry-After</code>); 503 temporary failure; 504 catalog query exceeded the database statement timeout (<code>code</code> <code>57014</code>, with <code>Retry-After</code> and a <code>hint</code>: narrow the filter, select fewer columns, or lower the limit).</li>
 <li>Identifiers are bare 64-character lowercase hex digests; keys are canonical JWK <code>x</code> values; accounts are <code>{"type","id"}</code> objects.</li>
 <li>Custom writes follow SCI protocol §7 JSON rules and reject unknown fields and duplicate multipart parts.</li>
 </ul>

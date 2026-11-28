@@ -41,6 +41,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `jobs` | Work item | Unique `work_key`; `timestamp` and `source_recheck` kinds. |
 | `verification_locks` | Publication ID | Transient. |
 | `rate_limits` | Bucket | Transient, unlogged (GCRA). |
+| `citation_edges` | (target, public source) | Derived: distinct citing pairs whose source is in `visible_catalog`, with the source's `accepted_at`, whether it is a paper (no campaign, charter, or workflow category), and whether the target is a public, unrevoked campaign. Kept exact by statement triggers on publications, citations, revocations, account claims, and block events; serves the catalog's citation columns. Never exported; restore runs `refresh_citation_edges(null)`. |
 
 Lookup-only publications keep only ID, key, descriptors, check times, policy
 version, and status. Catalog entries add the signed bytes and admission claims.
@@ -54,6 +55,9 @@ association with a blocked `account`, or through a matching `domain_pattern`).
 `visible_publications`, `visible_catalog`, and `permitted_locations` build on
 it, and every read path uses those views: catalog views, `lookup_sources`,
 `prefix_lookup`, `publication_page_state`, `timestamp_file`, and sitemaps.
+`visible_publications` restates `blocked_by is null` as two hashed `NOT IN`
+sets so the planner estimates it well; `tests/database/sql/053_citation_edges.sql`
+checks that both forms select the same rows after each kind of block.
 
 Block targets (`sciscape_private.block(type, value, reason, operator)`):
 
@@ -198,7 +202,8 @@ restored with `block_events`.
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in
   file-name order: `00_access_roles`, `05_common`, `10_publications`,
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
-  `60_jobs`, `70_catalog`, `90_access_grants`.
+  `60_jobs`, `65_votes`, `67_citation_edges`, `70_catalog`, `75_search`,
+  `76_campaign_catalog`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
   to any shared environment; write a new one.

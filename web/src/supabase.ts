@@ -25,6 +25,32 @@ export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
 const RPC_TIMEOUT_MS = 10_000;
 const FUNCTION_TIMEOUT_MS = 150_000;
 
+/** PostgreSQL query_canceled, which PostgREST returns for a statement timeout. */
+const STATEMENT_TIMEOUT = '57014';
+const QUERY_HINT = 'Retry later, or narrow the query: filter by id or accepted_at, select fewer columns, or lower the limit.';
+
+/** The PostgREST error code of a failed response, read from a bounded JSON body. */
+async function upstreamErrorCode(response: Response): Promise<string | null> {
+  try {
+    const text = await response.text();
+    if (text.length > 4096) return null;
+    const code = (JSON.parse(text) as { code?: unknown }).code;
+    return typeof code === 'string' && /^[A-Z0-9]{5,8}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/** PostgREST-shaped catalog error with `Retry-After`; never includes upstream details. */
+function catalogFailure(request: Request, status: number, error: { code: string; message: string; hint: string | null }): Response {
+  const out = apiHeaders();
+  out.set('Content-Type', 'application/json; charset=utf-8');
+  out.set('Cache-Control', 'no-store');
+  out.set('Retry-After', '30');
+  const body = { code: error.code, message: error.message, details: null, hint: error.hint };
+  return new Response(request.method === 'HEAD' ? null : JSON.stringify(body), { status, headers: out });
+}
+
 /** A database or PostgREST failure. Callers map it to `503` without exposing details. */
 export class UpstreamError extends Error {
   constructor(
@@ -144,18 +170,30 @@ export class Supabase {
         headers,
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        return catalogFailure(request, 504, {
+          code: 'catalog_timeout',
+          message: `Catalog query did not finish within ${RPC_TIMEOUT_MS / 1000} seconds`,
+          hint: QUERY_HINT,
+        });
+      }
       return serviceUnavailable('Catalog temporarily unavailable');
     }
     if (upstream.status >= 500 || upstream.status === 401 || upstream.status === 403) {
       // Sanitized native error: never pass through internal details or credentials problems.
-      await upstream.body?.cancel();
-      const out = apiHeaders();
-      out.set('Content-Type', 'application/json; charset=utf-8');
-      out.set('Cache-Control', 'no-store');
-      out.set('Retry-After', '30');
-      const body = { code: 'PGRST000', message: 'Catalog temporarily unavailable', details: null, hint: null };
-      return new Response(request.method === 'HEAD' ? null : JSON.stringify(body), { status: 503, headers: out });
+      // A statement timeout is the one cause named, since the client can change the query.
+      let code: string | null = null;
+      if (upstream.status >= 500) code = await upstreamErrorCode(upstream);
+      else await upstream.body?.cancel();
+      if (code === STATEMENT_TIMEOUT) {
+        return catalogFailure(request, 504, {
+          code: STATEMENT_TIMEOUT,
+          message: 'Catalog query exceeded the database statement timeout',
+          hint: QUERY_HINT,
+        });
+      }
+      return catalogFailure(request, 503, { code: 'PGRST000', message: 'Catalog temporarily unavailable', hint: null });
     }
     const out = apiHeaders();
     for (const name of ['Content-Type', 'Content-Range', 'Range-Unit', 'Preference-Applied', 'Content-Location']) {
