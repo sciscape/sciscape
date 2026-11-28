@@ -41,7 +41,8 @@ it('vote pages escape reasons, show signed records and paginate by key', async (
   expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(body).toContain('Reviewer &lt;Name&gt;');
   expect(body).toContain('class="citation vote-row"');
-  expect(body).toContain('huggingface:Reviewer');
+  expect(body).toContain('href="https://huggingface.co/Reviewer" rel="nofollow" aria-label="Hugging Face profile: Reviewer"');
+  expect(body).toContain('affiliation-icon--huggingface" aria-hidden="true"></span><bdi>Reviewer</bdi>');
   expect(body).not.toContain('not counted');
   expect(body).toContain(`href="/p/${ID_B}" rel="nofollow"`);
   expect(body).not.toContain('<script>alert(1)</script>');

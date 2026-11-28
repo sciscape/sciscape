@@ -33,7 +33,7 @@ describe('campaigns', () => {
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
-    expect(root).toContain('>lab.example</a>');
+    expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
     expect(child).not.toContain('by <time');

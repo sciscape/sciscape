@@ -1,12 +1,8 @@
 /** HTML fragments shared by the catalog list and publication pages. */
+import { type Account, affiliation } from '../shared/affiliations.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { isKeyX, SCHEME_RE, shortKey } from '../shared/ids.ts';
 import { html, type SafeHtml } from './html.ts';
-
-export interface Account {
-  type: string;
-  id: string;
-}
 
 export function asAccounts(value: unknown): Account[] {
   if (!Array.isArray(value)) return [];
@@ -113,6 +109,12 @@ export function publisherNameFor(s: AccountStatus, publisherNames: unknown) {
   }) as { name: string } | undefined;
 }
 
+export function affiliationLink(account: Account, includeDomainType = false): SafeHtml {
+  const { text, href, icon, label } = affiliation(account, includeDomainType);
+  if (!href) return html`<bdi>${text}</bdi>`;
+  return html`<a href="${href}" rel="nofollow" aria-label="${label ?? text}"><span class="affiliation-icon affiliation-icon--${icon}" aria-hidden="true"></span><bdi>${text}</bdi></a>`;
+}
+
 /** Account associations with their verification status (catalog data). */
 export function accountBadges(
   statuses: readonly AccountStatus[],
@@ -122,7 +124,6 @@ export function accountBadges(
 ): SafeHtml {
   if (!statuses.length) return html``;
   return html`<span class="accounts">${statuses.map((s) => {
-    const name = compact && s.account.type === 'domain' ? s.account.id : `${s.account.type}:${s.account.id}`;
     const named = publisherNameFor(s, publisherNames);
     const publisherName = named
       ? html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`
@@ -136,11 +137,8 @@ export function accountBadges(
         : html``;
     const cls = s.current ? 'account current' : 'account lapsed';
     const label = statusLabel(s);
-    const inner =
-      s.account.type === 'domain'
-        ? html`<a href="/?domain=${encodeURIComponent(s.account.id)}" rel="nofollow">${name}</a>`
-        : html`<span>${name}</span>`;
-    return html`<span class="${cls}" title="${label}">${publisher}${named || (compact && x) ? (compact ? html` <span class="account-domain">(${inner})</span>` : html` · ${inner}`) : inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
+    const inner = affiliationLink(s.account, !compact);
+    return html`<span class="${cls}" title="${label}">${publisher}${named || (compact && x) ? (compact ? html` <span class="account-affiliation">(${inner})</span>` : html` · ${inner}`) : inner}<span class="sr-only"> (${label})</span>${s.current ? '' : html`<span class="lapsed-mark" aria-hidden="true">*</span>`}</span>`;
   })}</span>`;
 }
 

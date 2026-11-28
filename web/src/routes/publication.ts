@@ -6,6 +6,7 @@ import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import {
   accountBadges,
   accountStatuses,
+  affiliationLink,
   asAccounts,
   asCategories,
   asStrings,
@@ -596,7 +597,7 @@ ${
     ? html`<ol class="citation-list vote-list">${visible.map((v) => {
         const x = typeof v.key_x === 'string' ? v.key_x : '';
         const accounts = asAccounts(v.eligible_accounts);
-        const labels = accounts.map((a) => (a.type === 'domain' ? a.id : `${a.type}:${a.id}`));
+        const affiliations = accounts.map((account, i) => html`${i ? ', ' : ''}${affiliationLink(account)}`);
         const names = Array.isArray(v.publisher_names) ? v.publisher_names : [];
         const named = names.find(
           (n) =>
@@ -615,7 +616,7 @@ ${
         const label = v.value === 1 ? 'Upvote' : v.value === -1 ? 'Downvote' : 'Withdrawn';
         const tone = v.value === 1 ? 'positive' : v.value === -1 ? 'negative' : 'neutral';
         const status = v.revoked === true ? 'revoked' : v.value !== 0 && !accounts.length ? 'not counted' : '';
-        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${accounts.length ? html` <span class="vote-domains">(<bdi>${labels.join(', ')}</bdi>)</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
+        return html`<li class="citation vote-row"><a class="vote-direction ${tone}" href="/api/catalog/votes?id=eq.${String(v.id)}" aria-label="${label}. View signed record" title="${label} · revision ${Number(v.revision) || 0} · View signed record">${v.value === 1 ? '↑' : v.value === -1 ? '↓' : '−'}</a> ${reviewer}${affiliations.length ? html` <span class="vote-affiliations">(${affiliations})</span>` : ''}${status ? html` <span class="vote-status">${status}</span>` : ''}${reason || review ? html` <span class="vote-reason" dir="auto">${review ? html`<a href="/p/${review.slice(11)}" rel="nofollow" title="${reason || 'Referenced review publication'}">${excerpt || 'Review'} ↗</a>` : html`<span title="${reason}">${excerpt}</span>`}</span>` : ''}</li>`;
       })}</ol>`
     : html`<p class="small">No votes to show.</p>`
 }

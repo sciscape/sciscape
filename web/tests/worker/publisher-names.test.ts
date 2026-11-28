@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountBadges } from '../../src/html/components.ts';
+import { accountBadges, affiliationLink } from '../../src/html/components.ts';
 import { catalogRow, Harness, ID_A } from '../helpers.ts';
 
 const account = { type: 'domain', id: 'lab.example' };
@@ -22,18 +22,38 @@ describe('publisher names', () => {
       'publisher-name',
     );
   });
-  it('renders names on catalog cards and publication pages', async () => {
+  it('renders linked affiliations on catalog cards, publication pages, the reader, and the campaign directory', async () => {
     const h = new Harness();
-    h.sb.catalog.publications = () => ({
-      body: [catalogRow(ID_A, { current_accounts: [account], publisher_names: [{ account, name: 'Andrii Zahorodnii' }] })],
+    const github = { type: 'github', id: 'azaho' };
+    const huggingface = { type: 'huggingface', id: 'TestLab' };
+    const row = catalogRow(ID_A, {
+      categories: [{ scheme: 'sciscape', code: 'campaign' }],
+      current_accounts: [account, github, huggingface],
+      publisher_names: [{ account: github, name: 'Andrii Zahorodnii' }],
     });
+    h.sb.catalog.publications = () => ({ body: [row] });
     h.sb.catalog.citations = () => ({ body: [] });
+    h.sb.rpc.campaign_catalog = (p) => ({ body: p.get('p_kind') === 'roots' ? [row] : [] });
     h.sb.rpc.publication_page_state = () => ({ body: { id: ID_A, state: 'catalog' } });
-    for (const path of ['/', `/p/${ID_A}`]) {
-      const body = await (await h.call(path)).text();
+    for (const path of ['/', `/p/${ID_A}`, `/reader?sha=${ID_A}`, '/campaigns']) {
+      const response = await h.call(path);
+      expect(response.status).toBe(200);
+      const body = await response.text();
       expect(body).toContain('Andrii Zahorodnii</bdi>');
-      expect(body).toContain('<span class="account-domain">(<a href="/?domain=lab.example" rel="nofollow">lab.example</a>)</span>');
-      expect(body).not.toContain('domain:lab.example');
+      expect(body).toContain('href="/?domain=lab.example" rel="nofollow"');
+      expect(body).toContain('affiliation-icon--domain" aria-hidden="true"></span><bdi>lab.example</bdi>');
+      expect(body).toContain(
+        'class="account-affiliation">(<a href="https://github.com/azaho" rel="nofollow" aria-label="GitHub profile: azaho"',
+      );
+      expect(body).toContain('affiliation-icon--github" aria-hidden="true"></span><bdi>azaho</bdi>');
+      expect(body).toContain('href="https://huggingface.co/TestLab" rel="nofollow" aria-label="Hugging Face profile: TestLab"');
+      expect(body).toContain('affiliation-icon--huggingface" aria-hidden="true"></span><bdi>TestLab</bdi>');
+      expect(body).not.toContain('github:azaho');
+      expect(body).not.toContain('huggingface:TestLab');
     }
+  });
+  it('falls back to escaped text for malformed provider handles', () => {
+    expect(affiliationLink({ type: 'github', id: '<script>' }).value).toBe('<bdi>github:&lt;script&gt;</bdi>');
+    expect(affiliationLink({ type: 'huggingface', id: '../TestLab' }).value).toBe('<bdi>huggingface:../TestLab</bdi>');
   });
 });

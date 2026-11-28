@@ -191,6 +191,10 @@ dd{margin:0}
 /* --- Sciscape additions --- */
 .pub-meta .accounts{display:inline-flex;flex-wrap:wrap;gap:4px 10px}
 .account a,.account span{font-size:12px}
+.affiliation-icon{display:inline-block;width:1em;height:1em;vertical-align:-.14em;margin-inline-end:.3em}
+.affiliation-icon--github{background:var(--text);mask:url("/icons/github.svg") center/contain no-repeat}
+.affiliation-icon--huggingface{background:url("/icons/huggingface.svg") center/contain no-repeat}
+.affiliation-icon--domain{background:var(--muted);mask:url("/icons/globe.svg") center/contain no-repeat}
 .account.lapsed{opacity:.75}
 .lapsed-mark{color:var(--orange);margin-left:1px}
 .revoked{color:var(--orange);font-size:12px}
@@ -563,8 +567,8 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .vote-direction{display:inline-block;width:14px;text-align:center;font-size:16px;font-weight:700;text-decoration:none}
 .vote-direction.positive{color:var(--green)}
 .vote-direction.negative{color:#b42318}
-.vote-direction.neutral,.vote-domains,.vote-status{color:var(--muted)}
-.vote-domains,.vote-status{font-size:12px}
+.vote-direction.neutral,.vote-affiliations,.vote-status{color:var(--muted)}
+.vote-affiliations,.vote-status{font-size:12px}
 .vote-reason{unicode-bidi:plaintext}
 .vote-reason a{color:inherit}
 
@@ -633,7 +637,7 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .map-roots article{margin:1.5rem 0;overflow-wrap:anywhere;border-top:1px solid var(--border);padding-top:1.5rem}
 .map-roots h2{font-size:1.15rem;line-height:1.4;margin:0}
 .map-roots .pub-meta{margin:.15rem 0 0}
-.map-roots .pub-byline :is(a,button,.account-domain){color:var(--muted)}
+.map-roots .pub-byline :is(a,button,.account-affiliation){color:var(--muted)}
 .map-roots .pub-byline :is(a,button):is(:hover,:focus-visible){color:var(--text)}
 .map-roots .pub-byline button:hover{background:#f4f4f4}
 .map-abstract{margin:.4rem 0;color:var(--muted);max-width:72ch}
