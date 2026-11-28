@@ -19,7 +19,7 @@ describe('campaigns', () => {
     expect(selected).toContain('Search Neuroscience papers');
     const intro = selected.indexOf('Explain the tiling method');
     const tabs = selected.indexOf('aria-label="Campaign fields"');
-    const preview = selected.indexOf('Select the eye icon to preview citing papers.');
+    const preview = selected.indexOf('Colors mark depth in the tree. Select the eye icon to preview citing papers.');
     expect(intro).toBeGreaterThan(-1);
     expect(tabs).toBeGreaterThan(intro);
     expect(preview).toBeGreaterThan(tabs);

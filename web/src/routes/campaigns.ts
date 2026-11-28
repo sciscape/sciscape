@@ -117,7 +117,7 @@ ${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level que
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
 ${fieldNavigation(field)}
 ${field ? html`<div class="campaign-field-actions"><a class="campaign-search-link" href="${campaignSearchPath(field)}">Search ${fieldTitle} papers</a></div>` : ''}
-${visible.length ? html`<div class="tree-toolbar"><p class="map-preview-hint">Select the eye icon to preview citing papers.</p>${treeDensityToggle}</div>` : ''}
+${visible.length ? html`<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${treeDensityToggle}</div>` : ''}
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : field ? 'No research campaigns have been placed in this field yet.' : 'No campaigns yet.'}</p>`}
 ${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="${directoryPath}${field ? '&' : '?'}cursor=${encodeCursor(filters, 'latest', { accepted_at: String(last.accepted_at), id: String(last.id) })}">Older campaigns</a>` : ''}</section></div>`,
     }),
