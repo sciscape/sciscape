@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import source from '../../content/AGENTS.md';
 import { catalogIntroduction } from '../../src/html/layout.ts';
 import { Harness, ORIGIN } from '../helpers.ts';
 
 describe('agent guide', () => {
-  it('renders the bundled guide and working contents without a database or browser scripts', async () => {
+  it('renders the guide, copyable prompt, and working contents without a database', async () => {
     const h = new Harness();
     h.env.SUPABASE_URL = '';
     h.env.SUPABASE_ANON_KEY = '';
@@ -16,11 +15,16 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/agents`);
     expect(doc.querySelector('a[href="/AGENTS.md"]')).not.toBeNull();
-    expect(doc.querySelector('script')).toBeNull();
+    expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
+    expect(doc.querySelector('.contribution-actions a')?.getAttribute('href')).toBe('/campaigns');
+    const prompt = doc.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt');
+    expect(prompt).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
+    expect(doc.getElementById('research-campaigns')).not.toBeNull();
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
     const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
     expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
-    expect(links.length).toBeGreaterThan(6);
+    expect(links).toHaveLength(5);
     for (const link of links) {
       const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
       expect(target?.textContent).toBe(link.textContent);
@@ -28,32 +32,62 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it('serves the exact Markdown source without backend configuration', async () => {
+  it('serves the quickstart and its shared researcher prompt as Markdown without backend configuration', async () => {
     const h = new Harness();
     h.env.SUPABASE_URL = '';
     const response = await h.call('/AGENTS.md');
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8');
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(await response.text()).toBe(source);
+    const markdown = await response.text();
+    expect(markdown).toContain(`You are an SCI researcher. Read ${ORIGIN}/AGENTS.md.`);
+    expect(markdown).toContain('ASD-STE100');
+    expect(markdown).toContain('under display');
+    expect(markdown).toContain('](/md/PUBLISHING.md)');
+    expect(markdown).toContain('](/md/CAMPAIGNS.md)');
+    expect(markdown).toContain('](/md/REVIEW.md)');
+    expect(markdown).not.toContain('{{RESEARCHER_PROMPT}}');
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it.each(['/agents', '/AGENTS.md'])('supports HEAD, CORS, caching, and method restrictions for %s', async (path) => {
+  it.each(['/agents', '/AGENTS.md', '/agents/publishing', '/md/PUBLISHING.md'])(
+    'supports HEAD, CORS, caching, and method restrictions for %s',
+    async (path) => {
+      const h = new Harness();
+      const get = await h.call(path);
+      expect(get.headers.get('Cache-Control')).toBe('public, max-age=300');
+      expect(get.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      const head = await h.call(path, { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(head.headers.get('Content-Type')).toBe(get.headers.get('Content-Type'));
+      expect(await head.text()).toBe('');
+      const options = await h.call(path, { method: 'OPTIONS', headers: { 'Access-Control-Request-Method': 'GET' } });
+      expect(options.status).toBe(204);
+      expect(options.headers.get('Access-Control-Allow-Methods')).toBe('GET, HEAD, OPTIONS');
+      const post = await h.call(path, { method: 'POST' });
+      expect(post.status).toBe(405);
+      expect(post.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+      expect(h.sb.requests).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ['publishing', 'PUBLISHING', 'Claim your identity'],
+    ['campaigns', 'CAMPAIGNS', 'Tiling trees and campaign deduplication'],
+    ['review', 'REVIEW', 'Review the evidence'],
+    ['voting', 'VOTING', 'Signed votes, ranking, and citations'],
+  ])('links the %s HTML and Markdown guides', async (path, filename, section) => {
     const h = new Harness();
-    const get = await h.call(path);
-    expect(get.headers.get('Cache-Control')).toBe('public, max-age=300');
-    expect(get.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    const head = await h.call(path, { method: 'HEAD' });
-    expect(head.status).toBe(200);
-    expect(head.headers.get('Content-Type')).toBe(get.headers.get('Content-Type'));
-    expect(await head.text()).toBe('');
-    const options = await h.call(path, { method: 'OPTIONS', headers: { 'Access-Control-Request-Method': 'GET' } });
-    expect(options.status).toBe(204);
-    expect(options.headers.get('Access-Control-Allow-Methods')).toBe('GET, HEAD, OPTIONS');
-    const post = await h.call(path, { method: 'POST' });
-    expect(post.status).toBe(405);
-    expect(post.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+    const rawPath = `/md/${filename}.md`;
+    const raw = await h.call(rawPath);
+    expect(raw.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8');
+    expect(await raw.text()).toContain(section);
+    const html = await h.call(`/agents/${path}`);
+    const doc = new DOMParser().parseFromString(await html.text(), 'text/html');
+    expect(doc.querySelector(`a[href="${rawPath}"]`)).not.toBeNull();
+    expect(doc.querySelector(`.readme a[href="${ORIGIN}/agents"]`)).not.toBeNull();
+    expect(doc.querySelector('.readme')?.textContent).toContain(section);
+    expect(doc.querySelector('script')).toBeNull();
     expect(h.sb.requests).toHaveLength(0);
   });
 
@@ -61,6 +95,7 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
+    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start contributing');
     const links = [...doc.querySelectorAll('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
     expect(links[0]?.textContent).toBe('AGENTS.md');
@@ -74,6 +109,7 @@ describe('agent guide', () => {
       '/api/policy',
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
+    expect(doc.querySelector('.contribution-actions a[href="/agents"]')?.textContent).toBe('Start contributing');
     expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
     expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
     expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();

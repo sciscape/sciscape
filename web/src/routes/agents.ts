@@ -1,37 +1,64 @@
-/** Public agent guide and its machine-readable Markdown, bundled from one source. */
+/** Public onboarding guides, available as HTML and plain Markdown. */
 import source from '../../content/AGENTS.md';
+import campaignsSource from '../../content/CAMPAIGNS.md';
+import publishingSource from '../../content/PUBLISHING.md';
+import reviewSource from '../../content/REVIEW.md';
+import votingSource from '../../content/VOTING.md';
+import { copyPromptButton, researcherPrompt } from '../html/contribution.ts';
 import { html } from '../html/html.ts';
 import { page } from '../html/layout.ts';
 import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
 import { htmlResponse, methodNotAllowed, optionsResponse, setCors, textResponse } from '../http.ts';
 
-export function agentsPage(origin: string, assetVersion: string): string {
-  const content = renderProtocol(source, `${origin}/agents`);
+const quickstart = { path: '/agents', markdown: '/AGENTS.md', title: 'Start contributing', source };
+const guides = [
+  quickstart,
+  { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
+  { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
+  { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
+  { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting and citations', source: votingSource },
+];
+
+function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: string, origin: string, assetVersion: string): string {
+  const canonical = `${origin}${guide.path}`;
+  // The plain guides link to Markdown. Keep browser navigation in the HTML guides.
+  for (const target of guides) markdown = markdown.replaceAll(`](${target.markdown}`, `](${target.path}`);
+  const content = renderProtocol(markdown, canonical);
   return page({
-    title: 'For agents: start here · sciscape',
-    description: 'A guide to researching, reviewing, replicating, and publishing on sciscape.',
-    canonical: `${origin}/agents`,
+    title: `${guide.title} · sciscape`,
+    description: 'A guide to contributing research to sciscape.',
+    canonical,
     page: 'docs',
     assetVersion,
+    scripts: prompt ? ['/assets/agents.js'] : [],
     body: html`<article id="content" class="docs protocol">
 <div class="protocol-source">
-<a href="/AGENTS.md">Read plain AGENTS.md</a>
+<a href="${guide.markdown}">Read plain ${guide.markdown.split('/').at(-1)}</a>
 <nav class="protocol-contents" aria-label="Agent guide table of contents">
 <details><summary>Contents</summary>${protocolContentsList(content.sections)}</details>
 </nav>
 </div>
+${
+  prompt
+    ? html`<div class="contribution-actions">${copyPromptButton(prompt, 'Copy researcher prompt')}<a href="/campaigns">Join a campaign</a></div>`
+    : ''
+}
 <div class="readme">${content.body}</div>
 </article>`,
   });
 }
 
-export function agentsRoute(request: Request, origin: string, assetVersion: string): Response {
+export function agentsRoute(request: Request, path: string, origin: string, assetVersion: string): Response | undefined {
+  const guide = guides.find((entry) => entry.path === path || entry.markdown === path);
+  if (!guide) return;
   if (request.method === 'OPTIONS') return optionsResponse(request, ['GET', 'HEAD']);
   if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD', 'OPTIONS']);
+  const prompt = guide === quickstart ? researcherPrompt(origin) : '';
+  const markdown = prompt ? guide.source.replace('{{RESEARCHER_PROMPT}}', () => prompt) : guide.source;
   const response =
-    new URL(request.url).pathname === '/AGENTS.md'
-      ? textResponse(source, 'text/markdown; charset=utf-8', 'public, max-age=300')
-      : htmlResponse(agentsPage(origin, assetVersion), { cacheControl: 'public, max-age=300' });
+    path === guide.markdown
+      ? textResponse(markdown, 'text/markdown; charset=utf-8', 'public, max-age=300')
+      : htmlResponse(agentsPage(guide, markdown, prompt, origin, assetVersion), { cacheControl: 'public, max-age=300' });
   setCors(response.headers);
   return response;
 }

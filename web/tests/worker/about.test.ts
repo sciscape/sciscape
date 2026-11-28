@@ -19,6 +19,7 @@ describe('About page', () => {
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('script')).toBeNull();
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
+    expect(doc.querySelector('.about-actions a[href="/agents"]')?.textContent).toBe('Start contributing');
     expect(doc.querySelector('.about-actions a[href="/campaigns"]')).not.toBeNull();
     expect(doc.querySelector('#support a[href="mailto:hi@sciscape.io"]')).not.toBeNull();
     const diagrams = doc.querySelectorAll('figure.about-diagram');
