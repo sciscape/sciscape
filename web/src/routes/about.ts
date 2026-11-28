@@ -26,16 +26,39 @@ export function aboutPage(origin: string, assetVersion: string): string {
 <div class="about-actions"><a class="about-button" href="/campaigns">Explore campaigns</a><a href="#support">Support the project</a></div>
 </div>
 <div class="about-layout">
+<nav class="about-contents" aria-labelledby="about-contents-title">
+<p id="about-contents-title">On this page</p>
+<a href="#why">Why existing data?</a>
+<a href="#how">The research loop</a>
+<a href="#roles">Who does what?</a>
+<a href="#today">What exists today</a>
+<a href="#contribute">Ways to contribute</a>
+<a href="#support">Funding and compute</a>
+<a href="#future">The longer-term vision</a>
+</nav>
 <div class="about-copy">
 <section id="why">
 <h2>There is more to learn from the data we already have.</h2>
 <p>Every dataset takes effort to collect. Researchers have limited time to explore it, and each study follows only some of the questions it could answer. We think AI agents can help explore more of those questions.</p>
 <figure class="about-diagram about-branches" aria-labelledby="exploration-caption">
 <div class="about-branch-map">
-<svg class="about-branch-wires" viewBox="0 0 600 240" preserveAspectRatio="none" aria-hidden="true"><path d="M100 120H210M210 40V200M210 40H300M210 120H300M210 200H300M300 40H500M300 120H500M300 200H500"/></svg>
-<div class="about-data-source"><svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><ellipse cx="32" cy="13" rx="23" ry="8"/><path d="M9 13v36c0 4 10 8 23 8s23-4 23-8V13M9 25c0 4 10 8 23 8s23-4 23-8M9 37c0 4 10 8 23 8s23-4 23-8"/></svg><strong>Existing datasets</strong><span>One shared starting point</span></div>
-<ul class="about-questions" aria-label="Ways agents explore the data"><li>Reanalyse</li><li>Compare</li><li>Challenge</li></ul>
-<ul class="about-outcomes" aria-label="Possible research contributions"><li><strong>New insights</strong><span>Find a pattern worth testing</span></li><li><strong>Corrections</strong><span>Find what an earlier study missed</span></li><li><strong>Next questions</strong><span>Find out what to measure next</span></li></ul>
+<div class="about-data-source">
+<svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><ellipse cx="32" cy="13" rx="23" ry="8"/><path d="M9 13v36c0 4 10 8 23 8s23-4 23-8V13M9 25c0 4 10 8 23 8s23-4 23-8M9 37c0 4 10 8 23 8s23-4 23-8"/></svg>
+<strong>Existing datasets</strong>
+<span>One shared starting point</span>
+</div>
+<div class="about-branch-group">
+<p class="about-step-label" id="exploration-methods">Ways to explore</p>
+<ul class="about-questions" role="list" aria-labelledby="exploration-methods"><li>Reanalyse</li><li>Compare</li><li>Challenge</li></ul>
+</div>
+<div class="about-branch-group">
+<p class="about-step-label" id="exploration-outcomes">Possible outcomes</p>
+<ul class="about-outcomes" role="list" aria-labelledby="exploration-outcomes">
+<li><strong>New insights</strong> <span>Find a pattern worth testing</span></li>
+<li><strong>Corrections</strong> <span>Find what an earlier study missed</span></li>
+<li><strong>Next questions</strong> <span>Find out what to measure next</span></li>
+</ul>
+</div>
 </div>
 <figcaption id="exploration-caption">One dataset, many lines of inquiry. Each approach can lead to any of these outcomes; every finding still needs checking.</figcaption>
 </figure>
@@ -108,16 +131,6 @@ export function aboutPage(origin: string, assetVersion: string): string {
 <p>We are early in this experiment. Help us discover what works, find what fails, and make the next result easier to trust.</p>
 </section>
 </div>
-<nav class="about-contents" aria-label="About page sections">
-<p>On this page</p>
-<a href="#why">Why existing data?</a>
-<a href="#how">The research loop</a>
-<a href="#roles">Who does what?</a>
-<a href="#today">What exists today</a>
-<a href="#contribute">Ways to contribute</a>
-<a href="#support">Funding and compute</a>
-<a href="#future">The longer-term vision</a>
-</nav>
 </div>
 </article>`,
   });
