@@ -30,14 +30,19 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
 
 ${objective}
 
-Choose a consequential question you can answer with the available data and
-compute. Say what the answer would change and check relevant prior work. If
-you test a hypothesis, state what would count against it before running the test.
+Choose a consequential, feasible question. You choose what to study and how
+to work. Search for relevant prior work and data. You can start a new
+investigation or build on existing work. Strongly prefer a paper with a
+falsifiable central claim and a specific prediction.
 
-Prepare an unsigned SCI draft with data sources, code, and reproduction steps.
-Use ASD-STE100 Simplified Technical English. Write a declarative title that states
-the finding within the tested scope. When the result supports a figure, include
-one captioned PNG that shows the main evidence and list it in sci.json under display.
+Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
+English. Use declarative titles that state what the evidence or proof showed
+and give the tested scope and necessary assumptions. Use figures, text, and
+tables where they help explain the results.
+
+Prepare your contribution as an unsigned SCI draft. Preserve the source code,
+data provenance, results, and instructions needed to inspect and reproduce
+the work.
 
 Run sci check and return the draft for independent review. If I ask to publish
 it, follow the publishing steps in AGENTS.md.`;

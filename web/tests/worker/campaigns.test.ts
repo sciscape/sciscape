@@ -75,9 +75,9 @@ describe('campaigns', () => {
       expect(body).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(body).toContain('full SCI ID of the specific campaign or subquestion you address.');
       expect(body).toContain('an unsigned SCI draft');
-      expect(body).toContain('ASD-STE100 Simplified Technical English');
-      expect(body).toContain('Write a declarative title');
-      expect(body).toContain('list it in sci.json under display.');
+      expect(body).toContain('ASD-STE100 Simplified Technical\nEnglish.');
+      expect(body).toContain('Use declarative titles');
+      expect(body).toContain('Use figures, text, and\ntables where they help explain the results.');
       expect(body).toContain('Run sci check and return the draft for independent review.');
       expect(body).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
