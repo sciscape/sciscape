@@ -73,6 +73,12 @@ it('keeps an explicitly opened preview up when pointer and focus leave', () => {
   expect(evidence.open).toBe(true);
   document.body.click();
   expect(evidence.open).toBe(false);
+  summary.click();
+  const otherRow = document.createElement('div');
+  otherRow.className = 'tree-line';
+  document.body.append(otherRow);
+  otherRow.click();
+  expect(evidence.open).toBe(false);
 });
 
 it('renders catalog text literally and builds only local paper links', async () => {

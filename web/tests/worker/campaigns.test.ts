@@ -23,6 +23,7 @@ describe('campaigns', () => {
       return { body: featured && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
     };
     const directory = await (await h.call('/campaigns')).text();
+    expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
     expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
@@ -41,6 +42,7 @@ describe('campaigns', () => {
     expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
     count = 9;
     const recent = await (await h.call('/')).text();
+    expect(recent.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
     expect(recent).toContain('<h2>Recent campaigns</h2>');
     expect(recent).toContain('>Open gait research</a>');
     expect(recent).toContain('An abstract about neural decoding.');
@@ -61,6 +63,7 @@ describe('campaigns', () => {
       const res = await h.call(`/p/${ID_A}`);
       expect(res.status).toBe(200);
       const body = await res.text();
+      expect(body.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
       expect(body.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
       expect(body).not.toContain('catalog-about-link');
       expect(body).not.toContain('Copy citation');

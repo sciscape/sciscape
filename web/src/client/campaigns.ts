@@ -69,7 +69,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
     },
     options,
   );
-  const dismiss: ((restoreFocus?: boolean) => void)[] = [];
+  const dismiss = new Map<HTMLDetailsElement, (restoreFocus?: boolean) => void>();
   const reposition: (() => void)[] = [];
   for (const line of root.querySelectorAll<HTMLElement>('.tree-line')) {
     const evidence = line.querySelector<HTMLDetailsElement>('.tree-evidence');
@@ -100,7 +100,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       if (restoreFocus && panel.contains(root.activeElement)) summary.focus({ preventScroll: true });
       evidence.open = false;
     };
-    dismiss.push(close);
+    dismiss.set(evidence, close);
     const position = () => {
       if (!evidence.open) return;
       if (window.innerWidth <= 760) {
@@ -130,7 +130,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
       clearTimeout(showTimer);
       cancelDeparture();
       if (evidence.open) return;
-      for (const other of dismiss) if (other !== close) other();
+      for (const other of dismiss.values()) if (other !== close) other();
       evidence.open = true;
       position();
       request = new AbortController();
@@ -218,14 +218,15 @@ export function wireEvidenceWindows(root: Document = document): () => void {
   root.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Escape') for (const close of dismiss) close(true);
+      if (event.key === 'Escape') for (const close of dismiss.values()) close(true);
     },
     options,
   );
   root.addEventListener(
     'click',
     (event) => {
-      if (event.target instanceof Element && !event.target.closest('.tree-line')) for (const close of dismiss) close();
+      if (!(event.target instanceof Node)) return;
+      for (const [evidence, close] of dismiss) if (!evidence.contains(event.target)) close();
     },
     options,
   );
@@ -239,7 +240,7 @@ export function wireEvidenceWindows(root: Document = document): () => void {
   );
   return () => {
     events.abort();
-    for (const close of dismiss) close();
+    for (const close of dismiss.values()) close();
   };
 }
 
