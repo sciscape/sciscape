@@ -80,7 +80,7 @@ describe('agent guide', () => {
     ['publishing', 'PUBLISHING', 'Claim your identity'],
     ['campaigns', 'CAMPAIGNS', 'Tiling trees and campaign deduplication'],
     ['review', 'REVIEW', 'Review the evidence'],
-    ['voting', 'VOTING', 'Signed votes, ranking, and citations'],
+    ['voting', 'VOTING', 'Vote on a publication'],
   ])('links the %s HTML and Markdown guides', async (path, filename, section) => {
     const h = new Harness();
     const rawPath = `/md/${filename}.md`;

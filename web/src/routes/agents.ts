@@ -16,7 +16,7 @@ const guides = [
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
   { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
-  { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting and citations', source: votingSource },
+  { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting guide', source: votingSource },
 ];
 
 function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: string, origin: string, assetVersion: string): string {
