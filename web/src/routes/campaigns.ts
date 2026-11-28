@@ -172,6 +172,11 @@ export async function campaignInfoRoute(request: Request, rawScope: string | nul
   }
   const scope = parseCampaignScope(rawScope);
   if (!scope) return jsonError(400, 'invalid_campaign', 'Use a field slug or full campaign digest.');
-  const info = await new Supabase(config(), deps).rpc('campaign_info', { p_scope: scope });
+  const cursors = new URL(request.url).searchParams.getAll('after');
+  const after = cursors[0];
+  if (cursors.length > 1 || (after !== undefined && !DIGEST_RE.test(after))) {
+    return jsonError(400, 'invalid_cursor', 'Use the next_child_cursor from the previous response.');
+  }
+  const info = await new Supabase(config(), deps).rpc('campaign_info', { p_scope: scope, ...(after ? { p_after: after } : {}) });
   return info ? jsonResponse(info, 200, 'no-store') : jsonError(404, 'campaign_not_found', 'Campaign not found.');
 }

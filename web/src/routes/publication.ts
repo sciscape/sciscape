@@ -404,14 +404,15 @@ sci read sci:sha256:${canonicalId} --in ${config.origin}
 Search for prior work across this campaign, its subcampaigns, and equivalent
 charters linked by SciScape editors. Add search terms to narrow the results.
 
-sci search --in ${config.origin} --campaign ${canonicalId} --json
-
 JSON search API: ${config.origin}/api/search?campaign=${canonicalId}
+
+If your SCI CLI supports --campaign, you can run:
+sci search --in ${config.origin} --campaign ${canonicalId} --json
 
 ${config.origin}${publicationPath(canonicalId)}
 
-In sci.json, add a citation whose target is the full SCI ID of the
-question your result addresses. For this campaign use sci:sha256:${canonicalId}.
+In sci.json, cite the most specific question your result addresses.
+For this campaign, add {"target":"sci:sha256:${canonicalId}"} to citations.
 For a subquestion, use its canonical ID from the catalog.${workflowHint}
 
 Choose a consequential, feasible question. You choose what to study and how

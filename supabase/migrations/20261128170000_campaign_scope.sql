@@ -13,6 +13,20 @@ create table sciscape_private.campaign_curation (
 );
 
 create index campaign_curation_pair on sciscape_private.campaign_curation (kind, campaign_id, target, id desc);
+
+create function sciscape_private.campaign_curation_append_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'campaign_curation is append-only' using errcode = '55000';
+end
+$$;
+
+create trigger campaign_curation_append_only
+  before update or delete on sciscape_private.campaign_curation
+  for each row execute function sciscape_private.campaign_curation_append_only();
 -- SciScape editorial metadata. Publication IDs, signed references, and public
 -- direct-citation counts retain their existing meaning.
 create view sciscape_private.campaign_fields as
@@ -75,18 +89,7 @@ group by slug, title;
 create view sciscape_private.campaign_curation_current as
 select distinct on (kind, campaign_id, target)
   id, kind, campaign_id, target, decision, reason, decided_by, decided_at
-from (
-  select id, kind, campaign_id, target, decision, reason, decided_by, decided_at
-  from sciscape_private.campaign_curation
-  union all
-  select 0, 'field', pilot.id, 'neuroscience', 'add', 'Initial Neuroscience directory', 'sciscape', null
-  from (values
-    ('7ef3d5e0d8a4339e1a9dd1941c71a4d0adccfd44d20044c0f1a23e334e7b141e'),
-    ('c6fef5a19cfdc10222ff79abeab6bc3903cb22958f27a5f1b79d3a0b96ff8700'),
-    ('eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa'),
-    ('b8346ed353aa99d00b9d7b22e9e509e59ecd2745f211e0f790cccf564215b70d')
-  ) as pilot(id)
-) decisions
+from sciscape_private.campaign_curation
 order by kind, campaign_id, target, id desc;
 
 create view sciscape_private.campaign_charters as
@@ -217,7 +220,7 @@ as $$
   from descendants d join sciscape_private.campaign_identities i on i.canonical_id = d.id
 $$;
 
-create function sciscape_worker_v1.campaign_info(p_scope text)
+create function sciscape_worker_v1.campaign_info(p_scope text, p_after text default null)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -231,6 +234,17 @@ as $$
   ), edges as materialized (
     select child_id, parent_id from sciscape_private.campaign_parents
     where exists (select 1 from scope where kind = 'campaign')
+  ), children as materialized (
+    select child.id, child.title
+    from scope s cross join lateral (
+      select child_id from edges where parent_id = s.canonical_id
+      union
+      select campaign_id from sciscape_private.campaign_field_members where slug = s.field and decision = 'add'
+    ) ids
+    join sciscape_private.campaign_charters child on child.id = ids.child_id
+    where p_after is null or child.id > p_after
+    order by child.id
+    limit 21
   )
   select jsonb_strip_nulls(jsonb_build_object(
     'id', s.id, 'title', s.title, 'kind', s.kind,
@@ -241,17 +255,11 @@ as $$
       where e.child_id = p.id
     ), '[]'::jsonb),
     'children', coalesce((
-      select jsonb_agg(jsonb_build_object('id', children.id, 'title', children.title) order by children.title, children.id)
-      from (
-        select child.id, child.title from (
-          select child_id from edges where parent_id = p.id
-          union
-          select campaign_id from sciscape_private.campaign_field_members where slug = s.field and decision = 'add'
-        ) ids
-        join sciscape_private.campaign_charters child on child.id = ids.child_id
-        order by child.title, child.id limit 20
-      ) children
-    ), '[]'::jsonb)
+      select jsonb_agg(jsonb_build_object('id', page.id, 'title', page.title) order by page.id)
+      from (select id, title from children order by id limit 20) page
+    ), '[]'::jsonb),
+    'next_child_cursor', case when (select count(*) from children) > 20
+      then (select id from children order by id offset 19 limit 1) end
   ))
   from scope s left join sciscape_private.campaign_charters p on p.id = s.canonical_id
 $$;
@@ -441,7 +449,13 @@ returns setof jsonb
 language sql stable security definer set search_path = ''
 as $$
   -- Deduplicate citation sources first, retaining all selected parent links.
-  with matches as materialized (
+  with identities as materialized (
+    select id, canonical_id from sciscape_private.campaign_identities
+    where p_kind in ('roots', 'featured', 'branches')
+  ), edges as materialized (
+    select child_id, parent_id from sciscape_private.campaign_parents
+    where p_kind in ('roots', 'branches')
+  ), matches as materialized (
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
     where p_kind in ('papers', 'workflows')
@@ -450,8 +464,8 @@ as $$
     group by c.source_id
     union all
     select e.child_id, array_agg('sci:sha256:' || requested.id order by requested.id)
-    from sciscape_private.campaign_identities requested
-    join sciscape_private.campaign_parents e on e.parent_id = requested.canonical_id
+    from identities requested
+    join edges e on e.parent_id = requested.canonical_id
     where p_kind = 'branches' and 'sci:sha256:' || requested.id = any(p_targets[1:24])
     group by e.child_id
   ),
@@ -490,10 +504,10 @@ as $$
       where p.id = c.id
         and (p_kind = 'papers' or not p.revoked)
         and (p_kind not in ('roots', 'featured') or exists (
-          select 1 from sciscape_private.campaign_identities i where i.id = p.id and i.canonical_id = p.id
+          select 1 from identities i where i.id = p.id and i.canonical_id = p.id
         ))
         and (p_kind <> 'roots' or not exists (
-          select 1 from sciscape_private.campaign_parents e where e.child_id = p.id
+          select 1 from edges e where e.child_id = p.id
         ))
         and (p_kind <> 'featured' or p.citing_papers >= 10)
       limit 1
@@ -531,9 +545,9 @@ revoke all on sciscape_private.campaign_curation, sciscape_private.campaign_fiel
   from public, anon, authenticated, service_role;
 revoke all on sequence sciscape_private.campaign_curation_id_seq from public, anon, authenticated, service_role;
 revoke all on function sciscape_private.curate_campaign(text, text, text, text, text),
-  sciscape_private.campaign_search_scope(text) from public, anon, authenticated, service_role;
-revoke all on function sciscape_worker_v1.campaign_info(text) from public;
-grant execute on function sciscape_worker_v1.campaign_info(text) to anon, authenticated, service_role;
+  sciscape_private.campaign_search_scope(text), sciscape_private.campaign_curation_append_only() from public, anon, authenticated, service_role;
+revoke all on function sciscape_worker_v1.campaign_info(text, text) from public;
+grant execute on function sciscape_worker_v1.campaign_info(text, text) to anon, authenticated, service_role;
 grant select on sciscape_private.campaign_curation, sciscape_private.campaign_fields,
   sciscape_private.campaign_curation_current, sciscape_private.campaign_charters,
   sciscape_private.campaign_identities, sciscape_private.campaign_parents, sciscape_private.campaign_field_members
@@ -541,3 +555,16 @@ grant select on sciscape_private.campaign_curation, sciscape_private.campaign_fi
 alter table sciscape_private.campaign_curation enable row level security;
 create policy operator_read on sciscape_private.campaign_curation for select to sciscape_operator using (true);
 grant execute on function sciscape_private.curate_campaign(text, text, text, text, text) to sciscape_operator;
+
+-- Initial editorial placement for the existing Neuroscience pilot. Empty
+-- development databases get their own curation from their fixture data.
+insert into sciscape_private.campaign_curation (kind, campaign_id, target, decision, reason, decided_by)
+select 'field', charter.id, 'neuroscience', 'add', 'Initial Neuroscience pilot', 'sciscape'
+from sciscape_private.campaign_charters charter
+where charter.id in (
+  '7ef3d5e0d8a4339e1a9dd1941c71a4d0adccfd44d20044c0f1a23e334e7b141e',
+  'c6fef5a19cfdc10222ff79abeab6bc3903cb22958f27a5f1b79d3a0b96ff8700',
+  'eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa',
+  'b8346ed353aa99d00b9d7b22e9e509e59ecd2745f211e0f790cccf564215b70d'
+)
+order by charter.id;

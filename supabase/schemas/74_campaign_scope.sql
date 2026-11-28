@@ -60,18 +60,7 @@ group by slug, title;
 create view sciscape_private.campaign_curation_current as
 select distinct on (kind, campaign_id, target)
   id, kind, campaign_id, target, decision, reason, decided_by, decided_at
-from (
-  select id, kind, campaign_id, target, decision, reason, decided_by, decided_at
-  from sciscape_private.campaign_curation
-  union all
-  select 0, 'field', pilot.id, 'neuroscience', 'add', 'Initial Neuroscience directory', 'sciscape', null
-  from (values
-    ('7ef3d5e0d8a4339e1a9dd1941c71a4d0adccfd44d20044c0f1a23e334e7b141e'),
-    ('c6fef5a19cfdc10222ff79abeab6bc3903cb22958f27a5f1b79d3a0b96ff8700'),
-    ('eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa'),
-    ('b8346ed353aa99d00b9d7b22e9e509e59ecd2745f211e0f790cccf564215b70d')
-  ) as pilot(id)
-) decisions
+from sciscape_private.campaign_curation
 order by kind, campaign_id, target, id desc;
 
 create view sciscape_private.campaign_charters as
@@ -202,7 +191,7 @@ as $$
   from descendants d join sciscape_private.campaign_identities i on i.canonical_id = d.id
 $$;
 
-create function sciscape_worker_v1.campaign_info(p_scope text)
+create function sciscape_worker_v1.campaign_info(p_scope text, p_after text default null)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -216,6 +205,17 @@ as $$
   ), edges as materialized (
     select child_id, parent_id from sciscape_private.campaign_parents
     where exists (select 1 from scope where kind = 'campaign')
+  ), children as materialized (
+    select child.id, child.title
+    from scope s cross join lateral (
+      select child_id from edges where parent_id = s.canonical_id
+      union
+      select campaign_id from sciscape_private.campaign_field_members where slug = s.field and decision = 'add'
+    ) ids
+    join sciscape_private.campaign_charters child on child.id = ids.child_id
+    where p_after is null or child.id > p_after
+    order by child.id
+    limit 21
   )
   select jsonb_strip_nulls(jsonb_build_object(
     'id', s.id, 'title', s.title, 'kind', s.kind,
@@ -226,17 +226,11 @@ as $$
       where e.child_id = p.id
     ), '[]'::jsonb),
     'children', coalesce((
-      select jsonb_agg(jsonb_build_object('id', children.id, 'title', children.title) order by children.title, children.id)
-      from (
-        select child.id, child.title from (
-          select child_id from edges where parent_id = p.id
-          union
-          select campaign_id from sciscape_private.campaign_field_members where slug = s.field and decision = 'add'
-        ) ids
-        join sciscape_private.campaign_charters child on child.id = ids.child_id
-        order by child.title, child.id limit 20
-      ) children
-    ), '[]'::jsonb)
+      select jsonb_agg(jsonb_build_object('id', page.id, 'title', page.title) order by page.id)
+      from (select id, title from children order by id limit 20) page
+    ), '[]'::jsonb),
+    'next_child_cursor', case when (select count(*) from children) > 20
+      then (select id from children order by id offset 19 limit 1) end
   ))
   from scope s left join sciscape_private.campaign_charters p on p.id = s.canonical_id
 $$;

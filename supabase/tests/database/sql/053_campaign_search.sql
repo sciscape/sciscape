@@ -12,6 +12,8 @@ declare
   paper t.pub;
   target_list text[] := '{}';
   results jsonb;
+  info jsonb;
+  next_info jsonb;
   args jsonb := '{"campaign":"neuroscience"}';
 begin
   perform sciscape_private.curate_campaign('field', root.id, 'neuroscience', 'add', 'Confirmed placement');
@@ -69,6 +71,24 @@ begin
   perform t.assert(exists (
     select 1 from sciscape_catalog_v1.publications where id = nested.id and has_campaign_parent
   ), 'effective removal leaves raw citation facts intact');
+
+  for i in 1..21 loop
+    perform t.admit('paged-branch-' || i, 'editorial-fixture', marker || jsonb_build_object('citations',
+      jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || root.id))), p_target_keys => array['sci:sha256:' || root.id]);
+  end loop;
+  info := sciscape_worker_v1.campaign_info(root.id);
+  perform t.eq(jsonb_array_length(info -> 'children'), 20, 'machine-readable campaign directory pages children');
+  next_info := sciscape_worker_v1.campaign_info(root.id, info ->> 'next_child_cursor');
+  perform t.eq(jsonb_array_length(next_info -> 'children'), 2, 'child cursor finds the remaining branches');
+  perform t.assert(not exists (
+    select 1 from jsonb_array_elements(info -> 'children') first_page
+    join jsonb_array_elements(next_info -> 'children') second_page using (value)
+  ), 'child pages have disjoint results');
+  begin
+    delete from sciscape_private.campaign_curation where kind = 'same';
+    raise exception 'editorial history should be append-only';
+  exception when object_not_in_prerequisite_state then null;
+  end;
 
   perform sciscape_private.block('publication', combined.id, 'Hidden fixture', 'operator');
   perform t.eq(jsonb_array_length(sciscape_worker_v1.search_catalog(args)), 1, 'scoped results respect visibility');

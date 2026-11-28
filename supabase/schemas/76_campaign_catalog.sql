@@ -16,7 +16,13 @@ returns setof jsonb
 language sql stable security definer set search_path = ''
 as $$
   -- Deduplicate citation sources first, retaining all selected parent links.
-  with matches as materialized (
+  with identities as materialized (
+    select id, canonical_id from sciscape_private.campaign_identities
+    where p_kind in ('roots', 'featured', 'branches')
+  ), edges as materialized (
+    select child_id, parent_id from sciscape_private.campaign_parents
+    where p_kind in ('roots', 'branches')
+  ), matches as materialized (
     select c.source_id, array_agg(distinct c.target_key) as targets
     from sciscape_private.citations c
     where p_kind in ('papers', 'workflows')
@@ -25,8 +31,8 @@ as $$
     group by c.source_id
     union all
     select e.child_id, array_agg('sci:sha256:' || requested.id order by requested.id)
-    from sciscape_private.campaign_identities requested
-    join sciscape_private.campaign_parents e on e.parent_id = requested.canonical_id
+    from identities requested
+    join edges e on e.parent_id = requested.canonical_id
     where p_kind = 'branches' and 'sci:sha256:' || requested.id = any(p_targets[1:24])
     group by e.child_id
   ),
@@ -65,10 +71,10 @@ as $$
       where p.id = c.id
         and (p_kind = 'papers' or not p.revoked)
         and (p_kind not in ('roots', 'featured') or exists (
-          select 1 from sciscape_private.campaign_identities i where i.id = p.id and i.canonical_id = p.id
+          select 1 from identities i where i.id = p.id and i.canonical_id = p.id
         ))
         and (p_kind <> 'roots' or not exists (
-          select 1 from sciscape_private.campaign_parents e where e.child_id = p.id
+          select 1 from edges e where e.child_id = p.id
         ))
         and (p_kind <> 'featured' or p.citing_papers >= 10)
       limit 1

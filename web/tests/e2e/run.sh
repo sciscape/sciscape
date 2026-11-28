@@ -99,6 +99,10 @@ check "home accepts qualified handles from the search form" "$(header Location "
 check "home q search" "$(curl -s "${base}/?q=chemistry" | grep -c 'class="pub"' || true)" 1
 check "/p catalog 200" "$(status "${base}/p/${target}")" 200
 contains "/p catalog cited-by" "$(curl -s "${base}/p/${target}")" "Spike sorting"
+contains "scoped search returns a citing paper" "$(curl -s "${base}/api/search?campaign=${target}")" "Spike sorting"
+contains "scoped search reports match reasons" "$(curl -s "${base}/api/search?campaign=${target}")" '"cited_campaigns"'
+contains "campaign lookups name the canonical charter" "$(curl -s "${base}/api/campaigns/${target}")" '"canonical_id"'
+
 contains "directory lists admitted campaign" "$(curl -s "${base}/campaigns")" "Neural decoding of spikes"
 campaign_page="$(curl -s "${base}/p/${target}")"
 contains "campaign stays at the publication URL" "${campaign_page}" "Papers citing this campaign"

@@ -13,3 +13,17 @@ create table sciscape_private.campaign_curation (
 );
 
 create index campaign_curation_pair on sciscape_private.campaign_curation (kind, campaign_id, target, id desc);
+
+create function sciscape_private.campaign_curation_append_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'campaign_curation is append-only' using errcode = '55000';
+end
+$$;
+
+create trigger campaign_curation_append_only
+  before update or delete on sciscape_private.campaign_curation
+  for each row execute function sciscape_private.campaign_curation_append_only();

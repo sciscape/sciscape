@@ -22,6 +22,16 @@ describe('resolved campaign search', () => {
     expect((await h.call(`/api/search?campaign=physics&q=decoding&cursor=${first.next_cursor}`)).status).toBe(400);
   });
 
+  it('discovers field slugs and passes a validated child cursor to the catalog', async () => {
+    const h = new Harness();
+    expect(await (await h.call('/api/campaigns')).json()).toMatchObject({
+      fields: expect.arrayContaining([{ id: 'neuroscience', title: 'Neuroscience', url: '/api/campaigns/neuroscience' }]),
+    });
+    h.sb.rpc.campaign_info = (p) => ({ body: { id: p.get('p_scope'), next_child_cursor: p.get('p_after') } });
+    expect(await (await h.call(`/api/campaigns/${ID_A}?after=${ID_B}`)).json()).toEqual({ id: ID_A, next_child_cursor: ID_B });
+    expect((await h.call(`/api/campaigns/${ID_A}?after=x`)).status).toBe(400);
+  });
+
   it('distinguishes unknown scope, empty matches, and upstream failure', async () => {
     const h = new Harness();
     h.sb.rpc.campaign_info = () => ({ body: null });

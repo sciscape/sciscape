@@ -42,7 +42,8 @@ describe('service discovery', () => {
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
     expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
     expect(d.campaign_search_url).toBe(`${ORIGIN}/api/search`);
-    expect(Object.keys(d)).toHaveLength(18);
+    expect(d.campaigns_url).toBe(`${ORIGIN}/api/campaigns`);
+    expect(Object.keys(d)).toHaveLength(19);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {
