@@ -1,4 +1,4 @@
-:root{color-scheme:light;--bg:#fff;--border:#e8e8e8;--muted:#666;--text:#242424;--link:#365b78;--green:#2d7047;--orange:#8e5a20}
+:root{color-scheme:light;--bg:#fff;--border:#e8e8e8;--muted:#666;--text:#242424;--link:#365b78;--link-hover:#294961;--green:#2d7047;--orange:#8e5a20}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -681,8 +681,8 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .parent-folders summary{cursor:pointer;color:var(--link)}
 .parent-folders ul{list-style:none;margin:.3rem 0 0;padding:.3rem .65rem;border-left:2px solid #b6c9c2}
 .parent-folders li+li{margin-top:.25rem}
-.contribute-prompt{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .85rem;background:#284c46;color:white;border-radius:5px;font-size:13px;font-weight:550}
-.contribute-prompt:hover{background:#203f3a;text-decoration:none}
+.contribute-prompt{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .85rem;background:var(--link);color:white;border-radius:5px;font-size:13px;font-weight:550}
+.contribute-prompt:hover{background:var(--link-hover);text-decoration:none}
 .contribute-prompt .prompt-copied,.contribute-prompt.is-copied .prompt-label{display:none}
 .contribute-prompt.is-copied .prompt-copied{display:inline}
 .contribution-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0}
@@ -764,7 +764,7 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .about-introduction p:last-child{margin-bottom:0}
 .about-actions{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px;margin-top:28px}
 .about-button{display:inline-block;max-width:100%;padding:10px 16px;border:1px solid var(--link);border-radius:5px;background:var(--link);color:#fff;font-size:14px;font-weight:550;line-height:1.6;text-align:center}
-.about-button:hover{background:#294961;text-decoration:none}
+.about-button:hover{background:var(--link-hover);text-decoration:none}
 .about-layout{display:grid;grid-template-columns:minmax(0,700px) minmax(180px,1fr);grid-template-areas:"copy contents";gap:64px;border-top:1px solid var(--border);padding-top:38px}
 .about-copy{grid-area:copy;min-width:0}
 .about-copy section{margin-bottom:40px;scroll-margin-top:24px}
