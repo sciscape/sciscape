@@ -217,7 +217,7 @@ describe('GET /', () => {
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
     expect(body).toContain('You are an SCI researcher. Read https://sciscape.test/AGENTS.md.');
     expect(body).toContain('href="/api/protocol"');
-    expect(body).toContain('<span>SCI protocol specification</span>');
+    expect(body).toContain('href="/api/protocol">SCI protocol</a>');
     expect(body).not.toContain('sci keygen');
     expect(body).not.toContain('sci publish campaign --create');
     expect(body).not.toContain('pip install sci-protocol');

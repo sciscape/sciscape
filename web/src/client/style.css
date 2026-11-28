@@ -20,7 +20,6 @@ h1.header-title{display:flex;flex:1;flex-wrap:wrap;column-gap:5px;min-width:0;ma
 .github-link svg{display:block}
 .brand{font-size:22px;font-weight:650;letter-spacing:-.7px;color:var(--text)}
 .wordmark{font-weight:650;letter-spacing:-.03em;color:inherit;white-space:nowrap}
-.catalog-intro .wordmark{color:var(--text)}
 a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:3px}
 .header-campaigns[aria-current=page],.header-about[aria-current=page]{text-decoration:underline;text-underline-offset:3px}
@@ -113,22 +112,22 @@ aside section:last-child{border:0}
 aside p{font-size:13px;color:var(--muted);margin:10px 0}
 aside a{font-size:13px}
 .about-sidebar{align-self:start;margin-left:-16px;padding:18px 16px;background:#f7f7f6;border-radius:8px}
-.sidebar-nav{display:grid;gap:4px;margin:18px 0 0}
-.sidebar-nav a{display:flex;align-items:flex-start;gap:9px;font-weight:550;line-height:1.5;padding:3px 0}
-.sidebar-nav svg{flex-shrink:0;margin-top:1px}
-.catalog-intro .catalog-intro-title{font-size:18px;line-height:1.35;font-weight:600}
+.sidebar-nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px}
+.sidebar-nav a{display:inline-flex;align-items:center;min-height:28px;font-size:12px;line-height:1.5}
+.catalog-intro .catalog-intro-title{margin:0 0 7px;font-size:18px;line-height:1.35;font-weight:600}
+.catalog-intro p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.catalog-intro [data-research-launch]{justify-content:center;width:100%;min-height:36px;margin:10px 0 4px}
 .catalog-intro-mobile{display:none}
 @media(max-width:760px){
   body[data-page=feed] header{padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px}
   .about-sidebar{display:none}
   .catalog-intro-mobile{display:block;margin:0 0 20px}
-  .catalog-intro-mobile h2{margin:0 0 7px;font-size:15px}
-  .catalog-intro-mobile p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-  .catalog-intro-mobile .sidebar-nav{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:6px}
-  .catalog-intro-mobile .sidebar-nav a{align-items:center;gap:6px;min-height:36px;font-size:12px}
-  .catalog-intro-mobile .sidebar-nav svg{width:16px;height:16px;margin:0}
+  .catalog-intro-mobile .catalog-intro-title{font-size:15px}
+  .catalog-intro-mobile .sidebar-nav{justify-content:flex-start;gap:0 16px}
+  .catalog-intro-mobile .sidebar-nav a{min-height:32px}
 }
 .about-sidebar section{border:0;padding-bottom:10px;margin-bottom:22px}
+.about-sidebar .catalog-intro section{padding:0;margin:0}
 .about-sidebar section>p:last-child{margin-bottom:0}
 .about-sidebar section:last-child{border:0;margin-bottom:0;padding-bottom:0}
 pre{font:12px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f9fa;padding:14px 16px;border-radius:3px}
@@ -170,7 +169,7 @@ dd{margin:0}
 .citation p{margin:5px 0;color:var(--muted);font-size:13px;white-space:pre-wrap}
 .citation .relation{font-size:11px;color:var(--muted);margin-right:10px;text-transform:uppercase;letter-spacing:.04em}
 .citation .target{font-size:12px;overflow-wrap:anywhere}
-@media(max-width:1000px){.layout{gap:38px;grid-template-columns:minmax(0,1fr) 250px}body[data-page=feed] .layout{gap:56px;grid-template-columns:minmax(0,1fr) 264px}main{padding:28px}.about-sidebar{margin-left:-12px;padding:16px 12px}}
+@media(max-width:1000px){.layout{gap:38px;grid-template-columns:minmax(0,1fr) 250px}body[data-page=feed] .layout{gap:56px;grid-template-columns:minmax(0,1fr) 264px}main{padding:28px}.about-sidebar{margin-left:-12px;padding:16px 12px}.about-sidebar .catalog-intro-title{font-size:16px}}
 @media(max-width:760px){main{padding:22px}.layout,body[data-page=feed] .layout{grid-template-columns:minmax(0,1fr);gap:40px}header{margin-bottom:34px}.publication-heading h1{font-size:28px}aside{border-top:1px solid var(--border);padding-top:26px}.pub .title,.publication-heading .reader-open-title{font-size:17px}}
 @media(max-width:430px){.dates{gap:8px}.publication-heading h1{font-size:25px}}
 @media(max-width:760px){
@@ -590,11 +589,6 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .landscape-mobile-label{font:550 11px/1.4 system-ui,sans-serif}
 .landscape-mobile-name{font:italic 30px/1.1 "Instrument Serif",Georgia,serif}
 .landscape-mobile-arrow{position:relative;font-size:24px}
-@media(max-width:360px){
-  .catalog-intro-mobile .sidebar-nav{gap:0 3px;justify-content:space-between}
-  .catalog-intro-mobile .sidebar-nav a{font-size:11px;gap:3px}
-  .catalog-intro-mobile .sidebar-nav svg{width:12px;height:12px}
-}
 
 @media(max-width:760px){
   .pub-byline{row-gap:0}
