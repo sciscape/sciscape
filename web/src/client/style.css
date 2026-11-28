@@ -687,14 +687,13 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .contribute-prompt.is-copied .prompt-copied{display:inline}
 .contribution-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0}
 .contribution-prompt-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.research-launch{width:min(720px,calc(100% - 32px))}
-.research-launch-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.research-launch-heading h2{margin:0;font-size:21px}
-.research-launch p{margin:6px 0 16px;color:var(--muted)}
-.research-launch textarea{display:block;width:100%;height:clamp(180px,50dvh,420px);padding:12px;border:1px solid var(--border);border-radius:5px;resize:vertical;background:#f8f9fa;color:var(--text);font:13px/1.5 ui-monospace,monospace}
-.research-launch textarea:focus-visible{outline:2px solid var(--link);outline-offset:2px}
-.research-launch .contribution-actions{margin-bottom:0}
-.research-launch-status{color:var(--muted);font-size:13px}
+.research-launch{width:min(720px,calc(100% - 32px));padding:0}
+.research-launch-box{position:relative}
+.research-launch textarea{display:block;width:100%;height:clamp(240px,56dvh,440px);padding:16px 52px 16px 16px;border:0;resize:none;background:var(--bg);color:var(--text);font:13px/1.5 ui-monospace,monospace}
+.research-launch textarea:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
+.research-launch button.copy-link{position:absolute;inset-block-start:8px;inset-inline-end:12px;width:32px;height:32px;background:var(--bg)}
+.research-launch button.copy-link:hover{background:#f2f5f6}
+.research-launch-dismiss:focus-visible{position:static;width:auto;height:auto;margin:6px 16px;padding:4px;clip:auto}
 .publication-campaign .publication-heading{border:0;padding-top:0}
 /* Tree depth is colored; abstracts and evidence keep the site's normal type. */
 .campaign-map{--stem:1.6rem;--question:#35699b;--twig:#35699b}

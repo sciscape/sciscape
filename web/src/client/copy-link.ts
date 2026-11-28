@@ -12,17 +12,30 @@ function copyStatus(): HTMLElement {
   return status;
 }
 
+export function copyFeedback(action: HTMLButtonElement) {
+  const title = action.title;
+  let resetTimer: ReturnType<typeof setTimeout> | undefined;
+  const reset = (): void => {
+    clearTimeout(resetTimer);
+    action.classList.remove('is-copied');
+    action.title = action.dataset.copyTitle ?? title;
+  };
+  return {
+    reset,
+    show(message: string): void {
+      clearTimeout(resetTimer);
+      action.classList.add('is-copied');
+      action.title = message;
+      resetTimer = setTimeout(reset, 2000);
+    },
+  };
+}
+
 export function wireCopyLinks(root: ParentNode): void {
   for (const action of root.querySelectorAll<HTMLButtonElement>('button:is([data-copy-url], [data-copy-prompt]):not([data-copy-wired])')) {
     action.dataset.copyWired = '1';
-    const title = action.title;
     let copying = false;
-    let resetTimer: ReturnType<typeof setTimeout> | undefined;
-    const reset = (): void => {
-      clearTimeout(resetTimer);
-      action.classList.remove('is-copied');
-      action.title = action.dataset.copyTitle ?? title;
-    };
+    const feedback = copyFeedback(action);
     action.addEventListener('click', async () => {
       const prompt = action.dataset.copyPrompt;
       const text = prompt ?? action.dataset.copyUrl;
@@ -32,13 +45,11 @@ export function wireCopyLinks(root: ParentNode): void {
       status.textContent = '';
       try {
         await navigator.clipboard.writeText(text);
-        clearTimeout(resetTimer);
-        action.classList.add('is-copied');
-        action.title = prompt ? 'Prompt copied' : 'Link copied';
-        status.textContent = action.title;
-        resetTimer = setTimeout(reset, 2000);
+        const message = prompt ? 'Prompt copied' : 'Link copied';
+        feedback.show(message);
+        status.textContent = message;
       } catch {
-        reset();
+        feedback.reset();
         status.textContent = 'Automatic copy unavailable';
         window.prompt(prompt ? 'Copy this contribution prompt:' : 'Copy this publication link:', text);
       } finally {

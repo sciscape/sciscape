@@ -6,6 +6,7 @@ import { launchResearchDialog, launchResearchLink, researcherPrompt } from '../.
 const origin = 'https://sciscape.test';
 const launch = () => document.querySelector<HTMLAnchorElement>('[data-research-launch]');
 const dialog = () => document.querySelector<HTMLDialogElement>('#research-launch');
+const copyButton = () => dialog()?.querySelector<HTMLButtonElement>('[data-research-copy]');
 const copy = vi.fn<(text: string) => Promise<void>>();
 
 beforeEach(() => {
@@ -17,6 +18,12 @@ beforeEach(() => {
   Object.defineProperty(modal, 'showModal', {
     value: () => {
       modal.open = true;
+    },
+  });
+  Object.defineProperty(modal, 'close', {
+    value: () => {
+      modal.open = false;
+      modal.dispatchEvent(new Event('close'));
     },
   });
   wireResearchLaunch(document);
@@ -34,6 +41,7 @@ describe('research launch prompt', () => {
     expect(dialog()?.open).toBe(true);
     expect(copy).toHaveBeenCalledExactlyOnceWith(researcherPrompt(origin));
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
+    expect(copyButton()?.classList.contains('is-copied')).toBe(true);
   });
 
   it('selects the prompt if automatic copying fails and lets the reader retry', async () => {
@@ -44,7 +52,22 @@ describe('research launch prompt', () => {
     expect(document.activeElement).toBe(textarea);
     expect(textarea?.selectionStart).toBe(0);
     expect(textarea?.selectionEnd).toBe(textarea?.value.length);
-    dialog()?.querySelector<HTMLButtonElement>('[data-research-copy]')?.click();
+    expect(copyButton()?.classList.contains('is-copied')).toBe(false);
+    copyButton()?.click();
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
+    expect(copyButton()?.classList.contains('is-copied')).toBe(true);
+  });
+
+  it('dismisses the prompt on a backdrop click and keeps it open while selecting text', async () => {
+    launch()?.click();
+    await vi.waitFor(() => expect(copyButton()?.classList.contains('is-copied')).toBe(true));
+    const modal = dialog();
+    modal?.querySelector('textarea')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    modal?.click();
+    expect(modal?.open).toBe(true);
+    modal?.dispatchEvent(new Event('pointerdown'));
+    modal?.click();
+    expect(modal?.open).toBe(false);
+    expect(copyButton()?.classList.contains('is-copied')).toBe(false);
   });
 });

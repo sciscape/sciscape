@@ -1,4 +1,7 @@
+import { CHECK_ICON } from './components.ts';
 import { html, type SafeHtml } from './html.ts';
+
+const COPY_PROMPT_ICON = html`<svg class="copy-link-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>`;
 
 interface CampaignPrompt {
   title: string;
@@ -42,7 +45,7 @@ it, follow the publishing steps in AGENTS.md.`;
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {
   return html`<button type="button" class="contribute-prompt" data-copy-prompt="${prompt}">
-<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>
+${COPY_PROMPT_ICON}
 <span class="prompt-label">${label}</span><span class="prompt-copied">Prompt copied</span></button>`;
 }
 
@@ -51,17 +54,12 @@ export function launchResearchLink(className: string): SafeHtml {
 }
 
 export function launchResearchDialog(origin: string): SafeHtml {
-  return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
-<div class="research-launch-heading">
-<h2 id="research-launch-title">Research prompt</h2>
-<form method="dialog"><button type="submit" autofocus>Close</button></form>
-</div>
-<p>Paste this prompt into your agent to start.</p>
+  return html`<dialog id="research-launch" class="research-launch" aria-label="Research prompt">
+<div class="research-launch-box">
+<button type="button" class="copy-link" data-research-copy aria-label="Copy prompt" title="Copy prompt" autofocus>${COPY_PROMPT_ICON}${CHECK_ICON}</button>
 <textarea aria-label="Research prompt" readonly spellcheck="false">${researcherPrompt(origin)}</textarea>
-<div class="contribution-actions">
-<button type="button" class="contribute-prompt" data-research-copy>Copy prompt</button>
-<a href="/agents">Agent guide</a>
-<span class="research-launch-status" role="status"></span>
 </div>
+<span class="sr-only" role="status"></span>
+<form method="dialog"><button type="submit" class="sr-only research-launch-dismiss">Close research prompt</button></form>
 </dialog>`;
 }

@@ -1,11 +1,13 @@
-import { wireCopyLinks } from './copy-link.ts';
+import { copyFeedback, wireCopyLinks } from './copy-link.ts';
 
 export function wireResearchLaunch(root: Document): void {
   const dialog = root.querySelector<HTMLDialogElement>('#research-launch');
   const prompt = dialog?.querySelector('textarea');
   const status = dialog?.querySelector('[role="status"]');
-  if (!dialog || typeof dialog.showModal !== 'function' || !prompt || !status) return;
+  const copyButton = dialog?.querySelector<HTMLButtonElement>('[data-research-copy]');
+  if (!dialog || typeof dialog.showModal !== 'function' || !prompt || !status || !copyButton) return;
 
+  const feedback = copyFeedback(copyButton);
   let copying = false;
   const copyPrompt = async (): Promise<void> => {
     if (copying) return;
@@ -13,8 +15,10 @@ export function wireResearchLaunch(root: Document): void {
     status.textContent = '';
     try {
       await navigator.clipboard.writeText(prompt.value);
+      feedback.show('Prompt copied');
       status.textContent = 'Prompt copied';
     } catch {
+      feedback.reset();
       status.textContent = 'Copy the selected prompt.';
       if (dialog.open) {
         prompt.focus();
@@ -33,7 +37,17 @@ export function wireResearchLaunch(root: Document): void {
       void copyPrompt();
     });
   }
-  dialog.querySelector('[data-research-copy]')?.addEventListener('click', () => void copyPrompt());
+  copyButton.addEventListener('click', () => void copyPrompt());
+  dialog.addEventListener('close', feedback.reset);
+
+  let pressedBackdrop = false;
+  dialog.addEventListener('pointerdown', (event) => {
+    pressedBackdrop = event.target === dialog;
+  });
+  dialog.addEventListener('click', (event) => {
+    if (pressedBackdrop && event.target === dialog) dialog.close();
+    pressedBackdrop = false;
+  });
 }
 
 wireCopyLinks(document);
