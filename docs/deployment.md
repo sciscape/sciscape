@@ -125,6 +125,11 @@ variables. Terraform >=1.10 is required for S3 state locking; CI pins 1.17.1.
 
 ## Failure and rollback
 
+Automatic releases use the successful `Checks` completion event for a push to
+`main` in this repository. Manual releases look up completed, successful
+`Checks` for the exact commit on `main`. Both paths require that commit to still
+be the tip of `main` when the release starts.
+
 Failed deploys remain failed even if some services updated; the next automatic
 release includes all changes since the last fully successful one. Inspect logs
 and retry **Deploy → all** after correcting configuration. Do not reset database
