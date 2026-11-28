@@ -4,10 +4,10 @@
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:1320px;margin:auto;padding:32px 40px}
 header{display:flex;align-items:center;margin-bottom:32px}
-main:has(>.publication:not(.publication-campaign))>header{margin-bottom:24px}
-@media(min-width:761px){
+main:has(>.publication[data-sci-id]:not(.publication-campaign))>header{margin-bottom:24px}
+@media(width > 760px){
   body[data-page=feed]>main>header,
-  main:has(>.publication:not(.publication-campaign))>header{margin-bottom:18px}
+  main:has(>.publication[data-sci-id]:not(.publication-campaign))>header{margin-bottom:18px}
 }
 .header-title{border-left:1px solid #d4d4d4;padding-left:18px;margin:0 0 0 18px;font-size:15px;line-height:22px;font-weight:550;color:var(--text)}
 h1.header-title{display:flex;flex:1;flex-wrap:wrap;column-gap:5px;min-width:0;margin-right:12px}
@@ -523,11 +523,11 @@ button.copy-link:hover{color:var(--link);background:#f2f5f6;text-decoration:none
 .publication-topics .categories{display:inline}
 .publication-topics .topic-separator{color:inherit}
 .publication-heading .pub-date:empty{display:none}
-.publication:not(.publication-campaign) .publication-heading{padding-top:16px;margin-bottom:18px}
-.publication:not(.publication-campaign) .publication-heading h1{line-height:1.22;margin-bottom:6px}
-.publication:not(.publication-campaign) .publication-heading>.pub-meta{margin-bottom:8px}
-.publication:not(.publication-campaign) .publication-heading>.abstract{line-height:1.5;margin-bottom:9px}
-.publication:not(.publication-campaign) .publication-heading>.publication-topics{line-height:1.6}
+.publication[data-sci-id]:not(.publication-campaign) .publication-heading{padding-top:16px;margin-bottom:18px}
+.publication[data-sci-id]:not(.publication-campaign) .publication-heading h1{line-height:1.22;margin-bottom:6px}
+.publication[data-sci-id]:not(.publication-campaign) .publication-heading>.pub-meta{margin-bottom:8px}
+.publication[data-sci-id]:not(.publication-campaign) .publication-heading>.abstract{line-height:1.5;margin-bottom:9px}
+.publication[data-sci-id]:not(.publication-campaign) .publication-heading>.publication-topics{line-height:1.6}
 .timestamp-verified{color:inherit;font-size:12px;cursor:help;margin-left:3px}
 .publication[data-sci-id] .citations-section{padding-top:18px;margin-top:26px}
 .publication[data-sci-id] .citation{padding:5px 0;border:0;font-size:14px;line-height:1.5}
