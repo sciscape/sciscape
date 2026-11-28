@@ -50,6 +50,8 @@ ${options.noindex ? html`<meta name="robots" content="noindex">` : ''}
 ${options.canonical ? html`<link rel="canonical" href="${options.canonical}">` : ''}
 ${options.description ? socialMeta(options) : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/style.css?v=${v}">
 ${(options.scripts ?? []).map((s) => html`<script type="module" src="${s}?v=${v}"></script>`)}
 ${options.head ?? ''}
