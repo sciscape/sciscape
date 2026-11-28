@@ -1,19 +1,33 @@
 /** A search combobox: plain text is always available; structured filters are explicit choices. */
 import { normalizeTag } from '../cursor.ts';
-import { ACCOUNT_LABELS, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
+import { ACCOUNT_LABELS, type AccountType, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
 import { SUBJECT_GROUPS } from '../shared/categories.ts';
 import { isKeyX } from '../shared/ids.ts';
 
-export interface SearchSuggestion {
+export type SearchSuggestion = {
   label: string;
   kind: string;
-  field: 'q' | 'subject' | 'key' | 'account' | 'publisher' | 'tag';
   value: string;
-}
+} & ({ field: 'account'; accountType: AccountType } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' });
 
 function accountSuggestion(account: NonNullable<ReturnType<typeof parseAccountFilter>>): SearchSuggestion {
   const { type, id } = account;
-  return { label: type === 'domain' ? id : `@${id}`, kind: ACCOUNT_LABELS[type], field: 'account', value: `${type}:${id}` };
+  return {
+    label: type === 'domain' ? id : `@${id}`,
+    kind: ACCOUNT_LABELS[type],
+    field: 'account',
+    value: `${type}:${id}`,
+    accountType: type,
+  };
+}
+
+function handleSuggestions(text: string): SearchSuggestion[] {
+  if (!/^\S+$/.test(text)) return [];
+  const handle = text.replace(/^@/, '');
+  return ['github', 'huggingface'].flatMap((provider) => {
+    const account = parseAccountFilter(`${provider}:${handle}`);
+    return account ? [accountSuggestion(account)] : [];
+  });
 }
 
 export function searchSuggestions(query: string): SearchSuggestion[] {
@@ -22,13 +36,7 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
   const account = parseAccountSearch(text);
   if (account) return [accountSuggestion(account)];
   const suggestions: SearchSuggestion[] = [{ label: `Search for “${text}”`, kind: 'Text search', field: 'q', value: text }];
-  if (/^@\S+$/.test(text)) {
-    for (const provider of ['github', 'huggingface']) {
-      const candidate = parseAccountFilter(`${provider}:${text.slice(1)}`);
-      if (candidate) suggestions.push(accountSuggestion(candidate));
-    }
-    return suggestions;
-  }
+  if (/^@\S*$/.test(text)) return [...suggestions, ...handleSuggestions(text)];
   if (isKeyX(text as unknown)) {
     suggestions.push({ label: `${text.slice(0, 8)}…${text.slice(-4)}`, kind: 'Signer key', field: 'key', value: text });
     return suggestions;
@@ -52,6 +60,7 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
     const domain = parseAccountFilter(`domain:${text}`);
     if (domain) suggestions.push(accountSuggestion(domain));
   }
+  suggestions.push(...handleSuggestions(text));
   if (Array.from(text).length <= 80) suggestions.push({ label: text, kind: 'Publisher', field: 'publisher', value: text });
   const tag = normalizeTag(text);
   if (Array.from(tag).length <= 64) suggestions.push({ label: tag, kind: 'Keyword', field: 'tag', value: tag });
@@ -61,7 +70,6 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
 const ICONS = {
   q: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   subject: '<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>',
-  account: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
   publisher: '<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
   tag: '<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7" cy="7" r="1"/>',
@@ -143,7 +151,14 @@ export function wireSearch(form: HTMLFormElement): void {
       option.setAttribute('role', 'option');
       option.tabIndex = -1;
       option.setAttribute('aria-selected', 'false');
-      option.innerHTML = `<svg class="suggestion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${ICONS[match.field]}</svg>`;
+      if (match.field === 'account') {
+        const icon = document.createElement('span');
+        icon.className = `suggestion-icon affiliation-icon--${match.accountType}`;
+        icon.setAttribute('aria-hidden', 'true');
+        option.append(icon);
+      } else {
+        option.innerHTML = `<svg class="suggestion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${ICONS[match.field]}</svg>`;
+      }
       const label = document.createElement('span');
       label.className = 'suggestion-label';
       label.textContent = match.label;

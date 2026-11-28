@@ -165,13 +165,13 @@ function filterForm(query: HomeQuery): SafeHtml {
 <div class="search-main">
 <div class="search-row">
 <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-<input id="search" class="search-input" name="q" type="search" placeholder="Search or @handle…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
+<input id="search" class="search-input" name="q" type="search" placeholder="Search…" aria-describedby="search-hint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions" maxlength="300" autocomplete="off" value="${f.q ?? ''}">
 <button class="search-action" type="submit">Search</button>
 <div class="search-sort">${catalogOptions(query)}</div>
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
-<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, account, subject, keyword, or signer key. Type @ followed by a handle to see GitHub and Hugging Face options.</p>
+<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, account, subject, keyword, or signer key. Enter a handle with or without @ to see GitHub and Hugging Face options.</p>
 ${f.publisher !== undefined ? html`<input type="hidden" name="publisher" value="${f.publisher}">` : ''}
 ${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
@@ -208,7 +208,7 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
     const label = ACCOUNT_LABELS[account.type];
     const id = account.type === 'domain' ? account.id : `@${account.id}`;
     items.push(
-      html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+      html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter for ${id}"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (f.key !== undefined)

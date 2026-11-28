@@ -181,7 +181,7 @@ describe('GET /', () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('name="account" value="huggingface:TestLab"');
-    expect(body).toContain('href="/?q=photon" aria-label="Remove Hugging Face filter"');
+    expect(body).toContain('href="/?q=photon" aria-label="Remove Hugging Face filter for @TestLab"');
     expect(body).toContain('Hugging Face: @TestLab');
   });
 

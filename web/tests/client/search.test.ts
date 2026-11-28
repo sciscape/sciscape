@@ -10,7 +10,11 @@ describe('search suggestions', () => {
       field: 'subject',
       value: 'arxiv:q-bio.NC',
     });
-    expect(searchSuggestions('cs.AI').map((s) => s.field)).toEqual(['q', 'subject', 'account', 'publisher', 'tag']);
+    expect(
+      searchSuggestions('cs.AI')
+        .filter((s) => s.field === 'account')
+        .map((s) => s.value),
+    ).toEqual(['domain:cs.ai', 'huggingface:cs.AI']);
     expect(
       searchSuggestions('machine learning')
         .filter((s) => s.field === 'subject')
@@ -49,17 +53,21 @@ describe('search suggestions', () => {
   });
 
   it('disambiguates a handle by provider and preserves Hugging Face spelling', () => {
-    expect(searchSuggestions('@TestLab').slice(1)).toEqual([
-      { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab' },
-      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab' },
-    ]);
+    for (const input of ['TestLab', '@TestLab']) {
+      const options = searchSuggestions(input);
+      expect(options[0]?.field).toBe('q');
+      expect(options.filter((s) => s.field === 'account')).toEqual([
+        { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
+        { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+      ]);
+    }
     expect(
       searchSuggestions('@Test_Lab')
         .slice(1)
         .map((s) => s.value),
     ).toEqual(['huggingface:Test_Lab']);
     expect(searchSuggestions('hf:@TestLab')).toEqual([
-      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab' },
+      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
     ]);
     expect(searchSuggestions('@Test..Lab').map((s) => s.field)).toEqual(['q']);
   });
@@ -91,8 +99,10 @@ describe('search suggestions', () => {
     expect(tag.has('q')).toBe(false);
     expect(tag.get('range')).toBe('7d');
 
-    input.value = '@TestLab';
+    input.value = 'TestLab';
     input.dispatchEvent(new Event('input'));
+    expect(option('GitHub')?.querySelector('.suggestion-icon.affiliation-icon--github')).toBeInstanceOf(HTMLSpanElement);
+    expect(option('Hugging Face')?.querySelector('.suggestion-icon.affiliation-icon--huggingface')).toBeInstanceOf(HTMLSpanElement);
     expect(Object.fromEntries(new URL(option('Hugging Face')?.href ?? '').searchParams)).toEqual({
       account: 'huggingface:TestLab',
       publisher: 'Old name',
