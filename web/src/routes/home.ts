@@ -64,10 +64,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const query = parsed.query;
   if (query.filters.campaign) {
     const sb = new Supabase(config, deps);
-    const [result, scope] = await Promise.all([
-      loadPage(sb, query, query.after?.asOf ?? deps.now().toISOString()),
-      sb.rpc('campaign_info', { p_scope: query.filters.campaign }),
-    ]);
+    const scope = await sb.rpc('campaign_info', { p_scope: query.filters.campaign });
     if (!scope)
       return htmlResponse(
         messagePage({
@@ -78,8 +75,10 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         }),
         { status: 404, noindex: true, cacheControl: 'no-store' },
       );
+    const info = scope as Record<string, unknown>;
     const title =
-      typeof (scope as Record<string, unknown>).title === 'string' ? String((scope as Record<string, unknown>).title) : 'Campaign papers';
+      typeof info.canonical_title === 'string' ? info.canonical_title : typeof info.title === 'string' ? info.title : 'Campaign papers';
+    const result = await loadPage(sb, query, query.after?.asOf ?? deps.now().toISOString());
     return htmlResponse(renderHome(config, query, result, null, undefined, false, '', title), { noindex: true, cacheControl: 'no-store' });
   }
   const indexable =
@@ -377,11 +376,8 @@ export async function searchRoute(request: Request, config: () => Config, deps: 
   const pageSize = Number(limit);
   url.searchParams.delete('limit');
   const parsed = parseHomeQuery(url.searchParams, false);
-  if (parsed.kind === 'error') return jsonError(400, 'invalid_search', parsed.message);
-  if (parsed.kind === 'redirect') {
-    const normalized = new URL(parsed.location, url);
-    if (pageSize !== PAGE_SIZE) normalized.searchParams.set('limit', limit);
-    return redirect(`/api/search${normalized.search}`, 302, { 'Access-Control-Allow-Origin': '*' });
+  if (parsed.kind !== 'ok') {
+    return jsonError(400, 'invalid_search', parsed.kind === 'error' ? parsed.message : 'Invalid search parameters.');
   }
 
   const query = parsed.query;
@@ -401,6 +397,13 @@ export async function searchRoute(request: Request, config: () => Config, deps: 
         accepted_at: row.accepted_at,
         categories: row.categories,
         keywords: row.keywords,
+        revoked: row.revoked,
+        citing_publications: row.citing_publications,
+        upvotes: row.upvotes,
+        downvotes: row.downvotes,
+        proven_at: row.proven_at,
+        publisher_names: row.publisher_names,
+        admission_accounts: row.admission_accounts,
         ...(row.campaign_matches === undefined ? {} : { campaign_matches: row.campaign_matches }),
       })),
       next_cursor: last

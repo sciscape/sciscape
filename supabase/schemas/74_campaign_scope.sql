@@ -83,13 +83,16 @@ left join sciscape_private.campaign_charters primary_charter on primary_charter.
 
 create view sciscape_private.campaign_parents as
 with cited as (
-  select child.id, child.key_x, child.canonical_id, array_agg(distinct parent.id) as parents
+  select child.id, child.canonical_id, array_agg(distinct parent.id) as parents
   from sciscape_private.campaign_identities child
   join sciscape_private.citations c on c.source_id = child.id
-  join sciscape_private.campaign_identities parent on c.target_key = 'sci:sha256:' || parent.id
+  join sciscape_private.campaign_identities parent
+    on c.target_key like 'sci:sha256:%' and parent.id = substr(c.target_key, 12) and parent.key_x = child.key_x
+  join sciscape_private.campaign_charters canonical_parent
+    on canonical_parent.id = parent.canonical_id and canonical_parent.key_x = child.key_x
   where (c.relations is null or cardinality(c.relations) = 0)
     and parent.canonical_id <> child.canonical_id
-  group by child.id, child.key_x, child.canonical_id
+  group by child.id, child.canonical_id
   having count(distinct parent.id) <= 4
 ), overrides as (
   -- Apply the latest decision to the logical pair, even if it was entered
@@ -104,7 +107,7 @@ with cited as (
 ), inferred as (
   select distinct c.canonical_id as child_id, parent.canonical_id as parent_id
   from cited c
-  join sciscape_private.campaign_identities parent on parent.id = any(c.parents) and parent.key_x = c.key_x
+  join sciscape_private.campaign_identities parent on parent.id = any(c.parents)
 )
 select child_id, parent_id from overrides where decision = 'add'
 union
@@ -173,8 +176,9 @@ $$;
 
 create function sciscape_private.campaign_search_scope(p_scope text)
 returns table (target_keys text[], categories jsonb)
-language sql stable rows 1 set search_path = ''
+language plpgsql stable rows 1 set search_path = ''
 as $$
+begin
   with recursive edges as materialized (
     select child_id, parent_id from sciscape_private.campaign_parents
   ), descendants(id) as (
@@ -185,10 +189,20 @@ as $$
     )
     union
     select e.child_id from descendants d join edges e on e.parent_id = d.id
+  ), reachable as materialized (
+    select id from descendants limit 1001
   )
-  select coalesce(array_agg('sci:sha256:' || i.id), array[]::text[]),
-         coalesce((select f.categories from sciscape_private.campaign_fields f where f.slug = p_scope), '[]'::jsonb)
-  from descendants d join sciscape_private.campaign_identities i on i.canonical_id = d.id
+  select array(
+    select 'sci:sha256:' || i.id
+    from reachable d join sciscape_private.campaign_identities i on i.canonical_id = d.id
+    limit 1001
+  ), coalesce((select f.categories from sciscape_private.campaign_fields f where f.slug = p_scope), '[]'::jsonb)
+  into target_keys, categories;
+  if cardinality(target_keys) > 1000 then
+    raise exception 'Campaign scope exceeds 1000 charter targets' using errcode = '54000';
+  end if;
+  return next;
+end
 $$;
 
 create function sciscape_worker_v1.campaign_info(p_scope text, p_after text default null)
@@ -224,6 +238,10 @@ as $$
       select jsonb_agg(jsonb_build_object('id', parent.id, 'title', parent.title) order by parent.title, parent.id)
       from edges e join sciscape_private.campaign_charters parent on parent.id = e.parent_id
       where e.child_id = p.id
+    ), '[]'::jsonb),
+    'equivalents', coalesce((
+      select jsonb_agg(jsonb_build_object('id', alias.id, 'title', alias.title) order by alias.id)
+      from sciscape_private.campaign_identities alias where alias.canonical_id = p.id and alias.id <> p.id
     ), '[]'::jsonb),
     'children', coalesce((
       select jsonb_agg(jsonb_build_object('id', page.id, 'title', page.title) order by page.id)

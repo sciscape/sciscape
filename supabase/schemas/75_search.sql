@@ -66,10 +66,14 @@ begin
           where d.categories @> jsonb_build_array(cat)
         ), '[]'::jsonb),
         'cited_campaigns', coalesce((
-          select jsonb_agg(distinct jsonb_build_object('id', i.id, 'title', i.title, 'canonical_id', i.canonical_id))
-          from campaign_scope scope
-          join sciscape_private.citations c on c.source_id = d.id and c.target_key = any(scope.target_keys)
-          join sciscape_private.campaign_identities i on c.target_key = 'sci:sha256:' || i.id
+          select jsonb_agg(jsonb_build_object('id', matched.id, 'title', matched.title, 'canonical_id', matched.canonical_id) order by matched.id)
+          from (
+            select distinct i.id, i.title, i.canonical_id
+            from campaign_scope scope
+            join sciscape_private.citations c on c.source_id = d.id and c.target_key = any(scope.target_keys)
+            join sciscape_private.campaign_identities i
+              on c.target_key like 'sci:sha256:%' and i.id = substr(c.target_key, 12)
+          ) matched
         ), '[]'::jsonb)
       ))$matches$;
   end if;

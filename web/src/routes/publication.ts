@@ -386,6 +386,17 @@ function renderPublication(
     canonicalId !== id
       ? html`<p class="campaign-editorial">SciScape editors marked this as the same research question as <a href="${publicationPath(canonicalId)}">${canonicalTitle}</a>.${typeof curation?.reason === 'string' ? html` <span>${curation.reason}</span>` : ''}</p>`
       : '';
+  const equivalents = Array.isArray(curation?.equivalents)
+    ? curation.equivalents.flatMap((entry: { id?: unknown; title?: unknown }) =>
+        typeof entry?.id === 'string' && DIGEST_RE.test(entry.id) && typeof entry.title === 'string'
+          ? [html`<a href="${publicationPath(entry.id)}">${campaignDisplayTitle(entry.title)}</a>`]
+          : [],
+      )
+    : [];
+  const equivalentNotice =
+    canonicalId === id && equivalents.length
+      ? html`<p class="campaign-editorial">SciScape editors linked equivalent charters. Search includes papers citing ${equivalents.map((link, index) => html`${index ? ', ' : ''}${link}`)}.</p>`
+      : '';
   const workflowHint = workflows.length
     ? '\n\nIf a shared method would help, evaluate the examples under Community workflows and prompts on the campaign page.'
     : '';
@@ -492,7 +503,8 @@ ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</spa
 <span class="path-divider" aria-hidden="true">/</span></nav>
 <h1 id="campaign-title">${displayTitle}</h1>${byline}
 ${editorialNotice}
-<p class="campaign-search-actions"><a class="campaign-search-link" href="${campaignSearchPath(id)}">Search campaign papers</a></p>
+${equivalentNotice}
+<p class="campaign-search-actions"><a class="campaign-search-link" href="${campaignSearchPath(canonicalId)}">Search campaign papers</a></p>
 ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
     : html`<div class="publication-heading"><h1>${title}</h1>${byline}
 <p class="abstract">${abstract}</p>${topics}</div>`

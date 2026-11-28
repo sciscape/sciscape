@@ -28,7 +28,8 @@ even before anyone cites it. Share the original campaign's full digest.
 **Publish a subquestion.** Publish another campaign with the subquestion as its
 title. Cite each campaign that you want to place it under, using the same citation
 format below. Sciscape infers parents from plain citations to up to four public,
-unrevoked charters signed by the same key. Cross-publisher placements and
+unrevoked charters signed by the same key, including the canonical charter when they are grouped.
+Cross-publisher placements and
 charters proposing more parents require editorial approval. Use a citation
 relation such as `uses` or `reviews` for background references. An ordinary paper
 can cite the most specific question it addresses.

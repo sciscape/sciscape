@@ -33,7 +33,7 @@ as $$
     select e.child_id, array_agg('sci:sha256:' || requested.id order by requested.id)
     from identities requested
     join edges e on e.parent_id = requested.canonical_id
-    where p_kind = 'branches' and 'sci:sha256:' || requested.id = any(p_targets[1:24])
+    where p_kind = 'branches' and requested.id in (select substr(key, 12) from unnest(p_targets[1:24]) key where key like 'sci:sha256:%')
     group by e.child_id
   ),
   candidates as materialized (

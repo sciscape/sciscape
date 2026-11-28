@@ -238,7 +238,8 @@ The campaign feed lists distinct public papers that directly cite that SCI ID, n
 catalog admission. The feed and its count exclude campaign charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
 Sciscape infers a parent from plain citations to public, unrevoked charters signed
 by the same key. An inferred link is eligible when the child cites at most four
-distinct campaign charters as potential parents. Operators can add or suppress a
+distinct same-signer charters as potential parents. A group’s canonical charter must
+also use that signing key. Operators can add or suppress a
 parent, place a campaign under a field, or link an equivalent charter to one
 canonical charter. Campaign pages and searches use the effective graph. The
 catalog citation views and documented direct-citation counts retain their signed meaning. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
@@ -267,7 +268,8 @@ traverses effective campaign children and expands equivalent charters to their
 signed digest sets. Papers match on a direct citation to a digest in that set.
 Field scopes also include mapped arXiv and ANZSRC categories unless
 `membership=contributions` is selected. Results are deduplicated before sorting
-and pagination and carry their matching subjects and charter citations. The
+and pagination and carry their matching subjects and charter citations. Scopes over
+1,000 charter targets report an incomplete search as an error. The
 existing paper previews and direct feeds continue to show exact backlinks.
 
 The Research campaigns page at `/campaigns` offers field navigation and pages

@@ -129,7 +129,7 @@ export function isFiltered(filters: Filters): boolean {
   return Object.values(filters).some((v) => v !== undefined);
 }
 
-export function parseHomeQuery(params: URLSearchParams, legacyCursors = true): HomeParse {
+export function parseHomeQuery(params: URLSearchParams, canonicalize = true): HomeParse {
   const seen = new Map<string, string>();
   let needsRedirect = false;
   const tags: string[] = [];
@@ -143,7 +143,11 @@ export function parseHomeQuery(params: URLSearchParams, legacyCursors = true): H
     }
     if (seen.has(name)) return { kind: 'error', message: `Parameter "${name}" appears more than once.` };
     seen.set(name, value);
-    if (!(KNOWN_PARAMS as readonly string[]).includes(name) || value === '') needsRedirect = true;
+    const known = (KNOWN_PARAMS as readonly string[]).includes(name);
+    if (!canonicalize && !known && !['subject', 'domain', 'add_tag'].includes(name)) {
+      return { kind: 'error', message: `Unknown search parameter "${name}".` };
+    }
+    if (!known || value === '') needsRedirect = true;
   }
   const get = (name: string): string | undefined => {
     const v = seen.get(name);
@@ -206,7 +210,7 @@ export function parseHomeQuery(params: URLSearchParams, legacyCursors = true): H
   const problem = checkFilters(filters);
   if (problem) return { kind: 'error', message: problem };
   const cursor = get('cursor') ?? null;
-  if (legacyCursors && cursor && filters.range === undefined) {
+  if (canonicalize && cursor && filters.range === undefined) {
     // Pre-date-filter cursors always covered all time. New links carry an explicit range.
     const legacySorts = get('sort') ? [get('sort')] : [defaultSort(filters), 'latest'];
     for (const legacySort of legacySorts) {
@@ -237,7 +241,7 @@ export function parseHomeQuery(params: URLSearchParams, legacyCursors = true): H
   if (sort !== sortRaw) needsRedirect = true;
   if (seen.get('sort') === defaultSort(filters)) needsRedirect = true;
 
-  if (needsRedirect) {
+  if (canonicalize && needsRedirect) {
     // Form submissions start a new listing; an explicit cursor survives only if it still matches.
     const position = subject === undefined && cursor !== null ? decodeCursor(cursor, filters, sort) : null;
     const keep = position ? encodeCursor(filters, sort, position) : null;

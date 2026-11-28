@@ -101,7 +101,7 @@ Content-Type: application/json
       method: 'GET',
       path: '/api/campaigns · /api/campaigns/{id}',
       summary: 'Discover fields or inspect a field or signed campaign.',
-      details: html`<p>The field list includes the slugs accepted by campaign search. Look up a field slug or full campaign digest for its title and up to 20 immediate children. Continue with <code>after</code> set to <code>next_child_cursor</code> when present. The index descriptor advertises the field list as <code>campaigns_url</code>. A signed campaign also includes its canonical ID and effective parents.</p>`,
+      details: html`<p>The field list includes the slugs accepted by campaign search. Look up a field slug or full campaign digest for its title and up to 20 immediate children. Continue with <code>after</code> set to <code>next_child_cursor</code> when present. The index descriptor advertises the field list as <code>campaigns_url</code>. A signed campaign also includes its canonical ID, equivalent charters, and effective parents.</p>`,
     },
     {
       method: 'GET',
@@ -110,7 +110,7 @@ Content-Type: application/json
       details: html`<p>Use <code>campaign</code> with a field slug or full campaign digest. Results include descendant campaigns and editor-linked equivalents. Field scopes include mapped categories. Use <code>membership=contributions</code> for papers with a campaign citation.</p>
 <pre>GET /api/search?campaign=neuroscience&amp;q=neural+decoding
 GET /api/search?campaign=neuroscience&amp;membership=contributions&amp;limit=10</pre>
-<p>Search accepts the catalog filters <code>q</code>, <code>publisher</code>, <code>account</code>, <code>key</code>, <code>scheme</code> and <code>code</code>, <code>tag</code>, <code>range</code>, and <code>sort</code>. Omit <code>q</code> to browse. Continue with the same query and <code>cursor</code> set to the response’s <code>next_cursor</code>. Each scoped result includes <code>campaign_matches</code> with the matching subjects and cited campaign digests. The index descriptor advertises this endpoint as <code>campaign_search_url</code>.</p>`,
+<p>Search accepts the catalog filters <code>q</code>, <code>publisher</code>, <code>account</code>, <code>key</code>, <code>scheme</code> and <code>code</code>, <code>tag</code>, <code>range</code>, and <code>sort</code>. Omit <code>q</code> to browse. Campaign scopes return research papers and omit charters and standalone workflows. Continue with the same query and <code>cursor</code> set to the response’s <code>next_cursor</code>. Each scoped result includes <code>campaign_matches</code> with the matching subjects and cited campaign digests. The index descriptor advertises this endpoint as <code>campaign_search_url</code>.</p>`,
     },
     {
       method: 'GET',

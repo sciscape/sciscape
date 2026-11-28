@@ -25,6 +25,11 @@ begin
   nested := t.admit('nested', 'legacy-operator', marker || jsonb_build_object('citations',
     jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || old.id))), p_target_keys => array['sci:sha256:' || old.id]);
 
+  perform t.assert(not exists (
+    select 1 from sciscape_private.campaign_parents where child_id = nested.id
+  ), 'a retired cross-signer alias cannot auto-attach descendants');
+  perform sciscape_private.curate_campaign('parent', nested.id, old.id, 'add', 'Reviewed inherited branch');
+
   for i in 1..5 loop
     paper := t.admit('extra-' || i, 'editorial-fixture', marker);
     target_list := array_append(target_list, 'sci:sha256:' || paper.id);
@@ -78,6 +83,8 @@ begin
   end loop;
   info := sciscape_worker_v1.campaign_info(root.id);
   perform t.eq(jsonb_array_length(info -> 'children'), 20, 'machine-readable campaign directory pages children');
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_info(branch.id) -> 'equivalents'), 1,
+    'canonical campaign shows its equivalent charters');
   next_info := sciscape_worker_v1.campaign_info(root.id, info ->> 'next_child_cursor');
   perform t.eq(jsonb_array_length(next_info -> 'children'), 2, 'child cursor finds the remaining branches');
   perform t.assert(not exists (

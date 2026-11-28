@@ -22,6 +22,18 @@ describe('resolved campaign search', () => {
     expect((await h.call(`/api/search?campaign=physics&q=decoding&cursor=${first.next_cursor}`)).status).toBe(400);
   });
 
+  it('normalizes JSON filters without redirects or silent cursor resets', async () => {
+    const h = new Harness();
+    h.sb.rpc.campaign_info = (p) => ({ body: { id: p.get('p_scope'), title: 'Campaign' } });
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A), catalogRow(ID_B)] });
+    const first = await h.call(`/api/search?campaign=sci:sha256:${ID_A}&q=%20decoding%20&sort=relevance&limit=1`);
+    expect(first.status).toBe(200);
+    const firstPage = await first.json();
+    const mismatch = await h.call(`/api/search?campaign=${ID_B}&q=decoding&sort=relevance&cursor=${firstPage.next_cursor}`);
+    expect(mismatch.status).toBe(400);
+    expect((await h.call('/api/search?campaign=neuroscience&sort=latest&tag=Neural')).status).toBe(200);
+  });
+
   it('discovers field slugs and passes a validated child cursor to the catalog', async () => {
     const h = new Harness();
     expect(await (await h.call('/api/campaigns')).json()).toMatchObject({
