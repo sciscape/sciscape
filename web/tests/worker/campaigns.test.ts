@@ -7,6 +7,25 @@ const campaign = catalogRow(ID_A, { title: 'Campaign: open gait research', categ
 const target = `sci:sha256:${ID_A}`;
 
 describe('campaigns', () => {
+  it('uses the shared logo and primary navigation on the homepage, directory, and About', async () => {
+    const h = new Harness();
+    for (const [path, current] of [
+      ['/', null],
+      ['/campaigns', 'Campaigns'],
+      ['/about', 'About'],
+    ] as const) {
+      const response = await h.call(path);
+      expect(response.status).toBe(200);
+      const header = (await response.text()).match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1];
+      expect(header).toContain('<img class="brand-icon" src="/favicon.svg" alt="" width="24" height="24">');
+      expect(header).toContain('<span class="brand-label">sciscape</span>');
+      expect(header).toContain('<nav class="site-nav" aria-label="Primary">');
+      expect(header).toContain('class="header-campaigns" href="/campaigns"');
+      expect(header).toContain('class="header-about" href="/about"');
+      expect(header?.match(/aria-current="page">([^<]+)/)?.[1] ?? null).toBe(current);
+    }
+  });
+
   it('renders campaign roots and their subcampaign bylines in the directory', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });

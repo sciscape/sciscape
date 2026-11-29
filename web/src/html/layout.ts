@@ -41,7 +41,6 @@ export function page(options: PageOptions): string {
   // Local builds reuse the "dev" tag; bypass cached assets when previewing edits.
   const v = encodeURIComponent(options.assetVersion === 'dev' ? `dev-${Date.now()}` : options.assetVersion);
   const heading = options.heading ?? html`<a class="header-title" href="/">Publications</a>`;
-  const brand = options.page === 'feed' ? html`<span class="brand-label">sciscape</span>` : 'sciscape';
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -63,12 +62,14 @@ ${options.head ?? ''}
 <body data-page="${options.page}">
 <a class="skip" href="#content">Skip to content</a>
 <main>
-<header>
-<a class="brand" href="/" aria-label="sciscape home">${brand}</a>
+<header class="site-header">
+<a class="brand" href="/" aria-label="sciscape home"><img class="brand-icon" src="/favicon.svg" alt="" width="24" height="24"><span class="brand-label">sciscape</span></a>
 ${heading}
+<nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
+</nav>
 </header>
 ${options.body}
 </main>
