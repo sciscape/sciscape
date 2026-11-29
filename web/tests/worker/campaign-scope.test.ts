@@ -65,6 +65,20 @@ describe('campaign fields and scoped search', () => {
     );
   });
 
+  it('lists Machine Learning and keeps the unlisted Medicine directory reachable', async () => {
+    const h = new Harness();
+    h.sb.rpc.campaign_fields = () => ({
+      body: [...FIELDS, { slug: 'machine-learning', name: 'Machine Learning' }, { slug: 'medicine', name: 'Medicine' }],
+    });
+    const directory = await (await h.call('/campaigns')).text();
+    expect(directory).toContain('href="/campaigns?field=machine-learning"');
+    expect(directory).not.toContain('href="/campaigns?field=medicine"');
+
+    const medicine = await h.call('/campaigns?field=medicine');
+    expect(medicine.status).toBe(200);
+    expect(await medicine.text()).toContain('Search Medicine papers');
+  });
+
   it('serves campaign-scope suggestions with field labels and formatted campaign titles', async () => {
     const h = new Harness();
     h.sb.rpc.campaign_suggestions = (p) => {
@@ -127,7 +141,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<span class="chip-label">Campaign: Physics</span>');
     expect(html).toContain('<input type="hidden" name="campaign" value="physics">');
     expect(html).toContain('<section class="field-activity">');
-    expect(html).toContain('<h2><a href="/campaigns" title="Browse all campaigns">Active Campaigns<svg');
+    expect(html).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(html).not.toContain('class="match-reasons"');
     expect(html).not.toContain('Cites <a');
   });

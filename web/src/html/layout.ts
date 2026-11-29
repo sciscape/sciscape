@@ -1,7 +1,7 @@
 /** Page shell shared by every HTML route. */
 import { launchResearchLink } from './contribution.ts';
 import { BRAND, html, type SafeHtml } from './html.ts';
-import { landscapeCard, landscapeMobileBanner } from './landscape.ts';
+import { landscapeCard } from './landscape.ts';
 
 export const READER_NAV = html`<a class="header-title" href="/reader">Reader</a>`;
 export const SCI_REPO = 'https://github.com/azaho/sci';
@@ -82,7 +82,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
-<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
+<p>${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.</p>
 <div class="catalog-intro-actions">
 ${launchResearchLink('contribute-prompt')}
 <nav class="sidebar-nav" aria-label="Catalog resources">
@@ -92,7 +92,6 @@ ${launchResearchLink('contribute-prompt')}
 </nav>
 </div>
 </section>
-${mobile ? landscapeMobileBanner() : ''}
 </div>`;
 }
 

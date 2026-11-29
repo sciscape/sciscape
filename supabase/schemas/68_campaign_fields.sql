@@ -93,7 +93,8 @@ insert into sciscape_private.campaign_fields (slug, name, description, display_o
   ('biology', 'Biology', 'Molecular, cellular, evolutionary, and quantitative biology.', 50),
   ('chemistry', 'Chemistry', 'Analytical, organic, inorganic, physical, and computational chemistry.', 60),
   ('earth-and-environmental-sciences', 'Earth and Environmental Sciences', 'Geoscience, climate, ecology, and planetary environments.', 70),
-  ('computer-science', 'Computer Science', 'Algorithms, machine learning, systems, and theory of computation.', 80),
+  ('computer-science', 'Computer Science', 'Algorithms, software, systems, and theory of computation.', 80),
+  ('machine-learning', 'Machine Learning', 'Statistical learning, neural networks, and learning algorithms.', 85),
   ('engineering', 'Engineering', 'Electrical, mechanical, biomedical, and systems engineering.', 90),
   ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100)
 on conflict (slug) do nothing;
@@ -103,8 +104,11 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('neuroscience', 'anzsrc-for-2020', '3209*'),
   ('mathematics', 'arxiv', 'math.*'),
   ('mathematics', 'arxiv', 'math-ph'),
+  ('mathematics', 'arxiv', 'math.MP'),
   ('mathematics', 'anzsrc-for-2020', '49*'),
+  ('mathematics', 'anzsrc-for-2020', '4902*'),
   ('astronomy', 'arxiv', 'astro-ph.*'),
+  ('astronomy', 'arxiv', 'astro-ph.EP'),
   ('astronomy', 'anzsrc-for-2020', '5101*'),
   ('physics', 'arxiv', 'physics.*'),
   ('physics', 'arxiv', 'quant-ph'),
@@ -127,8 +131,10 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '37*'),
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '41*'),
   ('computer-science', 'arxiv', 'cs.*'),
-  ('computer-science', 'arxiv', 'stat.ML'),
   ('computer-science', 'anzsrc-for-2020', '46*'),
+  ('machine-learning', 'arxiv', 'cs.LG'),
+  ('machine-learning', 'arxiv', 'stat.ML'),
+  ('machine-learning', 'anzsrc-for-2020', '4611*'),
   ('engineering', 'arxiv', 'eess.*'),
   ('engineering', 'anzsrc-for-2020', '40*'),
   ('medicine', 'arxiv', 'physics.med-ph'),
@@ -136,25 +142,32 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('medicine', 'anzsrc-for-2020', '42*')
 on conflict do nothing;
 
--- Resolve each signed tag independently. Biology's q-bio.* mapping is a
--- fallback when that arXiv tag has no exact field mapping.
+-- Keep the most specific mappings for each signed tag. Equally specific
+-- mappings keep intentional overlap. Imaging and signal-processing method
+-- tags use the broad Engineering assignment only when no other field matches.
 create function sciscape_private.campaign_subject_matches(p_categories jsonb)
 returns table(field_slug text, scheme text, code text)
 language sql stable set search_path = ''
 as $$
-  select distinct s.field_slug, s.scheme, c.item ->> 'code'
-  from jsonb_array_elements(
-    case when jsonb_typeof(p_categories) = 'array' then p_categories else '[]'::jsonb end
-  ) c(item)
-  join sciscape_private.campaign_field_subjects s
-    on (s.scheme || ':' || s.code_pattern) = any(sciscape_private.category_match_keys(jsonb_build_array(c.item)))
-  where not (
-    s.field_slug = 'biology' and s.scheme = 'arxiv' and s.code_pattern = 'q-bio.*'
-    and exists (
-      select 1 from sciscape_private.campaign_field_subjects exact
-      where exact.scheme = s.scheme and exact.code_pattern = c.item ->> 'code'
-    )
+  with ranked as (
+    select s.field_slug, s.scheme, c.item ->> 'code' as code,
+           s.field_slug = 'engineering' and s.scheme = 'arxiv' and s.code_pattern = 'eess.*'
+             and c.item ->> 'code' in ('eess.IV', 'eess.SP') as method_fallback,
+           rank() over (
+             partition by s.scheme, c.item ->> 'code'
+             order by (s.code_pattern = c.item ->> 'code') desc, length(s.code_pattern) desc
+           ) as specificity
+    from jsonb_array_elements(
+      case when jsonb_typeof(p_categories) = 'array' then p_categories else '[]'::jsonb end
+    ) c(item)
+    join sciscape_private.campaign_field_subjects s
+      on (s.scheme || ':' || s.code_pattern) = any(sciscape_private.category_match_keys(jsonb_build_array(c.item)))
+  ), resolved as (
+    select r.field_slug, r.scheme, r.code, r.method_fallback from ranked r where r.specificity = 1
   )
+  select distinct r.field_slug, r.scheme, r.code
+  from resolved r
+  where not r.method_fallback or not exists (select 1 from resolved other where other.field_slug <> 'engineering')
 $$;
 
 -- Append-only audit log of reversible editorial decisions on the campaign graph.

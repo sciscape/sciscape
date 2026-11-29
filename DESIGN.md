@@ -244,6 +244,11 @@ preview links to each campaign's own page and complete direct citations feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 
+The most specific field mappings for each signed subject tag take precedence.
+Equally specific mappings and independent tags can place a publication in several
+fields. The broad Engineering mapping treats arXiv Image and Video Processing
+and Signal Processing tags as a fallback when they provide the only field match.
+
 The map uses connecting lines and depth colors to distinguish nested questions, with
 short abstract excerpts beneath their titles. The eye and paper count follow each title
 and open a window containing the full abstract and up to five citing papers.
