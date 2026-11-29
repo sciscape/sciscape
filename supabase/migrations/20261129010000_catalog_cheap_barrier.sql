@@ -46,16 +46,6 @@ alter view sciscape_catalog_v1.publications reset (security_barrier);
 -- computed for every catalog entry before any non-leakproof filter or sort,
 -- and wide keyset pages exceeded the API statement timeout.
 create or replace view sciscape_catalog_v1.publications as
--- Reuse the eligible campaign IDs across probes. This lookup is needed only
--- when a query uses has_campaign_parent.
-with eligible_campaign_targets as materialized (
-  select coalesce(jsonb_object_agg(pub.id, true), '{}'::jsonb) as ids
-    from sciscape_private.publications pub
-    join sciscape_private.visible_catalog parent on parent.id = pub.id
-   where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-     and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-       or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-)
 select p.id,
        p.public_key,
        p.title,
@@ -110,10 +100,18 @@ select p.id,
        p.vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
+       -- Use an uncorrelated subquery so PostgreSQL builds the eligible ID
+       -- lookup once without blocking flattening of the public view.
        exists (
          select 1 from sciscape_private.citation_edges e
           where e.source_id = p.id
-            and (select ids from eligible_campaign_targets) ? e.target_id
+            and (select coalesce(jsonb_object_agg(pub.id, true), '{}'::jsonb)
+                   from sciscape_private.publications pub
+                   join sciscape_private.visible_catalog parent on parent.id = pub.id
+                  where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+                    and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+                      or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+                ) ? e.target_id
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
