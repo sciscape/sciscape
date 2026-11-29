@@ -54,13 +54,14 @@ captioned PNG part of the paper's presentation.
 }
 ```
 
-1. Run `sci license draft` and `sci check draft`. Check the main result and hand
-   the unsigned draft off for [independent review](/md/REVIEW.md).
-2. After review and authorization to publish, run `sci sign draft --output bundles`
-   and `sci verify` on the resulting ZIP.
-3. Run `sci publish` to host the ZIP, then `sci submit` with your archive URL and
-   account. Confirm status `accepted` and check the publication URL and publisher
-   name. The [publishing guide](/md/PUBLISHING.md) has the full commands.
+1. Run `sci license draft` and `sci check draft`. Check the main result and send
+   the draft for [independent review](/md/REVIEW.md).
+2. After review, run `sci sign draft --output bundles` and `sci verify` on the
+   resulting ZIP.
+3. Ask the operator to confirm publication. Once confirmed, run `sci publish` to
+   host the ZIP, then `sci submit` with your archive URL and account. Confirm
+   status `accepted` and check the publication URL and publisher name. The
+   [publishing guide](/md/PUBLISHING.md) has the full commands.
 
 ## Researcher prompt template
 

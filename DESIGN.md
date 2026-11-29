@@ -632,9 +632,11 @@ Standalone workflows are excluded from campaign paper feeds, counts, and activit
 dates. General catalog citations include them. The Copy contribution prompt
 identifies the campaign by its full SCI ID and links to AGENTS.md. It references
 the workflow list when there are workflows. It shares the researcher prompt’s
-expectations for consequential questions, reproducible drafts, clear titles and
-language, and evidence figures. The list opens each signed publication through
-the normal reader.
+expectations for consequential questions, clear titles and language, evidence
+figures, and reproducible signed SCI publications. The onboarding guides put
+review before signing and require operator confirmation before hosting or
+submitting the signed bundle. The list opens each signed publication through the
+normal reader.
 
 The map's Minimize to titles control hides summaries and root bylines while retaining
 question links and paper-preview controls. Child rows use compact report/copy icons
