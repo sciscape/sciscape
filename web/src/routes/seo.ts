@@ -98,36 +98,27 @@ export async function sitemapShardRoute(partText: string, config: Config, deps: 
   return cached(
     deps,
     ctx,
-    cacheKey(config.origin, tag, `sitemap-${part}`),
+    cacheKey(config.origin, tag, `sitemap-shard-${part}`),
     config.htmlTtl,
     'public, max-age=0, must-revalidate',
     async () => {
-      const urls: string[] = [];
-      let bytes = 0;
+      let rows: unknown;
       try {
-        // PostgREST caps each response at max_rows, so read the shard in ordered pages.
-        const pageSize = Math.min(config.sitemapPageSize, SITEMAP_MAX_URLS);
-        for (let offset = 0; offset < SITEMAP_MAX_URLS; offset += pageSize) {
-          const limit = Math.min(pageSize, SITEMAP_MAX_URLS - offset);
-          const rows = await sb.rpc('sitemap_entries', { part: String(part) }, [
-            ['order', 'accepted_at.asc,id.asc'],
-            ['limit', String(limit)],
-            ['offset', String(offset)],
-          ]);
-          if (!Array.isArray(rows)) throw new UpstreamError('invalid sitemap_entries');
-          for (const row of rows as { id?: unknown; accepted_at?: unknown }[]) {
-            if (typeof row?.id !== 'string' || !DIGEST_RE.test(row.id)) continue;
-            const mod = lastmod(row.accepted_at);
-            const entry = `  <url><loc>${config.origin}/p/${row.id}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
-            bytes += entry.length + 1;
-            if (urls.length >= SITEMAP_MAX_URLS || bytes > SITEMAP_MAX_BYTES - 200) break;
-            urls.push(entry);
-          }
-          if (rows.length < limit) break;
-        }
+        rows = await sb.rpc('sitemap_snapshot', { part: String(part) });
       } catch (error) {
         if (error instanceof UpstreamError) return unavailableXml();
         throw error;
+      }
+      if (!Array.isArray(rows)) return unavailableXml();
+      const urls: string[] = [];
+      let bytes = 0;
+      for (const row of rows as { id?: unknown; accepted_at?: unknown }[]) {
+        if (typeof row?.id !== 'string' || !DIGEST_RE.test(row.id)) continue;
+        const mod = lastmod(row.accepted_at);
+        const entry = `  <url><loc>${config.origin}/p/${row.id}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
+        bytes += entry.length + 1;
+        if (urls.length >= SITEMAP_MAX_URLS || bytes > SITEMAP_MAX_BYTES - 200) break;
+        urls.push(entry);
       }
       if (urls.length === 0) return textResponse('Not found\n', 'text/plain; charset=utf-8', 'no-store', 404);
       const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;

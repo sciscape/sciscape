@@ -477,6 +477,18 @@ security definer
 set search_path = ''
 as $$ select * from sciscape_private.sitemap_entries(part, 50000) $$;
 
+-- A scalar result keeps the whole shard in one snapshot and one PostgREST row.
+create function sciscape_worker_v1.sitemap_snapshot(part integer)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(entry order by entry.accepted_at, entry.id), '[]'::jsonb)
+    from sciscape_private.sitemap_entries(part, 50000) entry
+$$;
+
 create function sciscape_worker_v1.cache_versions()
 returns jsonb
 language sql

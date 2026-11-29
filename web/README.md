@@ -44,7 +44,6 @@ npm run e2e         # optional: wrangler dev against PostgreSQL + PostgREST (see
 | `PUBLIC_ORIGIN` | var | Origin used in the descriptor, canonical links, sitemaps (`https://sciscape.io`) |
 | `SUPABASE_URL` | var | `https://<project-ref>.supabase.co` — **set the real project refs in `wrangler.jsonc` before the first deploy**; the placeholder makes database routes answer `503` |
 | `HTML_CACHE_TTL` | var | Max seconds a rendered page/sitemap stays in the edge cache (default 300) |
-| `SITEMAP_PAGE_SIZE` | var | Rows per `sitemap_entries` request; must not exceed PostgREST `max_rows` (1000) |
 | `SCISCAPE_COMMIT` | var | Asset cache-busting tag; `ops/deploy/deploy.sh` passes the commit |
 | `SUPABASE_ANON_KEY` | secret | Supabase anon/publishable key (the only Supabase credential the Worker has) |
 | `SCISCAPE_GATEWAY_SECRET` | secret | Sent to Edge Functions as `X-Sciscape-Gateway-Secret`; same value as the functions' secret |

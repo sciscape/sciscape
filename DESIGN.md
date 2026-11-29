@@ -593,7 +593,7 @@ Return a sitemap index listing the current `/sitemaps/publications-<part>.xml` s
 
 ### `GET /sitemaps/publications-<part>.xml`
 
-Generate shards from the catalog's current visibility rule, excluding all publications affected by [operator blocks](#operator-blocks). Limit shards to 50,000 canonical URLs and 50 MB uncompressed. Regenerate affected shards after block changes; do not serve outdated cached shards.
+Generate each shard in a single database snapshot using the catalog's current visibility rule. Exclude publications affected by [operator blocks](#operator-blocks). Limit shards to 50,000 canonical URLs and 50 MB uncompressed. Regenerate affected shards after block changes.
 
 ### Publisher display names
 
