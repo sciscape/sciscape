@@ -162,6 +162,8 @@ declare
   v_qualifying_ids bigint[] := coalesce(p_qualifying_claim_ids, '{}');
   v_keys text[] := coalesce(p_citation_target_keys, '{}');
 begin
+  -- Coordinate visibility before taking row locks or reading block state.
+  perform pg_advisory_xact_lock_shared(hashtextextended('sciscape:citation_edges', 0));
   -- The caller must still own an unexpired verification lock. Holding the row
   -- lock until commit prevents a takeover while this transaction saves results.
   perform 1

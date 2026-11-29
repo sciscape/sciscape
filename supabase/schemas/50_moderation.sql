@@ -78,10 +78,16 @@ select p.id,
        end as blocked_by
   from sciscape_private.publications p;
 
+-- Exactly the rows of publication_visibility with blocked_by null (all
+-- compared columns are NOT NULL, so NOT IN equals NOT EXISTS). Each block set
+-- is hashed once per query, and the planner estimates nearly every row
+-- visible. The CASE form was estimated at 0.5% of rows, and anti-joins could
+-- be planned as a nested loop over every block for every publication.
 create view sciscape_private.visible_publications as
-select v.id, v.key_x, v.accepted_at
-  from sciscape_private.publication_visibility v
- where v.blocked_by is null;
+select p.id, p.key_x, p.accepted_at
+  from sciscape_private.publications p
+ where p.id not in (select b.target_value from sciscape_private.active_blocks b where b.target_type = 'publication')
+   and p.key_x not in (select k.key_x from sciscape_private.blocked_signing_keys k);
 
 create view sciscape_private.visible_catalog as
 select v.id, v.key_x, v.accepted_at
@@ -271,6 +277,8 @@ declare
   v_active boolean;
   v_id bigint;
 begin
+  -- Coordinate visibility before taking row locks or reading block state.
+  perform pg_advisory_xact_lock(hashtextextended('sciscape:citation_edges', 0));
   if p_action not in ('block', 'clear') then
     raise exception using errcode = '22023', message = 'action must be block or clear';
   end if;

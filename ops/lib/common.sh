@@ -7,7 +7,8 @@ set -euo pipefail
 OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Tables in sciscape_private that hold records, in foreign-key order.
-# verification_locks and rate_limits are transient and never exported.
+# verification_locks and rate_limits are transient, and catalog_totals_cache and
+# citation_edges are derived; none of them is exported.
 RECORD_TABLES=(
   settings
   signing_keys
@@ -23,7 +24,7 @@ RECORD_TABLES=(
   reports
   jobs
 )
-TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache)
+TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache citation_edges)
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

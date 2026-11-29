@@ -64,6 +64,8 @@ declare
   v_expires timestamptz;
   v_row record;
 begin
+  -- Coordinate visibility before taking row locks or reading block state.
+  perform pg_advisory_xact_lock_shared(hashtextextended('sciscape:citation_edges', 0));
   v_claim := sciscape_private.json_bytes(p_claim);
   if v_claim ->> 'schema' is distinct from 'sci-key-claim/0.1'
      or jsonb_typeof(v_claim -> 'account') is distinct from 'object'

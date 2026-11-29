@@ -130,3 +130,6 @@ create policy operator_read on sciscape_private.current_votes for select to scis
 
 alter table sciscape_private.catalog_totals_cache enable row level security;
 create policy operator_read on sciscape_private.catalog_totals_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.citation_edges enable row level security;
+create policy operator_read on sciscape_private.citation_edges for select to sciscape_operator using (true);
