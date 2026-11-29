@@ -45,7 +45,8 @@ tables where they help explain the results.
 
 Prepare your contribution as an unsigned SCI draft. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work. Run sci check and return the draft for independent review. Publish only if I ask.`;
+the work. Run sci check and return the draft for independent review.
+After review, ask me to confirm before publishing.`;
 }
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {

@@ -84,7 +84,9 @@ describe('campaigns', () => {
       expect(prompt).toContain('ASD-STE100 Simplified Technical\nEnglish.');
       expect(prompt).toContain('Use declarative titles');
       expect(prompt).toContain('Use figures, text, and\ntables where they help explain the results.');
-      expect(prompt).toContain('the work. Run sci check and return the draft for independent review. Publish only if I ask.');
+      expect(prompt).toContain(
+        'the work. Run sci check and return the draft for independent review.\nAfter review, ask me to confirm before publishing.',
+      );
       expect(prompt).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');
