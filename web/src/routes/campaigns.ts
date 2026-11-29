@@ -44,7 +44,7 @@ function nextPaperCursor(row: Record<string, unknown>, filters: Filters = {}): s
 }
 
 function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
-  return field.slug === 'earth-and-environmental-sciences' ? 'Earth & Env.' : field.name;
+  return field.slug === 'earth-and-environmental-sciences' ? 'Earth & Environment' : field.name;
 }
 
 function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): SafeHtml {

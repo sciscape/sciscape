@@ -27,7 +27,9 @@ const FIELDS = [
 describe('campaign fields and scoped search', () => {
   it('renders underlined text field tabs below Claire intro and above tree caption while preserving exact copy', async () => {
     const h = new Harness();
-    h.sb.rpc.campaign_fields = () => ({ body: FIELDS });
+    h.sb.rpc.campaign_fields = () => ({
+      body: [...FIELDS, { ...FIELDS[0], slug: 'earth-and-environmental-sciences', name: 'Earth and Environmental Sciences' }],
+    });
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'roots') {
         expect(p.get('p_field')).toBe('physics');
@@ -48,6 +50,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('2 papers');
+    expect(html).toContain('>Earth &amp; Environment</span>');
     expect(html).toContain('class="field-icon"');
     expect(html).toContain('<a class="field-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
