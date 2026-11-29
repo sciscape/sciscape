@@ -245,6 +245,7 @@ The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 
 The most specific field mappings for each signed subject tag take precedence.
+Map arXiv Statistics tags to Mathematics, with the exact `stat.ML` tag mapped to Machine Learning.
 Equally specific mappings and independent tags can place a publication in several
 fields. The broad Engineering mapping treats arXiv Image and Video Processing
 and Signal Processing tags as a fallback when they provide the only field match.

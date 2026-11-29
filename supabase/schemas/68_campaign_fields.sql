@@ -105,6 +105,7 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('mathematics', 'arxiv', 'math.*'),
   ('mathematics', 'arxiv', 'math-ph'),
   ('mathematics', 'arxiv', 'math.MP'),
+  ('mathematics', 'arxiv', 'stat.*'),
   ('mathematics', 'anzsrc-for-2020', '49*'),
   ('mathematics', 'anzsrc-for-2020', '4902*'),
   ('astronomy', 'arxiv', 'astro-ph.*'),

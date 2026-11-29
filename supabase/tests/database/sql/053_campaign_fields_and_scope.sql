@@ -441,6 +441,12 @@ begin
     '[{"scheme":"arxiv","code":"cs.LG"},{"scheme":"arxiv","code":"cs.PL"}]'::jsonb)),
     array['computer-science', 'machine-learning'], 'another CS tag can still independently add Computer Science');
 
+  r_tmp := t.admit('stat-paper', 'stat-author', jsonb_build_object('title', 'Comparing survey estimators',
+    'categories', '[{"scheme":"arxiv","code":"stat.ME"}]'::jsonb));
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"mathematics","sort":"latest"}');
+  perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
+    'statistics papers without a more specific mapping appear in Mathematics search');
+
   -- A more specific subject overrides its catchall, and independent matches still overlap.
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb)),
