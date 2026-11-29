@@ -61,7 +61,7 @@ ${listedFields.map((field) => {
   const active = activeField?.slug === field.slug;
   return html`<a class="field-tile${papers === 0 && field.campaign_count === 0 ? ' is-quiet' : ''}" href="/campaigns?field=${encodeURIComponent(field.slug)}" title="${field.name}${field.description ? ` — ${field.description}` : ''}"${active ? html` aria-current="page"` : ''}>
 ${fieldIcon(field.slug)}
-<span class="field-tile-copy"><span class="field-tile-name">${fieldMapLabel(field)}</span><span class="field-tile-meta">${plural(papers, 'paper', 'papers')} in 24h</span></span>
+<span class="field-tile-copy"><span class="field-tile-name">${fieldMapLabel(field)}</span><span class="field-tile-meta">${plural(papers, 'paper', 'papers')}</span></span>
 </a>`;
 })}
 </nav>
@@ -124,7 +124,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     );
   }
   const sb = new Supabase(config, deps);
-  const fields = await sb.campaignFields(true).catch((error: unknown) => {
+  const fields = await sb.campaignFields().catch((error: unknown) => {
     if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
     throw error;
   });

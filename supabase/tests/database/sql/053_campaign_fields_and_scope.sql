@@ -269,7 +269,7 @@ begin
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","contributions_only":true,"sort":"latest"}');
   perform t.assert(not exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
     'a suppressed field placement removes campaign contributions from field search');
-  fields := sciscape_worker_v1.campaign_fields();
+  fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
     5::bigint, 'a suppressed field placement removes campaign contributions from the field count');
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('campaign', ready_neuro.id, 'sort', 'latest'));
@@ -325,7 +325,7 @@ begin
   perform t.eq(jsonb_array_length(rows), 0, 'superseded charter papers are not pooled without equivalence');
 
   -- Test discovery RPCs.
-  fields := sciscape_worker_v1.campaign_fields();
+  fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.assert(jsonb_array_length(fields) >= 10, 'campaign_fields returns seeded disciplines');
   -- The daily sidebar includes a twelve-hour-old paper and excludes a twenty-five-hour-old paper.
   perform t.backdate(p_unapproved_branch.id, now() - interval '12 hours');
@@ -337,12 +337,9 @@ begin
     'daily activity counts distinct papers from the last 24 hours, including mapped standalone campaigns');
   perform t.eq(fields #>> '{fields,0,campaign_id}', ready_neuro.id,
     'the most active root includes contributions to its descendants and equivalents');
-  fields := sciscape_worker_v1.campaign_fields();
+  fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
     6::bigint, 'field counts include the new branch paper after its inferred link is restored');
-  fields := sciscape_worker_v1.campaign_fields(true);
-  perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
-    5::bigint, 'directory counts omit the contribution admitted more than 24 hours ago');
   perform t.eq(sciscape_worker_v1.campaign_scope('neuroscience'),
     '{"label":"Neuroscience","canonical_id":null}'::jsonb, 'field chip lookup returns the field label');
   perform t.eq(sciscape_worker_v1.campaign_scope(old_motion.id),
@@ -389,7 +386,7 @@ begin
   perform t.eq(rows #>> '{0,id}', r_tmp.id, 'Biology search keeps the independently tagged paper');
   perform t.eq(rows #> '{0,match_reasons,subjects}', '[{"scheme":"arxiv","code":"q-bio.GN"}]'::jsonb,
     'Biology search explains the tag that actually matched');
-  fields := sciscape_worker_v1.campaign_fields();
+  fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'biology'),
     1::bigint, 'Biology directory counts the same subject papers as scoped search');
 

@@ -184,6 +184,7 @@ declare
   v_canonical_id text;
   v_charter_ids text[] := '{}'::text[];
   v_subject_keys text[] := '{}'::text[];
+  v_newest_ids text[];
   v_result jsonb;
 begin
   select exists (select 1 from sciscape_private.campaign_fields f where f.slug = v_scope) into v_is_field;
@@ -251,6 +252,49 @@ begin
     return '[]'::jsonb;
   end if;
 
+  -- A common field usually fills a newest-first page near the start of
+  -- the admission index. Try a bounded prefix, then use exact full membership
+  -- for sparse fields, text queries, and alternate sorts.
+  if v_is_field and cardinality(v_subject_keys) > 0
+     and coalesce(p ->> 'sort', 'latest') = 'latest'
+     and nullif(left(p ->> 'q', 300), '') is null
+     and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
+     and p ->> 'account' is null and p ->> 'domain' is null
+     and p ->> 'publisher' is null and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb
+     and coalesce((p #>> '{after,count}')::bigint, 0) = 0 then
+    with recent as materialized (
+      select pub.id, pub.accepted_at, pub.metadata -> 'categories' as categories
+        from sciscape_private.publications pub
+       where pub.accepted_at between coalesce((p ->> 'since')::timestamptz, '-infinity'::timestamptz)
+         and least(coalesce((p ->> 'asOf')::timestamptz, now()),
+                   coalesce((p #>> '{after,accepted_at}')::timestamptz, 'infinity'::timestamptz))
+         and (p #>> '{after,accepted_at}' is null or
+           (pub.accepted_at, pub.id) < ((p #>> '{after,accepted_at}')::timestamptz, p #>> '{after,id}'))
+       order by pub.accepted_at desc, pub.id desc
+       limit 256
+    ), page as (
+      select r.id, r.accepted_at
+        from recent r
+       where not sciscape_private.is_campaign_categories(r.categories)
+         and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
+         and (
+           exists (select 1 from sciscape_private.citation_edges e
+                    where e.source_id = r.id and e.target_id = any(v_charter_ids))
+           or (sciscape_private.category_match_keys(r.categories) && v_subject_keys and exists (
+             select 1 from sciscape_private.campaign_subject_matches(r.categories) sm where sm.field_slug = v_scope
+           ))
+         )
+       order by r.accepted_at desc, r.id desc
+       limit 21
+    )
+    select array_agg(id order by accepted_at desc, id desc) into v_newest_ids from page;
+
+    -- The prefix is safe only when it fills the page, including the lookahead.
+    if cardinality(v_newest_ids) < 21 then
+      v_newest_ids := null;
+    end if;
+  end if;
+
   with args as (
     select nullif(left(p ->> 'q', 300), '') as q,
            case coalesce(p ->> 'sort', 'latest')
@@ -280,6 +324,7 @@ begin
            array_agg(e.target_id order by e.target_id) as cited_ids
       from sciscape_private.citation_edges e
      where e.target_id = any(v_charter_ids)
+       and (v_newest_ids is null or e.source_id = any(v_newest_ids))
        and not e.source_is_campaign
      group by e.source_id
   ), subject_candidates as materialized (
@@ -288,6 +333,7 @@ begin
     select pub.id, pub.metadata -> 'categories' as categories
       from sciscape_private.publications pub
      where cardinality(v_subject_keys) > 0
+       and (v_newest_ids is null or pub.id = any(v_newest_ids))
        and pub.accepted_at is not null
        and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
        and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys
@@ -535,122 +581,6 @@ as $$
     cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
-
-create function sciscape_private.campaign_field_summary(p_since timestamptz)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with field_placements as materialized (
-    select campaign_id, field_slug, search_approved
-      from sciscape_private.effective_campaign_fields
-  ),
-  field_charters as (
-    select field_slug, campaign_id as id from field_placements where search_approved
-    union
-    select p.field_slug, eq.alias_id
-      from field_placements p
-      join sciscape_private.campaign_equivalents eq on eq.canonical_id = p.campaign_id
-     where p.search_approved
-  ),
-  field_campaign_papers as (
-    select fc.field_slug, e.source_id as paper_id
-      from field_charters fc
-      join sciscape_private.citation_edges e on e.target_id = fc.id
-     where not e.source_is_campaign
-       and (p_since is null or e.source_is_paper)
-       and e.source_accepted_at between coalesce(p_since, '-infinity'::timestamptz)
-         and case when p_since is null then 'infinity'::timestamptz else now() end
-  ),
-  field_subject_keys as (
-    select s.field_slug, array_agg(distinct s.scheme || ':' || s.code_pattern) as keys
-      from sciscape_private.campaign_field_subjects s
-     group by s.field_slug
-  ),
-  field_subject_candidates as materialized (
-    select fsk.field_slug, p.id as paper_id, p.metadata -> 'categories' as categories
-      from field_subject_keys fsk
-      join sciscape_private.publications p
-        on sciscape_private.category_match_keys(p.metadata -> 'categories') && fsk.keys
-      join sciscape_private.visible_catalog v on v.id = p.id
-     where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-       and (p_since is null or not sciscape_private.is_workflow_categories(p.metadata -> 'categories'))
-       and p.accepted_at between coalesce(p_since, '-infinity'::timestamptz)
-         and case when p_since is null then 'infinity'::timestamptz else now() end
-  ),
-  subject_categories as materialized (
-    select distinct categories from field_subject_candidates
-  ),
-  matched_categories as materialized (
-    select c.categories, m.field_slug
-      from subject_categories c
-      cross join lateral (
-        select distinct sm.field_slug
-          from sciscape_private.campaign_subject_matches(c.categories) sm
-      ) m
-  ),
-  field_subject_papers as (
-    select c.field_slug, c.paper_id
-      from field_subject_candidates c
-      join matched_categories m using (categories, field_slug)
-  ),
-  field_papers as (
-    select field_slug, count(*) as paper_count
-      from (
-        select field_slug, paper_id from field_campaign_papers
-        union
-        select field_slug, paper_id from field_subject_papers
-      ) u
-     group by field_slug
-  ),
-  field_campaign_counts as (
-    select field_slug, count(*) as campaign_count,
-           count(*) filter (where search_approved) as approved_campaign_count
-    from field_placements
-    group by field_slug
-  )
-  select coalesce(jsonb_agg(
-    jsonb_build_object(
-      'slug', f.slug,
-      'name', f.name,
-      'description', f.description,
-      'display_order', f.display_order,
-      'subjects', coalesce((
-        select jsonb_agg(jsonb_build_object('scheme', s.scheme, 'code_pattern', s.code_pattern)
-                         order by s.scheme, s.code_pattern)
-          from sciscape_private.campaign_field_subjects s
-         where s.field_slug = f.slug
-      ), '[]'::jsonb),
-      'campaign_count', coalesce(fcc.campaign_count, 0),
-      'approved_campaign_count', coalesce(fcc.approved_campaign_count, 0),
-      'paper_count', coalesce(fp.paper_count, 0)
-    ) order by f.display_order, f.slug
-  ), '[]'::jsonb)
-  from sciscape_private.campaign_fields f
-  left join field_papers fp on fp.field_slug = f.slug
-  left join field_campaign_counts fcc on fcc.field_slug = f.slug
-$$;
-
--- The discovery API reports all-time counts. Directory tiles use the rolling day.
-create or replace function sciscape_worker_v1.campaign_fields()
-returns jsonb
-language sql stable security definer set search_path = ''
-as $$ select sciscape_private.campaign_field_summary(null) $$;
-
-create function sciscape_worker_v1.campaign_fields(p_recent boolean)
-returns jsonb
-language sql stable security definer set search_path = ''
-as $$
-  select sciscape_private.campaign_field_summary(
-    case when p_recent then now() - interval '24 hours' end
-  )
-$$;
-
-revoke all on function sciscape_private.campaign_field_summary(timestamptz) from public, anon, authenticated, service_role;
-revoke all on function sciscape_worker_v1.campaign_fields(boolean) from public, anon, authenticated, service_role;
-grant execute on function sciscape_worker_v1.campaign_fields(boolean) to anon, authenticated, service_role;
 
 -- Refresh field-dependent cache versions after the matching rule changes.
 update sciscape_private.campaign_fields set updated_at = now() where slug = 'biology';

@@ -176,6 +176,7 @@ declare
   v_canonical_id text;
   v_charter_ids text[] := '{}'::text[];
   v_subject_keys text[] := '{}'::text[];
+  v_newest_ids text[];
   v_result jsonb;
 begin
   select exists (select 1 from sciscape_private.campaign_fields f where f.slug = v_scope) into v_is_field;
@@ -243,6 +244,49 @@ begin
     return '[]'::jsonb;
   end if;
 
+  -- A common field usually fills a newest-first page near the start of
+  -- the admission index. Try a bounded prefix, then use exact full membership
+  -- for sparse fields, text queries, and alternate sorts.
+  if v_is_field and cardinality(v_subject_keys) > 0
+     and coalesce(p ->> 'sort', 'latest') = 'latest'
+     and nullif(left(p ->> 'q', 300), '') is null
+     and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
+     and p ->> 'account' is null and p ->> 'domain' is null
+     and p ->> 'publisher' is null and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb
+     and coalesce((p #>> '{after,count}')::bigint, 0) = 0 then
+    with recent as materialized (
+      select pub.id, pub.accepted_at, pub.metadata -> 'categories' as categories
+        from sciscape_private.publications pub
+       where pub.accepted_at between coalesce((p ->> 'since')::timestamptz, '-infinity'::timestamptz)
+         and least(coalesce((p ->> 'asOf')::timestamptz, now()),
+                   coalesce((p #>> '{after,accepted_at}')::timestamptz, 'infinity'::timestamptz))
+         and (p #>> '{after,accepted_at}' is null or
+           (pub.accepted_at, pub.id) < ((p #>> '{after,accepted_at}')::timestamptz, p #>> '{after,id}'))
+       order by pub.accepted_at desc, pub.id desc
+       limit 256
+    ), page as (
+      select r.id, r.accepted_at
+        from recent r
+       where not sciscape_private.is_campaign_categories(r.categories)
+         and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
+         and (
+           exists (select 1 from sciscape_private.citation_edges e
+                    where e.source_id = r.id and e.target_id = any(v_charter_ids))
+           or (sciscape_private.category_match_keys(r.categories) && v_subject_keys and exists (
+             select 1 from sciscape_private.campaign_subject_matches(r.categories) sm where sm.field_slug = v_scope
+           ))
+         )
+       order by r.accepted_at desc, r.id desc
+       limit 21
+    )
+    select array_agg(id order by accepted_at desc, id desc) into v_newest_ids from page;
+
+    -- The prefix is safe only when it fills the page, including the lookahead.
+    if cardinality(v_newest_ids) < 21 then
+      v_newest_ids := null;
+    end if;
+  end if;
+
   with args as (
     select nullif(left(p ->> 'q', 300), '') as q,
            case coalesce(p ->> 'sort', 'latest')
@@ -272,6 +316,7 @@ begin
            array_agg(e.target_id order by e.target_id) as cited_ids
       from sciscape_private.citation_edges e
      where e.target_id = any(v_charter_ids)
+       and (v_newest_ids is null or e.source_id = any(v_newest_ids))
        and not e.source_is_campaign
      group by e.source_id
   ), subject_candidates as materialized (
@@ -280,6 +325,7 @@ begin
     select pub.id, pub.metadata -> 'categories' as categories
       from sciscape_private.publications pub
      where cardinality(v_subject_keys) > 0
+       and (v_newest_ids is null or pub.id = any(v_newest_ids))
        and pub.accepted_at is not null
        and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
        and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys

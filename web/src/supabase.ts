@@ -178,8 +178,8 @@ export class Supabase {
     return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
   }
 
-  async campaignFields(recent = false): Promise<CampaignField[]> {
-    const rows = await this.rpc('campaign_fields', recent ? { p_recent: 'true' } : {});
+  async campaignFields(): Promise<CampaignField[]> {
+    const rows = await this.rpc('campaign_fields');
     if (!Array.isArray(rows)) throw new UpstreamError('Invalid campaign fields response');
     return rows.filter(
       (row): row is CampaignField => row !== null && typeof row === 'object' && typeof (row as { slug?: unknown }).slug === 'string',

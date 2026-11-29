@@ -44,7 +44,7 @@ pass "seeded source database"
 echo "== backup -> restore (pg_dump)"
 dump="$("${ops}/backup/backup.sh" --db-url "$(url source)" --out-dir "${work}/backups" 2>"${work}/backup.log")"
 if [[ -f "${dump}" && -f "${dump%.dump}.json" ]]; then pass "backup written"; else fail "backup"; cat "${work}/backup.log"; fi
-if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; sys.exit(0 if "verification_locks" not in c and "rate_limits" not in c and "catalog_totals_cache" not in c and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
+if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; sys.exit(0 if "verification_locks" not in c and "rate_limits" not in c and "catalog_totals_cache" not in c and "campaign_field_totals_cache" not in c and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
   pass "metadata counts exclude transient tables"
 else
   fail "metadata counts"
@@ -66,6 +66,11 @@ if [[ "$(psql_q restored -At -c "select (select count(*) from sciscape_private.v
   fi
 else
   fail "transient tables restored"
+fi
+if [[ "$(psql_q restored -At -c "select fields.paper_counts = sciscape_private.campaign_field_paper_counts() and fields.refreshed_revision = fields.revision and fields.refreshed_catalog_revision = catalog.revision and fields.updated_at is not null from sciscape_private.campaign_field_totals_cache fields cross join sciscape_private.catalog_totals_cache catalog")" == t ]]; then
+  pass "restored field totals snapshot rebuilt from records"
+else
+  fail "restored field totals snapshot stale or dirty"
 fi
 if [[ "$(psql_q restored -At -c "select state from sciscape_private.publication_visibility v join sciscape_private.account_claims c on c.key_x = v.key_x, lateral (select coalesce(v.blocked_by, 'visible') as state) s where c.account_id = 'evil.example'")" == "key" ]]; then
   pass "account block preserved through restore"
@@ -136,7 +141,7 @@ import sys
 
 sql = pathlib.Path(sys.argv[1]).read_text()
 schedules = re.findall(r"select cron\.schedule\(.*?\$job\$\);", sql, re.S)
-assert len(schedules) == 4, "expected all four production schedules"
+assert len(schedules) == 5, "expected all five production schedules"
 pathlib.Path(sys.argv[2]).write_text("\n".join(schedules))
 extensions = re.findall(r"do \$extensions\$.*?\$extensions\$;", sql, re.S)
 assert len(extensions) == 1, "expected extension bootstrap block"

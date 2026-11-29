@@ -95,3 +95,8 @@ $job$);
 select cron.schedule('sciscape-catalog-totals', '* * * * *', $job$
   select sciscape_private.refresh_catalog_totals();
 $job$);
+
+-- Field totals have their own refresh so wide counts cannot delay the site total.
+select cron.schedule('sciscape-campaign-field-totals', '* * * * *', $job$
+  select sciscape_private.refresh_campaign_field_totals();
+$job$);
