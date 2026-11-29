@@ -60,11 +60,10 @@ describe('publisher names', () => {
       expect(body).not.toContain('huggingface:TestLab');
     }
   });
-  it('links current-only publisher names to the signer so the publication remains findable', () => {
+  it('links a publisher name to the shown account when verified after admission', () => {
     const body = accountBadges([{ account, current: true, atAdmission: false }], [{ account, name: 'Example Lab' }], true, KEY_X).value;
-    expect(body).toContain(`class="publisher-link" href="/?key=${KEY_X}"`);
+    expect(body).toContain('class="publisher-link" href="/?account=domain%3Alab.example"');
     expect(body).toContain('href="https://lab.example/"');
-    expect(body).not.toContain('account=domain');
   });
   it('falls back to escaped text for malformed provider handles', () => {
     expect(affiliationLink({ type: 'github', id: '<script>' }).value).toBe('<bdi>github:&lt;script&gt;</bdi>');
