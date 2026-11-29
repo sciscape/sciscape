@@ -242,7 +242,9 @@ begin
     p_target_keys => array['sci:sha256:' || cross_signer.id]);
 
   info := sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 51);
-  perform t.eq(info ->> 'total', '5', 'branch feed counts direct and descendant papers without double counting');
+  perform t.eq(jsonb_array_length(info -> 'papers'), 5, 'branch feed deduplicates direct and descendant papers');
+  perform t.assert(not (info ? 'total'), 'branch feed does not return an exact total');
+  rows := info -> 'papers';
   perform t.assert(info -> 'papers' @> jsonb_build_array(
     jsonb_build_object('id', p_old_motion.id), jsonb_build_object('id', p_multi_branch.id)),
     'root feed includes a grandchild equivalent and a paper citing two branches');
@@ -251,11 +253,10 @@ begin
   perform t.eq(sciscape_worker_v1.campaign_branch_papers(old_motion.id, 51),
     sciscape_worker_v1.campaign_branch_papers(motion.id, 51), 'equivalent pages share a paper feed');
   info := sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 1);
-  perform t.eq(jsonb_array_length(info -> 'papers'), 1, 'branch feed respects its page limit');
+  perform t.eq(info -> 'papers', jsonb_build_array(rows -> 0), 'one-paper page returns the first distinct paper');
   info := sciscape_worker_v1.campaign_branch_papers(
-    ready_neuro.id, 51, (info #>> '{papers,0,accepted_at}')::timestamptz, info #>> '{papers,0,id}');
-  perform t.eq(jsonb_array_length(info -> 'papers'), 4, 'branch feed pagination skips the first paper');
-  perform t.eq(info ->> 'total', '5', 'branch feed reports the full total on later pages');
+    ready_neuro.id, 1, (info #>> '{papers,0,accepted_at}')::timestamptz, info #>> '{papers,0,id}');
+  perform t.eq(info -> 'papers', jsonb_build_array(rows -> 1), 'the next one-paper page returns the second distinct paper');
 
   -- Test field-wide search: campaign=neuroscience (blank query browses scope).
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');
@@ -277,9 +278,9 @@ begin
   perform t.assert(exists (select 1 from sciscape_private.citations c
     where c.source_id = cross_signer.id and c.target_key = 'sci:sha256:' || ready_neuro.id),
     'detaching a branch preserves the signed citation');
-  perform t.eq(sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 51) ->> 'total', '4',
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 51) -> 'papers'), 4,
     'detaching a subcampaign removes its paper from the parent feed');
-  perform t.eq(sciscape_worker_v1.campaign_branch_papers(cross_signer.id, 51) ->> 'total', '1',
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_branch_papers(cross_signer.id, 51) -> 'papers'), 1,
     'detaching a subcampaign preserves its own feed');
   perform sciscape_private.set_campaign_decision('subcampaign_of', 'clear', cross_signer.id, ready_neuro.id, 'Restore inferred link', 'claire');
 
@@ -295,7 +296,7 @@ begin
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('campaign', ready_neuro.id, 'sort', 'latest'));
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
     'suppressing a field placement leaves direct campaign scope intact');
-  perform t.eq(sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 51) ->> 'total', '5',
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_branch_papers(ready_neuro.id, 51) -> 'papers'), 5,
     'changing a field placement leaves a digest-scoped feed intact');
   perform sciscape_private.set_campaign_decision('field_placement', 'clear', cross_signer.id, 'neuroscience', 'Restore field placement', 'claire');
 
@@ -346,9 +347,9 @@ begin
     'campaign', superseded_new.id, 'sort', 'latest'));
   perform t.eq(jsonb_array_length(rows), 0, 'superseded charter papers are not pooled without equivalence');
 
-  perform t.eq(sciscape_worker_v1.campaign_branch_papers(superseded_old.id, 51) ->> 'total', '1',
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_branch_papers(superseded_old.id, 51) -> 'papers'), 1,
     'the old campaign retains its historical paper feed');
-  perform t.eq(sciscape_worker_v1.campaign_branch_papers(superseded_new.id, 51) ->> 'total', '0',
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_branch_papers(superseded_new.id, 51) -> 'papers'), 0,
     'a replacement does not inherit citations through supersession alone');
 
   -- Test discovery RPCs.

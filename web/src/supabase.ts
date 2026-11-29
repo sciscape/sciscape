@@ -182,24 +182,21 @@ export class Supabase {
     id: string,
     limit: number,
     before: { accepted_at: string; id: string } | null,
-  ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+  ): Promise<Record<string, unknown>[]> {
     const args: Record<string, string> = { p_id: id, p_limit: String(limit) };
     if (before) {
       args.p_before_at = before.accepted_at;
       args.p_before_id = before.id;
     }
-    const result = (await this.rpc('campaign_branch_papers', args)) as { papers?: unknown; total?: unknown } | null;
+    const result = (await this.rpc('campaign_branch_papers', args)) as { papers?: unknown } | null;
     if (
       !Array.isArray(result?.papers) ||
       result.papers.length > limit ||
-      typeof result.total !== 'number' ||
-      !Number.isSafeInteger(result.total) ||
-      result.total < result.papers.length ||
       result.papers.some((row) => !row || typeof row !== 'object' || !isDigest(row.id))
     ) {
       throw new UpstreamError('Invalid campaign branch papers response');
     }
-    return { rows: result.papers, total: result.total };
+    return result.papers;
   }
 
   async campaignFields(): Promise<CampaignField[]> {

@@ -185,7 +185,6 @@ export function campaignActivity(
   rows: Record<string, unknown>[],
   id: string,
   creatorKey: string | null,
-  total: number,
   limit: number,
   continuation: boolean,
   origin: string,
@@ -194,7 +193,7 @@ export function campaignActivity(
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
   return html`<section class="campaign-feed" id="cited-by">
-<div class="section-heading"><h2>Papers in this campaign <span class="muted">(${total})</span></h2>
+<div class="section-heading"><h2>Papers in this campaign</h2>
 <a class="scope-search-link" href="/?campaign=${scopeId}">Search papers in this campaign →</a></div>
 ${visible.length ? visible.map((row) => renderRow({ ...row, categories: campaignTopics(row.categories) }, 'latest', origin, {}, creatorKey && keyX(row.public_key) === creatorKey ? 'From the campaign publisher' : undefined)) : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this campaign or its subcampaigns yet.'}</p>`}
 ${rows.length > limit && last ? html`<a rel="next" href="${publicationPath(id)}?papers_cursor=${nextPaperCursor(last)}#cited-by">Older papers</a>` : ''}

@@ -147,7 +147,7 @@ describe('campaigns', () => {
       return { body: [] };
     };
     h.sb.rpc.campaign_branch_papers = () => ({
-      body: { papers: [catalogRow('d'.repeat(64), { title: 'Measured routes' })], total: 1 },
+      body: { papers: [catalogRow('d'.repeat(64), { title: 'Measured routes' })] },
     });
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const workflows = body.split('<section class="campaign-workflows"')[1]?.split('</section>')[0];
@@ -194,12 +194,14 @@ describe('campaigns', () => {
       expect(p.get('p_limit')).toBe('51');
       if (p.has('p_before_at')) {
         expect(p.get('p_before_id')).toBe(papers[49]?.id);
-        return { body: { papers: [catalogRow(ID_B, { title: 'An older paper' })], total: papers.length } };
+        return { body: { papers: [catalogRow(ID_B, { title: 'An older paper' })] } };
       }
-      return { body: { papers: papers.slice(0, 51), total: papers.length } };
+      return { body: { papers: papers.slice(0, 51) } };
     };
     const body = await (await h.call(`/p/${ID_A}`)).text();
-    expect(body).toContain('Papers in this campaign <span class="muted">(52)</span>');
+    expect(body).toContain('<h2>Papers in this campaign</h2>');
+    expect(body).toContain('<a class="citation-count" href="#cited-by" title="Papers in this campaign">');
+    expect(body).not.toMatch(/title="\d+ citing publications?"/);
     expect(body).toContain(`<article class="pub" data-id="${papers[0]?.id}">`);
     expect(body.indexOf('id="reader-app"')).toBeLessThan(body.indexOf('id="cited-by"'));
     const continuation = /href="([^"]+\?papers_cursor=[^"]+)"/.exec(body)?.[1];
@@ -208,7 +210,8 @@ describe('campaigns', () => {
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
     const older = await res.text();
     expect(older).toContain('An older paper');
-    expect(older).toContain('Papers in this campaign <span class="muted">(52)</span>');
+    expect(older).toContain('<h2>Papers in this campaign</h2>');
+    expect(older).not.toContain('Older papers');
   });
 
   it('shows immediate subcampaigns above the branch paper feed and keeps shared parent links', async () => {
@@ -242,7 +245,7 @@ describe('campaigns', () => {
     };
     h.sb.rpc.campaign_branch_papers = (p) => {
       const found = p.get('p_id') === shared || p.get('p_id') === ID_A;
-      return { body: { papers: found ? [catalogRow(paper, { title: 'Leaf result' })] : [], total: Number(found) } };
+      return { body: { papers: found ? [catalogRow(paper, { title: 'Leaf result' })] : [] } };
     };
     h.sb.rpc.campaign_info = (p) => ({
       body: {

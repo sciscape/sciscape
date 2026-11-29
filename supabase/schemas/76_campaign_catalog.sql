@@ -132,8 +132,8 @@ as $$
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
--- Count and paginate the same set of distinct papers, projecting display fields
--- only for the requested page. The indexed edges already enforce source visibility.
+-- Take a bounded, ordered slice per charter. Each (target, source) pair is
+-- unique, so a paper beyond that slice already has a full page ahead of it.
 create function sciscape_worker_v1.campaign_branch_papers(
   p_id text,
   p_limit integer,
@@ -146,31 +146,33 @@ set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_charters text[] := sciscape_private.campaign_branch_charters(p_id);
+  v_limit integer := greatest(0, least(p_limit, 51));
 begin
   if v_charters is null then
     return null;
   end if;
 
   return (
-    with matched as materialized (
-      select e.source_id as id, max(e.source_accepted_at) as accepted_at
-        from sciscape_private.citation_edges e
-       where e.target_id = any(v_charters) and e.source_is_paper
-       group by e.source_id
-    ), selected as materialized (
-      select id, accepted_at from matched
-       where p_before_at is null or (accepted_at, id) < (p_before_at, p_before_id)
-       order by accepted_at desc, id desc
-       limit greatest(0, least(p_limit, 51))
+    with selected as materialized (
+      select recent.id, max(recent.accepted_at) as accepted_at
+        from unnest(v_charters) as charter(id)
+        cross join lateral (
+          select e.source_id as id, e.source_accepted_at as accepted_at
+            from sciscape_private.citation_edges e
+           where e.target_id = charter.id
+             and e.source_is_paper
+             and (p_before_at is null or (e.source_accepted_at, e.source_id) < (p_before_at, p_before_id))
+           order by e.source_accepted_at desc, e.source_id desc
+           limit v_limit
+        ) recent
+       group by recent.id
+       order by accepted_at desc, recent.id desc
+       limit v_limit
     )
-    select jsonb_build_object(
-      'total', (select count(*) from matched),
-      'papers', coalesce((
-        select jsonb_agg(to_jsonb(p) order by s.accepted_at desc, s.id desc)
-          from selected s
-          cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
-      ), '[]'::jsonb)
-    )
+    select jsonb_build_object('papers', coalesce(
+      jsonb_agg(to_jsonb(p) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      from selected s
+      cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
   );
 end
 $$;

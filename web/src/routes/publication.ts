@@ -273,7 +273,9 @@ export async function renderCatalogPage(
     publication,
     references,
     publication.then(async (r) => {
-      if (mode === 'publication' && isCampaign(r)) return sb.campaignBranchPapers(id, INCOMING_PAGE + 1, paperAfter);
+      if (mode === 'publication' && isCampaign(r)) {
+        return { rows: await sb.campaignBranchPapers(id, INCOMING_PAGE + 1, paperAfter), total: null };
+      }
       const [rows, counts] = await Promise.all([
         sb.catalog('citations', incomingParams),
         sb.catalog('citation_counts', [
@@ -321,16 +323,7 @@ export async function renderCatalogPage(
     votes,
     mode,
     branch
-      ? campaignActivity(
-          incoming,
-          id,
-          keyX(row.public_key),
-          incomingCount,
-          INCOMING_PAGE,
-          !!paperAfter,
-          config.origin,
-          branch.info?.canonical_id ?? id,
-        )
+      ? campaignActivity(incoming, id, keyX(row.public_key), INCOMING_PAGE, !!paperAfter, config.origin, branch.info?.canonical_id ?? id)
       : undefined,
     branch,
   );
@@ -345,7 +338,7 @@ function renderPublication(
   row: Record<string, unknown>,
   outgoing: Record<string, unknown>[],
   incoming: Record<string, unknown>[],
-  incomingCount: number,
+  incomingCount: number | null,
   incomingNext: string | null,
   continuation: boolean,
   targets: Map<string, TargetInfo>,
@@ -364,7 +357,7 @@ function renderPublication(
   const categories = asCategories(row.categories);
   const keywords = asStrings(row.keywords);
   const provenAt = isoTime(row.proven_at);
-  const citingCount = activity ? incomingCount : Number(row.citing_publications) || 0;
+  const citingCount = activity ? null : Number(row.citing_publications) || 0;
   const canonical = `${config.origin}${publicationPath(id)}`;
   const descriptors = asStrings(row.descriptors);
   const jsonLd: Record<string, unknown> = {
@@ -504,7 +497,7 @@ ${branch?.map}`
 ${activity ?? publicationNotes}
 ${
   !activity &&
-  html`<section class="citations-section" id="cited-by"><div class="section-heading"><h2>Cited by</h2><span class="muted">${plural(incomingCount, 'publication', 'publications')}</span></div>
+  html`<section class="citations-section" id="cited-by"><div class="section-heading"><h2>Cited by</h2><span class="muted">${plural(incomingCount ?? 0, 'publication', 'publications')}</span></div>
 ${
   incoming.length
     ? html`<ol class="citation-list">${incoming.map((c) => {

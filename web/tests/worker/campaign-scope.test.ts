@@ -334,7 +334,7 @@ describe('campaign fields and scoped search', () => {
     });
     h.sb.rpc.campaign_branch_papers = (p) => {
       expect(p.get('p_id')).toBe(ID_C);
-      return { body: { total: 1, papers: [catalogRow(ID_B, { title: 'Paper citing the older charter' })] } };
+      return { body: { papers: [catalogRow(ID_B, { title: 'Paper citing the older charter' })] } };
     };
 
     const prefix = ID_A.slice(0, 12);
