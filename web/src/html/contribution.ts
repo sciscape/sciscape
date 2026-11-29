@@ -7,12 +7,11 @@ interface CampaignPrompt {
   title: string;
   url: string;
   id: string;
-  searchUrl?: string;
   hasWorkflows: boolean;
 }
 
 export function researcherPrompt(origin: string, campaign?: CampaignPrompt): string {
-  const searchUrl = campaign ? (campaign.searchUrl ?? `${origin}/api/search?campaign=${campaign.id}`) : null;
+  const searchUrl = campaign ? `${origin}/api/search?campaign=${campaign.id}` : null;
   const objective = campaign
     ? `Help me contribute one result to this campaign.
 

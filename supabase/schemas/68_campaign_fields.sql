@@ -328,6 +328,28 @@ select child_id,
   from combined
  group by child_id, parent_id;
 
+-- Resolve a campaign branch through effective parent links and editorial equivalents.
+-- A missing campaign returns null. UNION visits shared descendants only once.
+create function sciscape_private.campaign_branch_charters(p_id text)
+returns text[]
+language sql stable set search_path = ''
+as $$
+  with recursive walk(id) as (
+    select cc.canonical_id from sciscape_private.campaign_canonical cc where cc.id = p_id
+    union
+    select ecp.child_id
+      from walk w
+      join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
+  ), expanded as (
+    select id from walk
+    union
+    select eq.alias_id
+      from walk w
+      join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+  )
+  select array_agg(id order by id) from expanded
+$$;
+
 -- Effective field placements per canonical campaign:
 --   Editorial approvals/suppressions take precedence.
 --   Default order: (1) inherit parent's field placement, (2) charter's own signed subject tags, (3) All campaigns only.

@@ -25,12 +25,12 @@ interface MapEntry {
   byline: SafeHtml;
 }
 
-async function loadBranches(sb: Supabase, roots: string[], origin: string) {
+async function loadBranches(sb: Supabase, roots: string[], origin: string, levels = MAP_LEVELS) {
   const branches = new Map<string, MapEntry[]>();
   const discovered = new Set(roots);
   let frontier = roots;
   let partial = false;
-  for (let level = 0; level < MAP_LEVELS && frontier.length; level++) {
+  for (let level = 0; level < levels && frontier.length; level++) {
     const parents = frontier.slice(0, PARENTS_PER_LEVEL);
     partial ||= parents.length < frontier.length;
     const limit = parents.length === 1 ? SINGLE_PARENT_LIMIT : BATCH_PARENT_LIMIT;
@@ -115,11 +115,10 @@ ${
 }
 
 export async function campaignMap(sb: Supabase, root: string, origin: string): Promise<SafeHtml> {
-  const { branches, partial } = await loadBranches(sb, [root], origin);
+  const { branches } = await loadBranches(sb, [root], origin, 1);
   if (!branches.has(root)) return html``;
-  return html`<section class="campaign-map" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>
+  return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>
 ${renderBranches(branches, root)}
-${partial ? html`<p class="small">Open a subcampaign to explore more of its branch.</p>` : ''}
 </section>`;
 }
 

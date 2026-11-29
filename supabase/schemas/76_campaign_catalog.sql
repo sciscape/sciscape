@@ -132,6 +132,49 @@ as $$
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
+-- Count and paginate the same set of distinct papers, projecting display fields
+-- only for the requested page. The indexed edges already enforce source visibility.
+create function sciscape_worker_v1.campaign_branch_papers(
+  p_id text,
+  p_limit integer,
+  p_before_at timestamptz default null,
+  p_before_id text default null
+)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = force_custom_plan
+as $$
+declare
+  v_charters text[] := sciscape_private.campaign_branch_charters(p_id);
+begin
+  if v_charters is null then
+    return null;
+  end if;
+
+  return (
+    with matched as materialized (
+      select e.source_id as id, max(e.source_accepted_at) as accepted_at
+        from sciscape_private.citation_edges e
+       where e.target_id = any(v_charters) and e.source_is_paper
+       group by e.source_id
+    ), selected as materialized (
+      select id, accepted_at from matched
+       where p_before_at is null or (accepted_at, id) < (p_before_at, p_before_id)
+       order by accepted_at desc, id desc
+       limit greatest(0, least(p_limit, 51))
+    )
+    select jsonb_build_object(
+      'total', (select count(*) from matched),
+      'papers', coalesce((
+        select jsonb_agg(to_jsonb(p) order by s.accepted_at desc, s.id desc)
+          from selected s
+          cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
+      ), '[]'::jsonb)
+    )
+  );
+end
+$$;
+
 -- Count each paper once per field, even if both sources match it.
 create function sciscape_private.campaign_field_paper_counts()
 returns jsonb

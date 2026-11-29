@@ -169,24 +169,24 @@ it('cancels a fade on panel re-entry, allows reading, and preserves its position
   vi.advanceTimersByTime(470);
   expect(evidence.open).toBe(false);
 });
-it.each(['campaign-directory', 'campaign-map'])('toggles titles-only mode in the %s', (treeClass) => {
+it.each(['campaign-directory', 'campaign-map titles-only'])('toggles titles-only mode in the %s', (treeClass) => {
   const tree = document.createElement('div');
   tree.className = treeClass;
+  const compactByDefault = tree.classList.contains('titles-only');
   tree.innerHTML = treeDensityToggle.value;
   document.body.append(tree);
   const unwire = wireTreeDensity();
   const control = tree.querySelector('button') as HTMLButtonElement;
   expect(control.hidden).toBe(false);
-  expect(control.title).toBe('Hide descriptions');
-  expect(control.getAttribute('aria-pressed')).toBe('false');
+  expect(control.title).toBe(compactByDefault ? 'Show descriptions' : 'Hide descriptions');
+  expect(control.getAttribute('aria-pressed')).toBe(String(compactByDefault));
   control.click();
-  expect(tree.classList.contains('titles-only')).toBe(true);
-  expect(control.getAttribute('aria-pressed')).toBe('true');
+  expect(tree.classList.contains('titles-only')).toBe(!compactByDefault);
+  expect(control.getAttribute('aria-pressed')).toBe(String(!compactByDefault));
   expect(control.getAttribute('aria-label')).toBe('Titles only');
-  expect(control.title).toBe('Show descriptions');
+  expect(control.title).toBe(compactByDefault ? 'Hide descriptions' : 'Show descriptions');
   control.click();
-  expect(tree.classList.contains('titles-only')).toBe(false);
-  expect(control.getAttribute('aria-pressed')).toBe('false');
-  expect(control.title).toBe('Hide descriptions');
+  expect(tree.classList.contains('titles-only')).toBe(compactByDefault);
+  expect(control.getAttribute('aria-pressed')).toBe(String(compactByDefault));
   unwire();
 });

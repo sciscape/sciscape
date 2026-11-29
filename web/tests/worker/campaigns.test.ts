@@ -101,7 +101,7 @@ describe('campaigns', () => {
       expect(body).not.toContain('>sciscape: campaign</a>');
       expect(body).not.toContain('>sci-campaign: charter</a>');
       expect(body).not.toContain('>Read campaign</a>');
-      expect(body).toContain('No public papers cite this campaign yet.');
+      expect(body).toContain('No public papers cite this campaign or its subcampaigns yet.');
       expect(body).toContain('src="/assets/agents.js?');
       expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
       expect(body.match(/data-research-launch aria-haspopup="dialog" aria-controls="research-launch"/g)).toHaveLength(2);
@@ -122,7 +122,10 @@ describe('campaigns', () => {
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');
       expect(body).not.toContain('shared-workflows');
-      expect(body).toContain('id="reader-app"');
+      expect(body).toMatch(
+        /<details class="campaign-charter" id="campaign-charter">[\s\S]*?Read full README\.md[\s\S]*?id="reader-app"[\s\S]*?<\/details>/,
+      );
+      expect(body).not.toContain('class="campaign-details"');
       expect(body.indexOf('data-research-launch')).toBeLessThan(body.indexOf('id="campaign-title"'));
       expect(body).not.toContain('id="research-map"');
       expect(body).toContain(`rel="canonical" href="https://sciscape.test/p/${ID_A}"`);
@@ -141,8 +144,11 @@ describe('campaigns', () => {
           body: [catalogRow(ID_B, { title: 'Matched-routes workflow' }), catalogRow(ID_C, { title: 'Repeat measurements workflow' })],
         };
       }
-      return { body: p.get('p_kind') === 'papers' ? [catalogRow('d'.repeat(64), { title: 'Measured routes' })] : [] };
+      return { body: [] };
     };
+    h.sb.rpc.campaign_branch_papers = () => ({
+      body: { papers: [catalogRow('d'.repeat(64), { title: 'Measured routes' })], total: 1 },
+    });
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const workflows = body.split('<section class="campaign-workflows"')[1]?.split('</section>')[0];
     const papers = body.split('<section class="campaign-feed"')[1]?.split('</section>')[0];
@@ -151,7 +157,7 @@ describe('campaigns', () => {
     expect(workflows).toContain('Repeat measurements workflow');
     expect(papers).toContain('Measured routes');
     expect(papers).not.toContain('Matched-routes workflow');
-    expect(body).toMatch(/<p class="abstract">[^<]*<\/p><\/section>\s*<section class="campaign-workflows"/);
+    expect(body).toMatch(/<section class="publication-heading"[\s\S]*?<\/section>\s*<section class="campaign-workflows"/);
     expect(body.indexOf('id="shared-workflows"')).toBeLessThan(body.indexOf('id="reader-app"'));
     expect(body.indexOf('id="reader-app"')).toBeLessThan(body.indexOf('id="cited-by"'));
     expect(body).toContain('If a shared method would help, see Community workflows and prompts on the campaign page.');
@@ -180,32 +186,32 @@ describe('campaigns', () => {
 
   it('pages through distinct citing publications in admission order at the campaign URL', async () => {
     const h = new Harness();
-    const papers = Array.from({ length: 51 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
+    const papers = Array.from({ length: 52 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
     h.sb.catalog.publications = () => ({ body: [{ ...campaign, citing_papers: 51, citing_publications: 53 }] });
-    h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'branches' || p.get('p_kind') === 'workflows') return { body: [] };
-      expect(p.get('p_kind')).toBe('papers');
-      expect(p.get('p_targets')).toBe(`{${target}}`);
+    h.sb.rpc.campaign_branch_papers = (p) => {
+      expect(p.get('p_id')).toBe(ID_A);
       expect(p.get('p_limit')).toBe('51');
       if (p.has('p_before_at')) {
         expect(p.get('p_before_id')).toBe(papers[49]?.id);
-        return { body: [catalogRow(ID_B, { title: 'An older paper' })] };
+        return { body: { papers: [catalogRow(ID_B, { title: 'An older paper' })], total: papers.length } };
       }
-      return { body: papers };
+      return { body: { papers: papers.slice(0, 51), total: papers.length } };
     };
     const body = await (await h.call(`/p/${ID_A}`)).text();
-    expect(body).toContain('Papers citing this campaign <span class="muted">(51)</span>');
+    expect(body).toContain('Papers in this campaign <span class="muted">(52)</span>');
     expect(body).toContain(`<article class="pub" data-id="${papers[0]?.id}">`);
     expect(body.indexOf('id="reader-app"')).toBeLessThan(body.indexOf('id="cited-by"'));
     const continuation = /href="([^"]+\?papers_cursor=[^"]+)"/.exec(body)?.[1];
     expect(continuation).toBeTruthy();
     const res = await h.call(continuation ?? '/');
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
-    expect(await res.text()).toContain('An older paper');
+    const older = await res.text();
+    expect(older).toContain('An older paper');
+    expect(older).toContain('Papers in this campaign <span class="muted">(52)</span>');
   });
 
-  it('draws a shared subcampaign under both parents and lists the paper on the leaf page', async () => {
+  it('shows immediate subcampaigns above the branch paper feed and keeps shared parent links', async () => {
     const h = new Harness();
     const shared = 'd'.repeat(64);
     const paper = 'e'.repeat(64);
@@ -218,14 +224,13 @@ describe('campaigns', () => {
     ];
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
     h.sb.catalog.publications = (p) => ({
-      body: records.filter((r) => p.get('id')?.includes(r.id)).map((r) => catalogRow(r.id, { title: r.title, categories })),
+      body: records
+        .filter((r) => p.get('id')?.includes(r.id))
+        .map((r) => catalogRow(r.id, { title: r.title, abstract: 'Campaign overview', keywords: ['neural decoding'], categories })),
     });
     h.sb.rpc.campaign_catalog = (p) => {
       const targets = p.get('p_targets') ?? '';
       if (p.get('p_kind') === 'workflows') return { body: [] };
-      if (p.get('p_kind') === 'papers') {
-        return { body: targets.includes(shared) ? [catalogRow(paper, { title: 'Leaf result' })] : [] };
-      }
       expect(p.get('p_kind')).toBe('branches');
       return {
         body: records
@@ -234,6 +239,10 @@ describe('campaigns', () => {
             catalogRow(r.id, { title: r.title, targets: r.parents.filter((id) => targets.includes(id)).map((id) => `sci:sha256:${id}`) }),
           ),
       };
+    };
+    h.sb.rpc.campaign_branch_papers = (p) => {
+      const found = p.get('p_id') === shared || p.get('p_id') === ID_A;
+      return { body: { papers: found ? [catalogRow(paper, { title: 'Leaf result' })] : [], total: Number(found) } };
     };
     h.sb.rpc.campaign_info = (p) => ({
       body: {
@@ -249,15 +258,30 @@ describe('campaigns', () => {
       return { body: references.map((id) => ({ target: `sci:sha256:${id}` })) };
     };
     const body = await (await h.call(`/p/${ID_A}`)).text();
-    const sidebar = body.split('<aside class="record reader-sidebar"')[1]?.split('</aside>')[0] ?? '';
-    const map = sidebar.split('id="research-map"')[1]?.split('</section>')[0] ?? '';
-    const [first, second] = map.split('>Second branch</a>');
-    expect(first).toContain('>First branch</a>');
-    expect(first).toContain(`data-report-id="${ID_B}"`);
-    expect(first).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
-    expect(first?.match(/>Shared question<\/a>/g)).toHaveLength(1);
-    expect(second?.match(/>Shared question<\/a>/g)).toHaveLength(1);
+    const [main, sidebar] = body.split('<aside class="record reader-sidebar"');
+    const map = main?.split('id="research-map"')[1]?.split('</section>')[0];
+    expect(main).toContain(
+      '<p class="abstract">Campaign overview</p><div class="publication-topics"><span class="keywords">neural decoding</span>',
+    );
+    expect(map).toContain('>First branch</a>');
+    expect(map).toContain('>Second branch</a>');
+    expect(map).toContain(`data-report-id="${ID_B}"`);
+    expect(map).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
+    expect(map).not.toContain('>Shared question</a>');
+    expect(main?.indexOf('id="reader-app"')).toBeLessThan(main?.indexOf('id="research-map"') ?? -1);
+    expect(main?.indexOf('id="research-map"')).toBeLessThan(main?.indexOf('id="cited-by"') ?? -1);
+    expect(sidebar).not.toContain('<h2>Access paper</h2>');
+    expect(sidebar).toContain('<h2>Sources</h2>');
+    expect(sidebar).toContain('id="references"');
+    expect(sidebar).not.toContain('id="research-map"');
+    expect(sidebar).not.toContain('publication-topics');
     expect(sidebar).not.toContain('Leaf result');
+    expect(
+      body
+        .split('id="cited-by"')[1]
+        ?.split('</section>')[0]
+        ?.match(/>Leaf result<\/a>/g),
+    ).toHaveLength(1);
     const leafPage = await (await h.call(`/p/${shared}`)).text();
     expect(leafPage.split('id="cited-by"')[1]?.split('</section>')[0]).toContain('>Leaf result</a>');
     const parentNav = leafPage.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0] ?? '';
@@ -273,11 +297,14 @@ describe('campaigns', () => {
     const singleNav = singlePage.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0] ?? '';
     expect(singleNav).toContain(`<a href="/p/${ID_A}">Root</a>`);
     expect(singleNav).not.toContain('<details');
+    expect(singlePage.split('id="research-map"')[1]?.split('</section>')[0]).toContain('>Shared question</a>');
+    const secondPage = await (await h.call(`/p/${ID_C}`)).text();
+    expect(secondPage.split('id="research-map"')[1]?.split('</section>')[0]).toContain('>Shared question</a>');
     expect(leafPage).toContain('>First branch</a> <span class="small muted">Parent campaign');
     expect(leafPage).toContain('>Second branch</a> <span class="small muted">Parent campaign');
   });
 
-  it('shows the five most recently active subcampaigns before the disclosure', async () => {
+  it('shows the five most recently active subcampaigns in titles-only mode', async () => {
     const h = new Harness();
     const children = Array.from({ length: 7 }, (_, index) => ({
       ...catalogRow(String(index + 1).repeat(64), { title: `Subcampaign ${index + 1}` }),
@@ -290,6 +317,12 @@ describe('campaigns', () => {
     });
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const [initial, collapsed] = body.split('id="research-map"')[1]?.split('<details class="tree-more">') ?? [];
+    expect(body).toContain('<section class="campaign-map titles-only" id="research-map"');
+    expect(initial).toContain('<h2 id="subquestions-title">Subcampaigns</h2>');
+    expect(initial).toContain('data-tree-density');
+    const feed = body.split('id="cited-by"')[1]?.split('</section>')[0];
+    expect(feed).toContain(`<a class="scope-search-link" href="/?campaign=${ID_A}">Search papers in this campaign →</a>`);
+    expect(body.split('<aside class="record reader-sidebar"')[1]).not.toContain('Search papers in this campaign');
     expect(initial).toContain('>Subcampaign 5</a>');
     expect(initial).not.toContain('>Subcampaign 6</a>');
     expect(collapsed).toContain('<summary>2 more subcampaigns</summary>');
@@ -314,16 +347,15 @@ describe('campaigns', () => {
       branchRow(shared, 'Shared subcampaign', [first, second]),
       branchRow(descendant, 'Shared descendant', [shared]),
     ];
-    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
-    h.sb.catalog.publications = () => ({ body: [campaign] });
     h.sb.rpc.campaign_catalog = (p) => {
+      if (p.get('p_kind') === 'roots') return { body: [campaign] };
       const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
       return {
         body: p.get('p_kind') === 'branches' ? rows.filter((row) => row.targets.some((parent) => requested.has(parent))) : [],
       };
     };
-    const body = await (await h.call(`/p/${ID_A}`)).text();
-    const tree = body.split('id="research-map"')[1]?.split('</section>')[0] ?? '';
+    const body = await (await h.call('/campaigns')).text();
+    const tree = body.split(`id="campaign-${ID_A}"`)[1]?.split('</article>')[0] ?? '';
     const [collapsedFirst, visibleSecond] = tree.split('>Second branch</a>');
     expect(collapsedFirst).toContain('<details class="tree-more">');
     expect(collapsedFirst).toContain('>Shared subcampaign</a>');
@@ -342,6 +374,7 @@ describe('campaigns', () => {
       h.sb.catalog.publications = () => ({ body: [row] });
       const body = await (await h.call(`/p/${ID_A}`)).text();
       expect(body).toContain('<h2>Cited by</h2>');
+      expect(body).not.toContain('id="campaign-charter"');
       expect(body).not.toContain('data-research-launch');
       expect(body).not.toContain('id="research-launch"');
     }

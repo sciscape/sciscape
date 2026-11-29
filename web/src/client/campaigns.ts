@@ -249,13 +249,18 @@ export function wireTreeDensity(root: Document = document): () => void {
   for (const control of root.querySelectorAll<HTMLButtonElement>('[data-tree-density]')) {
     const tree = control.closest<HTMLElement>('.campaign-directory, .campaign-map');
     if (!tree) continue;
+    const syncControl = () => {
+      const compact = tree.classList.contains('titles-only');
+      control.setAttribute('aria-pressed', String(compact));
+      control.title = compact ? 'Show descriptions' : 'Hide descriptions';
+    };
+    syncControl();
     control.hidden = false;
     control.addEventListener(
       'click',
       () => {
-        const compact = tree.classList.toggle('titles-only');
-        control.setAttribute('aria-pressed', String(compact));
-        control.title = compact ? 'Show descriptions' : 'Hide descriptions';
+        tree.classList.toggle('titles-only');
+        syncControl();
       },
       { signal: events.signal },
     );

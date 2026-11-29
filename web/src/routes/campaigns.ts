@@ -1,5 +1,5 @@
 /** A campaign is a catalog publication with the signed campaign category. */
-import { decodeCursor, encodeCursor, type Filters, type Position } from '../cursor.ts';
+import { decodeCursor, encodeCursor, type Filters } from '../cursor.ts';
 import type { Config, Deps } from '../env.ts';
 import { asCategories, keyX } from '../html/components.ts';
 import { fieldIcon } from '../html/field-icons.ts';
@@ -22,10 +22,6 @@ export function campaignTopics(categories: unknown) {
 
 export function isCampaign(row: Record<string, unknown>): boolean {
   return row.revoked !== true && asCategories(row.categories).some(isCampaignCategory);
-}
-
-export function citingPapers(sb: Supabase, id: string, limit: number, after?: Position | null) {
-  return sb.campaignCatalog('papers', limit, { targets: [id], before: after });
 }
 
 export function communityWorkflows(rows: Record<string, unknown>[], origin: string) {
@@ -53,7 +49,7 @@ function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): 
   return html`<div class="field-map-section">
 <div class="field-map-header">
 <a class="field-map-all" href="/campaigns"${activeField === null ? html` aria-current="page"` : ''}>${fieldIcon('all')}<span>All fields</span></a>
-${activeField ? html`<a class="field-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : ''}
+${activeField ? html`<a class="scope-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : ''}
 </div>
 <nav class="field-tabs field-map" aria-label="Scientific fields">
 ${listedFields.map((field) => {
@@ -193,11 +189,14 @@ export function campaignActivity(
   limit: number,
   continuation: boolean,
   origin: string,
+  scopeId: string,
 ) {
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
-  return html`<section class="campaign-feed" id="cited-by"><h2>Papers citing this campaign <span class="muted">(${total})</span></h2>
-${visible.length ? visible.map((row) => renderRow({ ...row, categories: campaignTopics(row.categories) }, 'latest', origin, {}, creatorKey && keyX(row.public_key) === creatorKey ? 'From the campaign publisher' : undefined)) : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this campaign yet.'}</p>`}
+  return html`<section class="campaign-feed" id="cited-by">
+<div class="section-heading"><h2>Papers in this campaign <span class="muted">(${total})</span></h2>
+<a class="scope-search-link" href="/?campaign=${scopeId}">Search papers in this campaign →</a></div>
+${visible.length ? visible.map((row) => renderRow({ ...row, categories: campaignTopics(row.categories) }, 'latest', origin, {}, creatorKey && keyX(row.public_key) === creatorKey ? 'From the campaign publisher' : undefined)) : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this campaign or its subcampaigns yet.'}</p>`}
 ${rows.length > limit && last ? html`<a rel="next" href="${publicationPath(id)}?papers_cursor=${nextPaperCursor(last)}#cited-by">Older papers</a>` : ''}
 ${continuation ? html`<a href="${publicationPath(id)}#cited-by">Newest papers</a>` : ''}</section>`;
 }

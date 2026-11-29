@@ -101,8 +101,8 @@ check "/p catalog 200" "$(status "${base}/p/${target}")" 200
 contains "/p catalog cited-by" "$(curl -s "${base}/p/${target}")" "Spike sorting"
 contains "directory lists admitted campaign" "$(curl -s "${base}/campaigns")" "Neural decoding of spikes"
 campaign_page="$(curl -s "${base}/p/${target}")"
-contains "campaign stays at the publication URL" "${campaign_page}" "Papers citing this campaign"
-contains "campaign exposes full signed citation target" "${campaign_page}" "{&quot;target&quot;:&quot;sci:sha256:${target}&quot;}"
+contains "campaign stays at the publication URL" "${campaign_page}" "Papers in this campaign"
+contains "campaign exposes full signed citation target" "${campaign_page}" "^sci:sha256:${target}$"
 check "/p lookup-only 302" "$(status "${base}/p/${lookup}")" 302
 check "/p lookup-only location" "$(header Location "${base}/p/${lookup}")" "/reader?sha=${lookup}"
 check "/p blocked 410" "$(status "${base}/p/${blocked}")" 410

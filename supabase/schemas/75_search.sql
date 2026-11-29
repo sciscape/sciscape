@@ -174,7 +174,6 @@ declare
   v_contributions_only boolean := coalesce((p ->> 'contributions_only')::boolean, false);
   v_max_charters integer := greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500));
   v_is_field boolean := false;
-  v_canonical_id text;
   v_charter_ids text[] := '{}'::text[];
   v_subject_keys text[] := '{}'::text[];
   v_newest_ids text[];
@@ -207,32 +206,11 @@ begin
       from expanded;
 
   elsif v_scope ~ '^[0-9a-f]{64}$' then
-    select cc.canonical_id into v_canonical_id
-      from sciscape_private.campaign_canonical cc
-     where cc.id = v_scope;
+    v_charter_ids := sciscape_private.campaign_branch_charters(v_scope);
 
-    if v_canonical_id is null then
+    if v_charter_ids is null then
       raise exception using errcode = 'P0002', message = 'unknown campaign scope';
     end if;
-
-    with recursive
-    walk(id) as (
-      select (v_canonical_id collate "C") as id
-      union
-      select ecp.child_id
-        from walk w
-        join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
-    ),
-    expanded as (
-      select w.id from walk w
-      union
-      select eq.alias_id
-        from walk w
-        join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
-    )
-    select coalesce(array_agg(id order by id), '{}'::text[])
-      into v_charter_ids
-      from expanded;
   else
     raise exception using errcode = 'P0002', message = 'unknown campaign scope';
   end if;

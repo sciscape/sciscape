@@ -52,7 +52,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('2 papers');
     expect(html).toContain('>Earth &amp; Environment</span>');
     expect(html).toContain('class="field-icon"');
-    expect(html).toContain('<a class="field-search-link" href="/?campaign=physics">Search Physics papers →</a>');
+    expect(html).toContain('<a class="scope-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
     const tabsIdx = html.indexOf('class="field-tabs');
     const captionIdx = html.indexOf('Colors mark depth in the tree.');
@@ -298,12 +298,61 @@ describe('campaign fields and scoped search', () => {
       },
     });
 
+    h.sb.rpc.campaign_catalog = (p) => {
+      expect(p.get('p_targets')).toBe(`{sci:sha256:${ID_A}}`);
+      return { body: [] };
+    };
+
+    h.sb.rpc.prefix_lookup = (p) => {
+      expect(p.get('prefix')).toBe(ID_A.slice(0, 12));
+      return { body: { matches: [{ id: ID_A, state: 'catalog' }], has_more: false } };
+    };
+
     const res = await h.call(`/p/${ID_C}`);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain(`SciScape editors marked this as the same research question as <a href="/p/${ID_A}">Motion censoring</a>.`);
     expect(html).toContain(`sci:sha256:${ID_A}`);
     expect(html).toContain(`${ORIGIN}/api/search?campaign=${ID_A}`);
-    expect(html).not.toContain('sci search --in');
+    const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(html)?.[1];
+    expect(prompt).toContain(`${ORIGIN}/p/${ID_A.slice(0, 12)}\nsci:sha256:${ID_A}`);
+    expect(prompt).not.toContain('sci search --in');
+  });
+
+  it('keeps the historical branch visible and uses the replacement for the contribution prompt', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({
+      body: [catalogRow(ID_C, { title: 'Campaign: Older motion charter', categories: [{ scheme: 'sciscape', code: 'campaign' }] })],
+    });
+    h.sb.rpc.campaign_info = () => ({
+      body: {
+        canonical_id: ID_C,
+        canonical_title: 'Campaign: Older motion charter',
+        superseded_by: { id: ID_A, title: 'Campaign: Replacement motion charter' },
+      },
+    });
+    h.sb.rpc.campaign_branch_papers = (p) => {
+      expect(p.get('p_id')).toBe(ID_C);
+      return { body: { total: 1, papers: [catalogRow(ID_B, { title: 'Paper citing the older charter' })] } };
+    };
+
+    const prefix = ID_A.slice(0, 12);
+    h.sb.rpc.prefix_lookup = (p) => {
+      expect(p.get('prefix')).toBe(prefix);
+      return { body: { matches: [{ id: ID_A }, { id: prefix + 'f'.repeat(52) }], has_more: false } };
+    };
+
+    const res = await h.call(`/p/${ID_C}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(`marked this campaign as superseded by <a href="/p/${ID_A}">Replacement motion charter</a>`);
+    expect(html).toContain('Paper citing the older charter');
+    expect(html).toContain(`href="/?campaign=${ID_C}"`);
+    const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(html)?.[1];
+    expect(prompt).toContain(`&quot;Replacement motion charter&quot;\n${ORIGIN}/p/${ID_A}\nsci:sha256:${ID_A}`);
+    expect(prompt).toContain(`${ORIGIN}/api/search?campaign=${ID_A}`);
+    expect(prompt).not.toContain('sci search --in');
+    expect(prompt).not.toContain(ID_C);
   });
 });
