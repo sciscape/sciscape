@@ -24,6 +24,7 @@ declare
   p_unapproved_branch t.pub;
   p_superseded t.pub;
   p_multi_branch t.pub;
+  late_account_claim bigint;
   rows jsonb;
   info jsonb;
   fields jsonb;
@@ -257,6 +258,20 @@ begin
   info := sciscape_worker_v1.campaign_branch_papers(
     ready_neuro.id, 1, (info #>> '{papers,0,accepted_at}')::timestamptz, info #>> '{papers,0,id}');
   perform t.eq(info -> 'papers', jsonb_build_array(rows -> 1), 'the next one-paper page returns the second distinct paper');
+
+  -- Account verification after admission must also work inside a campaign scope.
+  late_account_claim := t.add_claim('author-1', 'github', 'scoped-acquisition');
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object(
+    'campaign', ready_neuro.id, 'account', 'github:scoped-acquisition'));
+  perform t.eq(jsonb_array_length(rows), 1, 'campaign search matches a currently verified signing key');
+  perform t.eq(rows #>> '{0,id}', p_acq.id, 'current account matches a paper in its parent campaign');
+  perform t.eq(sciscape_worker_v1.search_catalog(jsonb_build_object(
+    'campaign', motion.id, 'account', 'github:scoped-acquisition')), '[]'::jsonb,
+    'current account cannot match outside the campaign scope');
+  update sciscape_private.account_claims set expires_at = now() where id = late_account_claim;
+  perform t.eq(sciscape_worker_v1.search_catalog(jsonb_build_object(
+    'campaign', ready_neuro.id, 'account', 'github:scoped-acquisition')), '[]'::jsonb,
+    'an expired current account no longer matches in campaign search');
 
   -- Test field-wide search: campaign=neuroscience (blank query browses scope).
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');

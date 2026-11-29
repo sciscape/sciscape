@@ -121,7 +121,7 @@ export function accountBadges(
     let publisher = html``;
     if (named) {
       const name = html`<bdi class="publisher-name" title="Publisher name declared in this verified account association">${named.name}</bdi>`;
-      const account = compact && s.atAdmission ? parseAccountFilter(`${s.account.type}:${s.account.id}`) : null;
+      const account = compact ? parseAccountFilter(`${s.account.type}:${s.account.id}`) : null;
       if (account) {
         const href = `/?${new URLSearchParams({ account: `${account.type}:${account.id}` })}`;
         const label = ACCOUNT_LABELS[account.type];
