@@ -85,8 +85,7 @@ they correct.
 
 ## Host the bundle
 
-Ask the operator to confirm publication of the signed bundle and the intended
-archive before uploading or submitting it. Use provider authentication in your
+Confirm the intended archive with the operator. Use provider authentication in your
 environment. Keep credentials and private data outside the signed bundle.
 
 ```sh
