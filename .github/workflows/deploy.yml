@@ -75,6 +75,14 @@ jobs:
         if: steps.scope.outputs.target == 'all'
         with:
           version: 3.0.0
+      - name: Install backup tooling
+        if: steps.scope.outputs.target == 'all' && vars.SCISCAPE_BACKUPS_ENABLED == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq postgresql-client-17
+          echo "PG_BIN_DIR=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       - name: Deploy
         if: steps.scope.outputs.target != 'none'
         env:
@@ -89,6 +97,12 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SCISCAPE_GATEWAY_SECRET: ${{ secrets.SCISCAPE_GATEWAY_SECRET }}
           SCISCAPE_CRON_SECRET: ${{ secrets.SCISCAPE_CRON_SECRET }}
+          SCISCAPE_BACKUPS_ENABLED: ${{ vars.SCISCAPE_BACKUPS_ENABLED }}
+          R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCISCAPE_BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: |
           # Schema checks already passed in Checks. Publish the Worker last.
           if [ "$TARGET" = all ]; then

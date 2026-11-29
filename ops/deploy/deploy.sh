@@ -135,6 +135,10 @@ deploy_check() {
 deploy_migrations() {
   require_var DATABASE_URL
   [[ "${dry_run}" -eq 1 ]] || require_cmd supabase
+  if [[ "${env_name}" == production && "${SCISCAPE_BACKUPS_ENABLED:-}" == true ]]; then
+    log "verifying a production backup before migrations"
+    SCISCAPE_BACKUP_DATABASE_URL="${DATABASE_URL}" run python3 "${root}/ops/backup/publish.py" pre-migration
+  fi
   log "migrations -> ${SUPABASE_PROJECT_REF}"
   # An explicit session-pooler URL avoids CLI discovery permissions and IPv6-only hosts.
   run supabase --workdir "${root}" db push --remote="${DATABASE_URL}" --yes

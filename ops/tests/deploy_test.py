@@ -120,6 +120,30 @@ pathlib.Path(os.environ['TEST_LOG']).write_text(json.dumps(sys.argv[1:]))
         self.assertNotEqual(self.deploy('worker').returncode, 0)
         self.assertFalse((self.work / 'call.json').exists())
 
+    def test_production_migrations_require_the_backup_of_the_same_database(self):
+        self.fake('supabase', '''
+import os, pathlib, sys
+assert pathlib.Path(os.environ['TEST_LOG']).read_text() == 'backup completed'
+assert '--remote=' + os.environ['DATABASE_URL'] in sys.argv
+''')
+        (self.repo / 'ops/backup/publish.py').write_text('''
+import os, pathlib, sys
+assert sys.argv[1:] == ['pre-migration']
+assert os.environ['SCISCAPE_BACKUP_DATABASE_URL'] == os.environ['DATABASE_URL']
+pathlib.Path(os.environ['TEST_LOG']).write_text('backup completed' if os.environ['TEST_EXIT'] == '0' else 'backup failed')
+sys.exit(int(os.environ['TEST_EXIT']))
+''')
+        self.commit()
+        self.env.update(SCISCAPE_ENVIRONMENT='production', SCISCAPE_BACKUPS_ENABLED='true',
+                        DATABASE_URL='postgresql://postgres@backup.example.invalid/postgres')
+        for code in (8, 0):
+            self.env['TEST_EXIT'] = str(code)
+            result = subprocess.run(
+                ['bash', 'ops/deploy/deploy.sh', 'production', 'migrations', '--from-env', '--yes'],
+                cwd=self.repo, env=self.env, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, code, result.stderr + result.stdout)
+
     def target(self, previous):
         return subprocess.check_output(['bash', 'ops/deploy/select-target.sh', previous],
                                        cwd=self.repo, text=True).strip()

@@ -1,0 +1,80 @@
+"""Regression checks for backup publication and retention."""
+
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import patch
+
+
+publish = runpy.run_path(str(Path(__file__).resolve().parents[1] / "backup" / "publish.py"))
+module = publish["publish"].__globals__
+PREFIX = publish["PREFIX"]
+
+
+class BackupTest(unittest.TestCase):
+    def test_only_direct_children_under_the_backup_prefix_are_listed(self):
+        entries = [
+            PREFIX + "hourly/valid.tar",
+            PREFIX + "hourly/other/nested.tar",
+            "unrelated/hourly/other.tar",
+        ]
+        with patch.dict(module, {"aws": lambda *_args, **_kwargs: json.dumps(entries)}):
+            self.assertEqual(module["keys"]("hourly"), {entries[0]})
+
+    def test_hourly_retention_ignores_incomplete_backups(self):
+        complete = [f"{PREFIX}hourly/20261129T{hour:02}0000Z-123456789abc.tar" for hour in range(8)]
+        incomplete = PREFIX + "hourly/20261129T080000Z-123456789abc.tar"
+        entries = {*complete, *(key + ".verified.json" for key in complete), incomplete}
+        with patch.dict(module, {"keys": lambda _: entries}):
+            self.assertEqual(module["completed_hourly"]()[:-6], complete[:2])
+
+    def test_pre_migration_expiration_is_scoped_to_old_managed_archives(self):
+        old = PREFIX + "pre-migration/20261029T000000Z-123456789abc.tar"
+        recent = PREFIX + "pre-migration/20261128T000000Z-123456789abc.tar"
+        other = PREFIX + "pre-migration/manual.tar"
+        removed = []
+        with patch.dict(module, {"keys": lambda _: {old, recent, other}, "remove": removed.append}):
+            module["trim_pre_migration"](datetime(2026, 11, 29, tzinfo=timezone.utc))
+        self.assertEqual(removed, [old])
+
+    def test_promotion_keeps_the_first_backup_of_the_period(self):
+        existing = PREFIX + "daily/2026-11-29.tar"
+        with patch.dict(module, {"keys": lambda _: {existing}}):
+            with patch.dict(module, {"aws": lambda *_args: self.fail("Unexpected copy")}):
+                module["promote"]("source", "daily", "2026-11-29")
+
+    def test_mismatched_download_stops_before_receipt_and_cleanup(self):
+        calls = []
+
+        def command(args, **_kwargs):
+            if args[0] == "git":
+                return "a" * 40
+            self.assertEqual(args[1], "--out-dir")
+            return str(Path(args[2]) / "test.dump")
+
+        def aws(*args):
+            calls.append(args)
+            if args[2].startswith("s3://"):
+                Path(args[3]).write_bytes(b"corrupt upload")
+
+        def create_archive(args, **_kwargs):
+            self.assertEqual(args[0], "tar")
+            Path(args[args.index("-cf") + 1]).write_bytes(b"archive")
+
+        with patch.dict(os.environ, {
+            "SCISCAPE_BACKUP_DATABASE_URL": "synthetic-db-url",
+            "AWS_ACCESS_KEY_ID": "example",
+            "AWS_SECRET_ACCESS_KEY": "example",
+        }), patch.dict(module, {"aws": aws}), \
+             patch.object(module["subprocess"], "check_output", command), \
+             patch.object(module["subprocess"], "run", create_archive):
+            with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                module["publish"]("hourly")
+        self.assertEqual(len(calls), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
