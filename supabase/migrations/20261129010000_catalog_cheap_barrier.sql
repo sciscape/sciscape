@@ -23,10 +23,16 @@ select p.id,
        coalesce(p.metadata -> 'keywords', '[]'::jsonb) as keywords,
        coalesce(p.metadata -> 'display', '[]'::jsonb) as display,
        p.accepted_at,
-       p.search_text
+       p.search_text,
+       coalesce(vc.upvotes, 0) as upvotes,
+       coalesce(vc.downvotes, 0) as downvotes,
+       coalesce(vc.vote_score, 0) as vote_score
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
-  join sciscape_private.signing_keys k on k.x = p.key_x;
+  join sciscape_private.signing_keys k on k.x = p.key_x
+  -- Joined here, not in publications: PostgreSQL passes a caller's LIMIT
+  -- into this view only when publications reads it as its sole relation.
+  left join sciscape_private.vote_counts vc on vc.publication_id = p.id;
 
 comment on view sciscape_catalog_v1.catalog_entries is
   'Internal security barrier for publications: visible catalog rows and their cheap fields. Not readable by API roles.';
@@ -99,9 +105,9 @@ select p.id,
                   where n.record ->> 'name' is not null), '[]'::jsonb) as publisher_names,
        (select min(t.gen_time) from sciscape_private.timestamp_proofs t
          where t.signature_sha256 = sha256(p.signature)) as proven_at,
-       coalesce(vc.upvotes, 0) as upvotes,
-       coalesce(vc.downvotes, 0) as downvotes,
-       coalesce(vc.vote_score, 0) as vote_score,
+       p.upvotes,
+       p.downvotes,
+       p.vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
        exists (
@@ -111,8 +117,7 @@ select p.id,
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
-  from sciscape_catalog_v1.catalog_entries p
-  left join sciscape_private.vote_counts vc on vc.publication_id = p.id;
+  from sciscape_catalog_v1.catalog_entries p;
 
 revoke all on table sciscape_catalog_v1.catalog_entries from public, anon, authenticated, service_role;
 
