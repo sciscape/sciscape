@@ -72,7 +72,8 @@ export interface HomeQuery {
   cursor: string | null;
 }
 
-export type HomeParse = { kind: 'ok'; query: HomeQuery } | { kind: 'redirect'; location: string } | { kind: 'error'; message: string };
+type SearchParse = { kind: 'ok'; query: HomeQuery } | { kind: 'error'; message: string };
+export type HomeParse = SearchParse | { kind: 'redirect'; location: string };
 
 function isSort(value: string): value is Sort {
   return Object.hasOwn(SORTS, value);
@@ -134,7 +135,9 @@ export function isFiltered(filters: Filters): boolean {
   return Object.values(filters).some((v) => v !== undefined);
 }
 
-export function parseHomeQuery(params: URLSearchParams): HomeParse {
+function parseSearchQuery(params: URLSearchParams, mode: 'api'): SearchParse;
+function parseSearchQuery(params: URLSearchParams, mode: 'home'): HomeParse;
+function parseSearchQuery(params: URLSearchParams, mode: 'api' | 'home'): HomeParse {
   const seen = new Map<string, string>();
   let needsRedirect = false;
   const tags: string[] = [];
@@ -211,7 +214,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const publisher = get('publisher')?.trim();
   if (publisher) filters.publisher = publisher;
   if (publisher !== get('publisher')) needsRedirect = true;
-  const range = get('range');
+  const range = get('range') ?? (mode === 'api' ? 'all' : undefined);
   if (range !== undefined) {
     if (!(RANGES as readonly string[]).includes(range)) return { kind: 'error', message: 'Unknown publication date range.' };
     filters.range = range as DateRange;
@@ -223,8 +226,8 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   if (extraTag || JSON.stringify(tags) !== JSON.stringify(normalizedTags)) needsRedirect = true;
   const problem = checkFilters(filters);
   if (problem) return { kind: 'error', message: problem };
-  const cursor = get('cursor') ?? null;
-  if (cursor && filters.range === undefined) {
+  const cursor = (mode === 'api' ? seen.get('cursor') : get('cursor')) ?? null;
+  if (mode === 'home' && cursor && filters.range === undefined) {
     // Pre-date-filter cursors always covered all time. New links carry an explicit range.
     const legacySorts = get('sort') ? [get('sort')] : [defaultSort(filters), 'latest'];
     for (const legacySort of legacySorts) {
@@ -255,7 +258,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   if (sort !== sortRaw) needsRedirect = true;
   if (seen.get('sort') === defaultSort(filters)) needsRedirect = true;
 
-  if (needsRedirect) {
+  if (mode === 'home' && needsRedirect) {
     // Form submissions start a new listing; an explicit cursor survives only if it still matches.
     const position = subject === undefined && cursor !== null ? decodeCursor(cursor, filters, sort) : null;
     const keep = position ? encodeCursor(filters, sort, position) : null;
@@ -269,14 +272,13 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   return { kind: 'ok', query: { filters, sort, after, cursor } };
 }
 
-/** Parse query parameters for JSON search without issuing HTML redirects. */
-export function parseApiSearchQuery(params: URLSearchParams): { kind: 'ok'; query: HomeQuery } | { kind: 'error'; message: string } {
-  const first = parseHomeQuery(params);
-  if (first.kind !== 'redirect') return first;
-  const canonicalUrl = new URL(first.location, 'https://sciscape.invalid');
-  const second = parseHomeQuery(canonicalUrl.searchParams);
-  if (second.kind === 'ok') return second;
-  return { kind: 'error', message: second.kind === 'error' ? second.message : 'Invalid search parameters.' };
+export function parseHomeQuery(params: URLSearchParams): HomeParse {
+  return parseSearchQuery(params, 'home');
+}
+
+/** Validate API cursors against normalized filters, including the implicit all-time range. */
+export function parseApiSearchQuery(params: URLSearchParams): SearchParse {
+  return parseSearchQuery(params, 'api');
 }
 
 function b64urlEncode(text: string): string {

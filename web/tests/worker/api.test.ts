@@ -47,7 +47,11 @@ describe('service discovery', () => {
     expect(Object.keys(d)).toHaveLength(20);
   });
 
-  it('paginates scoped API search at the requested page size', async () => {
+  it.each([
+    { suffix: '', expected: {} },
+    { suffix: '&subject=arxiv%3Aq-bio.NC', expected: { scheme: 'arxiv', code: 'q-bio.NC' } },
+    { suffix: '&sort=latest&contributions_only=true', expected: { sort: 'latest', contributions_only: true } },
+  ])('paginates scoped API search at the requested page size ($suffix)', async ({ suffix, expected }) => {
     const h = new Harness();
     const firstId = 'a'.repeat(64);
     const secondId = 'b'.repeat(64);
@@ -55,13 +59,13 @@ describe('service discovery', () => {
     h.sb.rpc.campaign_scope = () => ({ body: { canonical_id: null, label: 'Neuroscience' } });
     h.sb.rpc.search_catalog = (params) => {
       const query = JSON.parse(params.get('p') ?? '{}');
-      expect(query.campaign).toBe('neuroscience');
+      expect(query).toMatchObject({ campaign: 'neuroscience', ...expected });
       const remaining = { id: secondId, accepted_at: '2026-11-07T12:00:00Z' };
       if (!query.after) return { body: [{ id: firstId, accepted_at: boundary }, remaining] };
       expect(query.after).toMatchObject({ id: firstId, accepted_at: boundary });
       return { body: [remaining] };
     };
-    const url = '/api/search?campaign=neuroscience&range=all&limit=1';
+    const url = `/api/search?campaign=neuroscience&limit=1${suffix}`;
     const first = await h.call(url);
     expect(first.status).toBe(200);
     const page = (await first.json()) as { results: { id: string }[]; next_cursor: string };
@@ -72,6 +76,10 @@ describe('service discovery', () => {
     expect(await next.json()).toMatchObject({ results: [{ id: secondId }], next_cursor: null });
     expect((await h.call('/api/search?campaign=neuroscience&limit=21')).status).toBe(400);
     expect((await h.call(`${url}&limit=2`)).status).toBe(400);
+    expect((await errorBody(await h.call(`${url}&cursor=invalid`))).code).toBe('invalid_query');
+    expect((await errorBody(await h.call(`${url}&cursor=`))).code).toBe('invalid_query');
+    expect((await errorBody(await h.call(`${url}&range=7d&cursor=${page.next_cursor}`))).code).toBe('invalid_query');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {
