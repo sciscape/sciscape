@@ -81,6 +81,10 @@ grant execute on function
   sciscape_private.clear_block(text, text, text, text),
   sciscape_private.set_block(text, text, text, text, text),
   sciscape_private.review_report(uuid, text, text, text),
+  sciscape_private.set_campaign_decision(text, text, text, text, text, text),
+  sciscape_private.upsert_campaign_field(text, text, text, integer),
+  sciscape_private.set_campaign_field_subject(text, text, text, boolean),
+  sciscape_private.campaign_subject_matches(jsonb),
   sciscape_private.rebuild_derived(),
   sciscape_private.publication_page_state(text),
   sciscape_private.lookup_sources(text)
@@ -135,3 +139,12 @@ create policy operator_read on sciscape_private.catalog_totals_cache for select 
 
 alter table sciscape_private.citation_edges enable row level security;
 create policy operator_read on sciscape_private.citation_edges for select to sciscape_operator using (true);
+
+alter table sciscape_private.campaign_fields enable row level security;
+create policy operator_read on sciscape_private.campaign_fields for select to sciscape_operator using (true);
+
+alter table sciscape_private.campaign_field_subjects enable row level security;
+create policy operator_read on sciscape_private.campaign_field_subjects for select to sciscape_operator using (true);
+
+alter table sciscape_private.campaign_editorial_events enable row level security;
+create policy operator_read on sciscape_private.campaign_editorial_events for select to sciscape_operator using (true);

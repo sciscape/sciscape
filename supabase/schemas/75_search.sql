@@ -1,4 +1,4 @@
--- Catalog keyword retrieval.
+-- Catalog keyword retrieval and scoped campaign/field search.
 create function sciscape_private.keyword_tags(keywords jsonb)
 returns text[]
 language sql
@@ -26,8 +26,9 @@ $$;
 create index publications_stemmed_text on sciscape_private.publications
   using gin (sciscape_private.catalog_stemmed_text(metadata));
 
--- Pick a page before fetching display metadata, within one database request.
-create function sciscape_worker_v1.search_catalog(p jsonb)
+-- Unscoped catalog search: kept separate from scoped search so adding scope
+-- conditions never alters the PostgreSQL query plan for ordinary searches.
+create function sciscape_private.search_catalog_unscoped(p jsonb)
 returns jsonb
 language sql
 stable
@@ -143,4 +144,271 @@ as $$
   cross join lateral (
     select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
   ) d
+$$;
+
+-- Scoped search over a scientific field slug or a campaign digest.
+-- Resolves the effective campaign graph first, enforces the charter cap, then
+-- uses indexed citation and category lookups before composing catalog filters.
+create function sciscape_private.search_catalog_scoped(p jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_scope text := lower(btrim(coalesce(p ->> 'campaign', '')));
+  v_contributions_only boolean := coalesce((p ->> 'contributions_only')::boolean, false);
+  v_max_charters integer := greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500));
+  v_is_field boolean := false;
+  v_canonical_id text;
+  v_charter_ids text[] := '{}'::text[];
+  v_target_keys text[] := '{}'::text[];
+  v_subject_keys text[] := '{}'::text[];
+  v_result jsonb;
+begin
+  select exists (select 1 from sciscape_private.campaign_fields f where f.slug = v_scope) into v_is_field;
+
+  if v_is_field then
+    if not v_contributions_only then
+      select coalesce(array_agg(distinct s.scheme || ':' || s.code_pattern order by s.scheme || ':' || s.code_pattern), '{}'::text[])
+        into v_subject_keys
+        from sciscape_private.campaign_field_subjects s
+       where s.field_slug = v_scope;
+    end if;
+
+    -- Start from branches explicitly approved for this field, walk every
+    -- descendant in the effective graph once, and include editor-linked equivalents.
+    with recursive
+    approved_roots as (
+      select distinct cc.canonical_id as id
+        from sciscape_private.active_campaign_decisions d
+        join sciscape_private.campaign_canonical cc on cc.id = d.subject_id
+       where d.decision_type = 'field_placement'
+         and d.action = 'approve'
+         and d.target_id = v_scope
+    ),
+    walk(id) as (
+      select r.id from approved_roots r
+      union
+      select ecp.child_id
+        from walk w
+        join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
+    ),
+    expanded as (
+      select w.id from walk w
+      union
+      select eq.alias_id
+        from walk w
+        join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+    )
+    select coalesce(array_agg(id order by id), '{}'::text[])
+      into v_charter_ids
+      from expanded;
+
+  elsif v_scope ~ '^[0-9a-f]{64}$' then
+    select cc.canonical_id into v_canonical_id
+      from sciscape_private.campaign_canonical cc
+     where cc.id = v_scope;
+
+    if v_canonical_id is null then
+      raise exception using errcode = 'P0002', message = 'unknown campaign scope';
+    end if;
+
+    with recursive
+    walk(id) as (
+      select (v_canonical_id collate "C") as id
+      union
+      select ecp.child_id
+        from walk w
+        join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
+    ),
+    expanded as (
+      select w.id from walk w
+      union
+      select eq.alias_id
+        from walk w
+        join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+    )
+    select coalesce(array_agg(id order by id), '{}'::text[])
+      into v_charter_ids
+      from expanded;
+  else
+    raise exception using errcode = 'P0002', message = 'unknown campaign scope';
+  end if;
+
+  if coalesce(cardinality(v_charter_ids), 0) > v_max_charters then
+    raise exception using errcode = '54000', message = 'campaign scope exceeds maximum reachable charters';
+  end if;
+
+  if coalesce(cardinality(v_charter_ids), 0) = 0 and coalesce(cardinality(v_subject_keys), 0) = 0 then
+    return '[]'::jsonb;
+  end if;
+
+  select coalesce(array_agg('sci:sha256:' || id order by id), '{}'::text[])
+    into v_target_keys
+    from unnest(v_charter_ids) as id;
+
+  with args as (
+    select nullif(left(p ->> 'q', 300), '') as q,
+           case coalesce(p ->> 'sort', 'latest')
+             when 'cited24h' then 'cited'
+             when 'cited48h' then 'cited'
+             when 'cited7d' then 'cited'
+             when 'upvoted' then 'rated'
+             else coalesce(p ->> 'sort', 'latest') end as sort,
+           (p ->> 'since')::timestamptz as since,
+           coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
+           p ->> 'prefix' as prefix,
+           p ->> 'scheme' as scheme,
+           p ->> 'code' as code,
+           p ->> 'key' as key_x,
+           coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) as account,
+           lower(left(p ->> 'publisher', 80)) as publisher,
+           array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
+           (p #>> '{after,accepted_at}')::timestamptz as after_date,
+           p #>> '{after,id}' as after_id,
+           coalesce((p #>> '{after,count}')::bigint, 0) as after_count
+  ), query as (
+    select args.*, websearch_to_tsquery('simple', q) as exact_query,
+           websearch_to_tsquery('english', q) as stemmed_query
+    from args
+  ), campaign_hits as materialized (
+    select c.source_id as id,
+           array_agg(distinct substr(c.target_key, 12) order by substr(c.target_key, 12)) as cited_ids
+      from sciscape_private.citations c
+     where cardinality(v_target_keys) > 0
+       and c.target_key = any(v_target_keys)
+     group by c.source_id
+  ), subject_hits as materialized (
+    select pub.id
+      from sciscape_private.publications pub
+     where cardinality(v_subject_keys) > 0
+       and pub.accepted_at is not null
+       and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+       and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys
+       and exists (
+         select 1 from sciscape_private.campaign_subject_matches(pub.metadata -> 'categories') sm
+         where sm.field_slug = v_scope
+       )
+  ), scoped_membership as materialized (
+    select coalesce(ch.id, sh.id) as id,
+           coalesce(ch.cited_ids, '{}'::text[]) as cited_ids,
+           (sh.id is not null) as subject_matched
+      from campaign_hits ch
+      full outer join subject_hits sh on sh.id = ch.id
+  ), eligible as not materialized (
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata,
+           sm.cited_ids, sm.subject_matched
+      from scoped_membership sm
+      join sciscape_private.publications pub on pub.id = sm.id
+      join sciscape_private.visible_catalog visible on visible.id = pub.id
+      cross join query a
+     where not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+       and pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
+       and (a.prefix is null or starts_with(pub.id, a.prefix))
+       and (a.key_x is null or pub.key_x = a.key_x)
+       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
+         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
+       and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
+       and (a.account is null or exists (
+         select 1 from sciscape_private.admission_claims ac
+         join sciscape_private.account_claims c on c.id = ac.claim_id
+         where ac.publication_id = pub.id
+           and strpos(a.account, ':') > 1
+           and c.account_type = split_part(a.account, ':', 1)
+           and c.account_id = substr(a.account, strpos(a.account, ':') + 1)))
+       and (a.publisher is null or exists (
+         select 1 from sciscape_catalog_v1.publications display
+         where display.id = pub.id and (
+           exists (select 1 from jsonb_array_elements(display.publisher_names) n
+                   where strpos(lower(n ->> 'name'), a.publisher) > 0)
+           or exists (select 1 from jsonb_array_elements(display.admission_accounts || display.current_accounts) c
+                   where c ->> 'type' = 'domain' and strpos(c ->> 'id', a.publisher) > 0)
+         )))
+  ), matches as (
+    select e.id, e.accepted_at, e.cited_ids, e.subject_matched,
+      round(1000000000::numeric * (
+        ts_rank(e.search_text, a.exact_query, 32)::numeric +
+        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
+      ))::bigint as relevance
+    from eligible e cross join query a
+    where a.q is not null and (e.search_text @@ a.exact_query
+       or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)
+  ), candidates as (
+    select m.* from matches m cross join query a where a.q is not null
+    union all
+    select e.id, e.accepted_at, e.cited_ids, e.subject_matched, 0::bigint from eligible e cross join query a
+    where a.q is null
+  ), ranked as (
+    select m.*, case a.sort
+      when 'relevance' then m.relevance
+      when 'rated' then coalesce(v.vote_score, 0)
+      when 'cited' then coalesce(c.n, 0)
+      else 0::bigint
+    end as sort_value
+    from candidates m cross join query a
+    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
+    left join lateral (
+      select count(distinct c.source_id) as n from sciscape_private.citations c
+      join sciscape_private.visible_catalog v on v.id = c.source_id
+      where a.sort = 'cited'
+        and c.target_key = 'sci:sha256:' || m.id
+        and v.accepted_at <= a.as_of
+    ) c on true
+  ), page as materialized (
+    select r.* from ranked r cross join query a
+    where a.after_date is null or (r.sort_value, r.accepted_at, r.id) < (a.after_count, a.after_date, a.after_id)
+    order by r.sort_value desc, r.accepted_at desc, r.id desc
+    limit 21
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
+      'categories', d.categories, 'keywords', d.keywords, 'display', d.display, 'accepted_at', d.accepted_at,
+      'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
+      'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
+      'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
+      'sort_value', page.sort_value,
+      'match_reasons', jsonb_build_object(
+        'subjects', case when page.subject_matched then coalesce((
+          select jsonb_agg(jsonb_build_object('scheme', sm.scheme, 'code', sm.code) order by sm.scheme, sm.code)
+            from sciscape_private.campaign_subject_matches(d.categories) sm
+           where sm.field_slug = v_scope
+        ), '[]'::jsonb) else '[]'::jsonb end,
+        'campaigns', case when cardinality(page.cited_ids) > 0 then coalesce((
+          select jsonb_agg(jsonb_build_object(
+                   'cited_id', cid,
+                   'canonical_id', coalesce(cc.canonical_id, cid),
+                   'title', cp.metadata ->> 'title'
+                 ) order by cid)
+            from unnest(page.cited_ids) as cid
+            join sciscape_private.publications cp on cp.id = cid
+            left join sciscape_private.campaign_canonical cc on cc.id = cid
+        ), '[]'::jsonb) else '[]'::jsonb end
+      ))
+    order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
+    into v_result
+  from page
+  cross join lateral (
+    select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
+  ) d;
+
+  return v_result;
+end
+$$;
+
+-- Pick a page before fetching display metadata, within one database request.
+create function sciscape_worker_v1.search_catalog(p jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if nullif(btrim(p ->> 'campaign'), '') is not null then
+    return sciscape_private.search_catalog_scoped(p);
+  end if;
+  return sciscape_private.search_catalog_unscoped(p);
+end
 $$;

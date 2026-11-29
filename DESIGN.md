@@ -236,8 +236,10 @@ Sciscape also recognizes the earlier `sci-campaign:charter` category on signed p
 Its original digest is the permanent citation target. The signed README describes the research question and how to contribute.
 The campaign feed lists distinct public papers that directly cite that SCI ID, newest by
 catalog admission. The feed and its count exclude campaign charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
-Sciscape draws a subquestion under every distinct public, unrevoked campaign it
-cites. The campaign tree follows those edges recursively. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
+Sciscape infers subcampaign links from citations to up to four distinct public,
+unrevoked campaigns, including campaigns with different signing keys. Editors can
+detach an inferred link without altering the signed citation. The campaign tree
+follows those edges recursively and shows each subcampaign's publisher. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
 preview links to each campaign's own page and complete direct citations feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.

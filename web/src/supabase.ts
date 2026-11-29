@@ -4,6 +4,15 @@
  */
 import type { Config, Deps } from './env.ts';
 import { apiHeaders, jsonError, serviceUnavailable } from './http.ts';
+import {
+  type CampaignField,
+  type CampaignFieldActivity,
+  type CampaignInfo,
+  type CampaignScopeSuggestion,
+  isCampaignScopeSuggestion,
+  isFieldSlug,
+} from './shared/campaign-scope.ts';
+import { isDigest } from './shared/ids.ts';
 
 export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
@@ -61,6 +70,17 @@ export class UpstreamError extends Error {
   }
 }
 
+/** A domain error raised by scoped campaign search (unknown scope or oversized graph). */
+export class ScopeError extends Error {
+  constructor(
+    readonly code: 'unknown_campaign_scope' | 'scope_too_large',
+    readonly httpStatus: 404 | 422,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export class Supabase {
   constructor(
     private readonly config: Config,
@@ -93,7 +113,23 @@ export class Supabase {
       throw this.readError(url, profile, `fetch failed: ${error instanceof Error ? error.name : 'error'}`, 0, phase);
     }
     if (response.status !== 200) {
-      await response.body?.cancel();
+      if (phase === 'search' && response.status >= 400 && response.status < 600) {
+        let errCode: string | null = null;
+        try {
+          const errBody = (await response.json()) as { code?: unknown } | null;
+          if (typeof errBody?.code === 'string') errCode = errBody.code;
+        } catch {
+          // fall through to generic upstream error
+        }
+        if (errCode === 'P0002') {
+          throw new ScopeError('unknown_campaign_scope', 404, 'Unknown campaign or field scope.');
+        }
+        if (errCode === '54000') {
+          throw new ScopeError('scope_too_large', 422, 'Campaign scope exceeds the maximum number of reachable charters.');
+        }
+      } else {
+        await response.body?.cancel();
+      }
       throw this.readError(url, profile, `PostgREST returned ${response.status}`, response.status, phase);
     }
     try {
@@ -127,6 +163,7 @@ export class Supabase {
     options: {
       targets?: string[];
       before?: { accepted_at: string; id: string } | null;
+      field?: string;
     } = {},
   ): Promise<Record<string, unknown>[]> {
     const args: Record<string, string> = { p_kind: kind, p_limit: String(limit) };
@@ -135,9 +172,66 @@ export class Supabase {
       args.p_before_at = options.before.accepted_at;
       args.p_before_id = options.before.id;
     }
+    if (options.field) args.p_field = options.field;
     const rows = await this.rpc('campaign_catalog', args);
     if (!Array.isArray(rows)) throw new UpstreamError('Invalid campaign catalog response');
     return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
+  }
+
+  async campaignFields(): Promise<CampaignField[]> {
+    const rows = await this.rpc('campaign_fields');
+    if (!Array.isArray(rows)) throw new UpstreamError('Invalid campaign fields response');
+    return rows.filter(
+      (row): row is CampaignField => row !== null && typeof row === 'object' && typeof (row as { slug?: unknown }).slug === 'string',
+    );
+  }
+
+  async campaignSuggestions(query: string): Promise<CampaignScopeSuggestion[]> {
+    const result = await this.rpc('campaign_suggestions', { p_query: query });
+    if (!Array.isArray(result) || !result.every(isCampaignScopeSuggestion))
+      throw new UpstreamError('Invalid campaign suggestions response');
+    return result;
+  }
+
+  async campaignFieldActivity(): Promise<CampaignFieldActivity> {
+    const result = (await this.rpc('campaign_field_activity')) as Partial<CampaignFieldActivity> | null;
+    if (
+      result?.hours !== 24 ||
+      !Array.isArray(result.fields) ||
+      result.fields.length > 3 ||
+      result.fields.some(
+        (field) =>
+          !field ||
+          typeof field.slug !== 'string' ||
+          !isFieldSlug(field.slug) ||
+          typeof field.name !== 'string' ||
+          !Number.isSafeInteger(field.papers) ||
+          field.papers < 1 ||
+          !isDigest(field.campaign_id) ||
+          typeof field.campaign_title !== 'string',
+      )
+    ) {
+      throw new UpstreamError('Invalid field activity response');
+    }
+    return { hours: result.hours, fields: result.fields };
+  }
+
+  async campaignInfo(
+    id: string,
+    options: { limit?: number; before?: { accepted_at: string; id: string } | null } = {},
+  ): Promise<CampaignInfo | null> {
+    const args: Record<string, string> = { p_id: id };
+    if (options.limit !== undefined) args.p_limit = String(options.limit);
+    if (options.before) {
+      args.p_before_at = options.before.accepted_at;
+      args.p_before_id = options.before.id;
+    }
+    const result = await this.rpc('campaign_info', args);
+    if (result === null) return null;
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+      throw new UpstreamError('Invalid campaign info response');
+    }
+    return result as CampaignInfo;
   }
 
   /** Server-side catalog query (the Worker's own reads for pages). */

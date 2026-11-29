@@ -99,6 +99,24 @@ Content-Type: application/json
     },
     {
       method: 'GET',
+      path: '/api/search',
+      summary: 'JSON catalog search with optional scientific field or campaign branch scoping.',
+      details: html`<pre><code>GET ${origin}/api/search?campaign=neuroscience&amp;q=neural+decoding
+GET ${origin}/api/search?campaign=neuroscience&amp;contributions_only=1
+GET ${origin}/api/search?campaign=${id}&amp;q=motion+censoring</code></pre>
+<p><code>campaign</code> accepts a field slug (such as <code>neuroscience</code> or <code>physics</code>) or a full 64-character campaign digest. Field search returns the deduplicated union of subject-mapped papers and direct citations to approved campaign branches, their descendants, and editor-linked equivalents, with <code>match_reasons</code> for each result. Pass <code>contributions_only=1</code> to include only papers citing campaign charters. Compose with <code>q</code>, <code>tag</code>, <code>scheme</code>/<code>code</code>, <code>account</code>, <code>publisher</code>, <code>range</code>, <code>sort</code>, and <code>cursor</code>. Returns <code>404</code> for unknown scopes and <code>422 scope_too_large</code> if a scope exceeds the reachable charter limit.</p>`,
+    },
+    {
+      method: 'GET',
+      path: '/api/campaigns · /api/campaigns/{id}',
+      summary: 'Discover scientific fields, top-level campaigns, canonical IDs, equivalents, and paginated child branches.',
+      details: html`<pre><code>GET ${origin}/api/campaigns
+GET ${origin}/api/campaigns?field=neuroscience
+GET ${origin}/api/campaigns/${id}</code></pre>
+<p><code>/api/campaigns</code> lists configured fields with their slugs, subject mappings, campaign counts, and scoped search URLs. <code>/api/campaigns/{id}</code> returns the canonical digest, editor-linked equivalents, supersession links, field placements, effective parents, and paginated child campaigns.</p>`,
+    },
+    {
+      method: 'GET',
       path: '/api/catalog/{publications|citations|citation_counts|totals|votes|account_votes|domain_votes}',
       summary: 'Read-only PostgREST views of schema sciscape_catalog_v1 (GET, HEAD, and CORS preflight only).',
       details: html`<p>The gateway forces <code>Accept-Profile: sciscape_catalog_v1</code> and needs no key. PostgREST query syntax, <code>Content-Range</code>, and native errors are preserved; other methods return <code>405</code>.</p>

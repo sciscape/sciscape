@@ -10,6 +10,7 @@ import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { publicationByline } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
+import type { CampaignInfo } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
   archiveLabel,
@@ -136,15 +137,14 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
 interface TargetInfo {
   state: PageState;
   title?: string;
-  parentCampaign?: boolean;
 }
 
-async function resolveTargets(sb: Supabase, ids: string[], identifyParents = false): Promise<Map<string, TargetInfo>> {
+async function resolveTargets(sb: Supabase, ids: string[]): Promise<Map<string, TargetInfo>> {
   const out = new Map<string, TargetInfo>();
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
     const rows = await sb.catalog('publications', [
-      ['select', identifyParents ? 'id,title,categories,revoked' : 'id,title'],
+      ['select', 'id,title'],
       ['id', `in.(${chunk.join(',')})`],
       ['limit', '100'],
     ]);
@@ -152,7 +152,6 @@ async function resolveTargets(sb: Supabase, ids: string[], identifyParents = fal
       if (typeof row.id === 'string') {
         out.set(row.id, {
           state: 'catalog',
-          parentCampaign: identifyParents && isCampaign(row),
           ...(typeof row.title === 'string' ? { title: row.title } : {}),
         });
       }
@@ -172,7 +171,7 @@ function relationsText(value: unknown): string {
   return relations.length ? relations.join(', ') : '';
 }
 
-function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetInfo>): SafeHtml {
+function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetInfo>, parentIds: ReadonlySet<string>): SafeHtml {
   const target = typeof row.target === 'string' ? row.target : '';
   const parsed = parseCitationTarget(target);
   const link = citationLink(target, parsed?.kind === 'doi' ? parsed.value : null);
@@ -180,7 +179,7 @@ function outgoingItem(row: Record<string, unknown>, targets: Map<string, TargetI
   if (link.kind === 'sci') {
     const info = targets.get(link.id);
     if (info?.state === 'catalog') {
-      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>${info.parentCampaign ? html` <span class="small muted">Parent campaign</span>` : ''}`;
+      main = html`<a href="${publicationPath(link.id)}">${info.title ?? target}</a>${parentIds.has(link.id) ? html` <span class="small muted">Parent campaign</span>` : ''}`;
     } else if (info?.state === 'lookup_only') {
       main = html`<a class="target mono" href="${readerPath(link.id)}">${target}</a> <span class="muted">registered outside the catalog · open in reader</span>`;
     } else if (info?.state === 'blocked') {
@@ -268,18 +267,24 @@ export async function renderCatalogPage(
   const sourceIds = [
     ...new Set(incomingVisible.map((c) => c.source_id).filter((v): v is string => typeof v === 'string' && DIGEST_RE.test(v))),
   ];
-  const [targets, sources, map, workflows] = await Promise.all([
-    resolveTargets(sb, sciTargets, campaign),
+  const [targets, sources, map, workflows, info] = await Promise.all([
+    resolveTargets(sb, sciTargets),
     resolveTargets(sb, sourceIds),
-    campaign && !paperAfter ? campaignMap(sb, id) : undefined,
+    campaign && !paperAfter ? campaignMap(sb, id, config.origin) : undefined,
     campaign && !paperAfter
       ? sb.campaignCatalog('workflows', 3, { targets: [id] }).catch((error: unknown) => {
           if (error instanceof UpstreamError) return null;
           throw error;
         })
       : [],
+    campaign
+      ? sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
+          if (error instanceof UpstreamError) return null;
+          throw error;
+        })
+      : null,
   ]);
-  const incomingCount = Number(campaign ? row.citing_papers : counts[0]?.count) || 0;
+  const incomingCount = Number(campaign ? (info?.is_canonical ? info.canonical_citing_papers : row.citing_papers) : counts[0]?.count) || 0;
   let incomingNext: string | null = null;
   const lastIncoming = incomingVisible[incomingVisible.length - 1];
   if (incoming.length > INCOMING_PAGE && lastIncoming && typeof lastIncoming.source_id === 'string') {
@@ -300,6 +305,7 @@ export async function renderCatalogPage(
     campaign ? campaignActivity(incoming, id, keyX(row.public_key), incomingCount, INCOMING_PAGE, !!paperAfter, config.origin) : undefined,
     map,
     workflows ?? [],
+    info,
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
@@ -322,6 +328,7 @@ function renderPublication(
   activity?: SafeHtml,
   map?: SafeHtml,
   workflows: Record<string, unknown>[] = [],
+  info: CampaignInfo | null = null,
 ): string {
   const id = row.id as string;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -372,13 +379,38 @@ function renderPublication(
     keywords.length || visibleCategories.length
       ? html`<div class="publication-topics">${keywords.length ? html`<span class="keywords">${keywords.join(' · ')}</span>` : ''}${keywords.length && visibleCategories.length ? html`<span class="topic-separator" aria-hidden="true"> · </span>` : ''}${categoryLinks(visibleCategories)}</div>`
       : undefined;
-  const parents = [...targets].filter(([, info]) => info.parentCampaign);
-  const parentLinks = parents.map(
-    ([digest, info]) => html`<a href="${publicationPath(digest)}">${campaignDisplayTitle(info.title ?? digest)}</a>`,
-  );
+  const parents = info?.parents ?? [];
+  const parentIds = new Set(parents.map((parent) => parent.id));
+  const parentLinks = parents.map((parent) => html`<a href="${publicationPath(parent.id)}">${campaignDisplayTitle(parent.title)}</a>`);
+  const fieldLinks = (info?.fields ?? []).map((f) => html`<a href="/campaigns?field=${encodeURIComponent(f.slug)}">${f.name}</a>`);
+  const contributionTargetId = info?.superseded_by?.id ?? info?.canonical_id ?? id;
+  const contributionTargetTitle = info?.superseded_by?.title
+    ? campaignDisplayTitle(info.superseded_by.title)
+    : info?.canonical_title
+      ? campaignDisplayTitle(info.canonical_title)
+      : displayTitle;
+  const contributionTargetUrl = `${config.origin}${publicationPath(contributionTargetId)}`;
+  const scopedSearchId = info?.canonical_id ?? id;
   const prompt = activity
-    ? researcherPrompt(config.origin, { title: displayTitle, url: canonical, id, hasWorkflows: workflows.length > 0 })
+    ? researcherPrompt(config.origin, {
+        title: contributionTargetTitle,
+        url: contributionTargetUrl,
+        id: contributionTargetId,
+        searchUrl: `${config.origin}/api/search?campaign=${scopedSearchId}`,
+        hasWorkflows: workflows.length > 0,
+      })
     : null;
+  const editorialNotices: SafeHtml[] = [];
+  if (info?.same_question_as) {
+    editorialNotices.push(
+      html`<p class="campaign-editorial-notice">SciScape editors marked this as the same research question as <a href="${publicationPath(info.same_question_as.canonical_id)}">${campaignDisplayTitle(info.same_question_as.canonical_title)}</a>.</p>`,
+    );
+  }
+  if (info?.superseded_by) {
+    editorialNotices.push(
+      html`<p class="campaign-editorial-notice">SciScape editors marked this campaign as superseded by <a href="${publicationPath(info.superseded_by.id)}">${campaignDisplayTitle(info.superseded_by.title)}</a>. New contributions should cite the replacement.</p>`,
+    );
+  }
   const promptControl = prompt
     ? html`${launchResearchButton('Copy contribution prompt')}
 <noscript><details><summary>Contribution prompt</summary><pre class="contribution-prompt-text">${prompt}</pre></details></noscript>`
@@ -386,7 +418,7 @@ function renderPublication(
   const sourceStatus = Array.isArray(row.source_status) ? (row.source_status as Record<string, unknown>[]) : [];
   const publicationNotes = html`${renderVotes(id, votes)}
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
-${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets))}</ol>` : html`<p class="small">No references were declared.</p>`}
+${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets, parentIds))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>`;
   const access = html`<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>
 <div data-reader-sidebar></div>
@@ -423,9 +455,11 @@ ${
 <div class="campaign-prompt-mobile">${promptControl}</div>
 <nav class="campaign-path" aria-label="Campaign folder">
 <a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Research campaigns</a>
+${fieldLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${fieldLinks.length === 1 ? fieldLinks[0] : html`<details class="parent-folders"><summary>${fieldLinks.length} fields</summary><ul>${fieldLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 <span class="path-divider" aria-hidden="true">/</span></nav>
 <h1 id="campaign-title">${displayTitle}</h1>${byline}
+${editorialNotices}
 ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}</section>`
     : html`<div class="publication-heading"><h1>${title}</h1>${byline}
 <p class="abstract">${abstract}</p>${topics}</div>`
@@ -456,7 +490,8 @@ ${continuation ? html`<p><a href="${publicationPath(id)}#cited-by">First page of
 <aside class="record reader-sidebar" aria-label="${activity ? 'Campaign sidebar' : 'Publication details'}">
 ${
   activity
-    ? html`<section class="campaign-prompt-sidebar"><h2>Contribute to this campaign</h2>${promptControl}</section>
+    ? html`<section class="campaign-prompt-sidebar"><h2>Contribute to this campaign</h2>${promptControl}
+<p class="campaign-branch-search"><a href="/?campaign=${scopedSearchId}">Search papers in this branch →</a></p></section>
 ${map}
 <details class="campaign-details"><summary>Publication details</summary>
 ${topics ? html`<div class="campaign-credit">${topics}</div>` : ''}${access}${publicationNotes}

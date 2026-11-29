@@ -29,12 +29,14 @@ import {
 } from './routes/api.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
+import { campaignDetailApiRoute, campaignSuggestionsApiRoute, campaignsListApiRoute } from './routes/campaigns-api.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
 import { pdfRoute } from './routes/pdf.ts';
 import { publicationRoute } from './routes/publication.ts';
 import { readerRoute } from './routes/reader.ts';
+import { searchApiRoute } from './routes/search-api.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
 
 function defaultDeps(): Deps {
@@ -112,8 +114,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       setCors(r.headers);
       return r;
     }
+    if (path === '/api/search') return searchApiRoute(request, url, config, deps);
+    if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps);
+    if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps);
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
     if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
+    const campaignDetail = /^\/api\/campaigns\/([^/]+)$/.exec(path);
+    if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);
