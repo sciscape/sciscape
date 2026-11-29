@@ -520,7 +520,7 @@ button.copy-link:hover{color:var(--link);background:#f2f5f6;text-decoration:none
 .pub .keywords,.more-keywords,.more-keywords summary{display:inline}
 .more-keywords:not([open])::details-content{display:none}
 .more-keywords[open]::details-content{display:inline}
-.more-keywords summary{cursor:pointer;color:var(--link);white-space:nowrap}
+.more-keywords summary{cursor:pointer;color:inherit;white-space:nowrap}
 .more-keywords summary:hover{text-decoration:underline}
 .more-keywords summary:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 .more-keywords summary::-webkit-details-marker{display:none}
