@@ -33,6 +33,7 @@ meta="${out_dir}/sciscape-${stamp}.json"
 database_info() {
   psql_url "${db_url}" -At -c "
     select json_build_object(
+      'database', current_database(),
       'server_version', current_setting('server_version'),
       'migration_version', coalesce(max(version), ''),
       'applied_migrations', coalesce(json_agg(version order by version), '[]'::json))
@@ -71,7 +72,8 @@ for line in sys.stdin.read().split("\n"):
         counts[name] = int(n)
 context = {key: os.environ[key] for key in (
     "GITHUB_REPOSITORY", "GITHUB_WORKFLOW", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
-    "GITHUB_EVENT_NAME", "SCISCAPE_BACKUP_GIT_SHA", "SCISCAPE_BACKUP_KIND", "SCISCAPE_BACKUP_OBJECT_KEY",
+    "GITHUB_EVENT_NAME", "SUPABASE_PROJECT_REF", "SCISCAPE_BACKUP_GIT_SHA",
+    "SCISCAPE_BACKUP_KIND", "SCISCAPE_BACKUP_OBJECT_KEY",
 ) if os.environ.get(key)}
 finished = datetime.now(timezone.utc)
 with open(manifest, "w", encoding="utf-8") as out:

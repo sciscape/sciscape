@@ -36,6 +36,11 @@ def aws(*args, capture=False):
     return subprocess.run(
         ["aws", "--endpoint-url", endpoint, "--region", "auto", "--no-cli-pager", *args],
         check=True, capture_output=capture, text=True,
+        env={
+            **os.environ,
+            "AWS_REQUEST_CHECKSUM_CALCULATION": "when_required",
+            "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required",
+        },
     ).stdout
 
 
@@ -80,9 +85,26 @@ def promote(source, tier, period):
 
 def trim_pre_migration(now):
     cutoff = (now - timedelta(days=30)).strftime(STAMP_FORMAT)
-    for key in matching(keys("pre-migration"), HOURLY):
+    entries = keys("pre-migration")
+    for key in matching(entries, HOURLY):
         if key.rsplit("/", 1)[-1][:len(cutoff)] < cutoff:
             remove(key)
+            if key + ".verified.json" in entries:
+                remove(key + ".verified.json")
+
+
+def trim_hourly(now):
+    entries = keys("hourly")
+    cutoff = (now - timedelta(days=1)).strftime(STAMP_FORMAT)
+    for item in entries:
+        key = item.removesuffix(".verified.json")
+        name = key.rsplit("/", 1)[-1]
+        if HOURLY.fullmatch(name) and name[:len(cutoff)] < cutoff:
+            if key not in entries or key + ".verified.json" not in entries:
+                remove(item)
+    for expired in completed_hourly()[:-6]:
+        remove(expired)
+        remove(expired + ".verified.json")
 
 
 def publish(kind):
@@ -101,30 +123,41 @@ def publish(kind):
     }
     with tempfile.TemporaryDirectory(prefix="sciscape-dump-") as directory:
         work = Path(directory)
-        dump = Path(subprocess.check_output(
-            [str(Path(__file__).with_name("backup.sh")), "--out-dir", str(work)],
-            env=context, text=True,
-        ).strip())
+        try:
+            dumped_path = subprocess.check_output(
+                [str(Path(__file__).with_name("backup.sh")), "--out-dir", str(work)],
+                env=context, text=True,
+            )
+        except subprocess.CalledProcessError as error:
+            raise SystemExit(f"Database dump failed with exit status {error.returncode}") from None
+        dump = Path(dumped_path.strip())
         archive = work / "dump.tar"
         subprocess.run(["tar", "-cf", str(archive), "-C", str(work), dump.name, dump.with_suffix(".json").name], check=True)
 
         remote = f"s3://{BUCKET}/{key}"
-        aws("s3", "cp", str(archive), remote, "--only-show-errors")
-        fetched = work / "verified.tar"
-        aws("s3", "cp", remote, str(fetched), "--only-show-errors")
         checksum = digest(archive)
-        if digest(fetched) != checksum:
-            raise SystemExit("Uploaded backup checksum mismatch")
+        try:
+            aws("s3", "cp", str(archive), remote, "--only-show-errors")
+            fetched = work / "verified.tar"
+            aws("s3", "cp", remote, str(fetched), "--only-show-errors")
+            if digest(fetched) != checksum:
+                raise SystemExit("Uploaded backup checksum mismatch")
+        except (OSError, subprocess.CalledProcessError, SystemExit):
+            # This key is unique to the attempt. Older complete backups are untouched.
+            try:
+                remove(key)
+            except (OSError, subprocess.CalledProcessError):
+                print(f"Could not remove the unverified upload: {remote}", flush=True)
+            raise
 
-        if kind == "hourly":
-            receipt = work / "verified.json"
-            receipt.write_text(json.dumps({
-                "archive": key,
-                "archive_sha256": checksum,
-                "archive_bytes": archive.stat().st_size,
-                "verified_at": datetime.now(timezone.utc).isoformat(),
-            }) + "\n", encoding="utf-8")
-            aws("s3", "cp", str(receipt), remote + ".verified.json", "--only-show-errors")
+        receipt = work / "verified.json"
+        receipt.write_text(json.dumps({
+            "archive": key,
+            "archive_sha256": checksum,
+            "archive_bytes": archive.stat().st_size,
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+        }) + "\n", encoding="utf-8")
+        aws("s3", "cp", str(receipt), remote + ".verified.json", "--only-show-errors")
 
     print(f"Verified backup: s3://{BUCKET}/{key}")
     if kind == "hourly":
@@ -133,9 +166,7 @@ def publish(kind):
         promote(key, "weekly", f"{iso.year}-W{iso.week:02}")
         keep_recent("daily", 14, DAILY)
         keep_recent("weekly", 8, WEEKLY)
-        for expired in completed_hourly()[:-6]:
-            remove(expired + ".verified.json")
-            remove(expired)
+        trim_hourly(now)
         trim_pre_migration(now)
 
 

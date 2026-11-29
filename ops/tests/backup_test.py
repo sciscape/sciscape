@@ -73,7 +73,11 @@ class BackupTest(unittest.TestCase):
              patch.object(module["subprocess"], "run", create_archive):
             with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
                 module["publish"]("hourly")
-        self.assertEqual(len(calls), 2)
+        remote = calls[0][3]
+        self.assertEqual(calls[2:], [
+            ("s3api", "delete-object", "--bucket", publish["BUCKET"], "--key",
+             remote.split("/", 3)[3]),
+        ])
 
 
 if __name__ == "__main__":
