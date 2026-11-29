@@ -81,6 +81,8 @@ declare
   paper t.pub;
   spammer t.pub;
   late t.pub;
+  early t.pub;
+  early_edge_tid tid;
   sub_key text;
 begin
   perform t.check_citation_columns('new campaign');
@@ -150,10 +152,18 @@ begin
 
   -- Citations recorded before their target is admitted.
   late := t.make_pub('edges-late', 'edges-late-owner', jsonb_build_object('categories', campaign_marker));
-  perform t.admit('edges-early-citer', 'edges-early-owner', jsonb_build_object(
+  early := t.admit('edges-early-citer', 'edges-early-owner', jsonb_build_object(
     'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || late.id))),
     p_target_keys => array['sci:sha256:' || late.id]);
+  select ctid into strict early_edge_tid from sciscape_private.citation_edges
+   where target_id = late.id and source_id = early.id;
+  perform t.assert(not (select has_campaign_parent from sciscape_catalog_v1.publications where id = early.id),
+    'unadmitted target is indexed but is not a public campaign parent');
   perform t.admit('edges-late', 'edges-late-owner', jsonb_build_object('categories', campaign_marker));
+  perform t.eq((select ctid from sciscape_private.citation_edges where target_id = late.id and source_id = early.id),
+    early_edge_tid, 'admitting a target does not rewrite existing incoming edges');
+  perform t.assert((select has_campaign_parent from sciscape_catalog_v1.publications where id = early.id),
+    'target admission activates direct campaign parent without edge rebuild');
   perform t.check_citation_columns('target admitted after its citer');
 
   -- Derived metadata rewrites change categories.

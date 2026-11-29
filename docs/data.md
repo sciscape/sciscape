@@ -41,7 +41,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `jobs` | Work item | Unique `work_key`; `timestamp` and `source_recheck` kinds. |
 | `verification_locks` | Publication ID | Transient. |
 | `rate_limits` | Bucket | Transient, unlogged (GCRA). |
-| `citation_edges` | (target, public source) | Derived: distinct citing pairs whose source is in `visible_catalog`, with the source's `accepted_at`, whether it is a paper (no campaign, charter, or workflow category), and whether the target is a public, unrevoked campaign. Kept exact by statement triggers on publications, citations, revocations, account claims, and block events; serves the catalog's citation columns. Never exported; restore runs `refresh_citation_edges(null)`. |
+| `citation_edges` | (target digest, public source) | Derived from visible citing sources and includes targets awaiting admission. Source type and admission time support paper previews and citation counts. Statement triggers reconcile changed sources. The catalog reads campaign eligibility from the target at query time. Never exported; restore runs `refresh_citation_edges(null)`. |
 
 Lookup-only publications keep only ID, key, descriptors, check times, policy
 version, and status. Catalog entries add the signed bytes and admission claims.

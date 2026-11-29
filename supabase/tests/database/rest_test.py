@@ -7,6 +7,7 @@ Standard library only. Exits non-zero on the first failed group.
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 import json
 import sys
 import urllib.error
@@ -125,24 +126,30 @@ check("descriptors", body[0]["descriptors"] == ["https://archive.example/.well-k
 campaigns = "categories=cs." + q('[{"scheme":"sciscape","code":"campaign"}]')
 COMPUTED = ["has_campaign_parent", "citing_publications", "citing_publications_24h", "citing_publications_48h",
             "citing_publications_7d", "citing_papers", "campaign_activity_at", "vote_score", "revoked"]
+campaign_activity = datetime(2026, 11, 2, tzinfo=timezone.utc)
 expected = {"has_campaign_parent": False, "citing_publications": 2, "citing_publications_24h": 0,
             "citing_publications_48h": 0, "citing_publications_7d": 0, "citing_papers": 2,
-            "campaign_activity_at": "2026-11-02T00:00:00+00:00", "vote_score": 0, "revoked": False}
+            "campaign_activity_at": campaign_activity, "vote_score": 0, "revoked": False}
 for column in COMPUTED:
     body = get(f"/publications?{campaigns}&select=id,{column}&limit=3")
-    check(f"campaign filter selects {column}", body == [{"id": target, column: expected[column]}], body)
+    values = [
+        {**row, column: datetime.fromisoformat(row[column])} if column == "campaign_activity_at" else row
+        for row in body
+    ]
+    check(f"campaign filter selects {column}", values == [{"id": target, column: expected[column]}], body)
     body = get(f"/publications?select=id&order={column}.desc.nullslast,id.desc&limit=20")
     check(f"unfiltered page orders by {column}", len(body) == 3, body)
 body = get(f"/publications?{campaigns}&select=id,title,abstract,accepted_at,{','.join(COMPUTED)}&limit=3")
-check("campaign filter selects all computed columns together",
-      len(body) == 1 and {k: body[0][k] for k in COMPUTED} == expected, body)
+computed = {k: body[0][k] for k in COMPUTED} if len(body) == 1 else {}
+if computed:
+    computed["campaign_activity_at"] = datetime.fromisoformat(computed["campaign_activity_at"])
+check("campaign filter selects all computed columns together", computed == expected, body)
 body = get(f"/publications?{campaigns}&select=id&order=campaign_activity_at.desc.nullslast&limit=3")
 check("campaign filter orders by campaign_activity_at", body == [{"id": target}], body)
 body = get("/publications?select=id,campaign_activity_at,citing_papers,has_campaign_parent&order=campaign_activity_at.desc,id.desc")
 check("campaign_activity_at is the latest own or citing-paper admission",
-      [(r["id"], r["campaign_activity_at"]) for r in body]
-      == sorted([(target, "2026-11-02T00:00:00+00:00"), (neural, "2026-11-02T00:00:00+00:00"),
-                 (other, "2026-11-02T00:00:00+00:00")], key=lambda r: (r[1], r[0]), reverse=True), body)
+      [(r["id"], datetime.fromisoformat(r["campaign_activity_at"])) for r in body]
+      == [(publication_id, campaign_activity) for publication_id in sorted([target, neural, other], reverse=True)], body)
 check("papers under a campaign have a campaign parent",
       {r["id"]: r["has_campaign_parent"] for r in body} == {target: False, neural: True, other: True}, body)
 check("hidden citing papers do not count", {r["id"]: r["citing_papers"] for r in body}[target] == 2, body)

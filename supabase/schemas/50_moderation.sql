@@ -277,6 +277,8 @@ declare
   v_active boolean;
   v_id bigint;
 begin
+  -- Coordinate visibility before taking row locks or reading block state.
+  perform pg_advisory_xact_lock(hashtextextended('sciscape:citation_edges', 0));
   if p_action not in ('block', 'clear') then
     raise exception using errcode = '22023', message = 'action must be block or clear';
   end if;

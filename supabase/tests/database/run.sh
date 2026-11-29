@@ -105,6 +105,31 @@ else
   fail "queued renewal revived expired ownership: got '${result}'"
 fi
 
+# A committed block must be visible to admission after it waits on the policy
+# lock. A skipped admission must not leave any derived citation edges.
+psql_q "${db}" -c "select t.add_claim('citation-block-race', 'domain', 'citation-block-race.example')" >/dev/null
+PGAPPNAME=citation_block_holder psql_q "${db}" -c "
+  begin;
+  select sciscape_private.block('key', t.key_x('citation-block-race'), 'concurrent block', 'test');
+  select pg_sleep(2);
+  commit;" >/dev/null &
+holder=$!
+block_held=f
+for _ in $(seq 1 40); do
+  block_held="$(psql_q "${db}" -Atc "select exists (select 1 from pg_stat_activity where application_name='citation_block_holder' and wait_event='PgSleep')")"
+  [[ "${block_held}" == t ]] && break
+  sleep 0.05
+done
+result="$(psql_q "${db}" -Atc "
+  select t.submit(t.make_pub('citation-block-paper', 'citation-block-race'),
+    p_claims => (select array_agg(id) from sciscape_private.account_claims where key_x = t.key_x('citation-block-race'))) ->> 'reason'")"
+wait "${holder}"
+if [[ "${block_held}" == t && "${result}" == "key_blocked" ]]; then
+  pass "admission sees the block committed while it waited on citation policy"
+else
+  fail "citation policy race: admission reason='${result}', blocker reached gate='${block_held}'"
+fi
+
 echo "== totals refresh concurrency"
 db="test_totals_concurrency"
 "$(pg_bin createdb)" -T template_migrated "${db}"

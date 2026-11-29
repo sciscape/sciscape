@@ -325,6 +325,18 @@ describe('catalog proxy', () => {
     expect(down.headers.get('Retry-After')).toBe('30');
     expect(((await down.json()) as { code: string }).code).toBe('PGRST000');
   });
+  it('maps HEAD statement timeouts from Proxy-Status without a response body', async () => {
+    const h = new Harness();
+    h.sb.catalog.publications = () => ({
+      status: 500,
+      headers: { 'Proxy-Status': 'PostgREST; error=57014' },
+    });
+    const res = await h.call('/api/catalog/publications?select=id', { method: 'HEAD' });
+    expect(res.status).toBe(504);
+    expect(res.headers.get('Retry-After')).toBe('30');
+    expectCors(res);
+    expect(await res.text()).toBe('');
+  });
 });
 
 describe('submission forwarding', () => {

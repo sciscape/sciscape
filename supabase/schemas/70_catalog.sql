@@ -60,8 +60,15 @@ select p.id,
        coalesce(vc.vote_score, 0) as vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
-       exists (select 1 from sciscape_private.citation_edges e
-                where e.source_id = p.id and e.parent_campaign) as has_campaign_parent,
+       exists (
+         select 1 from sciscape_private.citation_edges e
+         join sciscape_private.visible_catalog parent on parent.id = e.target_id
+         join sciscape_private.publications pub on pub.id = parent.id
+         where e.source_id = p.id
+           and not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+           and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+             or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
   from sciscape_private.publications p
@@ -131,7 +138,7 @@ end
 $$;
 
 create trigger catalog_totals_changed
-  after insert or delete or truncate or update of accepted_at, key_x on sciscape_private.publications
+  after insert or delete or truncate or update of accepted_at, key_x, metadata on sciscape_private.publications
   for each statement execute function sciscape_private.invalidate_catalog_totals();
 create trigger catalog_totals_changed
   after insert or delete or truncate or update of source_id, target_key on sciscape_private.citations

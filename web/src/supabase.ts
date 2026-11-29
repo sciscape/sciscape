@@ -184,8 +184,19 @@ export class Supabase {
       // Sanitized native error: never pass through internal details or credentials problems.
       // A statement timeout is the one cause named, since the client can change the query.
       let code: string | null = null;
-      if (upstream.status >= 500) code = await upstreamErrorCode(upstream);
-      else await upstream.body?.cancel();
+      if (upstream.status >= 500) {
+        const proxyStatus = upstream.headers.get('Proxy-Status');
+        // HEAD has no JSON body. PostgREST puts the SQLSTATE in this parameter.
+        const proxyError = proxyStatus?.match(/;\s*error\s*=\s*([A-Z0-9]{5,8})(?=\s*(?:[;,]|$))/)?.[1];
+        if (proxyError === STATEMENT_TIMEOUT) {
+          code = proxyError;
+          await upstream.body?.cancel();
+        } else {
+          code = await upstreamErrorCode(upstream);
+        }
+      } else {
+        await upstream.body?.cancel();
+      }
       if (code === STATEMENT_TIMEOUT) {
         return catalogFailure(request, 504, {
           code: STATEMENT_TIMEOUT,
