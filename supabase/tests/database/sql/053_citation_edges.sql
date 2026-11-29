@@ -219,6 +219,7 @@ declare
   query text;
   started timestamptz;
   elapsed interval;
+  plan_line text;
 begin
   -- Bulk statements refresh correctly (the reference definitions are too slow to run here).
   perform t.check_citation_columns('bulk catalog', p_reference => false);
@@ -228,6 +229,11 @@ begin
     -- Serialize whole rows, as PostgREST does, so no selected column is skipped.
     execute 'select length(string_agg(to_jsonb(q)::text, '','')) from (' || query || ') q';
     elapsed := clock_timestamp() - started;
+    if elapsed >= interval '1 second' then
+      for plan_line in execute 'explain (analyze, buffers) select length(string_agg(to_jsonb(q)::text, '','')) from (' || query || ') q' loop
+        raise notice '%', plan_line;
+      end loop;
+    end if;
     perform t.assert(elapsed < interval '1 second', format('%s took %s', query, elapsed));
   end loop;
   reset role;
