@@ -278,6 +278,7 @@ describe('catalog proxy', () => {
     const h = new Harness();
     for (const path of [
       '/api/catalog/signing_keys',
+      '/api/catalog/catalog_entries',
       '/api/catalog/rpc',
       '/api/catalog/rpc/lookup_sources',
       '/api/catalog/',

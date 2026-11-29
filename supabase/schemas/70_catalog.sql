@@ -2,10 +2,42 @@
 -- functions, and the Worker lookup API (sciscape_worker_v1).
 --
 -- Views run with their owner's privileges and read private tables only through
--- the visibility views in 50_moderation.sql. They call no non-builtin
+-- the visibility views in 50_moderation.sql (publications through the
+-- catalog_entries security barrier). They call no non-builtin
 -- functions, so the anon role needs only SELECT on the views themselves.
 
-create view sciscape_catalog_v1.publications with (security_barrier = true) as
+-- Visible catalog rows with their cheap fields. This security barrier is what
+-- keeps blocked and lookup-only publications away from caller filters: a
+-- filter that is not leakproof runs only on rows this view returns.
+-- Internal: no API role may read it, and the Worker does not forward it. It
+-- lives in sciscape_catalog_v1 only because PostgREST traces view columns to
+-- foreign keys (for embedding citations) through exposed schemas only.
+create view sciscape_catalog_v1.catalog_entries with (security_barrier = true) as
+select p.id,
+       p.key_x,
+       p.signature,
+       k.public_key,
+       p.metadata ->> 'title' as title,
+       p.metadata ->> 'abstract' as abstract,
+       coalesce(p.metadata -> 'categories', '[]'::jsonb) as categories,
+       coalesce(p.metadata -> 'keywords', '[]'::jsonb) as keywords,
+       coalesce(p.metadata -> 'display', '[]'::jsonb) as display,
+       p.accepted_at,
+       p.search_text
+  from sciscape_private.publications p
+  join sciscape_private.visible_catalog v on v.id = p.id
+  join sciscape_private.signing_keys k on k.x = p.key_x;
+
+comment on view sciscape_catalog_v1.catalog_entries is
+  'Internal security barrier for publications: visible catalog rows and their cheap fields. Not readable by API roles.';
+
+-- A plain view over the barrier, so PostgreSQL flattens it into each query:
+-- caller filters run on catalog_entries' cheap fields first, and the derived
+-- fields below are computed only for rows that pass them, after ORDER BY and
+-- LIMIT where possible. As one security-barrier view, every derived field was
+-- computed for every catalog entry before any non-leakproof filter or sort,
+-- and wide keyset pages exceeded the API statement timeout.
+create view sciscape_catalog_v1.publications as
 -- Reuse the eligible campaign IDs across probes. This lookup is needed only
 -- when a query uses has_campaign_parent.
 with eligible_campaign_targets as materialized (
@@ -17,12 +49,12 @@ with eligible_campaign_targets as materialized (
        or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
 )
 select p.id,
-       k.public_key,
-       p.metadata ->> 'title' as title,
-       p.metadata ->> 'abstract' as abstract,
-       coalesce(p.metadata -> 'categories', '[]'::jsonb) as categories,
-       coalesce(p.metadata -> 'keywords', '[]'::jsonb) as keywords,
-       coalesce(p.metadata -> 'display', '[]'::jsonb) as display,
+       p.public_key,
+       p.title,
+       p.abstract,
+       p.categories,
+       p.keywords,
+       p.display,
        p.accepted_at,
        coalesce((select jsonb_agg(distinct jsonb_build_object('type', c.account_type, 'id', c.account_id))
                    from sciscape_private.admission_claims ac
@@ -77,9 +109,7 @@ select p.id,
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
-  from sciscape_private.publications p
-  join sciscape_private.visible_catalog v on v.id = p.id
-  join sciscape_private.signing_keys k on k.x = p.key_x
+  from sciscape_catalog_v1.catalog_entries p
   left join sciscape_private.vote_counts vc on vc.publication_id = p.id;
 
 comment on view sciscape_catalog_v1.publications is
