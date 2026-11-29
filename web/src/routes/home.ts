@@ -72,14 +72,9 @@ function scopeErrorResponse(error: ScopeError, config: Config): Response {
 
 async function resolveScopeLabel(sb: Supabase, campaign?: string): Promise<string | null> {
   if (!campaign) return null;
-  if (DIGEST_RE.test(campaign)) {
-    const info = await sb.campaignInfo(campaign, { limit: 1 });
-    if (!info) return null;
-    return campaignDisplayTitle(info.canonical_title || info.title);
-  }
-  const fields = await sb.campaignFields();
-  const field = fields.find((f) => f.slug === campaign);
-  return field?.name ?? null;
+  const scope = await sb.campaignScope(campaign);
+  if (!scope) return null;
+  return scope.canonical_id ? campaignDisplayTitle(scope.label) : scope.label;
 }
 
 export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {

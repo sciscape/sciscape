@@ -134,7 +134,7 @@ $$;
 
 -- Discovery endpoint data: list configured scientific fields, their subject
 -- mappings, and current campaign and paper counts.
-create function sciscape_worker_v1.campaign_fields()
+create function sciscape_private.campaign_field_summary(p_since timestamptz)
 returns jsonb
 language sql
 stable
@@ -158,24 +158,41 @@ as $$
       from field_charters fc
       join sciscape_private.citation_edges e on e.target_id = fc.id
      where not e.source_is_campaign
+       and (p_since is null or e.source_is_paper)
+       and e.source_accepted_at between coalesce(p_since, '-infinity'::timestamptz)
+         and case when p_since is null then 'infinity'::timestamptz else now() end
   ),
   field_subject_keys as (
     select s.field_slug, array_agg(distinct s.scheme || ':' || s.code_pattern) as keys
       from sciscape_private.campaign_field_subjects s
      group by s.field_slug
   ),
-  field_subject_papers as (
-    select fsk.field_slug, p.id as paper_id
+  field_subject_candidates as materialized (
+    select fsk.field_slug, p.id as paper_id, p.metadata -> 'categories' as categories
       from field_subject_keys fsk
       join sciscape_private.publications p
         on sciscape_private.category_match_keys(p.metadata -> 'categories') && fsk.keys
       join sciscape_private.visible_catalog v on v.id = p.id
      where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-       -- Only Biology's fallback depends on the absence of an exact field mapping.
-       and (fsk.field_slug <> 'biology' or exists (
-         select 1 from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') sm
-         where sm.field_slug = fsk.field_slug
-       ))
+       and (p_since is null or not sciscape_private.is_workflow_categories(p.metadata -> 'categories'))
+       and p.accepted_at between coalesce(p_since, '-infinity'::timestamptz)
+         and case when p_since is null then 'infinity'::timestamptz else now() end
+  ),
+  subject_categories as materialized (
+    select distinct categories from field_subject_candidates
+  ),
+  matched_categories as materialized (
+    select c.categories, m.field_slug
+      from subject_categories c
+      cross join lateral (
+        select distinct sm.field_slug
+          from sciscape_private.campaign_subject_matches(c.categories) sm
+      ) m
+  ),
+  field_subject_papers as (
+    select c.field_slug, c.paper_id
+      from field_subject_candidates c
+      join matched_categories m using (categories, field_slug)
   ),
   field_papers as (
     select field_slug, count(*) as paper_count
@@ -212,6 +229,21 @@ as $$
   from sciscape_private.campaign_fields f
   left join field_papers fp on fp.field_slug = f.slug
   left join field_campaign_counts fcc on fcc.field_slug = f.slug
+$$;
+
+-- The discovery API reports all-time counts. Directory tiles use the rolling day.
+create function sciscape_worker_v1.campaign_fields()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$ select sciscape_private.campaign_field_summary(null) $$;
+
+create function sciscape_worker_v1.campaign_fields(p_recent boolean)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select sciscape_private.campaign_field_summary(
+    case when p_recent then now() - interval '24 hours' end
+  )
 $$;
 
 -- Discovery and page metadata for a single campaign digest: canonical ID,
@@ -383,6 +415,29 @@ begin
     'canonical_citing_papers', v_citing_papers
   );
 end
+$$;
+
+-- Resolve search chip labels without loading field counts or campaign trees.
+create function sciscape_worker_v1.campaign_scope(p_scope text)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select case
+    when p_scope ~ '^[0-9a-f]{64}$' then (
+      select jsonb_build_object(
+        'label', coalesce(nullif(p.metadata ->> 'title', ''), cc.metadata ->> 'title', ''),
+        'canonical_id', cc.canonical_id
+      )
+        from sciscape_private.campaign_canonical cc
+        join sciscape_private.publications p on p.id = cc.canonical_id
+       where cc.id = p_scope
+    )
+    else (
+      select jsonb_build_object('label', f.name, 'canonical_id', null)
+        from sciscape_private.campaign_fields f
+       where f.slug = p_scope
+    )
+  end
 $$;
 
 -- Keep the combobox focused on one field and one campaign. Field prefixes

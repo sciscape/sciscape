@@ -27,7 +27,10 @@ const FIELDS = [
 describe('campaign fields and scoped search', () => {
   it('renders underlined text field tabs below Claire intro and above tree caption while preserving exact copy', async () => {
     const h = new Harness();
-    h.sb.rpc.campaign_fields = () => ({ body: FIELDS });
+    h.sb.rpc.campaign_fields = (params) => {
+      expect(params.get('p_recent')).toBe('true');
+      return { body: FIELDS };
+    };
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'roots') {
         expect(p.get('p_field')).toBe('physics');
@@ -47,7 +50,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('Colors mark depth in the tree. Select the eye icon to preview citing papers.');
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('2 papers');
+    expect(html).toContain('2 papers in 24h');
     expect(html).toContain('class="field-icon"');
     expect(html).toContain('<a class="field-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
@@ -111,7 +114,10 @@ describe('campaign fields and scoped search', () => {
 
   it('shows one removable Campaign: Physics chip and preserves the normal homepage layout without extra row chrome', async () => {
     const h = new Harness();
-    h.sb.rpc.campaign_fields = () => ({ body: FIELDS });
+    h.sb.rpc.campaign_scope = (p) => {
+      const field = FIELDS.find(({ slug }) => slug === p.get('p_scope'));
+      return { body: field ? { label: field.name, canonical_id: null } : null };
+    };
     h.sb.rpc.campaign_field_activity = () => ({
       body: {
         hours: 24,
@@ -148,7 +154,10 @@ describe('campaign fields and scoped search', () => {
 
   it('serves JSON scoped search with match reasons, pagination, 404 unknown scope, and 422 oversized scope', async () => {
     const h = new Harness();
-    h.sb.rpc.campaign_fields = () => ({ body: FIELDS });
+    h.sb.rpc.campaign_scope = (p) => {
+      const field = FIELDS.find(({ slug }) => slug === p.get('p_scope'));
+      return { body: field ? { label: field.name, canonical_id: null } : null };
+    };
     h.sb.rpc.search_catalog = (p) => {
       const payload = JSON.parse(p.get('p') ?? '{}') as Record<string, unknown>;
       if (payload.q === 'oversized') {

@@ -70,6 +70,14 @@ def get(path: str, profile: str = CATALOG) -> Any:
 
 target, neural, other, blocked, lookup = (SEED[k] for k in ("target", "neural", "other", "blocked", "lookup"))
 
+# PostgREST must dispatch both the old no-argument discovery call and the rolling count overload.
+all_fields = get("/rpc/campaign_fields", WORKER)
+recent_fields = get("/rpc/campaign_fields?p_recent=true", WORKER)
+check("recent campaign counts use the same field list",
+      len(all_fields) > 0 and [r["slug"] for r in all_fields] == [r["slug"] for r in recent_fields])
+check("field scope lookup", get("/rpc/campaign_scope?p_scope=neuroscience", WORKER) ==
+      {"label": "Neuroscience", "canonical_id": None})
+
 # --- Reads -----------------------------------------------------------------
 rows = get("/publications?select=id&order=accepted_at.desc,id.desc")
 ids = [r["id"] for r in rows]

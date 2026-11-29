@@ -261,18 +261,28 @@ begin
      where e.target_id = any(v_charter_ids)
        and not e.source_is_campaign
      group by e.source_id
-  ), subject_hits as materialized (
-    select pub.id
+  ), subject_candidates as materialized (
+    -- The GIN index narrows the candidates. Resolve specificity once for
+    -- each distinct category array, then join the results back to the papers.
+    select pub.id, pub.metadata -> 'categories' as categories
       from sciscape_private.publications pub
      where cardinality(v_subject_keys) > 0
        and pub.accepted_at is not null
        and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
        and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys
-       -- Only Biology's fallback depends on the absence of an exact field mapping.
-       and (v_scope <> 'biology' or exists (
-         select 1 from sciscape_private.campaign_subject_matches(pub.metadata -> 'categories') sm
-         where sm.field_slug = v_scope
-       ))
+  ), subject_categories as materialized (
+    select distinct categories from subject_candidates
+  ), matched_categories as materialized (
+    select c.categories
+      from subject_categories c
+     where exists (
+       select 1 from sciscape_private.campaign_subject_matches(c.categories) sm
+        where sm.field_slug = v_scope
+     )
+  ), subject_hits as (
+    select c.id
+      from subject_candidates c
+      join matched_categories m using (categories)
   ), scoped_membership as materialized (
     select coalesce(ch.id, sh.id) as id,
            coalesce(ch.cited_ids, '{}'::text[]) as cited_ids,

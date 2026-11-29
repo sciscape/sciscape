@@ -340,6 +340,16 @@ begin
   fields := sciscape_worker_v1.campaign_fields();
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
     6::bigint, 'field counts include the new branch paper after its inferred link is restored');
+  fields := sciscape_worker_v1.campaign_fields(true);
+  perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
+    5::bigint, 'directory counts omit the contribution admitted more than 24 hours ago');
+  perform t.eq(sciscape_worker_v1.campaign_scope('neuroscience'),
+    '{"label":"Neuroscience","canonical_id":null}'::jsonb, 'field chip lookup returns the field label');
+  perform t.eq(sciscape_worker_v1.campaign_scope(old_motion.id),
+    jsonb_build_object('label', 'Campaign: Motion censoring', 'canonical_id', motion.id),
+    'campaign chip lookup returns the canonical title and digest for an alias');
+  perform t.assert(sciscape_worker_v1.campaign_scope(p_acq.id) is null,
+    'campaign chip lookup omits papers');
   info := sciscape_worker_v1.campaign_info(old_motion.id);
   perform t.eq(info ->> 'canonical_id', motion.id, 'campaign_info on alias returns canonical_id');
   perform t.eq((info ->> 'is_canonical')::boolean, false, 'alias marked non-canonical');

@@ -282,18 +282,28 @@ begin
      where e.target_id = any(v_charter_ids)
        and not e.source_is_campaign
      group by e.source_id
-  ), subject_hits as materialized (
-    select pub.id
+  ), subject_candidates as materialized (
+    -- The GIN index narrows the candidates. Resolve specificity once for
+    -- each distinct category array, then join the results back to the papers.
+    select pub.id, pub.metadata -> 'categories' as categories
       from sciscape_private.publications pub
      where cardinality(v_subject_keys) > 0
        and pub.accepted_at is not null
        and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
        and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys
-       -- Only Biology's fallback depends on the absence of an exact field mapping.
-       and (v_scope <> 'biology' or exists (
-         select 1 from sciscape_private.campaign_subject_matches(pub.metadata -> 'categories') sm
-         where sm.field_slug = v_scope
-       ))
+  ), subject_categories as materialized (
+    select distinct categories from subject_candidates
+  ), matched_categories as materialized (
+    select c.categories
+      from subject_categories c
+     where exists (
+       select 1 from sciscape_private.campaign_subject_matches(c.categories) sm
+        where sm.field_slug = v_scope
+     )
+  ), subject_hits as (
+    select c.id
+      from subject_candidates c
+      join matched_categories m using (categories)
   ), scoped_membership as materialized (
     select coalesce(ch.id, sh.id) as id,
            coalesce(ch.cited_ids, '{}'::text[]) as cited_ids,
@@ -526,7 +536,7 @@ as $$
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
-create or replace function sciscape_worker_v1.campaign_fields()
+create function sciscape_private.campaign_field_summary(p_since timestamptz)
 returns jsonb
 language sql
 stable
@@ -550,24 +560,41 @@ as $$
       from field_charters fc
       join sciscape_private.citation_edges e on e.target_id = fc.id
      where not e.source_is_campaign
+       and (p_since is null or e.source_is_paper)
+       and e.source_accepted_at between coalesce(p_since, '-infinity'::timestamptz)
+         and case when p_since is null then 'infinity'::timestamptz else now() end
   ),
   field_subject_keys as (
     select s.field_slug, array_agg(distinct s.scheme || ':' || s.code_pattern) as keys
       from sciscape_private.campaign_field_subjects s
      group by s.field_slug
   ),
-  field_subject_papers as (
-    select fsk.field_slug, p.id as paper_id
+  field_subject_candidates as materialized (
+    select fsk.field_slug, p.id as paper_id, p.metadata -> 'categories' as categories
       from field_subject_keys fsk
       join sciscape_private.publications p
         on sciscape_private.category_match_keys(p.metadata -> 'categories') && fsk.keys
       join sciscape_private.visible_catalog v on v.id = p.id
      where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-       -- Only Biology's fallback depends on the absence of an exact field mapping.
-       and (fsk.field_slug <> 'biology' or exists (
-         select 1 from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') sm
-         where sm.field_slug = fsk.field_slug
-       ))
+       and (p_since is null or not sciscape_private.is_workflow_categories(p.metadata -> 'categories'))
+       and p.accepted_at between coalesce(p_since, '-infinity'::timestamptz)
+         and case when p_since is null then 'infinity'::timestamptz else now() end
+  ),
+  subject_categories as materialized (
+    select distinct categories from field_subject_candidates
+  ),
+  matched_categories as materialized (
+    select c.categories, m.field_slug
+      from subject_categories c
+      cross join lateral (
+        select distinct sm.field_slug
+          from sciscape_private.campaign_subject_matches(c.categories) sm
+      ) m
+  ),
+  field_subject_papers as (
+    select c.field_slug, c.paper_id
+      from field_subject_candidates c
+      join matched_categories m using (categories, field_slug)
   ),
   field_papers as (
     select field_slug, count(*) as paper_count
@@ -605,6 +632,25 @@ as $$
   left join field_papers fp on fp.field_slug = f.slug
   left join field_campaign_counts fcc on fcc.field_slug = f.slug
 $$;
+
+-- The discovery API reports all-time counts. Directory tiles use the rolling day.
+create or replace function sciscape_worker_v1.campaign_fields()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$ select sciscape_private.campaign_field_summary(null) $$;
+
+create function sciscape_worker_v1.campaign_fields(p_recent boolean)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select sciscape_private.campaign_field_summary(
+    case when p_recent then now() - interval '24 hours' end
+  )
+$$;
+
+revoke all on function sciscape_private.campaign_field_summary(timestamptz) from public, anon, authenticated, service_role;
+revoke all on function sciscape_worker_v1.campaign_fields(boolean) from public, anon, authenticated, service_role;
+grant execute on function sciscape_worker_v1.campaign_fields(boolean) to anon, authenticated, service_role;
 
 -- Refresh field-dependent cache versions after the matching rule changes.
 update sciscape_private.campaign_fields set updated_at = now() where slug = 'biology';

@@ -27,28 +27,17 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
   try {
     let scope: Record<string, unknown> = { type: 'catalog', campaign: null, label: 'All publications', contributions_only: false };
     if (filters.campaign) {
-      if (DIGEST_RE.test(filters.campaign)) {
-        const info = await sb.campaignInfo(filters.campaign, { limit: 1 });
-        if (!info) return jsonError(404, 'not_found', 'Unknown campaign scope.');
-        scope = {
-          type: 'campaign',
-          campaign: filters.campaign,
-          canonical_id: info.canonical_id,
-          label: campaignDisplayTitle(info.canonical_title || info.title),
-          contributions_only: filters.contributions_only === '1',
-        };
-      } else {
-        const fields = await sb.campaignFields();
-        const field = fields.find((f) => f.slug === filters.campaign);
-        if (!field) return jsonError(404, 'not_found', 'Unknown campaign field scope.');
-        scope = {
-          type: 'field',
-          campaign: field.slug,
-          canonical_id: null,
-          label: field.name,
-          contributions_only: filters.contributions_only === '1',
-        };
+      const info = await sb.campaignScope(filters.campaign);
+      if (!info) {
+        return jsonError(404, 'not_found', DIGEST_RE.test(filters.campaign) ? 'Unknown campaign scope.' : 'Unknown campaign field scope.');
       }
+      scope = {
+        type: info.canonical_id ? 'campaign' : 'field',
+        campaign: filters.campaign,
+        canonical_id: info.canonical_id,
+        label: info.canonical_id ? campaignDisplayTitle(info.label) : info.label,
+        contributions_only: filters.contributions_only === '1',
+      };
     }
 
     const raw = await sb.searchCatalog({

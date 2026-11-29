@@ -178,12 +178,22 @@ export class Supabase {
     return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
   }
 
-  async campaignFields(): Promise<CampaignField[]> {
-    const rows = await this.rpc('campaign_fields');
+  async campaignFields(recent = false): Promise<CampaignField[]> {
+    const rows = await this.rpc('campaign_fields', recent ? { p_recent: 'true' } : {});
     if (!Array.isArray(rows)) throw new UpstreamError('Invalid campaign fields response');
     return rows.filter(
       (row): row is CampaignField => row !== null && typeof row === 'object' && typeof (row as { slug?: unknown }).slug === 'string',
     );
+  }
+
+  async campaignScope(scope: string): Promise<{ label: string; canonical_id: string | null } | null> {
+    const result = await this.rpc('campaign_scope', { p_scope: scope });
+    if (result === null) return null;
+    if (typeof result === 'object' && result !== null) {
+      const { label, canonical_id } = result as { label?: unknown; canonical_id?: unknown };
+      if (typeof label === 'string' && (canonical_id === null || isDigest(canonical_id))) return { label, canonical_id };
+    }
+    throw new UpstreamError('Invalid campaign scope response');
   }
 
   async campaignSuggestions(query: string): Promise<CampaignScopeSuggestion[]> {
