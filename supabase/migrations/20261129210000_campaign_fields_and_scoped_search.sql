@@ -656,7 +656,6 @@ as $$
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
     from sciscape_private.publications pub
-    join sciscape_private.visible_catalog visible on visible.id = pub.id
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
       and (a.prefix is null or starts_with(pub.id, a.prefix))
@@ -687,19 +686,33 @@ as $$
         ts_rank(e.search_text, a.exact_query, 32)::numeric +
         ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
       ))::bigint as relevance
-    from eligible e cross join query a
+    from eligible e
+    join sciscape_private.visible_catalog visible on visible.id = e.id
+    cross join query a
     where a.q is not null and (e.search_text @@ a.exact_query
        or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)
   ), candidates as (
     select m.* from matches m cross join query a where a.q is not null
     union all
-    select e.id, e.accepted_at, 0::bigint from eligible e cross join query a
+    select n.id, n.accepted_at, 0::bigint from query a
+    cross join lateral (
+      select e.id, e.accepted_at
+      from eligible e
+      join sciscape_private.visible_catalog visible on visible.id = e.id
+      where a.q is null and a.sort <> 'latest'
+      offset 0
+    ) n
     where a.q is null and a.sort <> 'latest'
     union all
     select n.id, n.accepted_at, 0::bigint from query a
     cross join lateral (
       select e.id, e.accepted_at from eligible e
-      where a.after_date is null or (e.accepted_at, e.id) < (a.after_date, a.after_id)
+      where (a.after_date is null or (e.accepted_at, e.id) < (a.after_date, a.after_id))
+        -- Keep the visibility check inside the date-ordered index scan.
+        and exists (
+          select 1 from sciscape_private.visible_catalog visible where visible.id = e.id
+          offset 0
+        )
       order by e.accepted_at desc, e.id desc limit 21
     ) n
     where a.q is null and a.sort = 'latest'
