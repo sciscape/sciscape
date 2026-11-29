@@ -63,7 +63,7 @@ ${options.head ?? ''}
 <a class="skip" href="#content">Skip to content</a>
 <main>
 <header class="site-header">
-<a class="brand" href="/" aria-label="sciscape home"><img class="brand-icon" src="/favicon.svg" alt="" width="24" height="24"><span class="brand-label">sciscape</span></a>
+<a class="brand" href="/" aria-label="sciscape home"><span class="brand-label">sciscape</span></a>
 ${heading}
 <nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>

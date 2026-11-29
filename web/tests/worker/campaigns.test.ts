@@ -17,7 +17,7 @@ describe('campaigns', () => {
       const response = await h.call(path);
       expect(response.status).toBe(200);
       const header = (await response.text()).match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1];
-      expect(header).toContain('<img class="brand-icon" src="/favicon.svg" alt="" width="24" height="24">');
+      expect(header).toContain('<a class="brand" href="/" aria-label="sciscape home">');
       expect(header).toContain('<span class="brand-label">sciscape</span>');
       expect(header).toContain('<nav class="site-nav" aria-label="Primary">');
       expect(header).toContain('class="header-campaigns" href="/campaigns"');

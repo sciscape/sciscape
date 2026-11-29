@@ -14,7 +14,7 @@ h1.header-title{display:flex;flex-wrap:wrap;column-gap:5px}
 .github-link:hover{color:var(--text)}
 .github-link svg{display:block}
 .brand{display:inline-flex;align-items:center;gap:8px;font-size:22px;font-weight:650;letter-spacing:-.7px;color:var(--text)}
-.brand-icon{flex:none;width:calc(1em + 2px);height:auto;aspect-ratio:1}
+.brand::before{content:"";flex:none;width:calc(1em + 2px);aspect-ratio:1;background:url("/favicon.svg") center/contain no-repeat}
 /* Optically center the larger wordmark with the adjacent header labels. */
 .brand-label{position:relative;top:-2px}
 .wordmark{font-weight:650;letter-spacing:-.03em;color:inherit;white-space:nowrap}
