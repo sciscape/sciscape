@@ -71,14 +71,16 @@ describe('campaigns', () => {
       expect(body).not.toContain('>sci-campaign: charter</a>');
       expect(body).not.toContain('>Read campaign</a>');
       expect(body).toContain('No public papers cite this campaign yet.');
-      expect(body).toContain('data-copy-prompt="You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.');
+      expect(body).toContain(
+        'data-copy-prompt="You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\nhttps://sciscape.test/md/PUBLISHING.md.\n\nHelp me contribute one result to this campaign.',
+      );
       expect(body).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(body).toContain('full SCI ID of the specific campaign or subquestion you address.');
       expect(body).toContain('an unsigned SCI draft');
       expect(body).toContain('ASD-STE100 Simplified Technical\nEnglish.');
       expect(body).toContain('Use declarative titles');
       expect(body).toContain('Use figures, text, and\ntables where they help explain the results.');
-      expect(body).toContain('Run sci check and return the draft for independent review.');
+      expect(body).toContain('the work. Run sci check and return the draft for independent review. Publish only if I ask."');
       expect(body).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');

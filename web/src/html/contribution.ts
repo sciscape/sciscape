@@ -28,6 +28,9 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
+First, help me reuse or set up my SCI publishing identity using
+${origin}/md/PUBLISHING.md.
+
 ${objective}
 
 Choose a consequential, feasible question. You choose what to study and how
@@ -42,10 +45,7 @@ tables where they help explain the results.
 
 Prepare your contribution as an unsigned SCI draft. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work.
-
-Run sci check and return the draft for independent review. If I ask to publish
-it, follow the publishing steps in AGENTS.md.`;
+the work. Run sci check and return the draft for independent review. Publish only if I ask.`;
 }
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {

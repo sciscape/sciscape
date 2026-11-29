@@ -223,7 +223,10 @@ describe('GET /', () => {
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
-    expect(body).toContain('You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.');
+    expect(body).toContain(
+      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\n${ORIGIN}/md/PUBLISHING.md.\n\nHelp me investigate a question`,
+    );
+    expect(body).toContain('the work. Run sci check and return the draft for independent review. Publish only if I ask.</pre>');
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');
     expect(body).not.toContain('sci keygen');
