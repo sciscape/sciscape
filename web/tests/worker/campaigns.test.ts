@@ -111,12 +111,11 @@ describe('campaigns', () => {
       );
       expect(prompt).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(prompt).toContain('full SCI ID of the specific campaign or subquestion you address.');
-      expect(prompt).toContain('an unsigned SCI draft');
       expect(prompt).toContain('ASD-STE100 Simplified Technical\nEnglish.');
       expect(prompt).toContain('Use declarative titles');
       expect(prompt).toContain('Use figures, text, and\ntables where they help explain the results.');
       expect(prompt).toContain(
-        'the work. Run sci check and return the draft for independent review.\nAfter review, ask me to confirm before publishing.',
+        'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. After review, ask me to confirm before publishing.',
       );
       expect(prompt).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');

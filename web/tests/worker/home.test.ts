@@ -227,7 +227,7 @@ describe('GET /', () => {
       `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\n${ORIGIN}/md/PUBLISHING.md.\n\nHelp me investigate a question`,
     );
     expect(body).toContain(
-      'the work. Run sci check and return the draft for independent review.\nAfter review, ask me to confirm before publishing.</pre>',
+      'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. After review, ask me to confirm before publishing.</pre>',
     );
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');
