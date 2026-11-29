@@ -1,45 +1,53 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wireResearchLaunch } from '../../src/client/agents.ts';
-import { launchResearchDialog, launchResearchLink, researcherPrompt } from '../../src/html/contribution.ts';
+import { launchResearchButton, launchResearchDialog, launchResearchLink, researcherPrompt } from '../../src/html/contribution.ts';
 
 const origin = 'https://sciscape.test';
-const launch = () => document.querySelector<HTMLAnchorElement>('[data-research-launch]');
+const launch = () => document.querySelector<HTMLElement>('[data-research-launch]');
 const dialog = () => document.querySelector<HTMLDialogElement>('#research-launch');
 const copyButton = () => dialog()?.querySelector<HTMLButtonElement>('[data-research-copy]');
 const copy = vi.fn<(text: string) => Promise<void>>();
-
-beforeEach(() => {
-  copy.mockReset().mockResolvedValue(undefined);
-  vi.stubGlobal('navigator', { clipboard: { writeText: copy } });
-  document.body.innerHTML = launchResearchLink('contribute-prompt').value + launchResearchDialog(origin).value;
-  const modal = dialog();
-  if (!modal) throw new Error('Missing research dialog');
-  Object.defineProperty(modal, 'showModal', {
-    value: () => {
-      modal.open = true;
-    },
-  });
-  Object.defineProperty(modal, 'close', {
-    value: () => {
-      modal.open = false;
-      modal.dispatchEvent(new Event('close'));
-    },
-  });
-  wireResearchLaunch(document);
-});
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('research launch prompt', () => {
+const id = 'a'.repeat(64);
+describe.each([
+  { page: 'homepage', trigger: launchResearchLink('contribute-prompt'), text: researcherPrompt(origin) },
+  {
+    page: 'campaign',
+    trigger: launchResearchButton('Copy contribution prompt'),
+    text: researcherPrompt(origin, { title: 'Open gait research', url: `${origin}/p/${id}`, id, hasWorkflows: false }),
+  },
+])('$page research prompt', ({ trigger, text }) => {
+  beforeEach(() => {
+    copy.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText: copy } });
+    document.body.innerHTML = trigger.value + launchResearchDialog(text).value;
+    const modal = dialog();
+    if (!modal) throw new Error('Missing research dialog');
+    Object.defineProperty(modal, 'showModal', {
+      value: () => {
+        modal.open = true;
+      },
+    });
+    Object.defineProperty(modal, 'close', {
+      value: () => {
+        modal.open = false;
+        modal.dispatchEvent(new Event('close'));
+      },
+    });
+    wireResearchLaunch(document);
+  });
+
   it('opens and copies the prompt while the copy icon stays in its normal state', async () => {
     const action = new MouseEvent('click', { cancelable: true });
     launch()?.dispatchEvent(action);
     expect(action.defaultPrevented).toBe(true);
     expect(dialog()?.open).toBe(true);
-    expect(copy).toHaveBeenCalledExactlyOnceWith(researcherPrompt(origin));
+    expect(copy).toHaveBeenCalledExactlyOnceWith(text);
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));
     expect(copyButton()?.classList.contains('is-copied')).toBe(false);
   });
@@ -50,7 +58,7 @@ describe('research launch prompt', () => {
     const prompt = dialog()?.querySelector('pre');
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Copy the selected prompt.'));
     expect(document.activeElement).toBe(prompt);
-    expect(document.getSelection()?.toString()).toBe(researcherPrompt(origin));
+    expect(document.getSelection()?.toString()).toBe(text);
     expect(copyButton()?.classList.contains('is-copied')).toBe(false);
     copyButton()?.click();
     await vi.waitFor(() => expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Prompt copied'));

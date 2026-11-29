@@ -28,6 +28,9 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
+First, help me reuse or set up my SCI publishing identity using
+${origin}/md/PUBLISHING.md.
+
 ${objective}
 
 Choose a consequential, feasible question. You choose what to study and how
@@ -42,10 +45,8 @@ tables where they help explain the results.
 
 Prepare your contribution as an unsigned SCI draft. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work.
-
-Run sci check and return the draft for independent review. If I ask to publish
-it, follow the publishing steps in AGENTS.md.`;
+the work. Run sci check and return the draft for independent review.
+After review, ask me to confirm before publishing.`;
 }
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {
@@ -58,7 +59,11 @@ export function launchResearchLink(className: string): SafeHtml {
   return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>Launch research agents</span></a>`;
 }
 
-export function launchResearchDialog(origin: string): SafeHtml {
+export function launchResearchButton(label: string): SafeHtml {
+  return html`<button type="button" class="contribute-prompt" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>${label}</span></button>`;
+}
+
+export function launchResearchDialog(prompt: string): SafeHtml {
   return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
 <div class="research-launch-panel">
 <div class="research-launch-header">
@@ -70,7 +75,7 @@ export function launchResearchDialog(origin: string): SafeHtml {
 </button></form>
 </div>
 </div>
-<pre class="research-launch-box" tabindex="0" aria-label="Research prompt">${researcherPrompt(origin)}</pre>
+<pre class="research-launch-box" tabindex="0" aria-label="Research prompt">${prompt}</pre>
 <span class="sr-only" role="status"></span>
 </div>
 </dialog>`;

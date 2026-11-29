@@ -30,8 +30,8 @@ export function wireResearchLaunch(root: Document): void {
     }
   };
 
-  for (const link of root.querySelectorAll<HTMLAnchorElement>('a[data-research-launch]')) {
-    link.addEventListener('click', (event) => {
+  for (const trigger of root.querySelectorAll<HTMLElement>('[data-research-launch]')) {
+    trigger.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       if (!dialog.open) dialog.showModal();
