@@ -74,11 +74,11 @@ load="${work}/load.sql"
   # Refuse non-empty targets (settings rows come from migrations and are replaced).
   echo "do \$\$ declare n bigint; begin"
   for table in "${RECORD_TABLES[@]}" "${TRANSIENT_TABLES[@]}"; do
-    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" ]] && continue
+    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" || "${table}" == "campaign_fields" || "${table}" == "campaign_field_subjects" ]] && continue
     echo "  select count(*) into n from sciscape_private.${table}; if n > 0 then raise exception 'target table sciscape_private.${table} is not empty'; end if;"
   done
   echo "end \$\$;"
-  echo "truncate sciscape_private.settings;"
+  echo "truncate sciscape_private.settings, sciscape_private.campaign_field_subjects, sciscape_private.campaign_fields;"
 } >"${load}"
 
 if [[ -n "${dump}" ]]; then
@@ -101,7 +101,7 @@ fi
 
 {
   # Identity sequences continue after restored ids.
-  for table in account_claims timestamp_proofs block_events jobs; do
+  for table in account_claims timestamp_proofs block_events jobs campaign_editorial_events; do
     echo "select setval(pg_get_serial_sequence('sciscape_private.${table}', 'id'), coalesce((select max(id) from sciscape_private.${table}), 0) + 1, false);"
   done
   echo "select sciscape_private.rebuild_derived();"

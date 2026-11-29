@@ -41,6 +41,8 @@ export function indexDescriptor(origin: string): Record<string, string> {
     vote_url: `${origin}/api/submit/vote`,
     catalog_schema: 'sciscape_catalog_v1',
     catalog_url: `${origin}/api/catalog`,
+    search_url: `${origin}/api/search`,
+    campaigns_url: `${origin}/api/campaigns`,
     publication_url: `${origin}/p/{id}`,
     reader_url: `${origin}/reader?sha={id}`,
   };

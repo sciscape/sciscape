@@ -22,6 +22,9 @@ RECORD_TABLES=(
   block_events
   reports
   jobs
+  campaign_fields
+  campaign_field_subjects
+  campaign_editorial_events
 )
 TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache)
 

@@ -1,6 +1,7 @@
 /** A search combobox: plain text is always available; structured filters are explicit choices. */
 import { normalizeTag } from '../cursor.ts';
 import { ACCOUNT_LABELS, type AccountType, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
+import { isCampaignScopeSuggestion } from '../shared/campaign-scope.ts';
 import { SUBJECT_GROUPS } from '../shared/categories.ts';
 import { isKeyX } from '../shared/ids.ts';
 
@@ -8,7 +9,7 @@ export type SearchSuggestion = {
   label: string;
   kind: string;
   value: string;
-} & ({ field: 'account'; accountType: AccountType } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' });
+} & ({ field: 'account'; accountType: AccountType } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' | 'campaign' });
 
 function accountSuggestion(account: NonNullable<ReturnType<typeof parseAccountFilter>>): SearchSuggestion {
   const { type, id } = account;
@@ -41,19 +42,26 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
     suggestions.push({ label: `${text.slice(0, 8)}…${text.slice(-4)}`, kind: 'Signer key', field: 'key', value: text });
     return suggestions;
   }
-  const words = text.toLowerCase().split(/\s+/);
-  const subjects = SUBJECT_GROUPS.flatMap((group) =>
-    group.categories.flatMap(([code, label]) => {
-      const candidates = [
-        `${group.scheme}:${code}`.toLowerCase(),
-        ...`${code} ${label} ${group.label}`.toLowerCase().split(/[\s,()]+/),
-        ...code.toLowerCase().split(/[.-]/),
-      ];
-      return words.every((word) => candidates.some((candidate) => candidate.startsWith(word)))
-        ? [{ label, kind: `Subject · ${code}`, field: 'subject' as const, value: `${group.scheme}:${code}` }]
-        : [];
-    }),
-  ).slice(0, 5);
+  const normalized = text.toLowerCase().replace(/\s+/g, ' ');
+  const words = normalized.split(' ');
+  const matches = (candidates: string[]) => words.every((word) => candidates.some((candidate) => candidate.startsWith(word)));
+  const subjects = SUBJECT_GROUPS.flatMap((group) => {
+    const groupWords = group.label.toLowerCase().split(/\s+/);
+    return group.categories.flatMap(([code, label]) => {
+      const value = `${group.scheme}:${code}`;
+      const reference = value.toLowerCase();
+      const subjectCode = code.toLowerCase();
+      const name = label.toLowerCase();
+      const candidates = [reference, subjectCode, ...name.split(/[\s,()]+/), ...subjectCode.split(/[.-]/)];
+      const exact = normalized === reference || normalized === subjectCode || normalized === name;
+      const direct = matches(candidates);
+      if (!exact && !direct && !matches([...candidates, ...groupWords])) return [];
+      return [{ rank: exact ? 0 : direct ? 1 : 2, suggestion: { label, kind: `Subject · ${code}`, field: 'subject' as const, value } }];
+    });
+  })
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, normalized.length < 4 ? 1 : 2)
+    .map(({ suggestion }) => suggestion);
   suggestions.push(...subjects);
   // Domain-shaped subject codes deliberately offer both interpretations.
   if (/\.[a-z]{2,63}\.?$/i.test(text)) {
@@ -68,6 +76,8 @@ export function searchSuggestions(query: string): SearchSuggestion[] {
 }
 
 const ICONS = {
+  campaign:
+    '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="17" r="2"/><path d="m8 6.2 8 .6M6.3 8l.5 8m10.9-7-.5 6M9 17.7l6-.5"/>',
   q: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   subject: '<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>',
   key: '<circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/>',
@@ -106,6 +116,13 @@ export function wireSearch(form: HTMLFormElement): void {
   if (!input || !suggestions) return;
   let active = -1;
   let options: HTMLAnchorElement[] = [];
+  let pending: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancelLookup = (): void => {
+    clearTimeout(timer);
+    pending?.abort();
+    pending = undefined;
+  };
   const select = (index: number): void => {
     active = index;
     options.forEach((option, i) => {
@@ -116,23 +133,22 @@ export function wireSearch(form: HTMLFormElement): void {
     else input.removeAttribute('aria-activedescendant');
   };
   const hide = (): void => {
+    cancelLookup();
     suggestions.hidden = true;
     input.setAttribute('aria-expanded', 'false');
     select(-1);
   };
-  const render = (): void => {
+  const render = (matches: SearchSuggestion[], selectedHref?: string): void => {
     suggestions.replaceChildren();
     options = [];
     const current = searchParams(form);
     const tags = current.getAll('tag');
-    const matches = searchSuggestions(input.value).filter(
-      (match) => match.field !== 'tag' || (tags.length < 5 && !tags.includes(match.value)),
-    );
-    if (!matches.length) {
+    const available = matches.filter((match) => match.field !== 'tag' || (tags.length < 5 && !tags.includes(match.value)));
+    if (!available.length) {
       hide();
       return;
     }
-    for (const [index, match] of matches.entries()) {
+    for (const [index, match] of available.entries()) {
       const params = new URLSearchParams(current);
       params.delete('q');
       if (match.field === 'q') {
@@ -171,17 +187,44 @@ export function wireSearch(form: HTMLFormElement): void {
       options.push(option);
       suggestions.append(option);
     }
-    select(-1);
+    select(options.findIndex((option) => option.href === selectedHref));
     suggestions.hidden = false;
     input.setAttribute('aria-expanded', 'true');
   };
-  input.addEventListener('input', render);
-  input.addEventListener('focus', render);
+  const open = (): void => {
+    cancelLookup();
+    const matches = searchSuggestions(input.value);
+    render(matches);
+    const query = input.value.trim();
+    if (query.length < 2 || matches[0]?.field !== 'q' || query.startsWith('@') || isKeyX(query)) return;
+
+    const request = new AbortController();
+    pending = request;
+    timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/campaigns/suggestions?${new URLSearchParams({ q: query })}`, { signal: request.signal });
+        if (!response.ok) return;
+        const data: unknown = await response.json();
+        if (request.signal.aborted || input.value.trim() !== query || !Array.isArray(data)) return;
+        const campaigns = data.filter(isCampaignScopeSuggestion).map<SearchSuggestion>(({ scope, label }) => ({
+          field: 'campaign',
+          kind: 'Campaign',
+          value: scope,
+          label,
+        }));
+        if (campaigns.length) render([...matches.slice(0, 1), ...campaigns, ...matches.slice(1)], options[active]?.href);
+      } catch {
+        // The combobox's local suggestions remain available if the lookup fails.
+      }
+    }, 150);
+  };
+  input.addEventListener('input', open);
+  input.addEventListener('focus', open);
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (suggestions.hidden) render();
+      if (suggestions.hidden) open();
       if (options.length) {
         select(event.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1) : Math.max(active - 1, -1));
         options[active]?.scrollIntoView?.({ block: 'nearest' });

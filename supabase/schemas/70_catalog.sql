@@ -62,15 +62,13 @@ select p.id,
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
            and not (coalesce(src.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
        ) as citing_papers,
-       exists (
-         select 1 from sciscape_private.citations c
-         join sciscape_private.visible_catalog parent on parent.id = substr(c.target_key, 12)
-         join sciscape_private.publications pub on pub.id = parent.id
-         where c.source_id = p.id and c.target_key like 'sci:sha256:%'
-           and not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-           and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-             or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-       ) as has_campaign_parent,
+       (exists (
+         select 1 from sciscape_private.effective_campaign_parents ecp
+         where ecp.child_id = p.id
+       ) or exists (
+         select 1 from sciscape_private.campaign_equivalents ce
+         where ce.alias_id = p.id
+       )) as has_campaign_parent,
        greatest(p.accepted_at, (select max(v.accepted_at)
           from sciscape_private.citations c
           join sciscape_private.visible_catalog v on v.id = c.source_id
@@ -390,7 +388,9 @@ as $$
     'vote_event_count', (select count(*) from sciscape_private.vote_events),
     'vote_claim_count', (select count(*) from sciscape_private.vote_claims),
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
-    'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
+    'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0),
+    'latest_campaign_event_id', coalesce((select max(e.id) from sciscape_private.campaign_editorial_events e), 0),
+    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.

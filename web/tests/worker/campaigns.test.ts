@@ -7,20 +7,25 @@ const campaign = catalogRow(ID_A, { title: 'Campaign: open gait research', categ
 const target = `sci:sha256:${ID_A}`;
 
 describe('campaigns', () => {
-  it('shows recent campaigns until there are campaigns with ten distinct citing papers', async () => {
+  it('renders campaign roots and their subcampaign bylines in the directory', async () => {
     const h = new Harness();
-    let count = 0;
     h.sb.rpc.search_catalog = () => ({ body: [] });
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'branches') {
         return {
           body: p.get('p_targets')?.includes(ID_A)
-            ? [catalogRow(ID_B, { title: 'Campaign: a narrower question', proven_at: '2026-11-06T15:00:00Z', targets: [target] })]
+            ? [
+                catalogRow(ID_B, {
+                  title: 'Campaign: a narrower question',
+                  proven_at: '2026-11-06T15:00:00Z',
+                  targets: [target],
+                  publisher_names: [{ account: { type: 'domain', id: 'lab.example' }, name: 'Branch Publisher' }],
+                }),
+              ]
             : [],
         };
       }
-      const featured = p.get('p_kind') === 'featured';
-      return { body: featured && count < 10 ? [] : [{ ...campaign, citing_papers: count }] };
+      return { body: [campaign] };
     };
     const directory = await (await h.call('/campaigns')).text();
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
@@ -36,22 +41,29 @@ describe('campaigns', () => {
     expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
-    expect(child).not.toContain('by <time');
-    expect(child).toContain('class="tree-actions"');
+    expect(child).toContain('<div class="pub-meta"><div class="pub-byline"><span class="accounts">');
+    expect(child).toContain('>Branch Publisher</bdi>');
+    expect(child).toContain('by <time datetime="2026-11-06T15:00:00.000Z"');
     expect(child).toContain(`data-report-id="${ID_B}"`);
     expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
-    count = 9;
-    const recent = await (await h.call('/')).text();
-    expect(recent.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
-    expect(recent).toContain('<h2>Recent campaigns</h2>');
-    expect(recent).toContain('>Open gait research</a>');
-    expect(recent).toContain('An abstract about neural decoding.');
-    count = 10;
-    h.cache.store.clear();
-    const homepage = await (await h.call('/')).text();
-    expect(homepage).toContain('Open gait research');
-    expect(homepage).not.toContain('<h2>Recent campaigns</h2>');
-    expect(homepage).toContain('<h2>Active campaigns</h2>');
+  });
+
+  it('shows activity by field under Active Campaigns, with daily paper counts and leading campaigns', async () => {
+    const h = new Harness();
+    const fields = [
+      { slug: 'neuroscience', name: 'Neuroscience', papers: 10, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
+      { slug: 'biology', name: 'Biology', papers: 1, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
+    ];
+    h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
+    const today = await (await h.call('/')).text();
+    expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns">Active Campaigns<svg');
+    expect(today).toContain('href="/campaigns?field=neuroscience"');
+    expect(today).toContain('title="10 papers in the last 24 hours">10 papers/day</span>');
+    expect(today).toContain('href="/campaigns?field=biology"');
+    expect(today).toContain('title="1 paper in the last 24 hours">1 paper/day</span>');
+    const sidebar = today.match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
+    expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(3);
+    expect(today).not.toContain('papers/h');
   });
 
   it.each([categories, legacyCategories, [...categories, ...legacyCategories]].map((markers) => ({ markers })))(
@@ -196,14 +208,26 @@ describe('campaigns', () => {
           ),
       };
     };
-    h.sb.catalog.citations = (p) => ({
-      body: records.find((r) => p.get('source_id') === `eq.${r.id}`)?.parents.map((id) => ({ target: `sci:sha256:${id}` })) ?? [],
+    h.sb.rpc.campaign_info = (p) => ({
+      body: {
+        parents: [...new Set(records.find((r) => p.get('p_id') === r.id)?.parents ?? [])].map((id) => ({
+          id,
+          title: records.find((r) => r.id === id)?.title,
+        })),
+      },
     });
+    h.sb.catalog.citations = (p) => {
+      const record = records.find((r) => p.get('source_id') === `eq.${r.id}`);
+      const references = record?.id === ID_A ? [ID_B] : (record?.parents ?? []);
+      return { body: references.map((id) => ({ target: `sci:sha256:${id}` })) };
+    };
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const sidebar = body.split('<aside class="record reader-sidebar"')[1]?.split('</aside>')[0] ?? '';
     const map = sidebar.split('id="research-map"')[1]?.split('</section>')[0] ?? '';
     const [first, second] = map.split('>Second branch</a>');
     expect(first).toContain('>First branch</a>');
+    expect(first).toContain(`data-report-id="${ID_B}"`);
+    expect(first).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
     expect(first?.match(/>Shared question<\/a>/g)).toHaveLength(1);
     expect(second?.match(/>Shared question<\/a>/g)).toHaveLength(1);
     expect(sidebar).not.toContain('Leaf result');
@@ -214,6 +238,10 @@ describe('campaigns', () => {
     expect(parentNav.split(ID_C)).toHaveLength(2);
     expect(parentNav).toContain('<summary>2 parent folders</summary>');
     expect(body).not.toContain('class="parent-folders"');
+    expect(body.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0]).not.toContain(ID_B);
+    const references = body.split('id="references"')[1]?.split('</section>')[0];
+    expect(references).toContain('>First branch</a>');
+    expect(references).not.toContain('Parent campaign');
     const singlePage = await (await h.call(`/p/${ID_B}`)).text();
     const singleNav = singlePage.split('aria-label="Campaign folder"')[1]?.split('</nav>')[0] ?? '';
     expect(singleNav).toContain(`<a href="/p/${ID_A}">Root</a>`);

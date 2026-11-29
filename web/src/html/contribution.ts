@@ -7,16 +7,22 @@ interface CampaignPrompt {
   title: string;
   url: string;
   id: string;
+  searchUrl?: string;
   hasWorkflows: boolean;
 }
 
 export function researcherPrompt(origin: string, campaign?: CampaignPrompt): string {
+  const searchUrl = campaign ? (campaign.searchUrl ?? `${origin}/api/search?campaign=${campaign.id}`) : null;
   const objective = campaign
     ? `Help me contribute one result to this campaign.
 
 ${JSON.stringify(campaign.title)}
 ${campaign.url}
 sci:sha256:${campaign.id}
+
+Search existing work in this campaign scope:
+${searchUrl}
+sci search --in ${origin} --campaign ${campaign.id} --json
 
 Read the campaign and check its subquestions and citing papers. Cite the
 full SCI ID of the specific campaign or subquestion you address.${

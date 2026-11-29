@@ -1,12 +1,14 @@
 /** A campaign is a catalog publication with the signed campaign category. */
-import { decodeCursor, encodeCursor, type Position } from '../cursor.ts';
+import { decodeCursor, encodeCursor, type Filters, type Position } from '../cursor.ts';
 import type { Config, Deps } from '../env.ts';
 import { asCategories, keyX } from '../html/components.ts';
-import { html, truncate } from '../html/html.ts';
+import { fieldIcon } from '../html/field-icons.ts';
+import { html, plural, type SafeHtml } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse } from '../http.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
+import { type CampaignField, type CampaignFieldActivity, isFieldSlug } from '../shared/campaign-scope.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
@@ -22,18 +24,6 @@ export function isCampaign(row: Record<string, unknown>): boolean {
   return row.revoked !== true && asCategories(row.categories).some(isCampaignCategory);
 }
 
-export interface CampaignSelection {
-  heading: 'Active campaigns' | 'Recent campaigns';
-  rows: Record<string, unknown>[];
-}
-
-export async function homepageCampaigns(sb: Supabase): Promise<CampaignSelection> {
-  const active = await sb.campaignCatalog('featured', 3);
-  if (active.length) return { heading: 'Active campaigns', rows: active };
-  const recent = await sb.campaignCatalog('roots', 3);
-  return { heading: 'Recent campaigns', rows: recent };
-}
-
 export function citingPapers(sb: Supabase, id: string, limit: number, after?: Position | null) {
   return sb.campaignCatalog('papers', limit, { targets: [id], before: after });
 }
@@ -46,28 +36,81 @@ ${rows.map((row) => renderRow(row, 'rated', origin))}
 </section>`;
 }
 
-function nextPaperCursor(row: Record<string, unknown>): string {
+function nextPaperCursor(row: Record<string, unknown>, filters: Filters = {}): string {
   if (typeof row.accepted_at !== 'string' || typeof row.id !== 'string' || !DIGEST_RE.test(row.id)) {
     throw new UpstreamError('Invalid publication page boundary');
   }
-  return encodeCursor({}, 'latest', { id: row.id, accepted_at: row.accepted_at });
+  return encodeCursor(filters, 'latest', { id: row.id, accepted_at: row.accepted_at });
 }
 
-export function campaignSidebar(selection: CampaignSelection | null) {
-  return html`<section class="campaign-sidebar"><div class="section-heading"><h2>${selection?.heading ?? 'Research campaigns'}</h2><a href="/campaigns">All campaigns</a></div>
+function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
+  return field.slug === 'earth-and-environmental-sciences' ? 'Earth & Env.' : field.name;
+}
+
+function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): SafeHtml {
+  if (!fields.length) return html``;
+  return html`<div class="field-map-section">
+<div class="field-map-header">
+<a class="field-map-all" href="/campaigns"${activeField === null ? html` aria-current="page"` : ''}>${fieldIcon('all')}<span>All fields</span></a>
+${activeField ? html`<a class="field-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : html`<span class="field-map-hint">Select a discipline to filter campaigns</span>`}
+</div>
+<nav class="field-tabs field-map" aria-label="Scientific fields">
+${fields.map((field) => {
+  const papers = field.paper_count ?? 0;
+  const active = activeField?.slug === field.slug;
+  return html`<a class="field-tile${papers === 0 && field.campaign_count === 0 ? ' is-quiet' : ''}" href="/campaigns?field=${encodeURIComponent(field.slug)}" title="${field.name}${field.description ? ` — ${field.description}` : ''}"${active ? html` aria-current="page"` : ''}>
+${fieldIcon(field.slug)}
+<span class="field-tile-copy"><span class="field-tile-name">${fieldMapLabel(field)}</span><span class="field-tile-meta">${plural(papers, 'paper', 'papers')}</span></span>
+</a>`;
+})}
+</nav>
+</div>`;
+}
+
+export function fieldActivitySidebar(activity: CampaignFieldActivity | null): SafeHtml {
+  return html`<section class="field-activity">
+<h2><a href="/campaigns" title="Browse all campaigns">Active Campaigns<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></h2>
 ${
-  selection?.rows.length
-    ? html`<ul class="campaign-list">${selection.rows.map(
-        (row) => html`<li><h3><a href="${publicationPath(String(row.id))}">${campaignDisplayTitle(String(row.title))}</a></h3>
-${row.abstract ? html`<p>${truncate(String(row.abstract), 145)}</p>` : ''}</li>`,
+  activity?.fields.length
+    ? html`<ul class="field-activity-list">${activity.fields.map(
+        (field) => html`<li>
+<div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
+<a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>
+</li>`,
       )}</ul>`
-    : html`<p class="small muted">${selection === null ? 'Campaigns are temporarily unavailable.' : 'No campaigns yet.'}</p>`
-}</section>`;
+    : html`<p class="small">${activity ? 'No campaign papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
+}
+</section>`;
 }
 
 export async function campaignsRoute(url: URL, config: Config, deps: Deps): Promise<Response> {
+  const fieldValues = url.searchParams.getAll('field');
+  if (fieldValues.length > 1) {
+    return htmlResponse(
+      messagePage({
+        title: 'Invalid field',
+        heading: 'Invalid research field',
+        body: html`<p>Choose one field at a time.</p><p><a href="/campaigns">Browse all campaigns</a></p>`,
+        assetVersion: config.assetVersion,
+      }),
+      { status: 400, noindex: true },
+    );
+  }
+  const fieldSlug = fieldValues[0]?.trim().toLowerCase() ?? null;
+  if (fieldSlug !== null && (!fieldSlug || !isFieldSlug(fieldSlug))) {
+    return htmlResponse(
+      messagePage({
+        title: 'Invalid field',
+        heading: 'Invalid research field',
+        body: html`<p><a href="/campaigns">Browse all campaigns</a></p>`,
+        assetVersion: config.assetVersion,
+      }),
+      { status: 400, noindex: true },
+    );
+  }
+  const cursorFilters: Filters = fieldSlug ? { campaign: fieldSlug } : {};
   const cursors = url.searchParams.getAll('cursor');
-  const after = cursors.length ? decodeCursor(cursors[0] ?? '', {}, 'latest') : null;
+  const after = cursors.length ? decodeCursor(cursors[0] ?? '', cursorFilters, 'latest') : null;
   if (cursors.length && (!after || cursors.length !== 1)) {
     return htmlResponse(
       messagePage({
@@ -80,26 +123,62 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     );
   }
   const sb = new Supabase(config, deps);
-  const rows = await sb.campaignCatalog('roots', DIRECTORY_SIZE + 1, { before: after });
+  const fields = await sb.campaignFields().catch((error: unknown) => {
+    if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
+    throw error;
+  });
+  const activeField = fieldSlug ? (fields.find((f) => f.slug === fieldSlug) ?? null) : null;
+  if (fieldSlug && !activeField) {
+    return htmlResponse(
+      messagePage({
+        title: 'Field not found',
+        heading: 'Research field not found',
+        body: html`<p>No campaign directory field matches <code>${fieldSlug}</code>.</p><p><a href="/campaigns">Browse all campaigns</a></p>`,
+        assetVersion: config.assetVersion,
+      }),
+      { status: 404, noindex: true },
+    );
+  }
+  const rows = await sb.campaignCatalog('roots', DIRECTORY_SIZE + 1, {
+    before: after,
+    ...(activeField ? { field: activeField.slug } : {}),
+  });
   const visible = rows.slice(0, DIRECTORY_SIZE);
   const last = visible.at(-1);
+  const nextHref =
+    rows.length > DIRECTORY_SIZE && last
+      ? `/campaigns?${new URLSearchParams({
+          ...(activeField ? { field: activeField.slug } : {}),
+          cursor: nextPaperCursor(last, cursorFilters),
+        })}`
+      : null;
+  const canonical = after
+    ? undefined
+    : activeField
+      ? `${config.origin}/campaigns?field=${encodeURIComponent(activeField.slug)}`
+      : `${config.origin}/campaigns`;
   return htmlResponse(
     page({
-      title: 'Research campaigns · sciscape',
+      title: activeField ? `${activeField.name} · Research campaigns · sciscape` : 'Research campaigns · sciscape',
       page: 'campaigns',
       scripts: ['/assets/home.js', '/assets/campaigns.js'],
       assetVersion: config.assetVersion,
       noindex: !!after,
-      canonical: after ? undefined : `${config.origin}/campaigns`,
+      canonical,
       body: html`<div class="campaign-directory-layout">
-${visible.length ? html`<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol></nav>` : ''}
+<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2>${
+        visible.length
+          ? html`<ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol>`
+          : html`<p class="small muted">No campaigns.</p>`
+      }</nav>
 <section id="content" class="campaign-directory"><h1>Research campaigns</h1>
 <div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <details class="map-tools"><summary>Explain the tiling method</summary>
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
+${fieldTabs(fields, activeField)}
 <div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
-${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : 'No campaigns yet.'}</p>`}
-${rows.length > DIRECTORY_SIZE && last ? html`<a rel="next" href="/campaigns?cursor=${nextPaperCursor(last)}">Older campaigns</a>` : ''}</section></div>`,
+${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}
+${nextHref ? html`<a rel="next" href="${nextHref}">Older campaigns</a>` : ''}</section></div>`,
     }),
     { cacheControl: 'no-store', noindex: !!after },
   );

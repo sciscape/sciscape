@@ -47,6 +47,9 @@ export class MockSupabase {
   rpc: Record<string, RpcHandler> = {
     cache_versions: () => ({ body: DEFAULT_VERSIONS }),
     campaign_catalog: () => ({ body: [] }),
+    campaign_fields: () => ({ body: [] }),
+    campaign_field_activity: () => ({ body: { hours: 24, fields: [] } }),
+    campaign_info: () => ({ body: null }),
     search_catalog: (params, request) => this.catalog.publications?.(params, request) ?? { body: [] },
   };
   catalog: Record<string, CatalogHandler> = {

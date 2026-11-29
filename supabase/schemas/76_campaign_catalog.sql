@@ -10,76 +10,519 @@ create function sciscape_worker_v1.campaign_catalog(
   p_limit integer,
   p_targets text[] default '{}',
   p_before_at timestamptz default null,
-  p_before_id text default null
+  p_before_id text default null,
+  p_field text default null
 )
 returns setof jsonb
 language sql stable security definer set search_path = ''
 as $$
-  -- Deduplicate citation sources first, retaining all selected parent links.
-  with matches as materialized (
-    select c.source_id, array_agg(distinct c.target_key) as targets
-    from sciscape_private.citations c
-    where p_kind in ('branches', 'papers', 'workflows')
-      and c.target_key like 'sci:sha256:%'
-      and c.target_key = any(p_targets[1:24])
-    group by c.source_id
+  with target_ids as materialized (
+    select distinct substr(t, 12) as id
+      from unnest(coalesce(p_targets[1:24], '{}'::text[])) t
+     where t like 'sci:sha256:%'
+  ),
+  -- Papers and workflows on a canonical campaign include direct citations to
+  -- its editor-linked equivalents while preserving which digest was cited.
+  expanded_targets as materialized (
+    select id as target_id, id as requested_id from target_ids
+    union
+    select eq.alias_id as target_id, t.id as requested_id
+      from target_ids t
+      join sciscape_private.campaign_equivalents eq on eq.canonical_id = t.id
+     where p_kind in ('papers', 'workflows')
+  ),
+  paper_matches as materialized (
+    select c.source_id,
+           array_agg(distinct 'sci:sha256:' || et.requested_id order by 'sci:sha256:' || et.requested_id) as targets,
+           array_agg(distinct substr(c.target_key, 12) order by substr(c.target_key, 12)) as cited_targets
+      from sciscape_private.citations c
+      join expanded_targets et on c.target_key = 'sci:sha256:' || et.target_id
+     where p_kind in ('papers', 'workflows')
+     group by c.source_id
+  ),
+  branch_matches as materialized (
+    select ecp.child_id as source_id,
+           array_agg(distinct 'sci:sha256:' || ecp.parent_id order by 'sci:sha256:' || ecp.parent_id) as targets
+      from sciscape_private.effective_campaign_parents ecp
+      join target_ids t on t.id = ecp.parent_id
+     where p_kind = 'branches'
+     group by ecp.child_id
+  ),
+  field_members as materialized (
+    select campaign_id from sciscape_private.effective_campaign_fields
+     where p_field is not null and p_kind in ('roots', 'featured') and field_slug = p_field
   ),
   candidates as materialized (
-    select p.id, null::text[] as targets
-    from sciscape_private.publications p
-    where p_kind in ('roots', 'featured')
-      and p.accepted_at is not null
-      and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
-      and (p.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-        or p.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+    -- Roots (optionally scoped to a field) and featured canonical campaigns.
+    select cc.id, null::text[] as targets, null::text[] as cited_targets
+      from sciscape_private.campaign_canonical cc
+     where p_kind in ('roots', 'featured')
+       and cc.is_canonical
+       and (p_before_at is null or (cc.accepted_at, cc.id) < (p_before_at, p_before_id))
+       and (p_field is null or exists (
+         select 1 from field_members fm where fm.campaign_id = cc.id
+       ))
+       and (p_kind <> 'roots' or (
+         case
+           when p_field is null then not exists (
+             select 1 from sciscape_private.effective_campaign_parents ecp
+              where ecp.child_id = cc.id
+           )
+           else not exists (
+             select 1 from sciscape_private.effective_campaign_parents ecp
+             join field_members fm on fm.campaign_id = ecp.parent_id
+              where ecp.child_id = cc.id
+           )
+         end
+       ))
     union all
-    select p.id, m.targets
-    from matches m join sciscape_private.publications p on p.id = m.source_id
-    where p.accepted_at is not null
-      and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
-      and (p_kind <> 'papers' or not (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb))
-      and (p_kind <> 'workflows' or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb)
-      and (p_kind = 'branches') = (
-        coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-        or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
-      )
+    select p.id, bm.targets, null::text[] as cited_targets
+      from branch_matches bm
+      join sciscape_private.publications p on p.id = bm.source_id
+     where p.accepted_at is not null
+       and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
+    union all
+    select p.id, pm.targets, pm.cited_targets
+      from paper_matches pm
+      join sciscape_private.publications p on p.id = pm.source_id
+     where p.accepted_at is not null
+       and (p_before_at is null or (p.accepted_at, p.id) < (p_before_at, p_before_id))
+       and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+       and (p_kind <> 'papers' or not sciscape_private.is_workflow_categories(p.metadata -> 'categories'))
+       and (p_kind <> 'workflows' or sciscape_private.is_workflow_categories(p.metadata -> 'categories'))
   ),
-  -- Point lookups enforce catalog visibility and compute the requested ranking.
   ranked as materialized (
-    select v.id, v.activity_at, c.targets, v.vote_score
-    from candidates c
-    cross join lateral (
-      select p.id, p.vote_score, case when p_kind = 'branches' then p.campaign_activity_at else p.accepted_at end as activity_at
-      from sciscape_catalog_v1.publications p
-      where p.id = c.id
-        and (p_kind = 'papers' or not p.revoked)
-        and (p_kind <> 'roots' or not p.has_campaign_parent)
-        and (p_kind <> 'featured' or p.citing_papers >= 10)
-      limit 1
-    ) v
+    select v.id, v.activity_at, c.targets, c.cited_targets, v.vote_score
+      from candidates c
+      cross join lateral (
+        select p.id, p.vote_score,
+               case when p_kind = 'branches' then p.campaign_activity_at else p.accepted_at end as activity_at
+          from sciscape_catalog_v1.publications p
+         where p.id = c.id
+           and (p_kind = 'papers' or not p.revoked)
+           and (p_kind <> 'featured' or p.citing_papers >= 10)
+         limit 1
+      ) v
   ),
   single_list as (
-    select id, activity_at, targets from ranked where p_kind <> 'branches'
-    order by case when p_kind = 'workflows' then vote_score else 0 end desc, activity_at desc, id desc
-    limit greatest(0, least(p_limit, 51))
+    select id, activity_at, targets, cited_targets from ranked where p_kind <> 'branches'
+     order by case when p_kind = 'workflows' then vote_score else 0 end desc, activity_at desc, id desc
+     limit greatest(0, least(p_limit, 51))
   ),
   branch_edges as (
     select r.id, r.activity_at, t.target,
            row_number() over (partition by t.target order by r.activity_at desc, r.id desc) as position
-    from ranked r cross join lateral unnest(r.targets) t(target)
-    where p_kind = 'branches'
+      from ranked r cross join lateral unnest(r.targets) t(target)
+     where p_kind = 'branches'
   ),
   selected as materialized (
-    select * from single_list
+    select id, activity_at, targets, cited_targets from single_list
     union all
-    select id, activity_at, array_agg(target order by target)
-    from branch_edges
-    -- Keep the directory's bounded preview independent for each parent.
-    where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
-    group by id, activity_at
+    select id, activity_at, array_agg(target order by target), null::text[] as cited_targets
+      from branch_edges
+     where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
+     group by id, activity_at
   )
-  select to_jsonb(p) || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
-  from selected r
-  cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
-  order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
+  select to_jsonb(p)
+         || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
+         || case when r.cited_targets is null then '{}'::jsonb else jsonb_build_object('cited_targets', r.cited_targets) end
+    from selected r
+    cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
+   order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
+$$;
+
+-- Discovery endpoint data: list configured scientific fields, their subject
+-- mappings, and current campaign and paper counts.
+create function sciscape_worker_v1.campaign_fields()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with recursive
+  approved_roots as (
+    select distinct d.target_id as field_slug, cc.canonical_id as id
+      from sciscape_private.active_campaign_decisions d
+      join sciscape_private.campaign_canonical cc on cc.id = d.subject_id
+     where d.decision_type = 'field_placement'
+       and d.action = 'approve'
+  ),
+  field_branch_walk(field_slug, id) as (
+    select r.field_slug, r.id from approved_roots r
+    union
+    select w.field_slug, ecp.child_id
+      from field_branch_walk w
+      join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
+  ),
+  field_charters as (
+    select field_slug, id from field_branch_walk
+    union
+    select w.field_slug, eq.alias_id
+      from field_branch_walk w
+      join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+  ),
+  field_campaign_papers as (
+    select distinct fc.field_slug, c.source_id as paper_id
+      from field_charters fc
+      join sciscape_private.citations c on c.target_key = 'sci:sha256:' || fc.id
+      join sciscape_private.visible_catalog v on v.id = c.source_id
+      join sciscape_private.publications p on p.id = v.id
+     where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+  ),
+  field_subject_keys as (
+    select s.field_slug, array_agg(distinct s.scheme || ':' || s.code_pattern) as keys
+      from sciscape_private.campaign_field_subjects s
+     group by s.field_slug
+  ),
+  field_subject_papers as (
+    select distinct fsk.field_slug, p.id as paper_id
+      from field_subject_keys fsk
+      join sciscape_private.publications p
+        on sciscape_private.category_match_keys(p.metadata -> 'categories') && fsk.keys
+      join sciscape_private.visible_catalog v on v.id = p.id
+     where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+       and exists (
+         select 1 from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') sm
+         where sm.field_slug = fsk.field_slug
+       )
+  ),
+  field_papers as (
+    select field_slug, count(distinct paper_id) as paper_count
+      from (
+        select field_slug, paper_id from field_campaign_papers
+        union
+        select field_slug, paper_id from field_subject_papers
+      ) u
+     group by field_slug
+  ),
+  field_campaign_counts as (
+    select field_slug, count(*) as campaign_count,
+           count(*) filter (where search_approved) as approved_campaign_count
+    from sciscape_private.effective_campaign_fields
+    group by field_slug
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'slug', f.slug,
+      'name', f.name,
+      'description', f.description,
+      'display_order', f.display_order,
+      'subjects', coalesce((
+        select jsonb_agg(jsonb_build_object('scheme', s.scheme, 'code_pattern', s.code_pattern)
+                         order by s.scheme, s.code_pattern)
+          from sciscape_private.campaign_field_subjects s
+         where s.field_slug = f.slug
+      ), '[]'::jsonb),
+      'campaign_count', coalesce(fcc.campaign_count, 0),
+      'approved_campaign_count', coalesce(fcc.approved_campaign_count, 0),
+      'paper_count', coalesce(fp.paper_count, 0)
+    ) order by f.display_order, f.slug
+  ), '[]'::jsonb)
+  from sciscape_private.campaign_fields f
+  left join field_papers fp on fp.field_slug = f.slug
+  left join field_campaign_counts fcc on fcc.field_slug = f.slug
+$$;
+
+-- Discovery and page metadata for a single campaign digest: canonical ID,
+-- equivalents, supersession, fields, effective parents, and paginated children.
+create function sciscape_worker_v1.campaign_info(
+  p_id text,
+  p_limit integer default 20,
+  p_before_at timestamptz default null,
+  p_before_id text default null
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row sciscape_private.campaign_canonical%rowtype;
+  v_canon_title text;
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+  v_equivalents jsonb;
+  v_superseded_by jsonb;
+  v_supersedes jsonb;
+  v_fields jsonb;
+  v_parents jsonb;
+  v_children jsonb;
+  v_has_more boolean := false;
+  v_equiv_record jsonb;
+  v_citing_papers bigint;
+begin
+  if p_id is null or p_id !~ '^[0-9a-f]{64}$' then
+    return null;
+  end if;
+
+  select * into v_row from sciscape_private.campaign_canonical cc where cc.id = p_id;
+  if not found then
+    return null;
+  end if;
+
+  select p.metadata ->> 'title' into v_canon_title
+    from sciscape_private.publications p
+   where p.id = v_row.canonical_id;
+
+  if not v_row.is_canonical then
+    select jsonb_build_object(
+             'canonical_id', eq.canonical_id,
+             'canonical_title', v_canon_title,
+             'reason', eq.reason,
+             'editor', eq.editor,
+             'created_at', eq.created_at
+           )
+      into v_equiv_record
+      from sciscape_private.campaign_equivalents eq
+     where eq.alias_id = p_id;
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', eq.alias_id,
+           'title', p.metadata ->> 'title',
+           'reason', eq.reason,
+           'editor', eq.editor,
+           'created_at', eq.created_at
+         ) order by eq.alias_id), '[]'::jsonb)
+    into v_equivalents
+    from sciscape_private.campaign_equivalents eq
+    join sciscape_private.publications p on p.id = eq.alias_id
+   where eq.canonical_id = v_row.canonical_id;
+
+  select jsonb_build_object(
+           'id', s.replacement_id,
+           'title', p.metadata ->> 'title',
+           'reason', s.reason,
+           'editor', s.editor,
+           'created_at', s.created_at
+         )
+    into v_superseded_by
+    from sciscape_private.campaign_supersessions s
+    join sciscape_private.publications p on p.id = s.replacement_id
+   where s.older_id = p_id
+   limit 1;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', s.older_id,
+           'title', p.metadata ->> 'title',
+           'reason', s.reason,
+           'editor', s.editor,
+           'created_at', s.created_at
+         ) order by s.older_id), '[]'::jsonb)
+    into v_supersedes
+    from sciscape_private.campaign_supersessions s
+    join sciscape_private.publications p on p.id = s.older_id
+   where s.replacement_id = v_row.canonical_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'slug', f.slug,
+           'name', f.name,
+           'source', ecf.source,
+           'search_approved', ecf.search_approved
+         ) order by f.display_order, f.slug), '[]'::jsonb)
+    into v_fields
+    from sciscape_private.effective_campaign_fields ecf
+    join sciscape_private.campaign_fields f on f.slug = ecf.field_slug
+   where ecf.campaign_id = v_row.canonical_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', ecp.parent_id,
+           'title', p.metadata ->> 'title',
+           'source', ecp.source
+         ) order by ecp.parent_id), '[]'::jsonb)
+    into v_parents
+    from sciscape_private.effective_campaign_parents ecp
+    join sciscape_private.publications p on p.id = ecp.parent_id
+   where ecp.child_id = v_row.canonical_id;
+
+  with child_rows as (
+    select p.id, p.title, p.abstract, p.citing_papers, p.campaign_activity_at, p.accepted_at, ecp.source
+      from sciscape_private.effective_campaign_parents ecp
+      join sciscape_catalog_v1.publications p on p.id = ecp.child_id
+     where ecp.parent_id = v_row.canonical_id
+       and not p.revoked
+       and (p_before_at is null or (p.campaign_activity_at, p.id) < (p_before_at, p_before_id))
+     order by p.campaign_activity_at desc, p.id desc
+     limit v_limit + 1
+  ),
+  trimmed as (
+    select * from child_rows
+     order by campaign_activity_at desc, id desc
+     limit v_limit
+  )
+  select coalesce((select jsonb_agg(jsonb_build_object(
+           'id', t.id,
+           'title', t.title,
+           'abstract', t.abstract,
+           'citing_papers', t.citing_papers,
+           'campaign_activity_at', t.campaign_activity_at,
+           'accepted_at', t.accepted_at,
+           'source', t.source
+         ) order by t.campaign_activity_at desc, t.id desc) from trimmed t), '[]'::jsonb),
+         (select count(*) > v_limit from child_rows)
+    into v_children, v_has_more;
+
+  -- Distinct public papers citing the canonical digest or any of its equivalents.
+  select count(distinct c.source_id)
+    into v_citing_papers
+    from sciscape_private.citations c
+    join sciscape_private.visible_catalog v on v.id = c.source_id
+    join sciscape_private.publications src on src.id = v.id
+   where c.target_key in (
+           select 'sci:sha256:' || id
+             from (
+               select (v_row.canonical_id collate "C") as id
+               union
+               select eq.alias_id from sciscape_private.campaign_equivalents eq
+                where eq.canonical_id = v_row.canonical_id
+             ) group_ids
+         )
+     and not sciscape_private.is_campaign_categories(src.metadata -> 'categories')
+     and not sciscape_private.is_workflow_categories(src.metadata -> 'categories');
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'title', v_row.metadata ->> 'title',
+    'abstract', v_row.metadata ->> 'abstract',
+    'canonical_id', v_row.canonical_id,
+    'canonical_title', v_canon_title,
+    'is_canonical', v_row.is_canonical,
+    'same_question_as', v_equiv_record,
+    'equivalents', v_equivalents,
+    'superseded_by', v_superseded_by,
+    'supersedes', v_supersedes,
+    'fields', v_fields,
+    'parents', v_parents,
+    'children', v_children,
+    'has_more_children', v_has_more,
+    'canonical_citing_papers', v_citing_papers
+  );
+end
+$$;
+
+-- Keep the combobox focused on one field and one campaign. Field prefixes
+-- offer the field scope, while a complete field name can also suggest a root.
+create function sciscape_worker_v1.campaign_suggestions(p_query text)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with query as (
+    select lower(regexp_replace(btrim(left(coalesce(p_query, ''), 300)), '\s+', ' ', 'g')) as text
+  ), matched_field as materialized (
+    select f.slug, f.name, lower(f.name) = q.text or f.slug = q.text as exact_match
+    from sciscape_private.campaign_fields f cross join query q
+    where char_length(q.text) >= 2
+      and (strpos(' ' || lower(f.name), ' ' || q.text) > 0 or starts_with(f.slug, replace(q.text, ' ', '-')))
+    order by exact_match desc, starts_with(lower(f.name), q.text) desc, f.display_order, f.slug
+    limit 1
+  ), field_members as materialized (
+    select p.campaign_id
+    from matched_field f
+    join sciscape_private.effective_campaign_fields p on p.field_slug = f.slug
+    where f.exact_match
+  ), parents as materialized (
+    select child_id, parent_id from sciscape_private.effective_campaign_parents
+  ), field_roots as (
+    select m.campaign_id
+    from field_members m
+    where not exists (
+      select 1 from parents e
+      join field_members p on p.campaign_id = e.parent_id
+      where e.child_id = m.campaign_id
+    )
+  ), campaign_matches as (
+    select c.id, c.metadata ->> 'title' as title
+    from sciscape_private.campaign_canonical c
+    cross join query q
+    cross join lateral (select lower(regexp_replace(c.metadata ->> 'title', '^Campaign:\s*', '', 'i')) as title) t
+    left join field_roots f on f.campaign_id = c.id
+    where c.is_canonical and char_length(q.text) >= 2 and nullif(btrim(t.title), '') is not null
+      and (t.title = q.text or f.campaign_id is not null or (
+        char_length(q.text) >= 4 and strpos(' ' || regexp_replace(t.title, '[^[:alnum:]]+', ' ', 'g'), ' ' || q.text) > 0
+      ))
+    order by t.title = q.text desc, (f.campaign_id is not null) desc,
+             exists (select 1 from parents p where p.child_id = c.id),
+             starts_with(t.title, q.text) desc, c.accepted_at desc, c.id
+    limit 1
+  ), suggestions as (
+    select f.slug as scope, f.name as label, 1 as position from matched_field f
+    union all
+    select id, title, 2 from campaign_matches
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('scope', scope, 'label', label) order by position), '[]'::jsonb)
+  from suggestions
+$$;
+
+-- Count distinct papers from the last 24 hours under each field root, including shared descendants.
+create function sciscape_worker_v1.campaign_field_activity()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with recursive recent_papers as materialized (
+    select p.id, p.accepted_at
+    from sciscape_private.publications p
+    join sciscape_private.visible_catalog v on v.id = p.id
+    where p.accepted_at between now() - interval '24 hours' and now()
+      and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+  ),
+  placements as materialized (
+    select campaign_id, field_slug from sciscape_private.effective_campaign_fields
+  ),
+  parents as materialized (
+    select child_id, parent_id from sciscape_private.effective_campaign_parents
+  ),
+  cited_campaigns as (
+    select p.id as paper_id, p.accepted_at, coalesce(e.canonical_id, substr(c.target_key, 12)) as campaign_id
+    from recent_papers p
+    join sciscape_private.citations c on c.source_id = p.id
+    left join sciscape_private.campaign_equivalents e on e.alias_id = substr(c.target_key, 12)
+    where c.target_key like 'sci:sha256:%'
+  ),
+  ancestors(field_slug, campaign_id, paper_id, accepted_at) as (
+    select f.field_slug, f.campaign_id, c.paper_id, c.accepted_at
+    from cited_campaigns c join placements f on f.campaign_id = c.campaign_id
+    union
+    select a.field_slug, e.parent_id, a.paper_id, a.accepted_at
+    from ancestors a
+    join parents e on e.child_id = a.campaign_id
+    join placements f on f.campaign_id = e.parent_id and f.field_slug = a.field_slug
+  ),
+  root_papers as materialized (
+    select a.* from ancestors a
+    where not exists (
+      select 1 from parents e
+      join placements f on f.campaign_id = e.parent_id and f.field_slug = a.field_slug
+      where e.child_id = a.campaign_id
+    )
+  ),
+  field_totals as (
+    select field_slug, count(distinct paper_id) as papers
+    from root_papers group by field_slug
+  ),
+  campaign_totals as (
+    select field_slug, campaign_id, count(*) as papers, max(accepted_at) as latest_paper
+    from root_papers group by field_slug, campaign_id
+  ),
+  leaders as (
+    select distinct on (field_slug) field_slug, campaign_id
+    from campaign_totals order by field_slug, papers desc, latest_paper desc, campaign_id
+  ),
+  top_fields as (
+    select f.slug, f.name, f.display_order, t.papers, l.campaign_id, p.metadata ->> 'title' as campaign_title
+    from field_totals t
+    join sciscape_private.campaign_fields f on f.slug = t.field_slug
+    join leaders l on l.field_slug = f.slug
+    join sciscape_private.publications p on p.id = l.campaign_id
+    order by t.papers desc, f.display_order, f.slug
+    limit 3
+  )
+  select jsonb_build_object(
+    'hours', 24,
+    'fields', coalesce((select jsonb_agg(jsonb_build_object(
+      'slug', slug, 'name', name, 'papers', papers,
+      'campaign_id', campaign_id, 'campaign_title', campaign_title
+    ) order by papers desc, display_order, slug) from top_fields), '[]'::jsonb)
+  )
 $$;

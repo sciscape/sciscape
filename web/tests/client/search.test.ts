@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { searchSuggestions, wireSearch } from '../../src/client/search.ts';
 
 describe('search suggestions', () => {
@@ -21,6 +21,16 @@ describe('search suggestions', () => {
         .map((s) => s.value),
     ).toEqual(['arxiv:cs.LG', 'arxiv:stat.ML']);
   });
+  it('limits broad subject suggestions and keeps both account providers near the top', () => {
+    expect(searchSuggestions('phy').slice(0, 4)).toMatchObject([
+      { field: 'q' },
+      { field: 'subject', value: 'arxiv:math.MP' },
+      { field: 'account', value: 'github:phy' },
+      { field: 'account', value: 'huggingface:phy' },
+    ]);
+    expect(searchSuggestions('physics').filter((suggestion) => suggestion.field === 'subject')).toHaveLength(2);
+  });
+
   it('matches subject identifiers and their parts case-insensitively', () => {
     for (const query of ['AI', 'ai', 'cs.ai', 'arxiv:cs.AI', 'artificial intelligence']) {
       expect(
@@ -127,6 +137,92 @@ describe('search suggestions', () => {
     input.dispatchEvent(new Event('input'));
     expect(option('Keyword')).toBeUndefined();
     expect(option('Publisher')).toBeDefined();
+  });
+
+  it('suggests fields and campaign titles and replaces the existing campaign scope', async () => {
+    document.body.innerHTML =
+      '<form><input id="search" name="q"><input type="hidden" name="campaign" value="biology"><input type="hidden" name="sort" value="rated"><div id="search-suggestions" hidden></div></form>';
+    const form = document.querySelector('form');
+    if (!form) throw new Error('Missing search form');
+    const input = form.querySelector<HTMLInputElement>('#search');
+    if (!input) throw new Error('Missing search input');
+    const digest = 'a'.repeat(64);
+    vi.useFakeTimers();
+    const lookup = vi.fn(async () =>
+      Response.json([
+        { scope: 'physics', label: 'Physics' },
+        { scope: digest, label: 'Spectral gaps' },
+      ]),
+    );
+    vi.stubGlobal('fetch', lookup);
+    try {
+      wireSearch(form);
+      input.value = 'Physics';
+      input.dispatchEvent(new Event('input'));
+      expect(form.querySelector('.suggestion-text')?.textContent).toContain('Search for “Physics”');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+      const option = () => form.querySelector<HTMLAnchorElement>('[aria-selected="true"]');
+      const selected = option()?.href;
+      expect(selected).toContain('subject=');
+      await vi.advanceTimersByTimeAsync(150);
+      expect(lookup).toHaveBeenCalledWith('/api/campaigns/suggestions?q=Physics', expect.anything());
+      expect(option()?.href).toBe(selected);
+      const scopes = [...form.querySelectorAll<HTMLAnchorElement>('.suggestion')].filter(
+        (link) => link.querySelector('small')?.textContent === 'Campaign',
+      );
+      expect(scopes.map((link) => link.querySelector('.suggestion-label')?.textContent)).toEqual(['Physics', 'Spectral gaps']);
+      expect([...form.querySelectorAll('.suggestion small')].map((item) => item.textContent).slice(0, 7)).toEqual([
+        'Text search',
+        'Campaign',
+        'Campaign',
+        'Subject · math.MP',
+        expect.stringContaining('Subject · '),
+        'GitHub',
+        'Hugging Face',
+      ]);
+      expect(scopes.map((link) => Object.fromEntries(new URL(link.href).searchParams))).toEqual([
+        { campaign: 'physics', sort: 'rated' },
+        { campaign: digest, sort: 'rated' },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not reopen dismissed suggestions when a campaign lookup finishes', async () => {
+    document.body.innerHTML = '<form><input id="search" name="q"><div id="search-suggestions" hidden></div></form>';
+    const form = document.querySelector('form');
+    if (!form) throw new Error('Missing search form');
+    const input = form.querySelector<HTMLInputElement>('#search');
+    if (!input) throw new Error('Missing search input');
+    const suggestions = form.querySelector<HTMLElement>('#search-suggestions');
+    if (!suggestions) throw new Error('Missing search suggestions');
+    vi.useFakeTimers();
+    let finishLookup: (response: Response) => void = () => {};
+    const lookup = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    vi.stubGlobal('fetch', lookup);
+    try {
+      wireSearch(form);
+      input.value = 'Physics';
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(lookup).toHaveBeenCalledOnce();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      finishLookup(Response.json([{ scope: 'physics', label: 'Physics' }]));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(suggestions.hidden).toBe(true);
+      expect(suggestions.querySelector('a[href*="campaign=physics"]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it('does not offer filters whose value exceeds their allowed length', () => {

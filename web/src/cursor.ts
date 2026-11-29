@@ -5,6 +5,7 @@
  * rejected unless it decodes to exactly that shape and its filters and sort equal the request's.
  */
 import { parseAccountFilter, parseAccountSearch } from './shared/affiliations.ts';
+import { isCampaignScope } from './shared/campaign-scope.ts';
 import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts';
 
 export const SORTS = {
@@ -19,7 +20,7 @@ export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
 const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-const SCALAR_FILTERS = ['q', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range'] as const;
+const SCALAR_FILTERS = ['q', 'campaign', 'contributions_only', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range'] as const;
 const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
 const RANGES = ['24h', '7d', 'all'] as const;
 export type DateRange = (typeof RANGES)[number];
@@ -43,6 +44,8 @@ export function defaultSort(filters: Filters): Sort {
 }
 export interface Filters {
   q?: string;
+  campaign?: string;
+  contributions_only?: '1';
   prefix?: string;
   scheme?: string;
   code?: string;
@@ -87,6 +90,15 @@ function validCode(code: string): boolean {
 function checkFilters(f: Filters): string | null {
   if (f.q !== undefined && (codePoints(f.q) > MAX_QUERY_LENGTH || /[\u0000-\u001f\u007f]/.test(f.q))) {
     return `Search text is limited to ${MAX_QUERY_LENGTH} characters.`;
+  }
+  if (f.campaign !== undefined && !isCampaignScope(f.campaign)) {
+    return 'The campaign filter takes a field slug or a 64-character campaign digest.';
+  }
+  if (f.contributions_only !== undefined && f.contributions_only !== '1') {
+    return 'Invalid contributions_only flag.';
+  }
+  if (f.contributions_only !== undefined && f.campaign === undefined) {
+    return 'The contributions_only option requires a campaign scope.';
   }
   if (f.prefix !== undefined && !FILTER_PREFIX_RE.test(f.prefix)) {
     return 'The prefix filter takes 1–63 lowercase hexadecimal characters.';
@@ -148,6 +160,28 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   const q = accountSearch ? undefined : searchText;
   if (q) filters.q = q;
   if (q !== seen.get('q') && seen.has('q')) needsRedirect = true;
+  const campaignRaw = get('campaign');
+  if (campaignRaw !== undefined) {
+    const normalizedCampaign = campaignRaw.trim().toLowerCase();
+    if (normalizedCampaign) {
+      filters.campaign = normalizedCampaign;
+      if (normalizedCampaign !== campaignRaw) needsRedirect = true;
+    } else {
+      needsRedirect = true;
+    }
+  }
+  const contribRaw = get('contributions_only');
+  if (contribRaw !== undefined) {
+    const lower = contribRaw.trim().toLowerCase();
+    if (lower === '1' || lower === 'true') {
+      filters.contributions_only = '1';
+      if (contribRaw !== '1') needsRedirect = true;
+    } else if (lower === '0' || lower === 'false') {
+      needsRedirect = true;
+    } else {
+      return { kind: 'error', message: 'Invalid contributions_only flag.' };
+    }
+  }
   const prefix = get('prefix');
   if (prefix !== undefined) filters.prefix = prefix;
   let scheme = get('scheme');
@@ -235,6 +269,16 @@ export function parseHomeQuery(params: URLSearchParams): HomeParse {
   return { kind: 'ok', query: { filters, sort, after, cursor } };
 }
 
+/** Parse query parameters for JSON search without issuing HTML redirects. */
+export function parseApiSearchQuery(params: URLSearchParams): { kind: 'ok'; query: HomeQuery } | { kind: 'error'; message: string } {
+  const first = parseHomeQuery(params);
+  if (first.kind !== 'redirect') return first;
+  const canonicalUrl = new URL(first.location, 'https://sciscape.invalid');
+  const second = parseHomeQuery(canonicalUrl.searchParams);
+  if (second.kind === 'ok') return second;
+  return { kind: 'error', message: second.kind === 'error' ? second.message : 'Invalid search parameters.' };
+}
+
 function b64urlEncode(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = '';
@@ -312,7 +356,10 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
       if (name === 'range') {
         if (!(RANGES as readonly string[]).includes(v)) return null;
         decoded.range = v as DateRange;
-      } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range'>] = v;
+      } else if (name === 'contributions_only') {
+        if (v !== '1') return null;
+        decoded.contributions_only = '1';
+      } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range' | 'contributions_only'>] = v;
     }
   }
   if (!filtersEqual(decoded, filters)) return null;
