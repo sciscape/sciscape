@@ -77,6 +77,9 @@ check("catalog lists admitted entries", set(ids) == {target, neural, other}, ids
 check("blocked excluded", blocked not in ids, ids)
 check("lookup-only excluded", lookup not in ids, ids)
 
+status, _, body = request("GET", "/catalog_entries?select=id&limit=1")
+check("internal catalog barrier is not readable", status in (401, 403), (status, body))
+
 status, headers, body = request("HEAD", "/publications")
 check("HEAD allowed", status == 200 and not body, (status, body))
 

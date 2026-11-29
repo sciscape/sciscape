@@ -35,9 +35,14 @@ begin
   select string_agg(c.oid::regclass::text, ', ') into bad
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'sciscape_catalog_v1'
+     and c.oid <> 'sciscape_catalog_v1.catalog_entries'::regclass
      and (not has_table_privilege('anon', c.oid, 'select')
           or has_table_privilege('anon', c.oid, 'insert,update,delete,truncate,references,trigger'));
   perform t.assert(bad is null, 'catalog views must be SELECT-only for anon: ' || coalesce(bad, ''));
+  perform t.assert(not has_table_privilege('anon', 'sciscape_catalog_v1.catalog_entries', 'select')
+                   and not has_table_privilege('authenticated', 'sciscape_catalog_v1.catalog_entries', 'select')
+                   and not has_table_privilege('service_role', 'sciscape_catalog_v1.catalog_entries', 'select'),
+                   'the internal catalog barrier is not readable by API roles');
 
   perform t.assert(not has_schema_privilege('anon', 'sciscape_private', 'usage'), 'anon has no private schema usage');
   perform t.assert(not has_schema_privilege('authenticated', 'sciscape_private', 'usage'), 'authenticated has no private schema usage');

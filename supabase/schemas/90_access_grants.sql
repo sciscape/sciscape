@@ -28,6 +28,8 @@ alter default privileges in schema sciscape_worker_v1 revoke all on functions fr
 -- Public catalog (read-only).
 grant usage on schema sciscape_catalog_v1 to anon, authenticated, service_role;
 grant select on all tables in schema sciscape_catalog_v1 to anon, authenticated, service_role;
+-- Internal security barrier under sciscape_catalog_v1.publications (70_catalog.sql).
+revoke all on sciscape_catalog_v1.catalog_entries from anon, authenticated, service_role;
 
 -- Worker lookup API.
 grant usage on schema sciscape_worker_v1 to anon, authenticated, service_role;

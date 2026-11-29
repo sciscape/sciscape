@@ -58,6 +58,15 @@ it, and every read path uses those views: catalog views, `lookup_sources`,
 `visible_publications` restates `blocked_by is null` as two hashed `NOT IN`
 sets so the planner estimates it well; `tests/database/sql/053_citation_edges.sql`
 checks that both forms select the same rows after each kind of block.
+`sciscape_catalog_v1.publications` is a plain view over
+`sciscape_catalog_v1.catalog_entries`, a security barrier holding visible
+catalog rows and their cheap fields. Caller filters that are not leakproof run
+only on those rows, and the derived fields are computed only for rows that
+pass them (after `ORDER BY ... LIMIT` where possible). `catalog_entries` is
+internal: no API role can read it and the Worker does not forward it; it is in
+`sciscape_catalog_v1` because PostgREST follows view columns to foreign keys
+only through exposed schemas. `tests/database/sql/054_catalog_barrier.sql`
+checks that a non-leakproof filter never sees a hidden row.
 
 Block targets (`sciscape_private.block(type, value, reason, operator)`):
 

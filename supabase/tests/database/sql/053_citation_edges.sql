@@ -174,8 +174,8 @@ begin
 end $$;
 
 -- Regression: these selections timed out at production size (about 22,000
--- entries) because every filtered scan computed citation columns for every
--- entry. At that size each must now finish inside one second.
+-- entries) because every filtered or sorted scan computed the selected derived
+-- fields for every entry. At that size each must now finish inside one second.
 insert into sciscape_private.publications (id, key_x, policy_version, accepted_at, manifest, signature, sci_json, metadata)
 select lpad(to_hex(i), 64, '0'), (select key_x from sciscape_private.publications limit 1), 'bench',
        now() - i * interval '10 minutes', '\x01'::bytea, t.sig('bench-' || i), '\x7b7d'::bytea,
@@ -187,6 +187,14 @@ insert into sciscape_private.citations (source_id, position, target, target_key)
 select lpad(to_hex(i), 64, '0'), j, 'sci:sha256:' || lpad(to_hex((i * 17 + j * 7919) % 20000 + 1), 64, '0'),
        'sci:sha256:' || lpad(to_hex((i * 17 + j * 7919) % 20000 + 1), 64, '0')
   from generate_series(1, 20000) i cross join generate_series(0, 7) j;
+-- Like production, every entry has a source location and an admission claim.
+insert into sciscape_private.locations (publication_id, descriptor, verified_at, policy_version, last_checked_at)
+select p.id, 'https://archive.example/.well-known/sci/archive.json', now(), 'bench', now()
+  from sciscape_private.publications p where p.policy_version = 'bench';
+insert into sciscape_private.admission_claims (publication_id, claim_id)
+select p.id, c.id
+  from sciscape_private.publications p join sciscape_private.account_claims c on c.key_x = p.key_x
+ where p.policy_version = 'bench';
 analyze;
 
 do $$
@@ -202,18 +210,30 @@ declare
     'select id from sciscape_catalog_v1.publications order by campaign_activity_at desc nulls last, id desc limit 20',
     'select id from sciscape_catalog_v1.publications order by citing_papers desc, id desc limit 20',
     'select id from sciscape_catalog_v1.publications order by citing_publications_7d desc, id desc limit 20',
-    'select id from sciscape_catalog_v1.publications order by has_campaign_parent desc, id desc limit 20'];
+    'select id from sciscape_catalog_v1.publications order by has_campaign_parent desc, id desc limit 20',
+    -- Wide pages: every column, keyset order, non-leakproof filters.
+    'select * from sciscape_catalog_v1.publications where accepted_at < now() - interval ''7 days'' order by accepted_at desc, id desc limit 20',
+    'select * from sciscape_catalog_v1.publications where search_text @@ to_tsquery(''simple'', ''paper'') order by accepted_at desc, id desc limit 20',
+    'select * from sciscape_catalog_v1.publications where ' || campaigns || ' limit 50',
+    'select * from sciscape_catalog_v1.publications order by citing_publications desc, accepted_at desc, id desc limit 20'];
   query text;
   started timestamptz;
   elapsed interval;
+  plan_line text;
 begin
   -- Bulk statements refresh correctly (the reference definitions are too slow to run here).
   perform t.check_citation_columns('bulk catalog', p_reference => false);
   set local role anon;
   foreach query in array queries loop
     started := clock_timestamp();
-    execute 'select count(*) from (' || query || ') q';
+    -- Serialize whole rows, as PostgREST does, so no selected column is skipped.
+    execute 'select length(string_agg(to_jsonb(q)::text, '','')) from (' || query || ') q';
     elapsed := clock_timestamp() - started;
+    if elapsed >= interval '1 second' then
+      for plan_line in execute 'explain (analyze, buffers) select length(string_agg(to_jsonb(q)::text, '','')) from (' || query || ') q' loop
+        raise notice '%', plan_line;
+      end loop;
+    end if;
     perform t.assert(elapsed < interval '1 second', format('%s took %s', query, elapsed));
   end loop;
   reset role;
