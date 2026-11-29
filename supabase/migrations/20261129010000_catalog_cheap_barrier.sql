@@ -6,6 +6,9 @@
 -- The barrier moves to an internal view of cheap fields; the public view, now a
 -- plain view over it, keeps every column name, type, and meaning.
 
+-- Bound how long the public view swap can queue catalog readers.
+set local lock_timeout = '5s';
+
 -- Visible catalog rows with their cheap fields. This security barrier is what
 -- keeps blocked and lookup-only publications away from caller filters: a
 -- filter that is not leakproof runs only on rows this view returns.

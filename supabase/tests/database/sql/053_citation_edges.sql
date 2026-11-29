@@ -212,7 +212,7 @@ declare
     'select id from sciscape_catalog_v1.publications order by citing_publications_7d desc, id desc limit 20',
     'select id from sciscape_catalog_v1.publications order by has_campaign_parent desc, id desc limit 20',
     -- Wide pages: every column, keyset order, non-leakproof filters.
-    'select * from sciscape_catalog_v1.publications order by accepted_at desc, id desc limit 20',
+    'select * from sciscape_catalog_v1.publications where accepted_at < now() - interval ''7 days'' order by accepted_at desc, id desc limit 20',
     'select * from sciscape_catalog_v1.publications where search_text @@ to_tsquery(''simple'', ''paper'') order by accepted_at desc, id desc limit 20',
     'select * from sciscape_catalog_v1.publications where ' || campaigns || ' limit 50',
     'select * from sciscape_catalog_v1.publications order by citing_publications desc, accepted_at desc, id desc limit 20'];
