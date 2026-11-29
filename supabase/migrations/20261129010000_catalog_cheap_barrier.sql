@@ -112,6 +112,8 @@ select p.id,
                     and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
                       or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
                 ) ? e.target_id
+         -- Keep this probe on the source index instead of hashing all edges.
+         offset 0
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
