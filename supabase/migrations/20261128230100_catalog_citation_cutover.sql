@@ -1,6 +1,6 @@
 -- Rebuild while normal catalog reads still use the old view. The policy lock
--- pauses eligible writes during this transaction. Replace the public view
--- before the underlying visibility view to match catalog readers' lock order.
+-- pauses eligible writes during this transaction. Change only the public
+-- view here. The inner visibility rewrite gets its own transaction.
 set local lock_timeout = '5s';
 
 select sciscape_private.refresh_citation_edges(null);
@@ -60,16 +60,19 @@ select p.id,
        coalesce(vc.vote_score, 0) as vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
-       -- An uncorrelated set lets PostgreSQL share the parent lookup when
-       -- filtering or ranking the catalog by this flag.
-       p.id in (
-         select e.source_id
-           from sciscape_private.publications pub
-           join sciscape_private.visible_catalog parent on parent.id = pub.id
-           join sciscape_private.citation_edges e on e.target_id = pub.id
-          where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-            and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-              or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       -- Probe by source, sharing only the eligible campaign IDs. Keep the
+       -- membership test as an expression so PostgreSQL can hash that small set.
+       exists (
+         select 1 from sciscape_private.citation_edges e
+          where e.source_id = p.id
+            and coalesce(e.target_id in (
+              select pub.id
+                from sciscape_private.publications pub
+                join sciscape_private.visible_catalog parent on parent.id = pub.id
+               where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+                 and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+                   or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+            ), false)
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
@@ -77,14 +80,3 @@ select p.id,
   join sciscape_private.visible_catalog v on v.id = p.id
   join sciscape_private.signing_keys k on k.x = p.key_x
   left join sciscape_private.vote_counts vc on vc.publication_id = p.id;
-
--- Exactly the rows of publication_visibility with blocked_by null (all
--- compared columns are NOT NULL, so NOT IN equals NOT EXISTS). Each block set
--- is hashed once per query, and the planner estimates nearly every row
--- visible. The CASE form was estimated at 0.5% of rows, and anti-joins could
--- be planned as a nested loop over every block for every publication.
-create or replace view sciscape_private.visible_publications as
-select p.id, p.key_x, p.accepted_at
-  from sciscape_private.publications p
- where p.id not in (select b.target_value from sciscape_private.active_blocks b where b.target_type = 'publication')
-   and p.key_x not in (select k.key_x from sciscape_private.blocked_signing_keys k);

@@ -60,16 +60,19 @@ select p.id,
        coalesce(vc.vote_score, 0) as vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
-       -- An uncorrelated set lets PostgreSQL share the parent lookup when
-       -- filtering or ranking the catalog by this flag.
-       p.id in (
-         select e.source_id
-           from sciscape_private.publications pub
-           join sciscape_private.visible_catalog parent on parent.id = pub.id
-           join sciscape_private.citation_edges e on e.target_id = pub.id
-          where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-            and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-              or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+       -- Probe by source, sharing only the eligible campaign IDs. Keep the
+       -- membership test as an expression so PostgreSQL can hash that small set.
+       exists (
+         select 1 from sciscape_private.citation_edges e
+          where e.source_id = p.id
+            and coalesce(e.target_id in (
+              select pub.id
+                from sciscape_private.publications pub
+                join sciscape_private.visible_catalog parent on parent.id = pub.id
+               where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+                 and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+                   or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+            ), false)
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
