@@ -160,7 +160,7 @@ Derive all catalog views only from admitted publications. Location registration 
 
 Expose read-only PostgREST views under `sciscape_catalog_v1`. The Worker forwards this prefix to Supabase with the public read role. Clients need no Supabase key. Permit `GET`, `HEAD`, and CORS preflight; deny database writes and access to other schemas.
 
-Use `Accept-Profile: sciscape_catalog_v1`, or let the gateway supply it by default. Preserve [PostgREST query syntax](https://docs.postgrest.org/en/stable/references/api/tables_views.html), response headers, and sanitized native errors. Public views must exclude blocked records even when accessed directly through Supabase.
+Use `Accept-Profile: sciscape_catalog_v1`, or let the gateway supply it by default. Preserve [PostgREST query syntax](https://docs.postgrest.org/en/stable/references/api/tables_views.html), response headers, and sanitized native errors. Return `504` with code `57014` when a query exceeds the database statement timeout, and `catalog_timeout` when the gateway's upstream request times out; return other upstream failures as `503` `PGRST000`. Public views must exclude blocked records even when accessed directly through Supabase.
 
 | Field | Meaning |
 | --- | --- |
@@ -524,6 +524,7 @@ Custom writes use [SCI protocol §7](https://github.com/azaho/sci/blob/main/prot
 | 422 | Failed protocol, signature, or content check; `unsupported_schema` remains distinct |
 | 429 | Rate limit or busy verifier; include `Retry-After` |
 | 503 | Temporary source, database, or service failure |
+| 504 | Catalog query timeout; include `Retry-After` and a hint to narrow the query |
 
 Custom writes complete synchronously, except report review and timestamp jobs. Return no internal SQL errors, credentials, or private network details. PostgREST retains its native error contract.
 
