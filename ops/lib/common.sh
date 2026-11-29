@@ -55,6 +55,26 @@ psql_url() {
   "$(pg_tool psql)" -X -q -v ON_ERROR_STOP=1 -d "${url}" "$@"
 }
 
+# CI uses Supabase's IPv4 session pooler with TLS for database jobs.
+supabase_pooler_url() {
+  python3 - <<'PYURL'
+import os
+import re
+from urllib.parse import quote
+
+host = os.environ.get('SUPABASE_DB_HOST', '')
+project = os.environ.get('SUPABASE_PROJECT_REF', '')
+password = os.environ.get('SUPABASE_DB_PASSWORD', '')
+if not re.fullmatch(r'[a-z0-9.-]+', host):
+    raise SystemExit('SUPABASE_DB_HOST must be a hostname')
+if not re.fullmatch(r'[a-z]{20}', project):
+    raise SystemExit('SUPABASE_PROJECT_REF must be a 20-letter project reference')
+if not password:
+    raise SystemExit('SUPABASE_DB_PASSWORD is not set')
+print(f'postgresql://postgres.{project}:{quote(password, safe="")}@{host}:5432/postgres?sslmode=require')
+PYURL
+}
+
 # Latest applied migration version in the target database.
 migration_version() {
   psql_url "$1" -At -c "select coalesce(max(version), '') from supabase_migrations.schema_migrations"

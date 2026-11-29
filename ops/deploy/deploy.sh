@@ -79,19 +79,8 @@ for target in "${targets[@]}"; do
   case "${target}" in migrations|cron) needs_database=1 ;; esac
 done
 if [[ "${needs_database}" -eq 1 && -z "${DATABASE_URL:-}" && -n "${SUPABASE_DB_HOST:-}" ]]; then
-  require_var SUPABASE_DB_PASSWORD
   export SUPABASE_DB_HOST
-  DATABASE_URL="$(python3 - <<'PYURL'
-import os
-from urllib.parse import quote
-host = os.environ['SUPABASE_DB_HOST']
-if not host or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in host):
-    raise SystemExit('SUPABASE_DB_HOST must be a hostname')
-user = 'postgres.' + os.environ['SUPABASE_PROJECT_REF']
-password = quote(os.environ['SUPABASE_DB_PASSWORD'], safe='')
-print(f'postgresql://{user}:{password}@{host}:5432/postgres?sslmode=require')
-PYURL
-  )"
+  DATABASE_URL="$(supabase_pooler_url)"
 fi
 
 # Validate every target before making any remote change.
@@ -135,6 +124,10 @@ deploy_check() {
 deploy_migrations() {
   require_var DATABASE_URL
   [[ "${dry_run}" -eq 1 ]] || require_cmd supabase
+  if [[ "${env_name}" == production && "${SCISCAPE_BACKUPS_ENABLED:-}" == true ]]; then
+    log "verifying a production backup before migrations"
+    SCISCAPE_BACKUP_DATABASE_URL="${DATABASE_URL}" run python3 "${root}/ops/backup/publish.py" pre-migration
+  fi
   log "migrations -> ${SUPABASE_PROJECT_REF}"
   # An explicit session-pooler URL avoids CLI discovery permissions and IPv6-only hosts.
   run supabase --workdir "${root}" db push --remote="${DATABASE_URL}" --yes

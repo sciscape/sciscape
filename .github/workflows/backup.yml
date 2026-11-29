@@ -1,0 +1,68 @@
+name: Production database backup
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Check freshness without taking a backup
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.check_only) ||
+       (vars.SCISCAPE_BACKUPS_ENABLED == 'true' && github.event.schedule == '17 * * * *'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: sciscape-production
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq postgresql-client-17
+      - name: Publish and verify backup
+        env:
+          PG_BIN_DIR: /usr/lib/postgresql/17/bin
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_HOST: ${{ vars.SUPABASE_DB_HOST }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCISCAPE_BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY }}
+        run: |
+          source ops/lib/common.sh
+          SCISCAPE_BACKUP_DATABASE_URL="$(supabase_pooler_url)"
+          export SCISCAPE_BACKUP_DATABASE_URL
+          python3 ops/backup/publish.py hourly
+
+  freshness:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.check_only) ||
+       (vars.SCISCAPE_BACKUPS_ENABLED == 'true' && github.event.schedule == '47 * * * *'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Fail if the last verified backup is older than two hours
+        env:
+          R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCISCAPE_BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY }}
+        run: python3 ops/backup/publish.py freshness

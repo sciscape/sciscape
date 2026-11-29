@@ -91,7 +91,48 @@ the dump. `checkpoint.sh` exports every record table except those two from one
 snapshot, omitting generated and derived columns. Encrypt backups at rest and
 keep them out of Git (`backups/` and `*.dump` are git-ignored).
 
+### Production schedule
+
+The **Production database backup** workflow runs hourly at :17 UTC. It packages
+the compressed PostgreSQL dump and its manifest in a single archive, uploads it
+over TLS to the private `sciscape-checkpoints-production` R2 bucket, and downloads
+it to verify SHA-256 before marking the upload complete. R2 encrypts stored
+objects. The manifest records the database and dump-tool versions, applied migrations, dump checksum,
+byte count, row counts, excluded tables, UTC times, and available Git and Actions
+context. Connection credentials are kept out of the manifest.
+
+In the GitHub `production` environment, restrict deployments to `main` and set:
+
+- Secrets `SCISCAPE_BACKUP_R2_ACCESS_KEY_ID` and
+  `SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY` for an R2 token scoped to this bucket.
+
+The scheduled workflow uses the existing production deploy credentials and TLS
+session pooler. The migration gate uses the deploy command's exact connection.
+GitHub queues hourly dumps and production deploys in the same concurrency group.
+For local production deploys, include the activation flag and bucket credentials
+in the external environment file to use the same gate.
+
+Manually dispatch the workflow from `main` and restore an uploaded archive in
+an isolated database. Then set the repository variable
+`SCISCAPE_BACKUPS_ENABLED=true` to enable the
+schedule and make verified backups a prerequisite for production migrations.
+Route workflow failures to operators. The separate :47 UTC freshness job fails
+when no completed hourly backup is less than two hours old.
+After enabling the repository variable, confirm both scheduled jobs run.
+
+Retention keeps six verified hourly dumps, the first successful dump for each
+of the latest 14 backup days and eight backup weeks, and pre-migration dumps
+for 30 days. Cleanup runs after a verified hourly upload and is scoped to
+`sql-backups/v1/` in the production bucket.
+
 ## Restore
+
+For an hourly or pre-migration R2 backup, choose an archive with a matching
+`.verified.json` receipt and check its SHA-256 after downloading. Extract the
+archive into a secure directory. Check out the release whose migrations end at
+the manifest's `migration_version` and use that release's restore tools. In a
+pre-migration dump, the recorded backup code commit is the incoming release,
+while the database is still at the previous migration version.
 
 1. Create a fresh database (new Supabase project or branch) and apply the same
    migrations: `supabase db push` (or `supabase/tests/database/lib.sh` locally).

@@ -205,6 +205,7 @@ fi
 
 echo "== deployment automation"
 python3 "${ops}/tests/deploy_test.py" || fail "deployment automation"
+python3 "${ops}/tests/backup_test.py" || fail "backup retention"
 
 echo "== shellcheck"
 scripts=("${ops}"/lib/*.sh "${ops}"/deploy/*.sh "${ops}"/backup/*.sh "${ops}"/restore/*.sh "${ops}"/tests/*.sh "${dbtests}"/*.sh)
