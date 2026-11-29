@@ -42,8 +42,36 @@ describe('service discovery', () => {
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
     expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
     expect(d.search_url).toBe(`${ORIGIN}/api/search`);
+    expect(d.campaign_search_url).toBe(d.search_url);
     expect(d.campaigns_url).toBe(`${ORIGIN}/api/campaigns`);
-    expect(Object.keys(d)).toHaveLength(19);
+    expect(Object.keys(d)).toHaveLength(20);
+  });
+
+  it('paginates scoped API search at the requested page size', async () => {
+    const h = new Harness();
+    const firstId = 'a'.repeat(64);
+    const secondId = 'b'.repeat(64);
+    const boundary = '2026-11-08T12:00:00Z';
+    h.sb.rpc.campaign_scope = () => ({ body: { canonical_id: null, label: 'Neuroscience' } });
+    h.sb.rpc.search_catalog = (params) => {
+      const query = JSON.parse(params.get('p') ?? '{}');
+      expect(query.campaign).toBe('neuroscience');
+      const remaining = { id: secondId, accepted_at: '2026-11-07T12:00:00Z' };
+      if (!query.after) return { body: [{ id: firstId, accepted_at: boundary }, remaining] };
+      expect(query.after).toMatchObject({ id: firstId, accepted_at: boundary });
+      return { body: [remaining] };
+    };
+    const url = '/api/search?campaign=neuroscience&range=all&limit=1';
+    const first = await h.call(url);
+    expect(first.status).toBe(200);
+    const page = (await first.json()) as { results: { id: string }[]; next_cursor: string };
+    expect(page.results.map(({ id }) => id)).toEqual([firstId]);
+    expect(page.next_cursor).toBeTruthy();
+    const next = await h.call(`${url}&cursor=${page.next_cursor}`);
+    expect(next.status).toBe(200);
+    expect(await next.json()).toMatchObject({ results: [{ id: secondId }], next_cursor: null });
+    expect((await h.call('/api/search?campaign=neuroscience&limit=21')).status).toBe(400);
+    expect((await h.call(`${url}&limit=2`)).status).toBe(400);
   });
 
   it('renders the vendored SCI protocol with its GitHub source before the Markdown, without backend configuration', async () => {

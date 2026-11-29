@@ -13,7 +13,15 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
   if (request.method === 'OPTIONS') return optionsResponse(request, READ);
   if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed([...READ, 'OPTIONS']);
 
-  const parsed = parseApiSearchQuery(url.searchParams);
+  const params = new URLSearchParams(url.searchParams);
+  const limits = params.getAll('limit');
+  const rawLimit = limits[0] ?? String(PAGE_SIZE);
+  const pageSize = Number(rawLimit);
+  if (limits.length > 1 || !/^[1-9][0-9]?$/.test(rawLimit) || pageSize > PAGE_SIZE) {
+    return jsonError(400, 'invalid_limit', `Limit must be an integer from 1 to ${PAGE_SIZE}.`);
+  }
+  params.delete('limit');
+  const parsed = parseApiSearchQuery(params);
   if (parsed.kind === 'error') {
     return jsonError(400, 'invalid_query', parsed.message);
   }
@@ -56,8 +64,8 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
       throw new UpstreamError('invalid catalog search results');
     }
 
-    const visible = raw.slice(0, PAGE_SIZE) as Record<string, unknown>[];
-    const continuation = raw.length > PAGE_SIZE ? (raw[PAGE_SIZE - 1] as Record<string, unknown>) : null;
+    const visible = raw.slice(0, pageSize) as Record<string, unknown>[];
+    const continuation = raw.length > pageSize ? (raw[pageSize - 1] as Record<string, unknown>) : null;
     let nextCursor: string | null = null;
     if (continuation && typeof continuation.id === 'string' && typeof continuation.accepted_at === 'string') {
       const column = SORTS[sort].column;
