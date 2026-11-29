@@ -20,7 +20,7 @@ begin
 
   perform t.admit('subquestion', 'campaign-owner', jsonb_build_object('categories', marker,
     'citations', jsonb_build_array(jsonb_build_object('target', target))), p_target_keys => array[target]);
-  perform t.admit('legacy-subquestion', 'legacy-owner', jsonb_build_object('categories',
+  perform t.admit('legacy-subquestion', 'campaign-owner', jsonb_build_object('categories',
     '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb,
     'citations', jsonb_build_array(jsonb_build_object('target', target))), p_target_keys => array[target]);
   perform t.assert(exists (
@@ -29,7 +29,7 @@ begin
   ), 'child campaigns do not count as papers or update the activity date');
 
   perform t.eq((select count(*) from sciscape_catalog_v1.publications where has_campaign_parent), 2::bigint,
-    'both category spellings appear under their campaign parent');
+    'both same-signer category spellings appear under their campaign parent');
 
   select jsonb_agg(entry) into discovered
   from sciscape_worker_v1.campaign_catalog('branches', 49, array[target]) as entry;

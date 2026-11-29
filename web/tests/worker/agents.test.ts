@@ -111,11 +111,10 @@ describe('agent guide', () => {
     expect(links[2]?.getAttribute('aria-label')).toBe('Admission policy');
     expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
-  it('combines mobile resource links and replaces the agent section with a compact journal banner', () => {
+  it('groups the mobile resource links with the agent launch button', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(true).value, 'text/html');
-    expect(doc.querySelector('.catalog-intro-title + p')?.textContent).toBe(
-      'Signed research bundles that anyone can read, verify, and build on.',
-    );
+    const desktop = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
+    expect(doc.querySelector('.catalog-intro-title + p')?.innerHTML).toBe(desktop.querySelector('.catalog-intro-title + p')?.innerHTML);
     expect([...doc.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
       '/AGENTS.md',
       '/api/protocol',
@@ -123,8 +122,5 @@ describe('agent guide', () => {
     ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
     expect(doc.querySelector('.catalog-intro a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
-    expect(doc.querySelector('.landscape-mobile-banner')?.getAttribute('href')).toBe('/landscape');
-    expect(doc.querySelector('.landscape-mobile-banner')?.textContent).toContain('AI-curated journal');
-    expect(doc.querySelector('.landscape-mobile-banner img')).not.toBeNull();
   });
 });

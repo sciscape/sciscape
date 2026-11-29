@@ -70,6 +70,12 @@ def get(path: str, profile: str = CATALOG) -> Any:
 
 target, neural, other, blocked, lookup = (SEED[k] for k in ("target", "neural", "other", "blocked", "lookup"))
 
+fields = get("/rpc/campaign_fields", WORKER)
+check("field discovery includes cached paper totals",
+      len(fields) > 0 and all(isinstance(r["paper_count"], int) for r in fields))
+check("field scope lookup", get("/rpc/campaign_scope?p_scope=neuroscience", WORKER) ==
+      {"label": "Neuroscience", "canonical_id": None})
+
 # --- Reads -----------------------------------------------------------------
 rows = get("/publications?select=id&order=accepted_at.desc,id.desc")
 ids = [r["id"] for r in rows]

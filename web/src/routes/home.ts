@@ -15,15 +15,18 @@ import {
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
+import { landscapeMobileBanner } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
+import { campaignDisplayTitle } from '../shared/campaign-category.ts';
+import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { DIGEST_RE } from '../shared/ids.ts';
-import { Supabase, UpstreamError } from '../supabase.ts';
+import { ScopeError, Supabase, UpstreamError } from '../supabase.ts';
 
-import { type CampaignSelection, campaignSidebar, homepageCampaigns } from './campaigns.ts';
+import { fieldActivitySidebar } from './campaigns.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
@@ -56,6 +59,24 @@ export function unavailable(config: Config, what = 'The catalog'): Response {
   return htmlResponse(body, { status: 503, noindex: true, cacheControl: 'no-store', headers: { 'Retry-After': '30' } });
 }
 
+function scopeErrorResponse(error: ScopeError, config: Config): Response {
+  const heading = error.code === 'scope_too_large' ? 'Campaign scope too large' : 'Campaign scope not found';
+  const body = messagePage({
+    title: heading,
+    heading,
+    body: html`<p>${error.message}</p><p><a href="/campaigns">Browse research campaigns</a> · <a href="/">Return to the catalog</a></p>`,
+    assetVersion: config.assetVersion,
+  });
+  return htmlResponse(body, { status: error.httpStatus, noindex: true, cacheControl: 'no-store' });
+}
+
+async function resolveScopeLabel(sb: Supabase, campaign?: string): Promise<string | null> {
+  if (!campaign) return null;
+  const scope = await sb.campaignScope(campaign);
+  if (!scope) return null;
+  return scope.canonical_id ? campaignDisplayTitle(scope.label) : scope.label;
+}
+
 export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {
   const parsed = parseHomeQuery(url.searchParams);
   if (parsed.kind === 'error') return badRequest(parsed.message, config);
@@ -75,26 +96,32 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(config.origin, tag, `home${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
+  const key = cacheKey(
+    config.origin,
+    tag,
+    `home-campaign-suggestions${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+  );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
-      const [result, campaigns, totals] = await Promise.all([
+      const [result, scopeLabel, activity, totals] = await Promise.all([
         loadPage(sb, query, asOf),
-        indexable && !query.cursor
-          ? homepageCampaigns(sb).catch((error) => {
-              if (error instanceof UpstreamError) return null;
-              throw error;
-            })
-          : undefined,
+        query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily'), config.htmlTtl, () => sb.campaignFieldActivity()).catch(
+          (error) => {
+            if (error instanceof UpstreamError) return null;
+            throw error;
+          },
+        ),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
       ]);
-      const body = renderHome(config, query, result, totals, campaigns, indexable, search);
-      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null || campaigns === null ? 'no-store' : 'no-cache' });
+      const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel);
+      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null || activity === null ? 'no-store' : 'no-cache' });
     } catch (error) {
+      if (error instanceof ScopeError) return scopeErrorResponse(error, config);
       if (error instanceof UpstreamError) return unavailable(config);
       throw error;
     }
@@ -107,6 +134,7 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   const rows = await sb.searchCatalog({
     ...query.filters,
+    ...(query.filters.contributions_only ? { contributions_only: true } : {}),
     sort: query.sort,
     since,
     asOf,
@@ -159,7 +187,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
 </details>`;
 }
 
-function filterForm(query: HomeQuery): SafeHtml {
+function filterForm(query: HomeQuery, scopeLabel: string | null): SafeHtml {
   const f = query.filters;
   return html`<form id="filters" class="search-frame" role="search" method="get" action="/">
 <label class="search-label" for="search">Search publications</label>
@@ -172,18 +200,20 @@ function filterForm(query: HomeQuery): SafeHtml {
 </div>
 <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search or add a filter" hidden></div>
 </div>
-<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by publisher name, account, subject, keyword, or signer key. Enter a handle with or without @ to see GitHub and Hugging Face options.</p>
+<p id="search-hint" class="sr-only">Type to search, or choose a suggestion to filter by campaign, publisher name, account, subject, keyword, or signer key. Enter a handle with or without @ to see GitHub and Hugging Face options.</p>
+${f.campaign !== undefined ? html`<input type="hidden" name="campaign" value="${f.campaign}">` : ''}
+${f.contributions_only !== undefined ? html`<input type="hidden" name="contributions_only" value="${f.contributions_only}">` : ''}
 ${f.publisher !== undefined ? html`<input type="hidden" name="publisher" value="${f.publisher}">` : ''}
 ${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
 ${f.account !== undefined ? html`<input type="hidden" name="account" value="${f.account}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
-${activeFilters(f, query.sort)}
+${activeFilters(f, query.sort, scopeLabel)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 </form>`;
 }
 
-function activeFilters(f: Filters, sort: Sort): SafeHtml {
+function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeHtml {
   const items: SafeHtml[] = [];
   const without = (name: keyof Filters): string => {
     const copy: Filters = { ...f };
@@ -192,8 +222,18 @@ function activeFilters(f: Filters, sort: Sort): SafeHtml {
       delete copy.scheme;
       delete copy.code;
     }
+    if (name === 'campaign') {
+      delete copy.contributions_only;
+    }
     return `/${homeSearch(copy, sort)}`;
   };
+  if (f.campaign !== undefined) {
+    const label = scopeLabel ?? (DIGEST_RE.test(f.campaign) ? `${f.campaign.slice(0, 12)}…` : f.campaign);
+    const display = f.contributions_only === '1' ? `${label} (contributions only)` : label;
+    items.push(
+      html`<a class="filter-chip" rel="nofollow" href="${without('campaign')}" aria-label="Remove campaign filter ${display}" title="${f.campaign}"><span class="chip-label">Campaign: ${display}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+  }
   if (f.prefix !== undefined)
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('prefix')}" aria-label="Remove ID prefix filter"><span class="chip-label">ID: ${f.prefix}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
@@ -236,9 +276,10 @@ function renderHome(
   query: HomeQuery,
   result: CatalogPage,
   totals: Totals | null,
-  campaigns: CampaignSelection | null | undefined,
+  activity: CampaignFieldActivity | null,
   indexable: boolean,
   search: string,
+  scopeLabel: string | null = null,
 ): string {
   const visible = result.rows.slice(0, PAGE_SIZE);
   const last = result.continuation;
@@ -256,7 +297,7 @@ function renderHome(
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
-  const campaignPanel = campaigns === undefined ? html`<a href="/campaigns">Research campaigns</a>` : campaignSidebar(campaigns);
+  const campaignPanel = fieldActivitySidebar(activity);
   const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
   }</h1>`;
@@ -295,10 +336,10 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}</div>
+<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}</div>
 <div class="layout">
 <section id="content">
-${filterForm(query)}
+${filterForm(query, scopeLabel)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}

@@ -23,7 +23,8 @@ insert into sciscape_private.settings (key, value) values
      "max_attempts": {"timestamp": 20, "source_recheck": 5}
    }'),
   ('submissions', '{"min_request_interval_ms": 1000, "verification_lock_seconds": 180, "verification_lease_seconds": 5}'),
-  ('reports', '{"min_request_interval_ms": 10000}')
+  ('reports', '{"min_request_interval_ms": 10000}'),
+  ('campaign_scope', '{"max_charters": 500}')
 on conflict (key) do nothing;
 
 create function sciscape_private.setting(p_key text)

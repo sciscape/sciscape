@@ -23,8 +23,11 @@ RECORD_TABLES=(
   block_events
   reports
   jobs
+  campaign_fields
+  campaign_field_subjects
+  campaign_editorial_events
 )
-TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache citation_edges)
+TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache citation_edges campaign_field_totals_cache)
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

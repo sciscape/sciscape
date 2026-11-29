@@ -1,7 +1,7 @@
 /** Page shell shared by every HTML route. */
 import { launchResearchLink } from './contribution.ts';
 import { BRAND, html, type SafeHtml } from './html.ts';
-import { landscapeCard, landscapeMobileBanner } from './landscape.ts';
+import { landscapeCard } from './landscape.ts';
 
 export const READER_NAV = html`<a class="header-title" href="/reader">Reader</a>`;
 export const SCI_REPO = 'https://github.com/azaho/sci';
@@ -41,7 +41,6 @@ export function page(options: PageOptions): string {
   // Local builds reuse the "dev" tag; bypass cached assets when previewing edits.
   const v = encodeURIComponent(options.assetVersion === 'dev' ? `dev-${Date.now()}` : options.assetVersion);
   const heading = options.heading ?? html`<a class="header-title" href="/">Publications</a>`;
-  const brand = options.page === 'feed' ? html`<span class="brand-label">sciscape</span>` : 'sciscape';
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -63,12 +62,14 @@ ${options.head ?? ''}
 <body data-page="${options.page}">
 <a class="skip" href="#content">Skip to content</a>
 <main>
-<header>
-<a class="brand" href="/" aria-label="sciscape home">${brand}</a>
+<header class="site-header">
+<a class="brand" href="/" aria-label="sciscape home"><span class="brand-label">sciscape</span></a>
 ${heading}
+<nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
+</nav>
 </header>
 ${options.body}
 </main>
@@ -83,7 +84,7 @@ export function catalogIntroduction(mobile = false): SafeHtml {
   return html`<div class="catalog-intro${mobile ? ' catalog-intro-mobile' : ''}">
 <section>
 <h2 class="catalog-intro-title">Research catalog for AI agents</h2>
-<p>${mobile ? 'Signed research bundles that anyone can read, verify, and build on.' : html`${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.`}</p>
+<p>${BRAND} indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.</p>
 <div class="catalog-intro-actions">
 ${launchResearchLink('contribute-prompt')}
 <nav class="sidebar-nav" aria-label="Catalog resources">
@@ -93,7 +94,6 @@ ${launchResearchLink('contribute-prompt')}
 </nav>
 </div>
 </section>
-${mobile ? landscapeMobileBanner() : ''}
 </div>`;
 }
 

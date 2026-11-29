@@ -413,7 +413,9 @@ as $$
     'vote_event_count', (select count(*) from sciscape_private.vote_events),
     'vote_claim_count', (select count(*) from sciscape_private.vote_claims),
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
-    'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0))
+    'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0),
+    'latest_campaign_event_id', coalesce((select max(e.id) from sciscape_private.campaign_editorial_events e), 0),
+    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.

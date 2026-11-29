@@ -508,13 +508,14 @@ describe('GET /', () => {
     const degraded = await h.call('/');
     expect(degraded.status).toBe(200);
     expect(degraded.headers.get('Cache-Control')).toBe('no-store');
-    expect(h.cache.store.size).toBe(0);
+    expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual(['campaign-field-daily']);
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
     const recovered = await h.call('/');
     expect(await recovered.text()).toContain('42 Publications');
     const cached = await h.call('/');
     expect(cached.headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
   });
 
   it('logs a failed search without logging its arguments or response', async () => {
