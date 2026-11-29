@@ -27,6 +27,7 @@ import {
   submitRoute,
   timestampsRoute,
 } from './routes/api.ts';
+import { publicationArchiveRoute } from './routes/archive.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
 import { docsPage } from './routes/docs.ts';
@@ -131,6 +132,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
 
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
+  }
+  if (path === '/archive' || path.startsWith('/archive/')) {
+    return htmlMethodCheck(request) ?? publicationArchiveRoute(path, config(), deps, ctx);
   }
   if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps);
   if (path.startsWith('/pdf/')) {
