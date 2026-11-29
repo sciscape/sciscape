@@ -498,8 +498,7 @@ begin
   end if;
 
   -- Validate the effective parent graph for cycles after resolving equivalents.
-  if (p_decision_type in ('subcampaign_of', 'same_question_as') and p_action = 'approve')
-     or (p_decision_type = 'subcampaign_of' and p_action = 'clear') then
+  if p_decision_type in ('subcampaign_of', 'same_question_as') then
     if exists (
       with recursive p_walk(node) as (
         select p.child_id from sciscape_private.effective_campaign_parents p
@@ -712,11 +711,10 @@ as $$
     from candidates m cross join query a
     left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join lateral (
-      select count(distinct c.source_id) as n from sciscape_private.citations c
-      join sciscape_private.visible_catalog v on v.id = c.source_id
+      select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
-        and c.target_key = 'sci:sha256:' || m.id
-        and v.accepted_at <= a.as_of
+        and e.target_id = m.id
+        and e.source_accepted_at <= a.as_of
     ) c on true
   ), page as materialized (
     select r.* from ranked r cross join query a
@@ -1358,22 +1356,16 @@ begin
     into v_children, v_has_more;
 
   -- Distinct public papers citing the canonical digest or any of its equivalents.
-  select count(distinct c.source_id)
+  select count(distinct e.source_id)
     into v_citing_papers
-    from sciscape_private.citations c
-    join sciscape_private.visible_catalog v on v.id = c.source_id
-    join sciscape_private.publications src on src.id = v.id
-   where c.target_key in (
-           select 'sci:sha256:' || id
-             from (
-               select (v_row.canonical_id collate "C") as id
-               union
-               select eq.alias_id from sciscape_private.campaign_equivalents eq
-                where eq.canonical_id = v_row.canonical_id
-             ) group_ids
-         )
-     and not sciscape_private.is_campaign_categories(src.metadata -> 'categories')
-     and not sciscape_private.is_workflow_categories(src.metadata -> 'categories');
+    from sciscape_private.citation_edges e
+   where e.source_is_paper
+     and e.target_id in (
+           select (v_row.canonical_id collate "C")
+           union
+           select eq.alias_id from sciscape_private.campaign_equivalents eq
+            where eq.canonical_id = v_row.canonical_id
+         );
 
   return jsonb_build_object(
     'id', v_row.id,

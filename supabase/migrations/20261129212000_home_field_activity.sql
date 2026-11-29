@@ -3,13 +3,10 @@ create function sciscape_worker_v1.campaign_field_activity()
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
-  with recursive recent_papers as materialized (
-    select p.id, p.accepted_at
-    from sciscape_private.publications p
-    join sciscape_private.visible_catalog v on v.id = p.id
-    where p.accepted_at between now() - interval '24 hours' and now()
-      and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-      and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+  with recursive recent_sources as materialized (
+    select id
+    from sciscape_private.publications
+    where accepted_at between now() - interval '24 hours' and now()
   ),
   placements as materialized (
     select campaign_id, field_slug from sciscape_private.effective_campaign_fields
@@ -18,11 +15,11 @@ as $$
     select child_id, parent_id from sciscape_private.effective_campaign_parents
   ),
   cited_campaigns as (
-    select p.id as paper_id, p.accepted_at, coalesce(e.canonical_id, substr(c.target_key, 12)) as campaign_id
-    from recent_papers p
-    join sciscape_private.citations c on c.source_id = p.id
-    left join sciscape_private.campaign_equivalents e on e.alias_id = substr(c.target_key, 12)
-    where c.target_key like 'sci:sha256:%'
+    select e.source_id as paper_id, e.source_accepted_at as accepted_at,
+           coalesce(eq.canonical_id, e.target_id) as campaign_id
+    from recent_sources r
+    join sciscape_private.citation_edges e on e.source_id = r.id and e.source_is_paper
+    left join sciscape_private.campaign_equivalents eq on eq.alias_id = e.target_id
   ),
   ancestors(field_slug, campaign_id, paper_id, accepted_at) as (
     select f.field_slug, f.campaign_id, c.paper_id, c.accepted_at

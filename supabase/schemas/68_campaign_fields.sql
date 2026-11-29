@@ -280,10 +280,10 @@ cited_parents as (
          tgt.id as raw_parent,
          src.canonical_id as child_id,
          tgt.canonical_id as parent_id
-    from sciscape_private.citations c
-    join canonical src on src.id = c.source_id
-    join canonical tgt on tgt.id = substr(c.target_key, 12)
-   where c.target_key like 'sci:sha256:%'
+    from sciscape_private.citation_edges e
+    join canonical src on src.id = e.source_id
+    join canonical tgt on tgt.id = e.target_id
+   where e.source_is_campaign
      and tgt.id <> src.id
      and src.canonical_id <> tgt.canonical_id
 ),
@@ -520,8 +520,7 @@ begin
   end if;
 
   -- Validate the effective parent graph for cycles after resolving equivalents.
-  if (p_decision_type in ('subcampaign_of', 'same_question_as') and p_action = 'approve')
-     or (p_decision_type = 'subcampaign_of' and p_action = 'clear') then
+  if p_decision_type in ('subcampaign_of', 'same_question_as') then
     if exists (
       with recursive p_walk(node) as (
         select p.child_id from sciscape_private.effective_campaign_parents p

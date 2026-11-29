@@ -48,10 +48,10 @@ cited_parents as (
          tgt.id as raw_parent,
          src.canonical_id as child_id,
          tgt.canonical_id as parent_id
-    from sciscape_private.citations c
-    join canonical src on src.id = c.source_id
-    join canonical tgt on tgt.id = substr(c.target_key, 12)
-   where c.target_key like 'sci:sha256:%'
+    from sciscape_private.citation_edges e
+    join canonical src on src.id = e.source_id
+    join canonical tgt on tgt.id = e.target_id
+   where e.source_is_campaign
      and tgt.id <> src.id
      and src.canonical_id <> tgt.canonical_id
 ),
@@ -183,7 +183,6 @@ declare
   v_is_field boolean := false;
   v_canonical_id text;
   v_charter_ids text[] := '{}'::text[];
-  v_target_keys text[] := '{}'::text[];
   v_subject_keys text[] := '{}'::text[];
   v_result jsonb;
 begin
@@ -197,30 +196,17 @@ begin
        where s.field_slug = v_scope;
     end if;
 
-    -- Start from branches explicitly approved for this field, walk every
-    -- descendant in the effective graph once, and include editor-linked equivalents.
-    with recursive
-    approved_roots as (
-      select distinct cc.canonical_id as id
-        from sciscape_private.active_campaign_decisions d
-        join sciscape_private.campaign_canonical cc on cc.id = d.subject_id
-       where d.decision_type = 'field_placement'
-         and d.action = 'approve'
-         and d.target_id = v_scope
-    ),
-    walk(id) as (
-      select r.id from approved_roots r
-      union
-      select ecp.child_id
-        from walk w
-        join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
-    ),
-    expanded as (
-      select w.id from walk w
+    -- Use the same approved placements as the directory, including editorial
+    -- suppressions. A direct digest scope follows the campaign graph itself.
+    with approved_charters as materialized (
+      select campaign_id from sciscape_private.effective_campaign_fields
+      where field_slug = v_scope and search_approved
+    ), expanded as (
+      select campaign_id as id from approved_charters
       union
       select eq.alias_id
-        from walk w
-        join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+        from approved_charters a
+        join sciscape_private.campaign_equivalents eq on eq.canonical_id = a.campaign_id
     )
     select coalesce(array_agg(id order by id), '{}'::text[])
       into v_charter_ids
@@ -265,10 +251,6 @@ begin
     return '[]'::jsonb;
   end if;
 
-  select coalesce(array_agg('sci:sha256:' || id order by id), '{}'::text[])
-    into v_target_keys
-    from unnest(v_charter_ids) as id;
-
   with args as (
     select nullif(left(p ->> 'q', 300), '') as q,
            case coalesce(p ->> 'sort', 'latest')
@@ -294,12 +276,12 @@ begin
            websearch_to_tsquery('english', q) as stemmed_query
     from args
   ), campaign_hits as materialized (
-    select c.source_id as id,
-           array_agg(distinct substr(c.target_key, 12) order by substr(c.target_key, 12)) as cited_ids
-      from sciscape_private.citations c
-     where cardinality(v_target_keys) > 0
-       and c.target_key = any(v_target_keys)
-     group by c.source_id
+    select e.source_id as id,
+           array_agg(e.target_id order by e.target_id) as cited_ids
+      from sciscape_private.citation_edges e
+     where e.target_id = any(v_charter_ids)
+       and not e.source_is_campaign
+     group by e.source_id
   ), subject_hits as materialized (
     select pub.id
       from sciscape_private.publications pub
@@ -307,10 +289,11 @@ begin
        and pub.accepted_at is not null
        and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
        and sciscape_private.category_match_keys(pub.metadata -> 'categories') && v_subject_keys
-       and exists (
+       -- Only Biology's fallback depends on the absence of an exact field mapping.
+       and (v_scope <> 'biology' or exists (
          select 1 from sciscape_private.campaign_subject_matches(pub.metadata -> 'categories') sm
          where sm.field_slug = v_scope
-       )
+       ))
   ), scoped_membership as materialized (
     select coalesce(ch.id, sh.id) as id,
            coalesce(ch.cited_ids, '{}'::text[]) as cited_ids,
@@ -370,11 +353,10 @@ begin
     from candidates m cross join query a
     left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join lateral (
-      select count(distinct c.source_id) as n from sciscape_private.citations c
-      join sciscape_private.visible_catalog v on v.id = c.source_id
+      select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
-        and c.target_key = 'sci:sha256:' || m.id
-        and v.accepted_at <= a.as_of
+        and e.target_id = m.id
+        and e.source_accepted_at <= a.as_of
     ) c on true
   ), page as materialized (
     select r.* from ranked r cross join query a
@@ -444,13 +426,14 @@ as $$
      where p_kind in ('papers', 'workflows')
   ),
   paper_matches as materialized (
-    select c.source_id,
+    select e.source_id,
            array_agg(distinct 'sci:sha256:' || et.requested_id order by 'sci:sha256:' || et.requested_id) as targets,
-           array_agg(distinct substr(c.target_key, 12) order by substr(c.target_key, 12)) as cited_targets
-      from sciscape_private.citations c
-      join expanded_targets et on c.target_key = 'sci:sha256:' || et.target_id
-     where p_kind in ('papers', 'workflows')
-     group by c.source_id
+           array_agg(distinct e.target_id order by e.target_id) as cited_targets
+      from sciscape_private.citation_edges e
+      join expanded_targets et on et.target_id = e.target_id
+     where (p_kind = 'papers' and e.source_is_paper)
+        or (p_kind = 'workflows' and e.source_is_workflow and not e.source_is_campaign)
+     group by e.source_id
   ),
   branch_matches as materialized (
     select ecp.child_id as source_id,
@@ -550,35 +533,23 @@ stable
 security definer
 set search_path = ''
 as $$
-  with recursive
-  approved_roots as (
-    select distinct d.target_id as field_slug, cc.canonical_id as id
-      from sciscape_private.active_campaign_decisions d
-      join sciscape_private.campaign_canonical cc on cc.id = d.subject_id
-     where d.decision_type = 'field_placement'
-       and d.action = 'approve'
-  ),
-  field_branch_walk(field_slug, id) as (
-    select r.field_slug, r.id from approved_roots r
-    union
-    select w.field_slug, ecp.child_id
-      from field_branch_walk w
-      join sciscape_private.effective_campaign_parents ecp on ecp.parent_id = w.id
+  with field_placements as materialized (
+    select campaign_id, field_slug, search_approved
+      from sciscape_private.effective_campaign_fields
   ),
   field_charters as (
-    select field_slug, id from field_branch_walk
+    select field_slug, campaign_id as id from field_placements where search_approved
     union
-    select w.field_slug, eq.alias_id
-      from field_branch_walk w
-      join sciscape_private.campaign_equivalents eq on eq.canonical_id = w.id
+    select p.field_slug, eq.alias_id
+      from field_placements p
+      join sciscape_private.campaign_equivalents eq on eq.canonical_id = p.campaign_id
+     where p.search_approved
   ),
   field_campaign_papers as (
-    select distinct fc.field_slug, c.source_id as paper_id
+    select fc.field_slug, e.source_id as paper_id
       from field_charters fc
-      join sciscape_private.citations c on c.target_key = 'sci:sha256:' || fc.id
-      join sciscape_private.visible_catalog v on v.id = c.source_id
-      join sciscape_private.publications p on p.id = v.id
-     where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      join sciscape_private.citation_edges e on e.target_id = fc.id
+     where not e.source_is_campaign
   ),
   field_subject_keys as (
     select s.field_slug, array_agg(distinct s.scheme || ':' || s.code_pattern) as keys
@@ -586,19 +557,20 @@ as $$
      group by s.field_slug
   ),
   field_subject_papers as (
-    select distinct fsk.field_slug, p.id as paper_id
+    select fsk.field_slug, p.id as paper_id
       from field_subject_keys fsk
       join sciscape_private.publications p
         on sciscape_private.category_match_keys(p.metadata -> 'categories') && fsk.keys
       join sciscape_private.visible_catalog v on v.id = p.id
      where not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-       and exists (
+       -- Only Biology's fallback depends on the absence of an exact field mapping.
+       and (fsk.field_slug <> 'biology' or exists (
          select 1 from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') sm
          where sm.field_slug = fsk.field_slug
-       )
+       ))
   ),
   field_papers as (
-    select field_slug, count(distinct paper_id) as paper_count
+    select field_slug, count(*) as paper_count
       from (
         select field_slug, paper_id from field_campaign_papers
         union
@@ -609,7 +581,7 @@ as $$
   field_campaign_counts as (
     select field_slug, count(*) as campaign_count,
            count(*) filter (where search_approved) as approved_campaign_count
-    from sciscape_private.effective_campaign_fields
+    from field_placements
     group by field_slug
   )
   select coalesce(jsonb_agg(

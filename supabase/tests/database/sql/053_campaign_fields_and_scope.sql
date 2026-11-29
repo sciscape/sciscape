@@ -142,6 +142,20 @@ begin
   end;
   perform sciscape_private.set_campaign_decision('subcampaign_of', 'clear', ready_neuro.id, bg_citation.id, 'Remove test-only approval', 'claire');
 
+  -- Clearing an equivalence can expose two opposing links hidden by canonicalization.
+  perform sciscape_private.set_campaign_decision('same_question_as', 'approve', untagged_camp.id, bg_citation.id, 'Test equivalence', 'claire');
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'approve', untagged_camp.id, bg_citation.id, 'Test forward link', 'claire');
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'approve', bg_citation.id, untagged_camp.id, 'Test reverse link', 'claire');
+  begin
+    perform sciscape_private.set_campaign_decision('same_question_as', 'clear', untagged_camp.id, bg_citation.id, 'Should fail cycle', 'claire');
+    raise exception 'expected cycle error when clearing equivalence';
+  exception when invalid_parameter_value then
+    perform t.assert(sqlerrm like '%cycle%', 'cycle detected when clearing equivalence');
+  end;
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'clear', untagged_camp.id, bg_citation.id, 'Clear test link', 'claire');
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'clear', bg_citation.id, untagged_camp.id, 'Clear test link', 'claire');
+  perform sciscape_private.set_campaign_decision('same_question_as', 'clear', untagged_camp.id, bg_citation.id, 'Clear test equivalence', 'claire');
+
   -- Verify default field placement rules.
   perform t.assert(exists (
     select 1 from sciscape_private.effective_campaign_fields
@@ -248,6 +262,20 @@ begin
     where c.source_id = cross_signer.id and c.target_key = 'sci:sha256:' || ready_neuro.id),
     'detaching a branch preserves the signed citation');
   perform sciscape_private.set_campaign_decision('subcampaign_of', 'clear', cross_signer.id, ready_neuro.id, 'Restore inferred link', 'claire');
+
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');
+
+  perform sciscape_private.set_campaign_decision('field_placement', 'suppress', cross_signer.id, 'neuroscience', 'Suppress field placement', 'claire');
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","contributions_only":true,"sort":"latest"}');
+  perform t.assert(not exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
+    'a suppressed field placement removes campaign contributions from field search');
+  fields := sciscape_worker_v1.campaign_fields();
+  perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
+    5::bigint, 'a suppressed field placement removes campaign contributions from the field count');
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('campaign', ready_neuro.id, 'sort', 'latest'));
+  perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
+    'suppressing a field placement leaves direct campaign scope intact');
+  perform sciscape_private.set_campaign_decision('field_placement', 'clear', cross_signer.id, 'neuroscience', 'Restore field placement', 'claire');
 
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');
 
