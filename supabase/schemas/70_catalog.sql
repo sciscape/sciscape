@@ -6,6 +6,16 @@
 -- functions, so the anon role needs only SELECT on the views themselves.
 
 create view sciscape_catalog_v1.publications with (security_barrier = true) as
+-- Reuse the eligible campaign IDs across probes. This lookup is needed only
+-- when a query uses has_campaign_parent.
+with eligible_campaign_targets as materialized (
+  select coalesce(jsonb_object_agg(pub.id, true), '{}'::jsonb) as ids
+    from sciscape_private.publications pub
+    join sciscape_private.visible_catalog parent on parent.id = pub.id
+   where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+     and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+       or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+)
 select p.id,
        k.public_key,
        p.metadata ->> 'title' as title,
@@ -60,19 +70,10 @@ select p.id,
        coalesce(vc.vote_score, 0) as vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
-       -- Probe by source, sharing only the eligible campaign IDs. Keep the
-       -- membership test as an expression so PostgreSQL can hash that small set.
        exists (
          select 1 from sciscape_private.citation_edges e
           where e.source_id = p.id
-            and coalesce(e.target_id in (
-              select pub.id
-                from sciscape_private.publications pub
-                join sciscape_private.visible_catalog parent on parent.id = pub.id
-               where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-                 and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-                   or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-            ), false)
+            and (select ids from eligible_campaign_targets) ? e.target_id
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
