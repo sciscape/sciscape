@@ -41,6 +41,7 @@ export function page(options: PageOptions): string {
   // Local builds reuse the "dev" tag; bypass cached assets when previewing edits.
   const v = encodeURIComponent(options.assetVersion === 'dev' ? `dev-${Date.now()}` : options.assetVersion);
   const heading = options.heading ?? html`<a class="header-title" href="/">Publications</a>`;
+  const brand = options.page === 'feed' ? html`<span class="brand-label">sciscape</span>` : 'sciscape';
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -63,7 +64,7 @@ ${options.head ?? ''}
 <a class="skip" href="#content">Skip to content</a>
 <main>
 <header>
-<a class="brand" href="/" aria-label="sciscape home">sciscape</a>
+<a class="brand" href="/" aria-label="sciscape home">${brand}</a>
 ${heading}
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
