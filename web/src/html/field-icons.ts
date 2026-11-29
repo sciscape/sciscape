@@ -34,6 +34,10 @@ const ICONS: Readonly<Record<string, SafeHtml>> = {
   ),
   // Computer Science: code brackets
   'computer-science': icon(html`<path d="m7.8 6.6-5.3 5.4 5.3 5.4m8.4-10.8 5.3 5.4-5.3 5.4m-2.4-13-3.6 15.2"/>`),
+  // Machine Learning: layers of a neural network
+  'machine-learning': icon(
+    html`<path d="m5.6 6.4 4.8 1.2M5.1 7.2l5.8 7.6m-5.8 2 5.8-7.6m-5.3 8.4 4.8-1.2m3.1-7.6 5 2.4m-5 4 5-2.4"/><circle cx="4" cy="6" r="1.7"/><circle cx="4" cy="18" r="1.7"/><circle cx="12" cy="8" r="1.7"/><circle cx="12" cy="16" r="1.7"/><circle cx="20" cy="12" r="1.7"/>`,
+  ),
   // Engineering: wrench
   engineering: icon(
     html`<path d="M20.7 4.9a5.7 5.7 0 0 1-7.1 7.6L6 20.1a2 2 0 0 1-2.8-2.8l7.6-7.6a5.7 5.7 0 0 1 7.6-7.1l-3.2 3.3.5 2.6 2.6.5Z"/>`,

@@ -389,6 +389,50 @@ begin
     from sciscape_private.effective_campaign_fields where campaign_id = standalone_neuro.id),
     array['biology', 'neuroscience'], 'specificity does not override a deliberate second placement');
 
+  -- Each dedicated ML tag resolves to the new field while other CS tags keep their field.
+  perform t.eq((select array_agg(field_slug order by code) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"cs.LG"},{"scheme":"arxiv","code":"stat.ML"},{"scheme":"anzsrc-for-2020","code":"461104"}]'::jsonb)),
+    array['machine-learning', 'machine-learning', 'machine-learning'], 'ML classifications do not double-count in CS');
+  r_tmp := t.admit('ml-charter', 'ml-owner', jsonb_build_object('title', 'Campaign: Learning on small samples',
+    'categories', marker || '[{"scheme":"arxiv","code":"cs.LG"}]'::jsonb));
+  perform t.eq((select array_agg(field_slug) from sciscape_private.effective_campaign_fields where campaign_id = r_tmp.id),
+    array['machine-learning'], 'a cs.LG campaign appears in the Machine Learning directory');
+  r_tmp := t.admit('ml-paper', 'ml-author', jsonb_build_object('title', 'Learning on small samples',
+    'categories', '[{"scheme":"arxiv","code":"cs.LG"}]'::jsonb));
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"machine-learning","sort":"latest"}');
+  perform t.eq(rows #>> '{0,id}', r_tmp.id, 'a cs.LG paper appears in Machine Learning search');
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"computer-science","sort":"latest"}');
+  perform t.eq(rows, '[]'::jsonb, 'a cs.LG-only paper does not appear in Computer Science search');
+  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"cs.LG"},{"scheme":"arxiv","code":"cs.PL"}]'::jsonb)),
+    array['computer-science', 'machine-learning'], 'another CS tag can still independently add Computer Science');
+
+  -- A more specific subject overrides its catchall, and independent matches still overlap.
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb)),
+    array['earth-and-environmental-sciences'], 'Earth and environment supersedes the Physics wildcard');
+  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"astro-ph.EP"}]'::jsonb)),
+    array['astronomy', 'earth-and-environmental-sciences'], 'intentional mappings can share a tag');
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"eess.SP"}]'::jsonb)),
+    array['engineering'], 'signal processing on its own still appears in Engineering');
+  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"q-bio.NC"},{"scheme":"arxiv","code":"eess.SY"}]'::jsonb)),
+    array['engineering', 'neuroscience'], 'an independent Engineering topic can overlap with Neuroscience');
+
+  r_tmp := t.admit('neuro-ml-methods', 'methods-author', jsonb_build_object('title', 'Learning on imaging studies',
+    'categories', '[{"scheme":"arxiv","code":"q-bio.NC"},{"scheme":"arxiv","code":"cs.LG"},
+      {"scheme":"arxiv","code":"eess.SP"},{"scheme":"arxiv","code":"eess.IV"}]'::jsonb));
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"engineering","sort":"latest"}');
+  perform t.eq(rows, '[]'::jsonb, 'methods tags alone do not add Engineering to a paper with other fields');
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');
+  perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
+    'the imaging paper is in Neuroscience');
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"machine-learning","sort":"latest"}');
+  perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
+    'the imaging paper is also in Machine Learning');
+
   -- Test append-only audit log cannot be mutated.
   begin
     delete from sciscape_private.campaign_editorial_events;

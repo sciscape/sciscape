@@ -162,6 +162,15 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
+  it('places the compact mobile journal banner directly after Active Campaigns', async () => {
+    const h = new Harness();
+    const doc = parse(await (await h.call('/')).text());
+    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-mobile-banner');
+    expect(banner?.getAttribute('href')).toBe('/landscape');
+    expect(banner?.textContent).toContain('AI-curated journal');
+    expect(banner?.querySelector('img')).not.toBeNull();
+  });
+
   it('previews the newest issue with its portrait art linking to the page', () => {
     const entry = ISSUES[0];
     if (!entry) throw new Error('no issue');

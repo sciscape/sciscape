@@ -56,7 +56,7 @@ describe('campaigns', () => {
     ];
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
     const today = await (await h.call('/')).text();
-    expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns">Active Campaigns<svg');
+    expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in the last 24 hours">10 papers/day</span>');
     expect(today).toContain('href="/campaigns?field=biology"');

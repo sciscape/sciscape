@@ -48,14 +48,15 @@ function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
 }
 
 function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): SafeHtml {
-  if (!fields.length) return html``;
+  const listedFields = fields.filter((field) => field.slug !== 'medicine' || activeField?.slug === field.slug);
+  if (!listedFields.length) return html``;
   return html`<div class="field-map-section">
 <div class="field-map-header">
 <a class="field-map-all" href="/campaigns"${activeField === null ? html` aria-current="page"` : ''}>${fieldIcon('all')}<span>All fields</span></a>
-${activeField ? html`<a class="field-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : html`<span class="field-map-hint">Select a discipline to filter campaigns</span>`}
+${activeField ? html`<a class="field-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : ''}
 </div>
 <nav class="field-tabs field-map" aria-label="Scientific fields">
-${fields.map((field) => {
+${listedFields.map((field) => {
   const papers = field.paper_count ?? 0;
   const active = activeField?.slug === field.slug;
   return html`<a class="field-tile${papers === 0 && field.campaign_count === 0 ? ' is-quiet' : ''}" href="/campaigns?field=${encodeURIComponent(field.slug)}" title="${field.name}${field.description ? ` — ${field.description}` : ''}"${active ? html` aria-current="page"` : ''}>
@@ -69,7 +70,7 @@ ${fieldIcon(field.slug)}
 
 export function fieldActivitySidebar(activity: CampaignFieldActivity | null): SafeHtml {
   return html`<section class="field-activity">
-<h2><a href="/campaigns" title="Browse all campaigns">Active Campaigns<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></h2>
+<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
 ${
   activity?.fields.length
     ? html`<ul class="field-activity-list">${activity.fields.map(

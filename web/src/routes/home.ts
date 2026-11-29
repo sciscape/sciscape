@@ -15,6 +15,7 @@ import {
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
+import { landscapeMobileBanner } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
@@ -340,7 +341,7 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}</div>
+<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query, scopeLabel)}
