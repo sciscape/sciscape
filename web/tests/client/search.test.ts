@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { searchSuggestions, wireSearch } from '../../src/client/search.ts';
 
 describe('search suggestions', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
   it('offers explicit text, subject, and domain interpretations for ambiguous input', () => {
     expect(searchSuggestions('neuro')).toContainEqual({
       label: 'Neurons and Cognition',
@@ -147,7 +153,6 @@ describe('search suggestions', () => {
     const input = form.querySelector<HTMLInputElement>('#search');
     if (!input) throw new Error('Missing search input');
     const digest = 'a'.repeat(64);
-    vi.useFakeTimers();
     const lookup = vi.fn(async () =>
       Response.json([
         { scope: 'physics', label: 'Physics' },
@@ -187,7 +192,6 @@ describe('search suggestions', () => {
       ]);
     } finally {
       vi.unstubAllGlobals();
-      vi.useRealTimers();
     }
   });
 
@@ -199,7 +203,6 @@ describe('search suggestions', () => {
     if (!input) throw new Error('Missing search input');
     const suggestions = form.querySelector<HTMLElement>('#search-suggestions');
     if (!suggestions) throw new Error('Missing search suggestions');
-    vi.useFakeTimers();
     let finishLookup: (response: Response) => void = () => {};
     const lookup = vi.fn(
       () =>
@@ -221,7 +224,6 @@ describe('search suggestions', () => {
       expect(suggestions.querySelector('a[href*="campaign=physics"]')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
-      vi.useRealTimers();
     }
   });
 
