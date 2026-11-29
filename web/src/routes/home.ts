@@ -13,7 +13,7 @@ import {
   type Sort,
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
-import { launchResearchDialog } from '../html/contribution.ts';
+import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
@@ -305,6 +305,6 @@ ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters
 </section>
 ${catalogSidebar(campaignPanel)}
 </div>
-${launchResearchDialog(config.origin)}`,
+${launchResearchDialog(researcherPrompt(config.origin))}`,
   });
 }

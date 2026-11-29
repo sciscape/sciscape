@@ -4,7 +4,7 @@ import { cached, cacheKey, cacheTag } from '../cache.ts';
 import { decodeCursor, type Position } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { affiliationLink, asAccounts, asCategories, asStrings, categoryLinks, keyX, signerLink } from '../html/components.ts';
-import { copyPromptButton, researcherPrompt } from '../html/contribution.ts';
+import { launchResearchButton, launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { BRAND, formatTime, html, isoTime, jsonLdScript, plural, type SafeHtml, truncate } from '../html/html.ts';
 import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { publicationByline } from '../html/publication-row.ts';
@@ -380,7 +380,7 @@ function renderPublication(
     ? researcherPrompt(config.origin, { title: displayTitle, url: canonical, id, hasWorkflows: workflows.length > 0 })
     : null;
   const promptControl = prompt
-    ? html`${copyPromptButton(prompt, 'Copy contribution prompt')}
+    ? html`${launchResearchButton('Copy contribution prompt')}
 <noscript><details><summary>Contribution prompt</summary><pre class="contribution-prompt-text">${prompt}</pre></details></noscript>`
     : undefined;
   const sourceStatus = Array.isArray(row.source_status) ? (row.source_status as Record<string, unknown>[]) : [];
@@ -411,7 +411,7 @@ ${
     noindex: continuation || mode === 'reader',
     page: 'publication',
     ...(mode === 'reader' && { heading: READER_NAV }),
-    scripts: activity ? ['/assets/reader.js', '/assets/home.js', '/assets/campaigns.js'] : ['/assets/reader.js'],
+    scripts: activity ? ['/assets/reader.js', '/assets/home.js', '/assets/campaigns.js', '/assets/agents.js'] : ['/assets/reader.js'],
     assetVersion: config.assetVersion,
     head: jsonLdScript(jsonLd),
     body: html`<article id="content" class="publication${activity ? ' publication-campaign' : ''}" data-sci-id="${id}">
@@ -465,7 +465,8 @@ ${topics ? html`<div class="campaign-credit">${topics}</div>` : ''}${access}${pu
 }
 </aside>
 </div>
-</article>`,
+</article>
+${prompt ? launchResearchDialog(prompt) : ''}`,
   });
 }
 

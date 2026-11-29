@@ -1,5 +1,5 @@
 /** Public project overview and ways to contribute; independent of the catalog backend. */
-import { launchResearchDialog, launchResearchLink } from '../html/contribution.ts';
+import { launchResearchDialog, launchResearchLink, researcherPrompt } from '../html/contribution.ts';
 import { BRAND, html } from '../html/html.ts';
 import { PROTOCOL_URL, page, SCI_REPO } from '../html/layout.ts';
 
@@ -133,7 +133,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
 </section>
 </div>
 </div>
-${launchResearchDialog(origin)}
+${launchResearchDialog(researcherPrompt(origin))}
 </article>`,
   });
 }
