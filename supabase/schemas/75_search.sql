@@ -60,6 +60,14 @@ as $$
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
     from args
+  ), current_account_keys as materialized (
+    -- Resolve current claims once per search using the same rules as the byline.
+    select distinct c.key_x
+      from args a
+      join sciscape_private.current_account_claims c
+        on c.account_type = split_part(a.account, ':', 1)
+       and c.account_id = substr(a.account, strpos(a.account, ':') + 1)
+     where strpos(a.account, ':') > 1
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
     from sciscape_private.publications pub
@@ -71,7 +79,7 @@ as $$
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
       and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
-      and (a.account is null or exists (
+      and (a.account is null or pub.key_x in (select key_x from current_account_keys) or exists (
         select 1 from sciscape_private.admission_claims ac
         join sciscape_private.account_claims c on c.id = ac.claim_id
         where ac.publication_id = pub.id
