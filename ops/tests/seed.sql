@@ -1,7 +1,8 @@
 -- Representative records for the backup/restore round trip (uses test helpers).
 do $$
 declare
-  target t.pub := t.admit('ops-target', 'k-ops-target', '{"keywords":["ops"]}');
+  target t.pub := t.admit('ops-target', 'k-ops-target',
+    '{"title":"Campaign: Archive fixture","keywords":["ops"],"categories":[{"scheme":"sciscape","code":"campaign"}]}');
   citing t.pub := t.admit('ops-citing', 'k-ops-citing',
     jsonb_build_object('citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || target.id,
       'relations', jsonb_build_array('supports'), 'reason', E'Line one\nline two, "quoted"'))),
@@ -11,6 +12,7 @@ declare
   voter_claim bigint := t.add_claim('ops-voter', 'domain', 'reviewer.example');
   r jsonb;
 begin
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve', target.id, 'physics', 'archive fixture', 'op');
   perform sciscape_private.record_vote(convert_to(jsonb_build_object(
     'schema', 'sciscape-vote/0.1', 'public_key', t.jwk('ops-voter'),
     'target', 'sci:sha256:' || target.id, 'value', -1, 'revision', 1,

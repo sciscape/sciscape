@@ -175,6 +175,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_scope text := lower(btrim(coalesce(p ->> 'campaign', '')));

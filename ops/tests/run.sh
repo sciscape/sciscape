@@ -67,7 +67,7 @@ if [[ "$(psql_q restored -At -c "select (select count(*) from sciscape_private.v
 else
   fail "transient tables restored"
 fi
-if [[ "$(psql_q restored -At -c "select fields.paper_counts = sciscape_private.campaign_field_paper_counts() and fields.refreshed_revision = fields.revision and fields.refreshed_catalog_revision = catalog.revision and fields.updated_at is not null from sciscape_private.campaign_field_totals_cache fields cross join sciscape_private.catalog_totals_cache catalog")" == t ]]; then
+if [[ "$(psql_q restored -At -c "select fields.paper_counts->>'physics' = '1' and fields.paper_counts = sciscape_private.campaign_field_paper_counts() and fields.refreshed_revision = fields.revision and fields.refreshed_catalog_revision = catalog.revision and fields.updated_at is not null from sciscape_private.campaign_field_totals_cache fields cross join sciscape_private.catalog_totals_cache catalog")" == t ]]; then
   pass "restored field totals snapshot rebuilt from records"
 else
   fail "restored field totals snapshot stale or dirty"
