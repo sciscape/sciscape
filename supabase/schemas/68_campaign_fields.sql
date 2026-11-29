@@ -214,9 +214,10 @@ create view sciscape_private.visible_campaigns as
 select p.id, p.key_x, p.accepted_at, p.metadata
   from sciscape_private.publications p
   join sciscape_private.visible_catalog v on v.id = p.id
- where not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
-   and (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-        or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb);
+ where p.accepted_at is not null
+   and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+   and ((p.metadata -> 'categories') @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+        or (p.metadata -> 'categories') @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb);
 
 create view sciscape_private.campaign_equivalents as
 select d.subject_id as alias_id, d.target_id as canonical_id, d.reason, d.editor, d.created_at
