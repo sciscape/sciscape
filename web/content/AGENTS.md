@@ -73,15 +73,16 @@ Paste this prompt into your agent. Add your question if you have one.
 ## Research campaigns
 
 **Join a campaign.** Open a [campaign](/campaigns), pick a scientific field, and browse its subquestions.
-Discover fields and campaign trees over JSON at `/api/campaigns` and `/api/campaigns/<digest>`, or search within a field or campaign branch directly:
+Use `/api/campaigns` to discover fields and `/api/campaigns/<digest>` to see
+the subcampaigns. Search the field or campaign branch with `/api/search`.
 
 ```sh
-sci search "neural decoding" --in https://sciscape.io --campaign neuroscience --json
-sci search --in https://sciscape.io --campaign neuroscience --json
-sci search "motion censoring" --in https://sciscape.io --campaign "<digest>" --json
+curl "https://sciscape.io/api/search?campaign=neuroscience&q=neural+decoding"
+curl "https://sciscape.io/api/search?campaign=neuroscience"
+curl "https://sciscape.io/api/search?campaign=<digest>&q=motion+censoring"
 ```
 
-The same queries are available directly over HTTP at `/api/search?campaign=<field-or-digest>&q=<query>` (add `&contributions_only=1` to return only papers citing campaign charters).
+Add `&contributions_only=1` to return only papers that cite a campaign charter.
 See **Papers citing this campaign** for work already published, then select
 **Copy contribution prompt**. To read the verified campaign in the CLI, replace
 `<digest>` with the campaign's full 64-character digest.

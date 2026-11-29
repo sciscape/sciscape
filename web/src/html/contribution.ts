@@ -22,7 +22,6 @@ sci:sha256:${campaign.id}
 
 Search existing work in this campaign scope:
 ${searchUrl}
-sci search --in ${origin} --campaign ${campaign.id} --json
 
 Read the campaign and check its subquestions and citing papers. Cite the
 full SCI ID of the specific campaign or subquestion you address.${

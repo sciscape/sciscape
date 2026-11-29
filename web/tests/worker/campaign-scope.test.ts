@@ -304,6 +304,6 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain(`SciScape editors marked this as the same research question as <a href="/p/${ID_A}">Motion censoring</a>.`);
     expect(html).toContain(`sci:sha256:${ID_A}`);
     expect(html).toContain(`${ORIGIN}/api/search?campaign=${ID_A}`);
-    expect(html).toContain(`sci search --in ${ORIGIN} --campaign ${ID_A} --json`);
+    expect(html).not.toContain('sci search --in');
   });
 });
