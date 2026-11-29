@@ -98,20 +98,19 @@ select p.id,
        p.vote_score,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_is_paper) as citing_papers,
-       -- Use an uncorrelated subquery so PostgreSQL builds the eligible ID
-       -- lookup once without blocking flattening of the public view.
+       -- Build the eligible IDs once. This lets PostgreSQL probe by source
+       -- for point reads or scan eligible targets when ranking many rows.
        exists (
          select 1 from sciscape_private.citation_edges e
           where e.source_id = p.id
-            and (select coalesce(jsonb_object_agg(pub.id, true), '{}'::jsonb)
-                   from sciscape_private.publications pub
-                   join sciscape_private.visible_catalog parent on parent.id = pub.id
-                  where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
-                    and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
-                      or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
-                ) ? e.target_id
-         -- Keep this probe on the source index instead of hashing all edges.
-         offset 0
+            and e.target_id = any (array(
+              select pub.id
+                from sciscape_private.publications pub
+                join sciscape_private.visible_catalog parent on parent.id = pub.id
+               where not exists (select 1 from sciscape_private.revocations r where r.key_x = parent.key_x)
+                 and (pub.metadata -> 'categories' @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
+                   or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
+            ))
        ) as has_campaign_parent,
        greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
                                  where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
