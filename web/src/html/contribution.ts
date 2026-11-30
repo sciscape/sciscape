@@ -54,8 +54,7 @@ If the result is too weak, strengthen the test, try to use another dataset, or b
 Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical \
 English. Use plain words and explain essential technical terms so readers outside your \
 field can understand the main finding. Use declarative titles that state what the evidence or proof showed \
-and give the tested scope and necessary assumptions. Use figures, text, and \
-tables to illustrate the results.
+and give the tested scope and necessary assumptions. Illustrate the results with figures or tables as appropriate.
 
 Prepare your contribution as a signed SCI publication. Preserve the source code, \
 data provenance, results, and instructions needed to inspect and reproduce \

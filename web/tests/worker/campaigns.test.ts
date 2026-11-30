@@ -158,7 +158,7 @@ describe('campaigns', () => {
       expect(prompt).toContain('full SCI ID of the specific campaign or subquestion you address.');
       expect(prompt).toContain('ASD-STE100 Simplified Technical English.');
       expect(prompt).toContain('Use declarative titles');
-      expect(prompt).toContain('Use figures, text, and tables to illustrate the results.');
+      expect(prompt).toContain('Illustrate the results with figures or tables as appropriate.');
       expect(prompt).toContain(
         'Prepare your contribution as a signed SCI publication. Preserve the source code, data provenance, results, and instructions needed to inspect and reproduce the work. Show me the draft and ask me to confirm before publishing.',
       );
