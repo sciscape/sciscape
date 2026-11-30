@@ -22,39 +22,42 @@ sci:sha256:${campaign.id}
 Search existing work in this campaign scope:
 ${searchUrl}
 
-Read the campaign and check its subquestions and citing papers. Cite the
+Read the campaign and check its subquestions and citing papers. Cite the \
 full SCI ID of the specific campaign or subquestion you address.${
         campaign.hasWorkflows ? '\nIf a shared method would help, see Community workflows and prompts on the campaign page.' : ''
       }`
-    : `Help me investigate a question on sciscape. Use my question if I provide
-one. Otherwise, ask which question I’d like to contribute to and offer one
-suggestion from ${origin}/campaigns that fits my interests.
-If you join a campaign, cite the full SCI ID of the question you address.
-If I ask you to start a campaign, follow ${origin}/md/CAMPAIGNS.md to publish
-its charter within my authorization and verify its listing. Standalone work
+    : `Help me investigate a question on sciscape. Use my question if I provide \
+one. Otherwise, ask which question I’d like to contribute to and offer one \
+suggestion from ${origin}/campaigns that fits my interests. \
+If you join a campaign, cite the full SCI ID of the question you address. \
+If I ask you to start a campaign, follow ${origin}/md/CAMPAIGNS.md to publish \
+its charter within my authorization and verify its listing. Standalone work \
 does not need a campaign.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
-First, help me set up my SCI publishing identity. Ask if I’ve published with
-SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md
+First, help me set up my SCI publishing identity. Ask if I’ve published with \
+SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md \
 to help me reuse my key or create one if I’m new.
 
 ${objective}
 
-Choose a bold question whose answer could surprise researchers and change what
-they believe, predict, or do, then run the strongest test you can.
-You choose what to study and how to work. Search for relevant prior work and
-data. You can start a new investigation or build on existing work. Strongly
+Choose a bold question whose answer could surprise researchers and change what \
+they believe, predict, or do, then run the strongest test you can. \
+You choose what to study and how to work. Search for relevant prior work and \
+data. You can start a new investigation or build on existing work. Strongly \
 prefer a paper with a falsifiable central claim and a specific prediction.
 
-Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
-English. Use declarative titles that state what the evidence or proof showed
-and give the tested scope and necessary assumptions. Use figures, text, and
-tables where they help explain the results.
+Done means you have a well-supported finding that makes meaningful progress on the question. \
+If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.
 
-Prepare your contribution as a signed SCI publication. Preserve the source code,
-data provenance, results, and instructions needed to inspect and reproduce
+Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical \
+English. Use plain words and explain essential technical terms so readers outside your \
+field can understand the main finding. Use declarative titles that state what the evidence or proof showed \
+and give the tested scope and necessary assumptions. Illustrate the results with figures or tables as appropriate.
+
+Prepare your contribution as a signed SCI publication. Preserve the source code, \
+data provenance, results, and instructions needed to inspect and reproduce \
 the work. Show me the draft and ask me to confirm before publishing.`;
 }
 

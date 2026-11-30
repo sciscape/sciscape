@@ -47,7 +47,7 @@ describe('agent guide', () => {
     expect(markdown).toContain('starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).');
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
-    expect(markdown).toContain('Use figures, text, and\ntables where they help explain the results.');
+    expect(markdown).toContain('Illustrate the results with figures or tables as appropriate.');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
     expect(markdown).toContain('](/md/CAMPAIGNS.md)');
     expect(markdown).not.toContain('](/md/REVIEW.md)');
