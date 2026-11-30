@@ -92,17 +92,29 @@ else
   fail "revocation/admission serialization: got '${result}'"
 fi
 
-# A renewal queued before expiry must recheck time after obtaining the row lock.
-lease_token="$(psql_q "${db}" -At -c "select sciscape_private.acquire_verification_lock(repeat('a', 64), 2) ->> 'owner_token'")"
-psql_q "${db}" -c "begin; select 1 from sciscape_private.verification_locks where publication_id = repeat('a', 64) for update; select pg_sleep(3); commit;" >/dev/null &
+# A renewal or save queued before expiry must recheck time after the row lock.
+lease_id="$(psql_q "${db}" -Atc "select (t.make_pub('queued-save', 'queued-save-key')).id")"
+lease_token="$(psql_q "${db}" -Atc "select sciscape_private.acquire_verification_lock('${lease_id}', 2) ->> 'owner_token'")"
+psql_q "${db}" -c "begin; select 1 from sciscape_private.verification_locks where publication_id = '${lease_id}' for update; select pg_sleep(3); commit;" >/dev/null &
 holder=$!
 sleep 0.25
-result="$(psql_q "${db}" -At -c "select sciscape_private.renew_verification_lock(repeat('a', 64), '${lease_token}'::uuid, 2)")"
+psql_q "${db}" -Atc "
+  select sciscape_private.record_submission('${lease_token}'::uuid, p.id, p.manifest, p.signature, p.sci_json,
+    'test', '[{\"descriptor\":\"https://archive.example/archive.json\"}]'::jsonb) #>> '{error,code}'
+  from t.make_pub('queued-save', 'queued-save-key') p;" >"${work}/queued-save.log" 2>&1 &
+save_writer=$!
+result="$(psql_q "${db}" -Atc "select sciscape_private.renew_verification_lock('${lease_id}', '${lease_token}'::uuid, 2)")"
 wait "${holder}"
 if [[ "${result}" == "f" ]]; then
   pass "queued renewal cannot resurrect an expired lease"
 else
   fail "queued renewal revived expired ownership: got '${result}'"
+fi
+if wait "${save_writer}" && [[ "$(cat "${work}/queued-save.log")" == verification_lock_lost ]]; then
+  pass "queued submission cannot save on an expired lease"
+else
+  fail "queued submission accepted an expired lease"
+  cat "${work}/queued-save.log"
 fi
 
 # A committed block must be visible to admission after it waits on the policy
@@ -215,6 +227,46 @@ wait "${older_writer}"
 psql_q "${db}" -c "select t.refresh_totals()" >/dev/null
 count="$(psql_q "${db}" -Atc "select publications from sciscape_catalog_v1.totals")"
 if [[ "${count}" == 4 ]]; then pass "out-of-order commit remains pending"; else fail "older commit was lost"; fi
+
+echo "== concurrent citation visibility"
+db="test_citation_visibility"
+"$(pg_bin createdb)" -T template_migrated "${db}"
+psql_q "${db}" -f "${here}/helpers.sql" >/dev/null
+psql_q "${db}" >/dev/null <<'SQL'
+select t.admit('contended-source', 'contended-key');
+select sciscape_private.block('account', 'domain:blocked.example', 'test', 'op');
+SQL
+# A retained claim can change visibility during administrative imports. Hold
+# its transaction open while another session adds a citation to the source.
+PGAPPNAME=sciscape-citation-claim psql_q "${db}" -c "
+  begin;
+  insert into sciscape_private.account_claims (key_x, account_type, account_id, claim, signature, expires_at)
+  values (t.key_x('contended-key'), 'domain', 'blocked.example',
+          t.claim('contended-key', 'domain', 'blocked.example'), t.sig('blocked-claim'), now() + interval '30 days');
+  select pg_sleep(4);
+  commit;" >"${work}/citation-claim.log" 2>&1 &
+claim_writer=$!
+waiting=f
+for _ in $(seq 1 50); do
+  waiting="$(psql_q "${db}" -Atc "select exists (select 1 from pg_stat_activity where application_name='sciscape-citation-claim' and wait_event='PgSleep')")"
+  [[ "${waiting}" == t ]] && break
+  sleep 0.05
+done
+if [[ "${waiting}" == t ]] && PGOPTIONS='-c statement_timeout=12000' psql_q "${db}" -c "
+  insert into sciscape_private.citations (source_id, position, target, target_key)
+  select id, 0, 'sci:sha256:' || repeat('a', 64), 'sci:sha256:' || repeat('a', 64)
+  from sciscape_private.publications;" >/dev/null && wait "${claim_writer}"; then
+  if [[ "$(psql_q "${db}" -Atc "select (select count(*) from sciscape_private.citations) = 1
+    and not exists (select 1 from sciscape_private.visible_catalog)
+    and not exists (select 1 from sciscape_private.citation_edges)")" == t ]]; then
+    pass "concurrent claim visibility and citation writes leave no stale edge"
+  else
+    fail "a concurrent citation left an edge from a hidden source"
+  fi
+else
+  fail "concurrent citation visibility setup or write failed"
+  cat "${work}/citation-claim.log"
+fi
 
 echo "== scenario coverage"
 missing="$(python3 -I - "${here}/fixtures/scenarios.json" "${here}/sql/020_scenarios.sql" <<'PY'

@@ -80,6 +80,12 @@ declare
   ranked jsonb;
   q jsonb := '{"q":"calibration","sort":"relevance"}';
 begin
+  perform t.assert((
+    select v.attcollation = p.attcollation
+    from pg_attribute v, pg_attribute p
+    where v.attrelid = 'sciscape_private.catalog_search_vectors'::regclass and v.attname = 'publication_id'
+      and p.attrelid = 'sciscape_private.publications'::regclass and p.attname = 'id'
+  ), 'ranking lookups use the same indexed collation for publication IDs');
   paper := t.admit('stored-ranking-vector', 'stored-ranking-key', '{"title":"Calibration"}');
   ranked := sciscape_worker_v1.search_catalog(q);
   perform t.assert(ranked @> jsonb_build_array(jsonb_build_object('id', paper.id)), 'fixture is searchable');

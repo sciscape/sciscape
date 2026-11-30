@@ -138,6 +138,7 @@ set search_path = ''
 as $$
 declare
   v_now timestamptz := now();
+  v_lock_expires timestamptz;
   v_proven_at timestamptz := (p_proof ->> 'gen_time')::timestamptz;
   v_stored jsonb;
   v_manifest jsonb;
@@ -166,13 +167,12 @@ begin
   perform pg_advisory_xact_lock_shared(hashtextextended('sciscape:citation_edges', 0));
   -- The caller must still own an unexpired verification lock. Holding the row
   -- lock until commit prevents a takeover while this transaction saves results.
-  perform 1
+  select l.expires_at into v_lock_expires
     from sciscape_private.verification_locks l
    where l.publication_id = p_id
      and l.owner_token = p_lock_token
-     and l.expires_at > clock_timestamp()
      for update;
-  if not found then
+  if v_lock_expires is null or v_lock_expires <= clock_timestamp() then
     return sciscape_private.api_error(409, 'verification_lock_lost',
       'Verification lock expired or is held by another worker', true);
   end if;

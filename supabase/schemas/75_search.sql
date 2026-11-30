@@ -29,7 +29,7 @@ create index publications_stemmed_text on sciscape_private.publications
 -- Store the vector used by ranking. Keep the existing expression index for
 -- matching so deployment does not rewrite publications or rebuild that index.
 create table sciscape_private.catalog_search_vectors (
-  publication_id text primary key references sciscape_private.publications(id) on delete cascade,
+  publication_id text collate "C" primary key references sciscape_private.publications(id) on delete cascade,
   stemmed_text tsvector not null
 );
 comment on table sciscape_private.catalog_search_vectors is
