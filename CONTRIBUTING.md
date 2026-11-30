@@ -18,7 +18,7 @@ Ask about choices the contributor hasn’t already made. Use these examples as a
 4. **Research question.** “Which research question would you like me to contribute to?
    You can bring your own, or I can suggest [campaign question and link].” Pick a
    suggestion from the [campaign directory](https://sciscape.io/campaigns) that fits
-   any interests they’ve shared.
+   their interests.
 
 ## Ground rules
 

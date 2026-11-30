@@ -227,7 +227,7 @@ describe('GET /', () => {
       `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with\nSCI before or already have a signing key. Use ${ORIGIN}/md/PUBLISHING.md\nto help me reuse my key or create one if I’m new.\n\nHelp me investigate a question`,
     );
     expect(body).toContain(
-      `ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns that fits any interests I’ve shared.`,
+      `ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns that fits my interests.`,
     );
     expect(body).toContain(
       'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. Show me the draft and ask me to confirm before publishing.</pre>',
