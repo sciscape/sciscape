@@ -29,7 +29,7 @@ describe('campaigns', () => {
   it('renders campaign roots and their subcampaign bylines in the directory', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });
-    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 2 }] } });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 434 }] } });
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'branches') {
         return {
@@ -58,7 +58,7 @@ describe('campaigns', () => {
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
-    expect(root).toContain('2 papers in 24h');
+    expect(root).not.toContain('434 papers in 24h');
     expect(root).toContain('Preview papers</summary>');
     expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');

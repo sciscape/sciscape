@@ -743,8 +743,7 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .campaign-map .tree-children>li::after{top:.8rem;width:calc(var(--stem) - .4rem);border-top:2px solid var(--twig)}
 .campaign-map .tree-more>summary{cursor:pointer;margin:.3rem 0 .25rem var(--stem);font-size:14px;color:var(--link)}
 .campaign-map .tree-evidence{display:inline-block;vertical-align:middle;margin-inline-start:.55rem;font:13px/1.5 system-ui,-apple-system,sans-serif}
-.map-roots .tree-line h2~.tree-evidence{vertical-align:-1px}
-.campaign-activity-count{margin-inline-start:.3em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.map-roots .tree-line h2+.tree-evidence{vertical-align:-1px}
 .tree-evidence>summary{display:inline-flex;align-items:center;gap:.3rem;cursor:pointer;color:var(--muted);list-style:none;white-space:nowrap}
 .tree-evidence>summary:hover,.tree-evidence[open]>summary{color:var(--question)}
 .tree-evidence>summary::-webkit-details-marker{display:none}

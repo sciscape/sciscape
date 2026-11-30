@@ -1,4 +1,4 @@
-import { html, plural, type SafeHtml } from '../html/html.ts';
+import { html, type SafeHtml } from '../html/html.ts';
 import { publicationByline } from '../html/publication-row.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
@@ -120,11 +120,7 @@ ${renderBranches(branches, root)}
 </section>`;
 }
 
-export async function campaignDirectory(
-  sb: Supabase,
-  roots: (Record<string, unknown> & { papers_24h: number })[],
-  origin: string,
-): Promise<SafeHtml> {
+export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
   const { branches, partial } = await loadBranches(
     sb,
     roots.map((row) => String(row.id)),
@@ -133,8 +129,7 @@ export async function campaignDirectory(
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));
-    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>
-<span class="campaign-activity-count small muted">${plural(row.papers_24h, 'paper', 'papers')} in 24h</span>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
+    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
 ${renderBranches(branches, id)}</article>`;
