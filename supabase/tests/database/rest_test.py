@@ -75,6 +75,9 @@ check("field discovery includes cached paper totals",
       len(fields) > 0 and all(isinstance(r["paper_count"], int) for r in fields))
 check("field scope lookup", get("/rpc/campaign_scope?p_scope=neuroscience", WORKER) ==
       {"label": "Neuroscience", "canonical_id": None})
+check("field activity with and without a limit",
+      get("/rpc/campaign_field_activity?p_limit=5", WORKER)["hours"] ==
+      get("/rpc/campaign_field_activity", WORKER)["hours"] == 24)
 
 # --- Reads -----------------------------------------------------------------
 rows = get("/publications?select=id&order=accepted_at.desc,id.desc")

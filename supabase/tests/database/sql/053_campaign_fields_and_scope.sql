@@ -554,6 +554,15 @@ begin
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
     'the imaging paper is also in Machine Learning');
 
+  -- Make six fields active and check both the current and legacy limits.
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'astronomy', 'Activity fixture', 'test');
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'engineering', 'Activity fixture', 'test');
+  fields := sciscape_worker_v1.campaign_field_activity(6) -> 'fields';
+  perform t.eq(jsonb_array_length(fields), 5, 'activity returns at most five active fields');
+  perform t.eq(fields #>> '{0,slug}', 'neuroscience', 'the most active field still ranks first');
+  perform t.eq(sciscape_worker_v1.campaign_field_activity() -> 'fields',
+    jsonb_build_array(fields -> 0, fields -> 1, fields -> 2), 'the legacy activity call returns the top three fields');
+
   -- Test append-only audit log cannot be mutated.
   begin
     delete from sciscape_private.campaign_editorial_events;

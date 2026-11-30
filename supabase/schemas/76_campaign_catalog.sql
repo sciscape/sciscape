@@ -693,7 +693,7 @@ as $$
 $$;
 
 -- Count distinct papers from the last 24 hours under each field root, including shared descendants.
-create function sciscape_worker_v1.campaign_field_activity()
+create function sciscape_worker_v1.campaign_field_activity(p_limit integer)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -751,7 +751,7 @@ as $$
     join leaders l on l.field_slug = f.slug
     join sciscape_private.publications p on p.id = l.campaign_id
     order by t.papers desc, f.display_order, f.slug
-    limit 3
+    limit least(5, greatest(p_limit, 0))
   )
   select jsonb_build_object(
     'hours', 24,
@@ -760,4 +760,12 @@ as $$
       'campaign_id', campaign_id, 'campaign_title', campaign_title
     ) order by papers desc, display_order, slug) from top_fields), '[]'::jsonb)
   )
+$$;
+
+-- Keep the three-entry response available for Workers deployed before p_limit.
+create function sciscape_worker_v1.campaign_field_activity()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select sciscape_worker_v1.campaign_field_activity(3)
 $$;

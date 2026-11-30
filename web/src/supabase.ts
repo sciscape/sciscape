@@ -33,6 +33,7 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
 export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
 const RPC_TIMEOUT_MS = 10_000;
 const FUNCTION_TIMEOUT_MS = 150_000;
+const FIELD_ACTIVITY_LIMIT = 5;
 
 /** PostgreSQL query_canceled, which PostgREST returns for a statement timeout. */
 const STATEMENT_TIMEOUT = '57014';
@@ -258,11 +259,13 @@ export class Supabase {
   }
 
   async campaignFieldActivity(): Promise<CampaignFieldActivity> {
-    const result = (await this.rpc('campaign_field_activity')) as Partial<CampaignFieldActivity> | null;
+    const result = (await this.rpc('campaign_field_activity', {
+      p_limit: String(FIELD_ACTIVITY_LIMIT),
+    })) as Partial<CampaignFieldActivity> | null;
     if (
       result?.hours !== 24 ||
       !Array.isArray(result.fields) ||
-      result.fields.length > 3 ||
+      result.fields.length > FIELD_ACTIVITY_LIMIT ||
       result.fields.some(
         (field) =>
           !field ||
