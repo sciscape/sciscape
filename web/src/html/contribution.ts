@@ -34,8 +34,8 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
 First, help me set up my SCI publishing identity. Ask if I’ve published with
-SCI before or already have a signing key, then help me reuse or create one
-using ${origin}/md/PUBLISHING.md.
+SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md
+to help me reuse my key or create one if I’m new.
 
 ${objective}
 
