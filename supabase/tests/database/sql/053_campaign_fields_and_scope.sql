@@ -278,6 +278,9 @@ begin
     'the batched tree has the same first-level order and edges');
   perform t.eq(info -> 'partial', 'true'::jsonb, 'one-level traversal detects an unvisited frontier');
   info := sciscape_worker_v1.campaign_tree(array[ready_neuro.id]);
+  perform t.eq(info -> 'partial', 'false'::jsonb, 'a complete multi-level tree is not marked partial');
+  perform t.eq(sciscape_worker_v1.campaign_tree(array[ready_neuro.id, null]), info,
+    'an empty root entry does not interrupt traversal');
   perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', motion.id)),
     'the batched tree includes grandchildren');
   perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', old_motion.id))),

@@ -220,7 +220,10 @@ export class Supabase {
     if (!Array.isArray(result?.rows) || typeof result.partial !== 'boolean') {
       throw new UpstreamError('Invalid campaign tree response');
     }
-    return { rows: result.rows, partial: result.partial };
+    return {
+      rows: result.rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object'),
+      partial: result.partial,
+    };
   }
 
   async campaignBranchPapers(

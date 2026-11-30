@@ -214,9 +214,11 @@ language sql stable security definer set search_path = ''
 as $$
   with recursive parents as materialized (
     select child_id, parent_id from sciscape_private.effective_campaign_parents
+  ), seed as (
+    select array(select id from unnest(p_roots) id where id is not null limit 24) collate "C" as roots
   ), walk(depth, frontier, seen, links, partial) as (
-    select 0, coalesce(p_roots[1:24], '{}') collate "C", coalesce(p_roots[1:24], '{}') collate "C",
-           '[]'::jsonb, coalesce(cardinality(p_roots), 0) > 24
+    select 0, roots, roots, '[]'::jsonb, coalesce(cardinality(p_roots), 0) > 24
+    from seed
     union all
     select w.depth + 1, next.frontier, w.seen || next.frontier, next.links,
            w.partial or cardinality(w.frontier) > 24 or next.trimmed
