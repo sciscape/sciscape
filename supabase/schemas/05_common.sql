@@ -24,7 +24,8 @@ insert into sciscape_private.settings (key, value) values
    }'),
   ('submissions', '{"min_request_interval_ms": 1000, "verification_lock_seconds": 180, "verification_lease_seconds": 5}'),
   ('reports', '{"min_request_interval_ms": 10000}'),
-  ('campaign_scope', '{"max_charters": 500}')
+  ('campaign_scope', '{"max_charters": 500}'),
+  ('onboarding_campaign', '{"id": "7ef3d5e0d8a4339e1a9dd1941c71a4d0adccfd44d20044c0f1a23e334e7b141e"}')
 on conflict (key) do nothing;
 
 create function sciscape_private.setting(p_key text)

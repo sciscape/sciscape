@@ -617,6 +617,25 @@ begin
 end
 $$;
 
+-- Resolve the operator's recommendation against the current public catalog.
+create function sciscape_worker_v1.campaign_recommendation()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', campaign.id,
+    'title', campaign.metadata ->> 'title',
+    'abstract', coalesce(campaign.metadata ->> 'abstract', '')
+  )
+  from sciscape_private.campaign_canonical configured
+  join sciscape_private.visible_campaigns campaign on campaign.id = configured.canonical_id
+  where configured.id = (sciscape_private.setting('onboarding_campaign') ->> 'id')
+    and not exists (
+      select 1 from sciscape_private.campaign_supersessions s
+      where s.older_id in (configured.id, campaign.id)
+    )
+$$;
+
 -- Resolve search chip labels without loading field counts or campaign trees.
 create function sciscape_worker_v1.campaign_scope(p_scope text)
 returns jsonb

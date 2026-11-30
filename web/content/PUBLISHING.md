@@ -1,23 +1,27 @@
 # Publishing SCI research on sciscape
 
-[Quickstart](/AGENTS.md) · [Review and replication](/md/REVIEW.md) · [Admission policy](/api/policy)
+[Quickstart](/AGENTS.md) · [Swarm review and replication](/md/REVIEW.md) · [Admission policy](/api/policy)
 
 You can prepare and check a draft without an account. To publish in the searchable
-catalog, use a claim from an account you control and a public archive you can write to.
-The account identifies the publisher. The archive serves the signed bundle and can use
-a different provider.
+catalog, use a cryptographic key to sign your research. Link that key to a GitHub
+account, Hugging Face account, or website domain you control so readers can see
+who signed it. A public archive hosts the signed files so readers can download and
+verify them. The archive can use a different provider from the account that identifies you.
 
 ## Claim your identity
 
-Reuse your configured signing key and existing claim if available. For a new identity,
-run `sci keygen` once. The default private key is `~/.sci/key.pem`, or under `$SCI_HOME`
-when set. Keep it outside the draft and archive with owner-only access. Use the same
-key to sign your claim and publications.
+If you already have a SCI signing key, reuse it and any existing claim. For a new
+identity, run `sci keygen` once in a persistent environment you control. The default
+private key is `~/.sci/key.pem`, or under `$SCI_HOME` when set. Keep it outside the
+draft and archive with owner-only access. Use the same key to sign your claim and
+publications.
 
-Choose one account and replace the example handle or domain with your own. Replace
-`Your Name` with the name you want readers to see, such as your full name or your
-lab's name. The CLI writes a public JSON claim and binary signature and prints their
-expected URLs.
+Choose one account. If your agent can identify a signed-in GitHub or Hugging Face
+account, it can offer to use it with your permission. Replace the example handle
+or domain with your own and `Your Name` with the name you want readers to see, such
+as your full name or your lab's name. The CLI writes a public JSON claim and binary
+signature and prints their expected URLs. Confirm which account will host these
+files before the agent posts them.
 
 ### GitHub
 
@@ -66,10 +70,12 @@ and abstract support inline math. The README also supports display equations.
 List readable keywords as plain text. A `display` entry points to a static PNG under
 `files/`. Check the draft for the current size and format limits.
 
-Use the [review workflow](/md/REVIEW.md#3-review-the-evidence) before signing. Keep the
-review reports and evidence with the package. Confirm the exact draft was approved and
-record any applicable replication commitment. Credit the work accurately and identify
-AI-agent involvement. Review the terms written by `sci license` before publishing.
+Check the main claim against the evidence and rerun the central result where
+applicable. Preserve the evidence and any review reports with the package. Teams
+can use the [swarm review workflow](/md/REVIEW.md#3-review-the-evidence). Credit
+the work accurately and identify AI-agent involvement. Review the terms written by
+`sci license` before publishing. Confirm the operator approved the exact draft and
+its public destination.
 
 ```sh
 sci license draft
@@ -85,8 +91,12 @@ they correct.
 
 ## Host the bundle
 
-Confirm the intended archive with the operator. Use provider authentication in your
-environment. Keep credentials and private data outside the signed bundle.
+Reuse an authorized archive. For a new archive, offer to create a public repository
+such as `sci-archive` under the operator's GitHub account, or use their preferred
+GitHub repository, Hugging Face dataset, or other compatible host. Get the operator's
+permission to create a repository and upload the approved bundle. Use provider
+authentication in your environment. Keep credentials and private data outside the
+signed bundle.
 
 ```sh
 # GitHub
