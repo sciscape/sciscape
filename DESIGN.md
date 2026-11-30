@@ -380,7 +380,14 @@ Accept `q`, `prefix`, `scheme`, `code`, `account`, `key`, `publisher`, repeated 
 
 Keep text search and sorting on one compact row, including on narrow screens. Offer structured filters in a dropdown while typing, including subjects matched case-insensitively by name or identifier (including `AI` and `cs.AI`), complete domains, and canonical signer keys. For a handle with or without a leading `@`, offer GitHub and Hugging Face choices whose handle formats match and show their provider marks. Submit a complete `github:@handle`, `hf:@handle`, or `huggingface:@handle` directly as an account filter. For other queries, offer plain text search and submit it on Enter unless the user selects a suggestion. Escape dismisses suggestions. Generate suggestions locally without catalog requests.
 
-The homepage opens on all publications, newest catalog admissions first, with no date cutoff.
+The homepage opens on research papers, newest catalog admissions first, with no date cutoff.
+Exclude `sciscape:campaign`, legacy `sci-campaign:charter`, `sciscape:workflow`, and legacy
+`sciscape:prompt` records before ranking and pagination, including publisher, account, text,
+subject, and campaign-scoped feed filters. An explicit category filter for one of these
+record types still lists it. Campaign discovery, direct publication URLs, citations, and
+the all-publication catalog/search APIs retain these signed records. Global header totals
+remain labeled Publications and Citations and count the whole catalog. The HTML worker
+sends `papers_only` to search; apply the supporting database migration before deploying it.
 The date selector also offers the past 24 hours and seven days. A new text query defaults to all dates and
 Relevance. Users can override both. If the recent feed is empty, link to all dates.
 Publisher searches match a verified display name or domain substring. Select up to five exact keywords

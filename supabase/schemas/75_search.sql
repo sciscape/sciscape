@@ -121,6 +121,7 @@ as $$
            p ->> 'scheme' as scheme,
            p ->> 'code' as code,
            p ->> 'key' as key_x,
+           coalesce((p ->> 'papers_only')::boolean, false) as papers_only,
            -- Older workers send a domain ID on its own.
            coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) as account,
            lower(left(p ->> 'publisher', 80)) as publisher,
@@ -145,6 +146,11 @@ as $$
     from sciscape_private.publications pub
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
+      and (not a.papers_only or (
+        not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+        and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+        and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+      ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
@@ -255,6 +261,7 @@ as $$
 declare
   v_scope text := lower(btrim(coalesce(p ->> 'campaign', '')));
   v_contributions_only boolean := coalesce((p ->> 'contributions_only')::boolean, false);
+  v_papers_only boolean := coalesce((p ->> 'papers_only')::boolean, false);
   v_max_charters integer := greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500));
   v_is_field boolean := false;
   v_charter_ids text[] := '{}'::text[];
@@ -330,6 +337,10 @@ begin
       select r.id, r.accepted_at
         from recent r
        where not sciscape_private.is_campaign_categories(r.categories)
+         and (not v_papers_only or (
+           not sciscape_private.is_workflow_categories(r.categories)
+           and not coalesce(r.categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+         ))
          and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
          and (
            exists (select 1 from sciscape_private.citation_edges e
@@ -426,6 +437,10 @@ begin
       join sciscape_private.visible_catalog visible on visible.id = pub.id
       cross join query a
      where not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+       and (not v_papers_only or (
+         not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+         and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+       ))
        and pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
        and (a.prefix is null or starts_with(pub.id, a.prefix))
        and (a.key_x is null or pub.key_x = a.key_x)
