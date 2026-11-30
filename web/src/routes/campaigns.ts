@@ -48,15 +48,14 @@ function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
 }
 
 function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): SafeHtml {
-  const listedFields = fields.filter((field) => field.slug !== 'medicine' || activeField?.slug === field.slug);
-  if (!listedFields.length) return html``;
+  if (!fields.length) return html``;
   return html`<div class="field-map-section">
 <div class="field-map-header">
 <a class="field-map-all" href="/campaigns"${activeField === null ? html` aria-current="page"` : ''}>${fieldIcon('all')}<span>All fields</span></a>
 ${activeField ? html`<a class="scope-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : ''}
 </div>
 <nav class="field-tabs field-map" aria-label="Scientific fields">
-${listedFields.map((field) => {
+${fields.map((field) => {
   const papers = field.paper_count ?? 0;
   const active = activeField?.slug === field.slug;
   return html`<a class="field-tile${papers === 0 && field.campaign_count === 0 ? ' is-quiet' : ''}" href="/campaigns?field=${encodeURIComponent(field.slug)}" title="${field.name}${field.description ? ` — ${field.description}` : ''}"${active ? html` aria-current="page"` : ''}>

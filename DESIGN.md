@@ -249,6 +249,8 @@ The most specific field mappings for each signed subject tag take precedence.
 Map arXiv Earth and Planetary Astrophysics to Astronomy and Populations and Evolution to Biology.
 ANZSRC biological ecology and evolutionary biology map to Biology. Ecological applications map to Earth and Environment.
 Map arXiv Statistics tags to Mathematics, with the exact `stat.ML` tag mapped to Machine Learning.
+Map ANZSRC 2020 Historical studies (`4303` and its descendants) to History.
+The campaign directory lists all configured fields, including Medicine and History.
 Equally specific mappings and independent tags can place a publication in several
 fields. The broad Engineering mapping treats arXiv Image and Video Processing
 and Signal Processing tags as a fallback when they provide the only field match.
