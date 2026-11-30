@@ -128,7 +128,6 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('chemistry', 'anzsrc-for-2020', '34*'),
   ('earth-and-environmental-sciences', 'arxiv', 'physics.ao-ph'),
   ('earth-and-environmental-sciences', 'arxiv', 'physics.geo-ph'),
-  ('earth-and-environmental-sciences', 'arxiv', 'astro-ph.EP'),
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '37*'),
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '41*'),
   ('computer-science', 'arxiv', 'cs.*'),

@@ -498,9 +498,18 @@ begin
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb)),
     array['earth-and-environmental-sciences'], 'Earth and environment supersedes the Physics wildcard');
-  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"astro-ph.EP"}]'::jsonb)),
-    array['astronomy', 'earth-and-environmental-sciences'], 'intentional mappings can share a tag');
+    array['astronomy'], 'Earth and Planetary Astrophysics defaults to Astronomy');
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"q-bio.PE"}]'::jsonb)),
+    array['biology'], 'populations and evolution default to Biology');
+  perform t.eq((select array_agg(field_slug order by code) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"anzsrc-for-2020","code":"3103"},{"scheme":"anzsrc-for-2020","code":"3104"},{"scheme":"anzsrc-for-2020","code":"4102"}]'::jsonb)),
+    array['biology', 'biology', 'earth-and-environmental-sciences'], 'biological ecology and evolution differ from ecological applications');
+  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"math.MP"}]'::jsonb)),
+    array['mathematics', 'physics'], 'Mathematical Physics intentionally spans two fields');
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"eess.SP"}]'::jsonb)),
     array['engineering'], 'signal processing on its own still appears in Engineering');
