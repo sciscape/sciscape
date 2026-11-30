@@ -125,10 +125,13 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
     );
   }
   const sb = new Supabase(config, deps);
-  const fields = await sb.campaignFields().catch((error: unknown) => {
-    if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
-    throw error;
-  });
+  const [fields, tag] = await Promise.all([
+    sb.campaignFields().catch((error: unknown) => {
+      if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
+      throw error;
+    }),
+    !after && deps.cache ? cacheTag(sb) : null,
+  ]);
   const activeField = fieldSlug ? (fields.find((f) => f.slug === fieldSlug) ?? null) : null;
   if (fieldSlug && !activeField) {
     return htmlResponse(
@@ -147,12 +150,12 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
     return { asOf, rows: await sb.campaignDirectoryPage(asOf, DIRECTORY_SIZE + 1, fieldSlug, before) };
   };
   const { asOf, rows } =
-    before || !deps.cache
+    tag === null
       ? await load()
       : await cachedJson(
           deps,
           ctx,
-          cacheKey(config.origin, await cacheTag(sb), `campaign-directory:${fieldSlug ?? ''}:${Math.floor(now / ACTIVITY_CACHE_MS)}`),
+          cacheKey(config.origin, tag, `campaign-directory:${fieldSlug ?? ''}:${Math.floor(now / ACTIVITY_CACHE_MS)}`),
           Math.min(config.htmlTtl, ACTIVITY_CACHE_MS / 1000),
           load,
         );

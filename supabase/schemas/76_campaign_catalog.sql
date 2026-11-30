@@ -157,10 +157,18 @@ as $$
       from sciscape_private.campaign_canonical
   ), parents as materialized (
     select child_id, parent_id from sciscape_private.effective_campaign_parents
-  ), citing(campaign_id, paper_id) as (
-    select cc.canonical_id, e.source_id
+  ), recent_edges as materialized (
+    -- Keep the admission window ahead of the target join in the query plan.
+    select r.id as paper_id, e.target_id
       from recent_sources r
-      join sciscape_private.citation_edges e on e.source_id = r.id and e.source_is_paper
+      cross join lateral (
+        select target_id from sciscape_private.citation_edges
+         where source_id = r.id and source_is_paper
+         offset 0
+      ) e
+  ), citing(campaign_id, paper_id) as (
+    select cc.canonical_id, e.paper_id
+      from recent_edges e
       join canonical cc on cc.id = e.target_id
     union
     select p.parent_id, c.paper_id

@@ -1,3 +1,75 @@
+create or replace view sciscape_private.effective_campaign_parents as
+with canonical as materialized (
+  select id, canonical_id from sciscape_private.campaign_canonical
+),
+suppressed as (
+  select d.subject_id as raw_child,
+         d.target_id as raw_parent,
+         coalesce(sc.canonical_id, d.subject_id) as canon_child,
+         coalesce(tc.canonical_id, d.target_id) as canon_parent
+    from sciscape_private.active_campaign_decisions d
+    left join canonical sc on sc.id = d.subject_id
+    left join canonical tc on tc.id = d.target_id
+   where d.decision_type = 'subcampaign_of'
+     and d.action = 'suppress'
+),
+editorial_edges as (
+  select distinct sc.canonical_id as child_id, tc.canonical_id as parent_id, 'editorial'::text as source
+    from sciscape_private.active_campaign_decisions d
+    join canonical sc on sc.id = d.subject_id
+    join canonical tc on tc.id = d.target_id
+   where d.decision_type = 'subcampaign_of'
+     and d.action = 'approve'
+     and sc.canonical_id <> tc.canonical_id
+),
+cited_edges as materialized (
+  -- Read outgoing edges once per charter, even when the planner underestimates
+  -- the number of visible charters. The target join only needs those edges.
+  select src.id as raw_child, src.canonical_id as child_id, e.target_id
+    from canonical src
+    cross join lateral (
+      select target_id from sciscape_private.citation_edges
+       where source_id = src.id and source_is_campaign
+       offset 0
+    ) e
+),
+cited_parents as (
+  select distinct src.raw_child,
+         tgt.id as raw_parent,
+         src.child_id,
+         tgt.canonical_id as parent_id
+    from cited_edges src
+    join canonical tgt on tgt.id = src.target_id
+   where tgt.id <> src.raw_child
+     and src.child_id <> tgt.canonical_id
+),
+parent_counts as (
+  select raw_child, count(distinct raw_parent) as eligible_count
+    from cited_parents
+   group by raw_child
+),
+inferred_edges as (
+  select distinct r.child_id, r.parent_id, 'inferred'::text as source
+    from cited_parents r
+    join parent_counts cnt on cnt.raw_child = r.raw_child
+   where cnt.eligible_count <= 4
+     and not exists (
+       select 1 from suppressed s
+        where (s.raw_child = r.raw_child and s.raw_parent = r.raw_parent)
+           or (s.canon_child = r.child_id and s.canon_parent = r.parent_id)
+     )
+),
+combined as (
+  select child_id, parent_id, source from editorial_edges
+  union all
+  select child_id, parent_id, source from inferred_edges
+)
+select child_id,
+       parent_id,
+       case when bool_or(source = 'editorial') then 'editorial' else 'inferred' end as source
+  from combined
+ group by child_id, parent_id;
+
 -- Start with recent admissions and propagate each distinct paper up the campaign graph.
 create function sciscape_worker_v1.campaign_directory_page(
   p_as_of timestamptz,
@@ -23,10 +95,18 @@ as $$
       from sciscape_private.campaign_canonical
   ), parents as materialized (
     select child_id, parent_id from sciscape_private.effective_campaign_parents
-  ), citing(campaign_id, paper_id) as (
-    select cc.canonical_id, e.source_id
+  ), recent_edges as materialized (
+    -- Keep the admission window ahead of the target join in the query plan.
+    select r.id as paper_id, e.target_id
       from recent_sources r
-      join sciscape_private.citation_edges e on e.source_id = r.id and e.source_is_paper
+      cross join lateral (
+        select target_id from sciscape_private.citation_edges
+         where source_id = r.id and source_is_paper
+         offset 0
+      ) e
+  ), citing(campaign_id, paper_id) as (
+    select cc.canonical_id, e.paper_id
+      from recent_edges e
       join canonical cc on cc.id = e.target_id
     union
     select p.parent_id, c.paper_id
