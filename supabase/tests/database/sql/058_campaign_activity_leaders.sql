@@ -2,7 +2,8 @@ do $$
 declare
   marker jsonb := '[{"scheme":"sciscape","code":"campaign"}]';
   gaia t.pub := t.admit('gaia-leader', 'gaia-owner', jsonb_build_object(
-    'title', 'Gaia candidates', 'categories', marker || '[{"scheme":"arxiv","code":"astro-ph.EP"}]'::jsonb));
+    'title', 'Gaia candidates', 'categories', marker || '[{"scheme":"arxiv","code":"astro-ph.EP"},
+      {"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb));
   bird t.pub := t.admit('bird-leader', 'bird-owner', jsonb_build_object(
     'title', 'Bird migration', 'categories', marker || '[{"scheme":"arxiv","code":"q-bio.PE"}]'::jsonb));
   brain t.pub := t.admit('brain-leader', 'brain-owner', jsonb_build_object(
