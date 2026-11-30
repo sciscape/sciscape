@@ -3,7 +3,6 @@ do $$
 declare
   target t.pub;
   source t.pub;
-  before_revision bigint;
   snapshot_at timestamptz;
 begin
   perform t.assert(not sciscape_private.refresh_catalog_totals(), 'clean snapshot skips refresh');
@@ -12,11 +11,13 @@ begin
     '{"citations":[{"target":"doi:10.1/x"},{"target":"doi:10.1/x"}]}',
     p_target_keys => array['doi:10.1/x', 'doi:10.1/x']);
   perform t.eq((select publications from sciscape_catalog_v1.totals), 0::bigint, 'admissions keep prior snapshot');
+  perform t.eq((select count(*) from sciscape_private.catalog_snapshot_dirty), 2::bigint,
+    'one transaction leaves only one marker for each snapshot');
   perform t.assert(not sciscape_private.refresh_catalog_totals(), 'dirty snapshot still obeys five-minute limit');
   perform t.assert(t.refresh_totals(), 'aged dirty snapshot refreshes');
   perform t.eq((select publications from sciscape_catalog_v1.totals), 2::bigint, 'refreshed publication count');
   perform t.eq((select citations from sciscape_catalog_v1.totals), 1::bigint, 'duplicate citation targets count once per source');
-  select revision, updated_at into before_revision, snapshot_at from sciscape_private.catalog_totals_cache;
+  select updated_at into snapshot_at from sciscape_private.catalog_totals_cache;
 
   -- Multiple readers, including the public API role, read without writes.
   perform * from sciscape_catalog_v1.totals;
@@ -28,7 +29,7 @@ begin
   perform sciscape_private.record_timestamp_proof(sha256(target.signature), '\x3001', now(), 'FreeTSA', 'job');
   update sciscape_private.account_claims set checked_at = clock_timestamp(), expires_at = now() + interval '1 day';
   perform sciscape_private.record_revocation(t.revocation('k-cached-target'), t.sig('cached-revocation'));
-  perform t.eq((select revision from sciscape_private.catalog_totals_cache), before_revision, 'proofs, checks and revocations do not invalidate');
+  perform t.eq((select count(*) from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'), 0::bigint, 'proofs, checks and revocations do not invalidate');
   update sciscape_private.catalog_totals_cache set updated_at = now() - interval '1 hour';
   perform t.assert(not sciscape_private.refresh_catalog_totals(), 'old unchanged snapshot does not recompute');
 
@@ -47,23 +48,21 @@ begin
   -- Claim insertion can change visibility through an existing account block.
   perform sciscape_private.block('account', 'domain:blocked.example', 'test', 'op');
   perform t.refresh_totals();
-  before_revision := (select revision from sciscape_private.catalog_totals_cache);
   -- Simulate importing retained history (normal admission rejects new blocked claims).
   insert into sciscape_private.account_claims (key_x, account_type, account_id, claim, signature, expires_at)
   values (source.key_x, 'domain', 'blocked.example',
     t.claim('k-cached-source', 'domain', 'blocked.example'), t.sig('imported-claim'), now() + interval '1 day');
-  perform t.assert((select revision > before_revision from sciscape_private.catalog_totals_cache), 'new retained association invalidates totals');
+  perform t.assert(exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'), 'new retained association invalidates totals');
   perform t.refresh_totals();
   perform t.eq((select publications from sciscape_catalog_v1.totals), 1::bigint, 'retained blocked association excluded');
 
   -- Invalidations are transactional, not a sequence that can race commit order.
-  before_revision := (select revision from sciscape_private.catalog_totals_cache);
   begin
     perform t.admit('rolled-back', 'k-rolled-back');
     raise exception using errcode = 'P0002', message = 'rollback test';
   exception when no_data_found then null;
   end;
-  perform t.eq((select revision from sciscape_private.catalog_totals_cache), before_revision, 'rollback also rolls back invalidation');
+  perform t.eq((select count(*) from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'), 0::bigint, 'rollback also rolls back invalidation');
 end $$;
 
 -- Exercise the function-level memory setting, including restoration to the
@@ -77,6 +76,6 @@ create or replace view sciscape_private.visible_catalog as
 select id, key_x, accepted_at from sciscape_private.visible_publications
 where accepted_at is not null and t.require_refresh_memory();
 set work_mem = '1MB';
-update sciscape_private.catalog_totals_cache set revision = revision + 1;
+insert into sciscape_private.catalog_snapshot_dirty values ('catalog', pg_current_xact_id());
 select t.assert(t.refresh_totals(), 'refresh executes with the scoped memory budget');
 select t.eq(current_setting('work_mem'), '1MB', 'refresh restores caller memory setting');

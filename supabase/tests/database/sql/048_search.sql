@@ -74,6 +74,31 @@ begin
   perform t.eq(sciscape_worker_v1.search_catalog('{"account":"github:orbitlab"}'), '[]'::jsonb, 'account filters respect visibility');
 end $$;
 
+do $$
+declare
+  paper t.pub;
+  ranked jsonb;
+  q jsonb := '{"q":"calibration","sort":"relevance"}';
+begin
+  paper := t.admit('stored-ranking-vector', 'stored-ranking-key', '{"title":"Calibration"}');
+  ranked := sciscape_worker_v1.search_catalog(q);
+  perform t.assert(ranked @> jsonb_build_array(jsonb_build_object('id', paper.id)), 'fixture is searchable');
+  perform t.assert(exists (select 1 from sciscape_private.catalog_search_vectors where publication_id = paper.id),
+    'admission stores the ranking vector');
+  delete from sciscape_private.catalog_search_vectors where publication_id = paper.id;
+  perform t.eq(sciscape_worker_v1.search_catalog(q), ranked, 'pre-backfill results and scores match');
+  perform t.assert(sciscape_private.backfill_catalog_search_vectors(), 'backfill processed a bounded range');
+  perform t.assert(exists (select 1 from sciscape_private.catalog_search_vectors where publication_id = paper.id),
+    'backfill restores the missing ranking vector');
+  perform t.eq(sciscape_worker_v1.search_catalog(q), ranked, 'backfilled results and scores match');
+  perform t.assert(not sciscape_private.backfill_catalog_search_vectors(), 'backfill stops at the end');
+  perform sciscape_private.block('publication', paper.id, 'hide fixture paper', 'test');
+  perform t.assert(not sciscape_worker_v1.search_catalog(q) @> jsonb_build_array(jsonb_build_object('id', paper.id)),
+    'a stored vector cannot expose a blocked publication');
+  perform t.assert(t.denied('anon', 'select stemmed_text from sciscape_private.catalog_search_vectors'),
+    'ranking data is private');
+end $$;
+
 set role anon;
 select sciscape_worker_v1.search_catalog('{"q":"photon transport","sort":"relevance"}');
 reset role;

@@ -11,6 +11,10 @@ returns bigint language sql as $$
     set schedule = excluded.schedule, command = excluded.command
   returning 1::bigint;
 $$;
+create function cron.unschedule(jobname text) returns boolean language sql as $$
+  with removed as (delete from cron.job j where j.jobname = $1 returning 1)
+  select exists (select 1 from removed);
+$$;
 create table net.calls (url text, headers jsonb, body jsonb, timeout_milliseconds integer);
 create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer)
 returns bigint language sql volatile as $$
@@ -33,33 +37,41 @@ declare
   after_jobs jsonb;
   calls bigint;
 begin
-  if (select count(*) from cron.job) <> 5
+  if (select count(*) from cron.job) <> 6
      or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
-    raise exception 'expected five schedules, including hourly maintenance';
+    raise exception 'expected six schedules, including hourly maintenance';
   end if;
 
   select j.command into strict command from cron.job j
     where j.jobname = 'sciscape-catalog-totals' and j.schedule = '* * * * *';
   -- Execute the production command and check it refreshes only when due/dirty.
-  update sciscape_private.catalog_totals_cache set revision = revision + 1, updated_at = null;
+  update sciscape_private.catalog_totals_cache set updated_at = null;
+  insert into sciscape_private.catalog_snapshot_dirty values ('catalog', pg_current_xact_id()) on conflict do nothing;
   execute command;
   if exists (select 1 from sciscape_private.catalog_totals_cache
-             where revision <> refreshed_revision or updated_at is null) then
+             where updated_at is null) or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog') then
     raise exception 'totals cron did not refresh a dirty snapshot';
   end if;
-  update sciscape_private.catalog_totals_cache set revision = revision + 1;
+  insert into sciscape_private.catalog_snapshot_dirty values ('catalog', pg_current_xact_id());
   execute command;
-  if exists (select 1 from sciscape_private.catalog_totals_cache where revision = refreshed_revision) then
+  if not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog') then
     raise exception 'totals cron bypassed the five-minute limit';
   end if;
 
   select j.command into strict command from cron.job j
     where j.jobname = 'sciscape-campaign-field-totals' and j.schedule = '* * * * *';
-  update sciscape_private.campaign_field_totals_cache set revision = revision + 1, updated_at = null;
+  update sciscape_private.campaign_field_totals_cache set updated_at = null;
+  insert into sciscape_private.catalog_snapshot_dirty values ('campaign_fields', pg_current_xact_id()) on conflict do nothing;
   execute command;
   if exists (select 1 from sciscape_private.campaign_field_totals_cache
-             where revision <> refreshed_revision or updated_at is null) then
+             where updated_at is null) or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields') then
     raise exception 'field totals cron did not refresh a dirty snapshot';
+  end if;
+
+  select j.command into strict command from cron.job j where j.jobname = 'sciscape-search-vector-backfill';
+  execute command;
+  if exists (select 1 from cron.job where jobname = 'sciscape-search-vector-backfill') then
+    raise exception 'completed search backfill did not unregister itself';
   end if;
 
   for worker in select * from (values

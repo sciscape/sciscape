@@ -402,6 +402,16 @@ as $$
      where l.publication_id = p_id and l.descriptor = p_descriptor and l.status = 'ok')
 $$;
 
+-- Contract: return the reusable locations for a single submission.
+create function sciscape_private.reusable_locations(p_id text, p_descriptors text[])
+returns text[]
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(array_agg(l.descriptor order by l.descriptor), '{}'::text[])
+    from sciscape_private.locations l
+   where l.publication_id = p_id and l.descriptor = any(p_descriptors) and l.status = 'ok'
+$$;
+
 -- Contract: record a server recheck result (source-recheck worker).
 create function sciscape_private.record_location_check(
   p_id text,

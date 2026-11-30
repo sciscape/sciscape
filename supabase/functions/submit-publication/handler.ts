@@ -262,13 +262,12 @@ async function verifyAndRecord(
 ): Promise<Response> {
   const id = request.id;
   const results = new Map<string, LocationEntry>();
-  const reusable = new Map<string, boolean>();
-  for (const d of allowed) {
-    reusable.set(
-      d,
-      (await deps.db.call<boolean>("location_check_reusable", [sqlArg.text(id), sqlArg.text(d)])) === true,
-    );
-  }
+  const reusable = new Set(
+    await deps.db.call<string[]>("reusable_locations", [
+      sqlArg.text(id),
+      sqlArg.textArray(allowed),
+    ]),
+  );
   const fail = (d: string, f: LocationFailure): void => {
     results.set(d, { descriptor: d, status: f.status, detail: f.detail, checked_at: deps.now().toISOString() });
   };
@@ -297,7 +296,7 @@ async function verifyAndRecord(
   let meta: { bytes: Uint8Array; metadata: Metadata } | undefined;
   for (const d of allowed) {
     if (results.has(d)) continue;
-    if (reusable.get(d)) {
+    if (reusable.has(d)) {
       results.set(d, { descriptor: d, status: "ok", reused: true });
       continue;
     }
@@ -413,8 +412,8 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
     ...(request.account ? { account: request.account } : {}),
   });
 
-  // New settings opt this handler into short renewable leases. Older code
-  // still acquires the unchanged long default during migration/rollback.
+  // Use one lease for a bounded attempt. Keep short renewable leases available
+  // to operators and older releases during a rolling deployment.
   const settings = await deps.settings.get<{ verification_lease_seconds?: number }>("submissions");
   const configured = settings?.verification_lease_seconds;
   const ttl = typeof configured === "number" && Number.isInteger(configured) && configured >= 1 && configured <= 900
@@ -426,11 +425,12 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
   >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(ttl)]);
   if (!lock.acquired) {
     throw new ApiError(429, "verification_busy", "Another submission of this publication is being verified", true, {
-      retryAfterSeconds: lock.retry_after_seconds,
+      // A live attempt can release the fixed lease well before it expires.
+      retryAfterSeconds: ttl === null ? Math.min(5, lock.retry_after_seconds) : lock.retry_after_seconds,
     });
   }
-  const lease = ttl !== null && lock.ttl_seconds !== undefined
-    ? verificationLease(deps.db, request.id, lock.owner_token, lock.ttl_seconds, acquiredAt)
+  const lease = lock.ttl_seconds !== undefined
+    ? verificationLease(deps.db, request.id, lock.owner_token, lock.ttl_seconds, acquiredAt, ttl !== null)
     : undefined;
   const signal = AbortSignal.any([...(lease ? [lease.signal] : []), AbortSignal.timeout(LIMITS.verificationTimeoutMs)]);
   try {

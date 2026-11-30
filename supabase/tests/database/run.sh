@@ -137,7 +137,7 @@ psql_q "${db}" -f "${here}/helpers.sql" >/dev/null
 psql_q "${db}" <<'SQL' >/dev/null
 select t.admit('before-refresh', 'k-before-refresh');
 select t.refresh_totals();
-update sciscape_private.catalog_totals_cache set updated_at = null, revision = revision + 1;
+update sciscape_private.catalog_totals_cache set updated_at = null;
 -- Gate the count itself, after its MVCC snapshot has been acquired.
 create function t.pause_totals() returns boolean language plpgsql volatile as $$
 begin
@@ -182,7 +182,7 @@ else
 fi
 wait "${holder}"
 if wait "${refresher}"; then
-  state="$(psql_q "${db}" -At -c "select publications = 1 and revision > refreshed_revision from sciscape_private.catalog_totals_cache")"
+  state="$(psql_q "${db}" -At -c "select publications = 1 and exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog') from sciscape_private.catalog_totals_cache")"
   if [[ "${state}" == t ]]; then pass "in-flight invalidation remains dirty"; else fail "in-flight invalidation was lost"; fi
   psql_q "${db}" -c "select t.refresh_totals()" >/dev/null
   count="$(psql_q "${db}" -At -c "select publications from sciscape_catalog_v1.totals")"
@@ -191,6 +191,30 @@ else
   fail "totals refresh failed"
   cat "${work}/totals-refresh.log"
 fi
+
+# A newer writer can commit and be counted while an older writer is still open.
+PGAPPNAME=sciscape-older-admission psql_q "${db}" -c \
+  "begin; select t.admit('older-admission', 'k-older-admission'); select pg_sleep(4); commit;" >/dev/null &
+older_writer=$!
+waiting=f
+for _ in $(seq 1 50); do
+  waiting="$(psql_q "${db}" -Atc "select exists (select 1 from pg_stat_activity where application_name='sciscape-older-admission' and wait_event='PgSleep')")"
+  [[ "${waiting}" == t ]] && break
+  sleep 0.05
+done
+if [[ "${waiting}" == t ]] && PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -c \
+     "select t.admit('newer-admission', 'k-newer-admission')" >/dev/null; then
+  pass "unrelated admissions do not share a dirty row lock"
+  psql_q "${db}" -c "select t.refresh_totals()" >/dev/null
+  count="$(psql_q "${db}" -Atc "select publications from sciscape_catalog_v1.totals")"
+  if [[ "${count}" == 3 ]]; then pass "refresh counts only committed admissions"; else fail "unexpected count ${count}"; fi
+else
+  fail "newer admission did not complete alongside an older writer"
+fi
+wait "${older_writer}"
+psql_q "${db}" -c "select t.refresh_totals()" >/dev/null
+count="$(psql_q "${db}" -Atc "select publications from sciscape_catalog_v1.totals")"
+if [[ "${count}" == 4 ]]; then pass "out-of-order commit remains pending"; else fail "older commit was lost"; fi
 
 echo "== scenario coverage"
 missing="$(python3 -I - "${here}/fixtures/scenarios.json" "${here}/sql/020_scenarios.sql" <<'PY'
