@@ -73,14 +73,6 @@ original files. Confirm the account, display name, public key, and expiry in the
 Claims default to 90 days. To renew a claim or change the name, generate a fresh pair
 with the same key and replace both hosted files.
 
-## Choose a research question
-
-If the contributor hasn’t picked a research question, offer one from the
-[campaign directory](/campaigns) that fits their interests.
-
-> Which research question would you like me to contribute to? You can bring
-> your own, or I can suggest [campaign question and link].
-
 ## Prepare and sign the bundle
 
 See the [SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#first-local-workflow)
