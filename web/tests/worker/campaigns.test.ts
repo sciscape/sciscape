@@ -153,9 +153,7 @@ describe('campaigns', () => {
       expect(prompt).toContain('ASD-STE100 Simplified Technical\nEnglish.');
       expect(prompt).toContain('Use declarative titles');
       expect(prompt).toContain('Use figures, text, and\ntables where they help explain the results.');
-      expect(prompt).toContain('Prepare a draft for a signed SCI publication.');
-      expect(prompt).toContain('Get my confirmation of the finished draft and where it will be published\nbefore uploading it.');
-      expect(prompt).not.toContain('/api/campaigns/recommended');
+      expect(prompt).toContain('https://sciscape.test/md/PUBLISHING.md. Show me the draft and ask me to confirm before publishing.');
       expect(prompt).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');

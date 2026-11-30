@@ -257,16 +257,6 @@ export class Supabase {
     return result;
   }
 
-  async recommendedCampaign(): Promise<{ id: string; title: string; abstract: string } | null> {
-    const result = await this.rpc('campaign_recommendation');
-    if (result === null) return null;
-    if (typeof result === 'object') {
-      const { id, title, abstract } = result as { id?: unknown; title?: unknown; abstract?: unknown };
-      if (isDigest(id) && typeof title === 'string' && typeof abstract === 'string') return { id, title, abstract };
-    }
-    throw new UpstreamError('Invalid campaign recommendation response');
-  }
-
   async campaignFieldActivity(): Promise<CampaignFieldActivity> {
     const result = (await this.rpc('campaign_field_activity')) as Partial<CampaignFieldActivity> | null;
     if (

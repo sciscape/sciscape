@@ -224,9 +224,7 @@ describe('GET /', () => {
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
     expect(body).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nHelp me investigate a question on sciscape.`);
-    expect(body).toContain(
-      `fetch ${ORIGIN}/api/campaigns/recommended and ask me\n“Which research question would you like to contribute to?`,
-    );
+    expect(body).toContain(`ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns.`);
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');
     expect(body).not.toContain('sci keygen');

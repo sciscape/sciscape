@@ -1,4 +1,4 @@
-/** Campaign discovery and recommendation endpoints. */
+/** Campaign discovery endpoints: `GET /api/campaigns` and `GET /api/campaigns/{id}`. */
 import { decodeCursor, encodeCursor, type Filters } from '../cursor.ts';
 import type { Config, Deps } from '../env.ts';
 import { jsonError, jsonResponse, methodNotAllowed, optionsResponse, serviceUnavailable } from '../http.ts';
@@ -10,28 +10,6 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 const READ = ['GET', 'HEAD'] as const;
 const ROOT_PAGE_SIZE = 20;
 const CHILDREN_DEFAULT_LIMIT = 20;
-
-export async function campaignRecommendationApiRoute(request: Request, config: () => Config, deps: Deps): Promise<Response> {
-  if (request.method === 'OPTIONS') return optionsResponse(request, READ);
-  if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed([...READ, 'OPTIONS']);
-
-  const cfg = config();
-  try {
-    const recommendation = await new Supabase(cfg, deps).recommendedCampaign();
-    const campaign = recommendation && {
-      id: recommendation.id,
-      title: campaignDisplayTitle(recommendation.title),
-      abstract: recommendation.abstract,
-      sci_id: `sci:sha256:${recommendation.id}`,
-      url: `${cfg.origin}${publicationPath(recommendation.id)}`,
-      search_url: `${cfg.origin}/api/search?campaign=${recommendation.id}`,
-    };
-    return jsonResponse({ campaign, directory_url: `${cfg.origin}/campaigns` });
-  } catch (error) {
-    if (error instanceof UpstreamError) return serviceUnavailable('Campaign recommendation temporarily unavailable');
-    throw error;
-  }
-}
 
 export async function campaignSuggestionsApiRoute(request: Request, url: URL, config: () => Config, deps: Deps): Promise<Response> {
   if (request.method === 'OPTIONS') return optionsResponse(request, READ);

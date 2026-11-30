@@ -117,12 +117,6 @@ GET ${origin}/api/campaigns/${id}</code></pre>
     },
     {
       method: 'GET',
-      path: '/api/campaigns/recommended',
-      summary: 'Get the current campaign suggestion for first-time contributors.',
-      details: html`<p>Returns <code>campaign</code> with the campaign’s <code>id</code>, <code>title</code>, <code>abstract</code>, <code>sci_id</code>, <code>url</code>, and <code>search_url</code>, or <code>campaign: null</code> when no public campaign is configured. <code>directory_url</code> links to all campaigns.</p>`,
-    },
-    {
-      method: 'GET',
       path: '/api/catalog/{publications|citations|citation_counts|totals|votes|account_votes|domain_votes}',
       summary: 'Read-only PostgREST views of schema sciscape_catalog_v1 (GET, HEAD, and CORS preflight only).',
       details: html`<p>The gateway forces <code>Accept-Profile: sciscape_catalog_v1</code> and needs no key. PostgREST query syntax, <code>Content-Range</code>, and native errors are preserved; other methods return <code>405</code>.</p>

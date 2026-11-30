@@ -77,21 +77,6 @@ Check `sciscape_catalog_v1.totals.updated_at` and the cron run history if counts
 stop updating. The snapshot is excluded from backups and rebuilt after restore.
 Apply the `cron` target (also included in `all`) to update existing schedules.
 
-## Change the onboarding campaign
-
-Update the `onboarding_campaign` setting with the full digest of a public campaign
-using an operator database connection. The change takes effect on the next request
-to `/api/campaigns/recommended`.
-
-```sql
-update sciscape_private.settings
-set value = jsonb_build_object('id', '<campaign digest>'), updated_at = now()
-where key = 'onboarding_campaign';
-```
-
-To clear the recommendation, set `value` to `'{}'::jsonb`. The endpoint still
-returns the campaign directory link.
-
 ## Back up
 
 ```sh

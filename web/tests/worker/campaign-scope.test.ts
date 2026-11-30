@@ -101,39 +101,6 @@ describe('campaign fields and scoped search', () => {
     expect(h.sb.rpcCalls('campaign_suggestions')).toHaveLength(1);
   });
 
-  it('serves the current onboarding recommendation and a directory fallback', async () => {
-    const h = new Harness();
-    const path = '/api/campaigns/recommended';
-    h.sb.rpc.campaign_recommendation = () => ({ body: { id: ID_A, title: 'Campaign: spectral gaps', abstract: 'Compare models.' } });
-    const response = await h.call(path);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(await response.json()).toEqual({
-      campaign: {
-        id: ID_A,
-        sci_id: `sci:sha256:${ID_A}`,
-        title: 'Spectral gaps',
-        abstract: 'Compare models.',
-        url: `${ORIGIN}/p/${ID_A}`,
-        search_url: `${ORIGIN}/api/search?campaign=${ID_A}`,
-      },
-      directory_url: `${ORIGIN}/campaigns`,
-    });
-
-    h.sb.rpc.campaign_recommendation = () => ({ body: null });
-    expect(await (await h.call(path)).json()).toEqual({ campaign: null, directory_url: `${ORIGIN}/campaigns` });
-    const head = await h.call(path, { method: 'HEAD' });
-    expect(head.status).toBe(200);
-    expect(await head.text()).toBe('');
-    expect((await h.call(path, { method: 'OPTIONS' })).status).toBe(204);
-    expect((await h.call(path, { method: 'POST' })).status).toBe(405);
-    expect(h.sb.rpcCalls('campaign_recommendation')).toHaveLength(3);
-
-    h.sb.rpc.campaign_recommendation = () => ({ status: 503 });
-    expect((await h.call(path)).status).toBe(503);
-  });
-
   it('distinguishes a failed field lookup from an unknown field', async () => {
     const h = new Harness();
     h.sb.rpc.campaign_fields = () => ({ status: 503 });

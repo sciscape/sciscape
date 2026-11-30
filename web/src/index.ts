@@ -29,12 +29,7 @@ import {
 } from './routes/api.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
-import {
-  campaignDetailApiRoute,
-  campaignRecommendationApiRoute,
-  campaignSuggestionsApiRoute,
-  campaignsListApiRoute,
-} from './routes/campaigns-api.ts';
+import { campaignDetailApiRoute, campaignSuggestionsApiRoute, campaignsListApiRoute } from './routes/campaigns-api.ts';
 import { docsPage } from './routes/docs.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
@@ -122,7 +117,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     if (path === '/api/search') return searchApiRoute(request, url, config, deps);
     if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps);
     if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps);
-    if (path === '/api/campaigns/recommended') return campaignRecommendationApiRoute(request, config, deps);
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
     if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
     const campaignDetail = /^\/api\/campaigns\/([^/]+)$/.exec(path);

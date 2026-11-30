@@ -46,11 +46,6 @@ describe('agent guide', () => {
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
     expect(markdown).toContain('Use figures, text, and\ntables where they help explain the results.');
-    expect(markdown).toContain(`fetch ${ORIGIN}/api/campaigns/recommended and ask me`);
-    expect(markdown).toContain('Wait for my choice.');
-    expect(markdown).toContain(`When I want to publish, follow ${ORIGIN}/md/PUBLISHING.md.`);
-    expect(markdown).toContain('Have you published with SCI before, or do you already have\n   an SCI signing key?');
-    expect(markdown).toContain('May I create a public\n   sci-archive repository');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
     expect(markdown).toContain('](/md/CAMPAIGNS.md)');
     expect(markdown).toContain('](/md/REVIEW.md)');
