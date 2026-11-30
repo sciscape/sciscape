@@ -215,3 +215,5 @@ $$;
 
 revoke all on function sciscape_worker_v1.campaign_tree(text[], integer) from public, anon, authenticated, service_role;
 grant execute on function sciscape_worker_v1.campaign_tree(text[], integer) to anon, authenticated, service_role;
+
+notify pgrst, 'reload schema';
