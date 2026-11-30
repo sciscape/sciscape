@@ -178,6 +178,37 @@ export class Supabase {
     return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
   }
 
+  async campaignDirectoryPage(
+    asOf: string,
+    limit: number,
+    field: string | null,
+    before: { count: number; accepted_at: string; id: string } | null,
+  ): Promise<(Record<string, unknown> & { id: string; accepted_at: string; papers_24h: number })[]> {
+    const args: Record<string, string> = { p_as_of: asOf, p_limit: String(limit) };
+    if (field) args.p_field = field;
+    if (before) {
+      args.p_before_count = String(before.count);
+      args.p_before_at = before.accepted_at;
+      args.p_before_id = before.id;
+    }
+    const rows = await this.rpc('campaign_directory_page', args);
+    if (
+      !Array.isArray(rows) ||
+      rows.length > limit ||
+      rows.some(
+        (row) =>
+          !row ||
+          !isDigest(row.id) ||
+          typeof row.accepted_at !== 'string' ||
+          !Number.isFinite(Date.parse(row.accepted_at)) ||
+          !Number.isSafeInteger(row.papers_24h) ||
+          row.papers_24h < 0,
+      )
+    )
+      throw new UpstreamError('Invalid campaign directory response');
+    return rows;
+  }
+
   async campaignBranchPapers(
     id: string,
     limit: number,

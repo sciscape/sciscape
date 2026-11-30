@@ -1,4 +1,4 @@
-import { html, type SafeHtml } from '../html/html.ts';
+import { html, plural, type SafeHtml } from '../html/html.ts';
 import { publicationByline } from '../html/publication-row.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
@@ -21,7 +21,6 @@ interface MapEntry {
   id: string;
   title: string;
   abstract: string;
-  papers: number | null;
   byline: SafeHtml;
 }
 
@@ -42,7 +41,6 @@ async function loadBranches(sb: Supabase, roots: string[], origin: string, level
         id: row.id,
         title: campaignDisplayTitle(String(row.title)),
         abstract: typeof row.abstract === 'string' ? row.abstract : '',
-        papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null,
         byline: publicationByline(row, row.id, origin),
       };
       const targets = new Set(row.targets);
@@ -67,12 +65,12 @@ async function loadBranches(sb: Supabase, roots: string[], origin: string, level
   return { branches, partial: partial || frontier.length > 0 };
 }
 
-function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract' | 'papers'>): SafeHtml {
-  return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${previewEye}${entry.papers ? `${entry.papers} ${entry.papers === 1 ? 'paper' : 'papers'}` : 'Preview'}</summary>
+function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract'>): SafeHtml {
+  return html`<details class="tree-evidence" data-campaign-id="${entry.id}"><summary aria-label="Preview papers for ${entry.title}">${previewEye}Preview papers</summary>
 <div class="tree-paper-panel" role="region" aria-label="Paper preview: ${entry.title}">
 <div class="tree-window-bar"><span>Paper preview</span><button class="tree-window-close" type="button" aria-label="Close paper preview" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div>
 <div class="tree-window-body"><p class="tree-window-title">${entry.title}</p>${entry.abstract ? html`<p class="tree-window-abstract">${entry.abstract}</p>` : ''}
-<h3>Papers citing this question</h3><div class="tree-paper-list" aria-live="polite"><p><a href="${publicationPath(entry.id)}#cited-by">View all citing papers</a></p></div>
+<h3>Papers in this campaign</h3><div class="tree-paper-list" aria-live="polite"><p><a href="${publicationPath(entry.id)}#cited-by">View all citing papers</a></p></div>
 </div></div></details>`;
 }
 
@@ -122,7 +120,11 @@ ${renderBranches(branches, root)}
 </section>`;
 }
 
-export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
+export async function campaignDirectory(
+  sb: Supabase,
+  roots: (Record<string, unknown> & { papers_24h: number })[],
+  origin: string,
+): Promise<SafeHtml> {
   const { branches, partial } = await loadBranches(
     sb,
     roots.map((row) => String(row.id)),
@@ -131,7 +133,7 @@ export async function campaignDirectory(sb: Supabase, roots: Record<string, unkn
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));
-    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '', papers: Number.isSafeInteger(row.citing_papers) && Number(row.citing_papers) >= 0 ? Number(row.citing_papers) : null })}</div>
+    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2><span class="small muted">${plural(row.papers_24h, 'paper', 'papers')} in 24h</span>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
 ${renderBranches(branches, id)}</article>`;

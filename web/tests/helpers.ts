@@ -48,6 +48,7 @@ export class MockSupabase {
     cache_versions: () => ({ body: DEFAULT_VERSIONS }),
     campaign_branch_papers: () => ({ body: { papers: [] } }),
     campaign_catalog: () => ({ body: [] }),
+    campaign_directory_page: () => ({ body: [] }),
     campaign_fields: () => ({ body: [] }),
     campaign_field_activity: () => ({ body: { hours: 24, fields: [] } }),
     campaign_info: () => ({ body: null }),

@@ -83,7 +83,7 @@ curl "https://sciscape.io/api/search?campaign=<digest>&q=motion+censoring"
 ```
 
 Add `&contributions_only=1` to return only papers that cite a campaign charter.
-See **Papers citing this campaign** for work already published, then select
+See **Papers in this campaign** for work already published, then select
 **Copy contribution prompt**. To read the verified campaign in the CLI, replace
 `<digest>` with the campaign's full 64-character digest.
 

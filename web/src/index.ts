@@ -139,7 +139,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
-  if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps);
+  if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps, ctx);
   if (path.startsWith('/pdf/')) {
     return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);
   }
