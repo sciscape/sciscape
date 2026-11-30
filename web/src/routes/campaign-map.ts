@@ -133,7 +133,8 @@ export async function campaignDirectory(
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));
-    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2><span class="small muted">${plural(row.papers_24h, 'paper', 'papers')} in 24h</span>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
+    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>
+<span class="campaign-activity-count small muted">${plural(row.papers_24h, 'paper', 'papers')} in 24h</span>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
 ${publicationByline(row, id, origin)}
 ${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
 ${renderBranches(branches, id)}</article>`;

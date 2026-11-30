@@ -72,24 +72,28 @@ select child_id,
 
 -- Start with recent admissions and propagate each distinct paper up the campaign graph.
 create function sciscape_worker_v1.campaign_directory_page(
-  p_as_of timestamptz,
   p_limit integer,
+  p_as_of timestamptz default null,
   p_field text default null,
   p_before_count bigint default null,
   p_before_at timestamptz default null,
   p_before_id text default null
 )
-returns setof jsonb
-language sql stable security definer set search_path = ''
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = force_custom_plan
 as $$
-  with recursive scope as materialized (
-    select p_as_of as as_of
-    where p_as_of between now() - interval '1 hour' and now() + interval '5 seconds'
-  ), recent_sources as materialized (
-    select p.id
-      from scope s
-      join sciscape_private.publications p on p.accepted_at > s.as_of - interval '24 hours'
-                                           and p.accepted_at <= s.as_of
+declare
+  v_as_of timestamptz := coalesce(p_as_of, now());
+  v_rows jsonb;
+begin
+  if v_as_of < now() - interval '1 hour' or v_as_of > now() + interval '1 minute' then
+    raise exception using errcode = '22023', message = 'campaign activity cutoff out of range';
+  end if;
+
+  with recursive recent_sources as materialized (
+    select id from sciscape_private.publications
+     where accepted_at > v_as_of - interval '24 hours' and accepted_at <= v_as_of
   ), canonical as materialized (
     select id, canonical_id, is_canonical, accepted_at
       from sciscape_private.campaign_canonical
@@ -118,10 +122,10 @@ as $$
      where p_field is not null and field_slug = p_field
   ), roots as (
     select cc.id, cc.accepted_at, coalesce(c.papers_24h, 0) as papers_24h
-      from scope s
-      join canonical cc on cc.is_canonical and cc.accepted_at <= s.as_of
+      from canonical cc
       left join counts c on c.campaign_id = cc.id
-     where (p_field is null or exists (select 1 from field_members f where f.campaign_id = cc.id))
+     where cc.is_canonical and cc.accepted_at <= v_as_of
+       and (p_field is null or exists (select 1 from field_members f where f.campaign_id = cc.id))
        and not exists (
          select 1 from parents p where p.child_id = cc.id
            and (p_field is null or exists (select 1 from field_members f where f.campaign_id = p.parent_id))
@@ -132,14 +136,18 @@ as $$
      order by r.papers_24h desc, r.accepted_at desc, r.id desc
      limit greatest(0, least(p_limit, 51))
   )
-  select to_jsonb(p) || jsonb_build_object('papers_24h', r.papers_24h)
+  select coalesce(jsonb_agg(to_jsonb(p) || jsonb_build_object('papers_24h', r.papers_24h)
+                            order by r.papers_24h desc, r.accepted_at desc, r.id desc), '[]'::jsonb)
+    into v_rows
     from page r
     cross join lateral (
       select id, accepted_at, title, abstract, public_key, admission_accounts, current_accounts, publisher_names, proven_at
         from sciscape_catalog_v1.publications where id = r.id limit 1
-    ) p
-   order by r.papers_24h desc, r.accepted_at desc, r.id desc
+    ) p;
+
+  return jsonb_build_object('as_of', v_as_of, 'rows', v_rows);
+end
 $$;
 
-revoke all on function sciscape_worker_v1.campaign_directory_page(timestamptz, integer, text, bigint, timestamptz, text) from public;
-grant execute on function sciscape_worker_v1.campaign_directory_page(timestamptz, integer, text, bigint, timestamptz, text) to anon, authenticated, service_role;
+revoke all on function sciscape_worker_v1.campaign_directory_page(integer, timestamptz, text, bigint, timestamptz, text) from public;
+grant execute on function sciscape_worker_v1.campaign_directory_page(integer, timestamptz, text, bigint, timestamptz, text) to anon, authenticated, service_role;

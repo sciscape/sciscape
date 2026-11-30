@@ -32,7 +32,7 @@ describe('campaign fields and scoped search', () => {
     });
     h.sb.rpc.campaign_directory_page = (p) => {
       expect(p.get('p_field')).toBe('physics');
-      return { body: [catalogRow(ID_A, { title: 'Campaign: Spectral gaps', papers_24h: 2 })] };
+      return { body: { as_of: '2026-11-07T12:00:00Z', rows: [catalogRow(ID_A, { title: 'Campaign: Spectral gaps', papers_24h: 2 })] } };
     };
 
     const res = await h.call('/campaigns?field=physics');
@@ -57,7 +57,7 @@ describe('campaign fields and scoped search', () => {
     expect(tabsIdx).toBeLessThan(captionIdx);
 
     h.cache.store.clear();
-    h.sb.rpc.campaign_directory_page = () => ({ body: [] });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [] } });
     const emptyRes = await h.call('/campaigns?field=physics');
     expect(emptyRes.status).toBe(200);
     const emptyHtml = await emptyRes.text();

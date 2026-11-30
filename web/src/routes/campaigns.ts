@@ -17,7 +17,8 @@ import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
 const ACTIVITY_CACHE_MS = 5 * 60 * 1000;
-const ACTIVITY_CURSOR_MAX_AGE_MS = 60 * 60 * 1000;
+const ACTIVITY_CURSOR_MAX_AGE_MS = 55 * 60 * 1000;
+const ACTIVITY_CURSOR_CLOCK_SKEW_MS = 5 * 1000;
 
 export function campaignTopics(categories: unknown) {
   return asCategories(categories).filter((c) => !isCampaignCategory(c));
@@ -113,7 +114,13 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
   const now = deps.now().getTime();
   const after = cursors.length === 1 ? decodeCursor(cursors[0] ?? '', cursorFilters, 'campaign_activity') : null;
   const cutoff = after?.asOf ? Date.parse(after.asOf) : now;
-  if (cursors.length && (!after?.asOf || after.count === undefined || cutoff > now || now - cutoff >= ACTIVITY_CURSOR_MAX_AGE_MS)) {
+  if (
+    cursors.length &&
+    (!after?.asOf ||
+      after.count === undefined ||
+      cutoff > now + ACTIVITY_CURSOR_CLOCK_SKEW_MS ||
+      now - cutoff >= ACTIVITY_CURSOR_MAX_AGE_MS)
+  ) {
     return htmlResponse(
       messagePage({
         title: 'Invalid campaign page',
@@ -144,11 +151,11 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
       { status: 404, noindex: true },
     );
   }
-  const before = after?.count === undefined ? null : { count: after.count, accepted_at: after.accepted_at, id: after.id };
-  const load = async () => {
-    const asOf = new Date(cutoff).toISOString();
-    return { asOf, rows: await sb.campaignDirectoryPage(asOf, DIRECTORY_SIZE + 1, fieldSlug, before) };
-  };
+  const before =
+    after?.count === undefined || !after.asOf
+      ? null
+      : { count: after.count, accepted_at: after.accepted_at, id: after.id, asOf: after.asOf };
+  const load = () => sb.campaignDirectoryPage(DIRECTORY_SIZE + 1, fieldSlug, before);
   const { asOf, rows } =
     tag === null
       ? await load()

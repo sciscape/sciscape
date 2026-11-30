@@ -29,7 +29,7 @@ describe('campaigns', () => {
   it('renders campaign roots and their subcampaign bylines in the directory', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });
-    h.sb.rpc.campaign_directory_page = () => ({ body: [{ ...campaign, papers_24h: 2 }] });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 2 }] } });
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'branches') {
         return {
@@ -75,16 +75,18 @@ describe('campaigns', () => {
     const deps = h.deps();
     let current = new Date('2026-11-07T12:01:00Z');
     h.deps = () => ({ ...deps, now: () => current });
+    const asOf = '2026-11-07T12:01:00.123456Z';
     const rows = Array.from({ length: 13 }, (_, index) => catalogRow(index.toString(16).repeat(64), { papers_24h: 20 - index }));
     h.sb.rpc.campaign_directory_page = (p) => {
       if (p.has('p_before_id')) {
         expect(p.get('p_before_count')).toBe('9');
         expect(p.get('p_before_at')).toBe(rows[11]?.accepted_at);
         expect(p.get('p_before_id')).toBe(rows[11]?.id);
-        expect(p.get('p_as_of')).toBe('2026-11-07T12:01:00.000Z');
-        return { body: rows.slice(12) };
+        expect(p.get('p_as_of')).toBe(asOf);
+        return { body: { as_of: asOf, rows: rows.slice(12) } };
       }
-      return { body: rows };
+      expect(p.has('p_as_of')).toBe(false);
+      return { body: { as_of: asOf, rows } };
     };
     const first = await (await h.call('/campaigns')).text();
     const next = first.match(/rel="next" href="([^"]+)"/)?.[1];
@@ -96,11 +98,11 @@ describe('campaigns', () => {
     h.sb.rpc.cache_versions = () => ({ body: { ...DEFAULT_VERSIONS, moderation_event_id: 2 } });
     await h.call('/campaigns');
     expect(h.sb.rpcCalls('campaign_directory_page')).toHaveLength(2);
-    current = new Date('2026-11-07T12:06:00Z');
+    current = new Date('2026-11-07T12:00:58Z');
     const second = await (await h.call(next)).text();
     expect(second).toContain(`id="campaign-${rows[12]?.id}"`);
     expect(second).not.toContain('More campaigns');
-    current = new Date('2026-11-07T13:01:00Z');
+    current = new Date('2026-11-07T12:56:01Z');
     expect((await h.call(next)).status).toBe(400);
   });
 
@@ -386,7 +388,7 @@ describe('campaigns', () => {
       branchRow(shared, 'Shared subcampaign', [first, second]),
       branchRow(descendant, 'Shared descendant', [shared]),
     ];
-    h.sb.rpc.campaign_directory_page = () => ({ body: [{ ...campaign, papers_24h: 0 }] });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 0 }] } });
     h.sb.rpc.campaign_catalog = (p) => {
       const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
       return {

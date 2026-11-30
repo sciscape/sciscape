@@ -260,26 +260,35 @@ begin
   perform t.eq(info -> 'papers', jsonb_build_array(rows -> 1), 'the next one-paper page returns the second distinct paper');
 
   -- Directory activity uses distinct branch papers and ranks before applying the limit.
-  select r into strict info from sciscape_worker_v1.campaign_directory_page(now(), 1) r;
+  info := sciscape_worker_v1.campaign_directory_page(1) -> 'rows' -> 0;
   perform t.eq(info ->> 'id', ready_neuro.id, 'the most active branch ranks first');
   perform t.eq((info ->> 'papers_24h')::bigint, 5::bigint,
     'recent activity counts shared descendants and equivalent charters once');
-  select r into strict info from sciscape_worker_v1.campaign_directory_page(now(), 1, 'neuroscience') r;
+  info := sciscape_worker_v1.campaign_directory_page(1, now(), 'neuroscience') -> 'rows' -> 0;
   perform t.eq(info ->> 'id', ready_neuro.id, 'field filter selects the same leading root');
   perform t.eq((info ->> 'papers_24h')::bigint, 5::bigint, 'a field filter preserves full branch activity');
   perform t.assert(not exists (
-    select 1 from sciscape_worker_v1.campaign_directory_page(
-      now(), 51, null, 5, (info ->> 'accepted_at')::timestamptz, ready_neuro.id) r
+    select 1 from jsonb_array_elements(sciscape_worker_v1.campaign_directory_page(
+      51, now(), null, 5, (info ->> 'accepted_at')::timestamptz, ready_neuro.id) -> 'rows') r
     where r ->> 'id' = ready_neuro.id
   ), 'the activity cursor does not repeat the leading root');
   perform t.backdate(p_cross_signer.id, now() - interval '24 hours');
-  select r into strict info from sciscape_worker_v1.campaign_directory_page(now(), 1) r;
+  info := sciscape_worker_v1.campaign_directory_page(1) -> 'rows' -> 0;
   perform t.eq((info ->> 'papers_24h')::bigint, 4::bigint, 'activity excludes papers at the cutoff');
   perform t.backdate(p_cross_signer.id, now());
   perform sciscape_private.block('publication', p_cross_signer.id, 'hide test paper', 'claire');
-  select r into strict info from sciscape_worker_v1.campaign_directory_page(now(), 1) r;
+  info := sciscape_worker_v1.campaign_directory_page(1) -> 'rows' -> 0;
   perform t.eq((info ->> 'papers_24h')::bigint, 4::bigint, 'activity excludes newly blocked papers');
   perform sciscape_private.clear_block('publication', p_cross_signer.id, 'restore test paper', 'claire');
+
+  perform t.eq((sciscape_worker_v1.campaign_directory_page(1) ->> 'as_of')::timestamptz,
+    now(), 'the database supplies the initial cutoff');
+  begin
+    perform sciscape_worker_v1.campaign_directory_page(1, now() - interval '2 hours');
+    raise exception 'an expired ranking cutoff must fail';
+  exception when invalid_parameter_value then
+    null;
+  end;
 
   -- Account verification after admission must also work inside a campaign scope.
   late_account_claim := t.add_claim('author-1', 'github', 'scoped-acquisition');

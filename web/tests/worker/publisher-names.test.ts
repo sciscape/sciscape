@@ -38,7 +38,7 @@ describe('publisher names', () => {
     });
     h.sb.catalog.publications = () => ({ body: [row] });
     h.sb.catalog.citations = () => ({ body: [] });
-    h.sb.rpc.campaign_directory_page = () => ({ body: [{ ...row, papers_24h: 0 }] });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...row, papers_24h: 0 }] } });
     h.sb.rpc.publication_page_state = () => ({ body: { id: ID_A, state: 'catalog' } });
     for (const path of ['/', `/p/${ID_A}`, `/reader?sha=${ID_A}`, '/campaigns']) {
       const response = await h.call(path);
