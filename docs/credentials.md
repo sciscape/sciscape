@@ -76,6 +76,14 @@ separate and restricted to the state bucket. Do not use the Global API Key.
 
 [Cloudflare token settings](https://dash.cloudflare.com/profile/api-tokens)
 
+The separate **skills** GitHub environment holds the sciscape bot GitHub App's
+client ID (variable `SCISCAPE_BOT_CLIENT_ID`) and private key (secret
+`SCISCAPE_BOT_PRIVATE_KEY`). Deploy uses it to start the sci plugin's live checks
+in sciscape/skills. Install the App on sciscape/skills only, with Contents and
+Pull requests read and write; the same App opens fixture refresh pull requests
+there. Private keys do not expire; rotate by generating a new key in the App
+settings, saving it, then deleting the old key. Restrict the environment to `main`.
+
 The separate **contact-mail** GitHub environment holds the contact Worker token and
 recipient list. See the [mail credential scopes and setup](../infra/README.md#contact-email).
 
