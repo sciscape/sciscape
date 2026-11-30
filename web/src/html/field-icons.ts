@@ -45,7 +45,9 @@ const ICONS: Readonly<Record<string, SafeHtml>> = {
   // Medicine: medical cross inside soft frame
   medicine: icon(html`<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5Z"/>`),
   // History: open book
-  history: icon(html`<path d="M12 6.5C9.6 4.6 6.1 4 3 4.8v13c3.1-.8 6.6-.2 9 1.7 2.4-1.9 5.9-2.5 9-1.7v-13c-3.1-.8-6.6-.2-9 1.7Zm0 0v13"/>`),
+  history: icon(
+    html`<path d="M12 6.5C9.6 4.6 6.1 4 3 4.8v13c3.1-.8 6.6-.2 9 1.7 2.4-1.9 5.9-2.5 9-1.7v-13c-3.1-.8-6.6-.2-9 1.7Zm0 0v13"/>`,
+  ),
 };
 
 const FALLBACK_ICON = icon(html`<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>`);
