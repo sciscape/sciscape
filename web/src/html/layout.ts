@@ -69,7 +69,7 @@ ${heading}
 <nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
-<a class="github-link" href="${SCI_REPO}" aria-label="SCI on GitHub" title="SCI on GitHub">${GITHUB_ICON}</a>
+<a class="github-link" href="https://github.com/sciscape" aria-label="sciscape on GitHub" title="sciscape on GitHub">${GITHUB_ICON}</a>
 </nav>
 </header>
 ${options.body}
