@@ -212,6 +212,17 @@ export class Supabase {
     return { asOf: result.as_of, rows: result.rows };
   }
 
+  async campaignTree(roots: string[]): Promise<{ rows: Record<string, unknown>[]; partial: boolean }> {
+    const result = (await this.rpc('campaign_tree', { p_roots: `{${roots.join(',')}}` })) as {
+      rows?: unknown;
+      partial?: unknown;
+    } | null;
+    if (!Array.isArray(result?.rows) || typeof result.partial !== 'boolean') {
+      throw new UpstreamError('Invalid campaign tree response');
+    }
+    return { rows: result.rows, partial: result.partial };
+  }
+
   async campaignBranchPapers(
     id: string,
     limit: number,

@@ -30,24 +30,25 @@ describe('campaigns', () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });
     h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 434 }] } });
-    h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'branches') {
-        return {
-          body: p.get('p_targets')?.includes(ID_A)
-            ? [
-                catalogRow(ID_B, {
-                  title: 'Campaign: a narrower question',
-                  proven_at: '2026-11-06T15:00:00Z',
-                  targets: [target],
-                  publisher_names: [{ account: { type: 'domain', id: 'lab.example' }, name: 'Branch Publisher' }],
-                }),
-              ]
-            : [],
-        };
-      }
-      return { body: [] };
+    h.sb.rpc.campaign_tree = (p) => {
+      expect(p.get('p_roots')).toBe(`{${ID_A}}`);
+      return {
+        body: {
+          rows: [
+            catalogRow(ID_B, {
+              title: 'Campaign: a narrower question',
+              proven_at: '2026-11-06T15:00:00Z',
+              targets: [target],
+              publisher_names: [{ account: { type: 'domain', id: 'lab.example' }, name: 'Branch Publisher' }],
+            }),
+          ],
+          partial: false,
+        },
+      };
     };
     const directory = await (await h.call('/campaigns')).text();
+    expect(h.sb.rpcCalls('campaign_tree')).toHaveLength(1);
+    expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(0);
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
     expect(directory).not.toContain('catalog-about-link');
@@ -394,13 +395,9 @@ describe('campaigns', () => {
       branchRow(descendant, 'Shared descendant', [shared]),
     ];
     h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 0 }] } });
-    h.sb.rpc.campaign_catalog = (p) => {
-      const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
-      return {
-        body: p.get('p_kind') === 'branches' ? rows.filter((row) => row.targets.some((parent) => requested.has(parent))) : [],
-      };
-    };
+    h.sb.rpc.campaign_tree = () => ({ body: { rows, partial: true } });
     const body = await (await h.call('/campaigns')).text();
+    expect(body).toContain('Open a campaign to explore more of its branch.');
     const tree = body.split(`id="campaign-${ID_A}"`)[1]?.split('</article>')[0] ?? '';
     const [collapsedFirst, visibleSecond] = tree.split('>Second branch</a>');
     expect(collapsedFirst).toContain('<details class="tree-more">');
