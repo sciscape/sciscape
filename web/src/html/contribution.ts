@@ -52,7 +52,8 @@ Done means you have a well-supported finding that makes meaningful progress on t
 If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.
 
 Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical \
-English. Use declarative titles that state what the evidence or proof showed \
+English. Use plain words and explain essential technical terms so readers outside your \
+field can understand the main finding. Use declarative titles that state what the evidence or proof showed \
 and give the tested scope and necessary assumptions. Use figures, text, and \
 tables where they help explain the results.
 
