@@ -96,8 +96,8 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it.each([false, true])('puts the resource links behind a collapsed Docs control (mobile: %s)', (mobile) => {
-    const doc = new DOMParser().parseFromString(catalogIntroduction(mobile).value, 'text/html');
+  it('lists AGENTS.md as the first desktop resource under Docs', () => {
+    const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p')?.textContent).toBe(
       'sciscape indexes publications that follow the SCI protocol: signed, portable research bundles that anyone can read, verify, and build on.',
@@ -112,10 +112,16 @@ describe('agent guide', () => {
     expect(links[2]?.getAttribute('aria-label')).toBe('Admission policy');
     expect(doc.querySelector('pre, code, button[data-copy-command]')).toBeNull();
   });
-  it('uses the same introduction and launch action on mobile', () => {
+  it('groups the mobile resource links with the agent launch button', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(true).value, 'text/html');
     const desktop = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect(doc.querySelector('.catalog-intro-title + p')?.innerHTML).toBe(desktop.querySelector('.catalog-intro-title + p')?.innerHTML);
+    expect(doc.querySelector('.catalog-intro-actions details:not([open]) > summary')?.textContent).toBe('Docs');
+    expect([...doc.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/AGENTS.md',
+      '/api/protocol',
+      '/api/policy',
+    ]);
     expect(doc.querySelector('.main-agents-file')).toBeNull();
     expect(doc.querySelector('.catalog-intro a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
   });
