@@ -86,11 +86,11 @@ they correct.
 
 ## Host the bundle
 
-Reuse an authorized public archive if available. Otherwise, ask for permission to
-create a public `sci-archive` repo under the contributor’s GitHub account and upload
-the approved bundle there, or use another public archive they choose. Use provider
-authentication in your environment. Keep credentials and private data outside the
-signed bundle.
+Reuse an authorized public archive if available. Otherwise, offer to create a public
+`sci-archive` repository on GitHub or dataset on Hugging Face, or use another public
+archive the contributor chooses. Get permission before creating the archive or
+uploading the approved bundle. Use provider authentication in your environment.
+Keep credentials and private data outside the signed bundle.
 
 ```sh
 # GitHub
