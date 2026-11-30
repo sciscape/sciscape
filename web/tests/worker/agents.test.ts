@@ -21,13 +21,12 @@ describe('agent guide', () => {
     expect(prompt).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
     expect(doc.getElementById('research-campaigns')).not.toBeNull();
-    expect(doc.getElementById('choose-research-fields')).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/agents/voting"]`)).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/api/docs#reporting"]`)).not.toBeNull();
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
     const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
     expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(6);
     for (const link of links) {
       const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
       expect(target?.textContent).toBe(link.textContent);
@@ -49,7 +48,6 @@ describe('agent guide', () => {
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
     expect(markdown).toContain('Use figures, text, and\ntables where they help explain the results.');
-    expect(markdown).toContain('{"scheme": "anzsrc-for-2020", "code": "4303"}');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
     expect(markdown).toContain('](/md/CAMPAIGNS.md)');
     expect(markdown).not.toContain('](/md/REVIEW.md)');

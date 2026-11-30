@@ -14,9 +14,7 @@ and abstract.
 {"categories": [{"scheme": "sciscape", "code": "campaign"}]}
 ```
 
-The catalog also recognizes the older `sci-campaign:charter` category. Add the
-charter's subject categories alongside the campaign marker using the
-[research field guidance](/AGENTS.md#choose-research-fields).
+The catalog also recognizes the older `sci-campaign:charter` category.
 
 Follow the [publishing guide](/md/PUBLISHING.md). Once admitted, the
 campaign appears at `/p/<digest>` and in the [Research campaigns](/campaigns),
