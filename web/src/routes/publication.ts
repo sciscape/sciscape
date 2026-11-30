@@ -452,7 +452,7 @@ function renderPublication(
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets, parentIds))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>`;
-  const access = html`${!activity && html`<section class="paper-access"><h2>Access paper</h2>${alphaxivId ? html`<a href="https://www.alphaxiv.org/abs/${alphaxivId}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3h6v6m0-6-8 8m6 0v6H3V5h6"/></svg>View on AlphaXiv</a>` : ''}<a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>`}
+  const access = html`${!activity && html`<section class="paper-access"><h2>Access paper</h2>${alphaxivId ? html`<a href="https://www.alphaxiv.org/abs/${alphaxivId}" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3h6v6m0-6-8 8m6 0v6H3V5h6"/></svg>View on AlphaXiv</a>` : ''}<a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>`}
 <div data-reader-sidebar></div>
 <section class="publication-sources"><h2>Sources</h2>
 ${
