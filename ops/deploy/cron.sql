@@ -105,7 +105,7 @@ $job$);
 -- New publications are filled at admission. Retire this job after the last key range.
 select cron.schedule('sciscape-search-vector-backfill', '* * * * *', $job$
   set local lock_timeout = '3s';
-  set local statement_timeout = '15s';
+  set local transaction_timeout = '15s';
   select cron.unschedule('sciscape-search-vector-backfill')
    where not sciscape_private.backfill_catalog_search_vectors();
 $job$);

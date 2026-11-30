@@ -425,8 +425,7 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
   >("acquire_verification_lock", [sqlArg.text(request.id), sqlArg.integer(ttl)]);
   if (!lock.acquired) {
     throw new ApiError(429, "verification_busy", "Another submission of this publication is being verified", true, {
-      // A live attempt can release the fixed lease well before it expires.
-      retryAfterSeconds: ttl === null ? Math.min(5, lock.retry_after_seconds) : lock.retry_after_seconds,
+      retryAfterSeconds: lock.retry_after_seconds,
     });
   }
   const lease = lock.ttl_seconds !== undefined

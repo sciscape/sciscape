@@ -54,6 +54,10 @@ begin
   perform t.submit(p);
   a := sciscape_private.acquire_verification_lock(p.id);
   perform t.eq((a ->> 'ttl_seconds')::int, 180, 'old handler retains the long default after migration');
+  b := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((b ->> 'retry_after_seconds')::int, 5, 'fixed callers retain the five-second retry hint');
+  b := sciscape_private.acquire_verification_lock(p.id, 5);
+  perform t.eq((b ->> 'retry_after_seconds')::int, 5, 'older renewable callers retain the five-second retry hint');
   perform sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid);
   perform t.assert(not (sciscape_private.setting('submissions') ? 'verification_lease_seconds'), 'submissions default to a fixed lease');
   a := sciscape_private.acquire_verification_lock(p.id, 5);
