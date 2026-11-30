@@ -268,7 +268,7 @@ the existing traversal limits remain unchanged.
 
 The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions.
 It sorts roots by distinct branch papers admitted in the last 24 hours, then by campaign
-admission time and ID. It shows this count next to each root. A field filter selects the
+admission time and ID. A field filter selects the
 roots for that field and each root keeps its full branch count. The first page can be cached
 at the edge for up to five minutes. Continuation links keep the same 24-hour cutoff.
 A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage

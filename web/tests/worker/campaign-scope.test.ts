@@ -43,7 +43,7 @@ describe('campaign fields and scoped search', () => {
       'Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.',
     );
     expect(html).toContain('<summary>Explain the tiling method</summary>');
-    expect(html).toContain('Top-level campaigns are ordered by papers added in the last 24 hours.');
+    expect(html).toContain('Colors mark depth in the tree. Select the eye icon to preview citing papers.');
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('2 papers');
@@ -52,7 +52,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<a class="scope-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
     const tabsIdx = html.indexOf('class="field-tabs');
-    const captionIdx = html.indexOf('Top-level campaigns are ordered');
+    const captionIdx = html.indexOf('Colors mark depth in the tree.');
     expect(introIdx).toBeLessThan(tabsIdx);
     expect(tabsIdx).toBeLessThan(captionIdx);
 
