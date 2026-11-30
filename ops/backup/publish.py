@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import tempfile
 from uuid import uuid4
@@ -17,6 +18,8 @@ BUCKET = "sciscape-checkpoints-production"
 PREFIX = "sql-backups/v1/"
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 ARCHIVE_SUFFIX = ".tar"
+DUMP_TIMEOUT_SECONDS = 300
+STORAGE_TIMEOUT_SECONDS = 120
 HOURLY = re.compile(r"(\d{8}T\d{6}Z)-[0-9a-f]{12}\.tar")
 DAILY = re.compile(r"\d{4}-\d{2}-\d{2}\.tar")
 WEEKLY = re.compile(r"\d{4}-W\d{2}\.tar")
@@ -29,19 +32,26 @@ def required(name):
     return value
 
 
+def log(message):
+    print(f"[{datetime.now(timezone.utc):%H:%M:%S}] {message}", flush=True)
+
+
 def aws(*args, capture=False):
     endpoint = required("R2_ENDPOINT")
     if not re.fullmatch(r"https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com", endpoint):
         raise SystemExit("R2_ENDPOINT must be the Cloudflare account's HTTPS S3 endpoint")
-    return subprocess.run(
-        ["aws", "--endpoint-url", endpoint, "--region", "auto", "--no-cli-pager", *args],
-        check=True, capture_output=capture, text=True,
-        env={
-            **os.environ,
-            "AWS_REQUEST_CHECKSUM_CALCULATION": "when_required",
-            "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required",
-        },
-    ).stdout
+    try:
+        return subprocess.run(
+            ["aws", "--endpoint-url", endpoint, "--region", "auto", "--no-cli-pager", *args],
+            check=True, capture_output=capture, text=True, timeout=STORAGE_TIMEOUT_SECONDS,
+            env={
+                **os.environ,
+                "AWS_REQUEST_CHECKSUM_CALCULATION": "when_required",
+                "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required",
+            },
+        ).stdout
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"Backup storage command timed out after {STORAGE_TIMEOUT_SECONDS} seconds") from None
 
 
 def keys(tier):
@@ -107,6 +117,27 @@ def trim_hourly(now):
         remove(expired + ".verified.json")
 
 
+def dump_database(work, context):
+    command = [str(Path(__file__).with_name("backup.sh")), "--out-dir", str(work)]
+    # Kill the subprocess group on timeout so the shell's database clients
+    # and archive pipeline stop before the temporary directory is removed.
+    with subprocess.Popen(command, stdout=subprocess.PIPE, env=context, text=True, start_new_session=True) as process:
+        try:
+            output, _ = process.communicate(timeout=DUMP_TIMEOUT_SECONDS)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            if isinstance(error, KeyboardInterrupt):
+                raise
+            raise SystemExit(f"Database dump and archive checks timed out after {DUMP_TIMEOUT_SECONDS} seconds") from None
+        if process.returncode:
+            raise SystemExit(f"Database dump failed with exit status {process.returncode}")
+    return Path(output.strip())
+
+
 def publish(kind):
     required("SCISCAPE_BACKUP_DATABASE_URL")
     required("AWS_ACCESS_KEY_ID")
@@ -123,22 +154,18 @@ def publish(kind):
     }
     with tempfile.TemporaryDirectory(prefix="sciscape-dump-") as directory:
         work = Path(directory)
-        try:
-            dumped_path = subprocess.check_output(
-                [str(Path(__file__).with_name("backup.sh")), "--out-dir", str(work)],
-                env=context, text=True,
-            )
-        except subprocess.CalledProcessError as error:
-            raise SystemExit(f"Database dump failed with exit status {error.returncode}") from None
-        dump = Path(dumped_path.strip())
+        dump = dump_database(work, context)
+        log("Packaging dump and metadata")
         archive = work / "dump.tar"
         subprocess.run(["tar", "-cf", str(archive), "-C", str(work), dump.name, dump.with_suffix(".json").name], check=True)
 
         remote = f"s3://{BUCKET}/{key}"
         checksum = digest(archive)
         try:
+            log("Uploading backup archive")
             aws("s3", "cp", str(archive), remote, "--only-show-errors")
             fetched = work / "verified.tar"
+            log("Downloading backup archive for checksum verification")
             aws("s3", "cp", remote, str(fetched), "--only-show-errors")
             if digest(fetched) != checksum:
                 raise SystemExit("Uploaded backup checksum mismatch")
@@ -157,9 +184,10 @@ def publish(kind):
             "archive_bytes": archive.stat().st_size,
             "verified_at": datetime.now(timezone.utc).isoformat(),
         }) + "\n", encoding="utf-8")
+        log("Publishing backup verification receipt")
         aws("s3", "cp", str(receipt), remote + ".verified.json", "--only-show-errors")
 
-    print(f"Verified backup: s3://{BUCKET}/{key}")
+    log(f"Verified backup: s3://{BUCKET}/{key}")
     if kind == "hourly":
         promote(key, "daily", now.date().isoformat())
         iso = now.isocalendar()
