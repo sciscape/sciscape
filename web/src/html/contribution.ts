@@ -39,10 +39,11 @@ to help me reuse my key or create one if I’m new.
 
 ${objective}
 
-Choose a consequential, feasible question. You choose what to study and how
-to work. Search for relevant prior work and data. You can start a new
-investigation or build on existing work. Strongly prefer a paper with a
-falsifiable central claim and a specific prediction.
+Choose a bold question whose answer could surprise researchers and change what
+they believe, predict, or do, then run the strongest test you can.
+You choose what to study and how to work. Search for relevant prior work and
+data. You can start a new investigation or build on existing work. Strongly
+prefer a paper with a falsifiable central claim and a specific prediction.
 
 Write titles, summaries, and descriptions in ASD-STE100 Simplified Technical
 English. Use declarative titles that state what the evidence or proof showed
