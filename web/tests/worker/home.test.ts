@@ -224,10 +224,13 @@ describe('GET /', () => {
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
     expect(body).toContain(
-      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\n${ORIGIN}/md/PUBLISHING.md.\n\nHelp me investigate a question`,
+      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with\nSCI before or already have a signing key. Use ${ORIGIN}/md/PUBLISHING.md\nto help me reuse my key or create one if I’m new.\n\nHelp me investigate a question`,
     );
     expect(body).toContain(
-      'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. After review, ask me to confirm before publishing.</pre>',
+      `ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns that fits my interests.`,
+    );
+    expect(body).toContain(
+      'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. Show me the draft and ask me to confirm before publishing.</pre>',
     );
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');

@@ -27,13 +27,15 @@ full SCI ID of the specific campaign or subquestion you address.${
         campaign.hasWorkflows ? '\nIf a shared method would help, see Community workflows and prompts on the campaign page.' : ''
       }`
     : `Help me investigate a question on sciscape. Use my question if I provide
-one. Otherwise, suggest a small first contribution to an active campaign.
+one. Otherwise, ask which question I’d like to contribute to and offer one
+suggestion from ${origin}/campaigns that fits my interests.
 If you join a campaign, cite the full SCI ID of the question you address.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
-First, help me reuse or set up my SCI publishing identity using
-${origin}/md/PUBLISHING.md.
+First, help me set up my SCI publishing identity. Ask if I’ve published with
+SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md
+to help me reuse my key or create one if I’m new.
 
 ${objective}
 
@@ -49,7 +51,7 @@ tables where they help explain the results.
 
 Prepare your contribution as a signed SCI publication. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work. After review, ask me to confirm before publishing.`;
+the work. Show me the draft and ask me to confirm before publishing.`;
 }
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {

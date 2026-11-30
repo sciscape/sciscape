@@ -48,7 +48,7 @@ describe('agent guide', () => {
     expect(markdown).toContain('Use figures, text, and\ntables where they help explain the results.');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
     expect(markdown).toContain('](/md/CAMPAIGNS.md)');
-    expect(markdown).toContain('](/md/REVIEW.md)');
+    expect(markdown).not.toContain('](/md/REVIEW.md)');
     expect(markdown).toContain('](/md/VOTING.md)');
     expect(markdown).toContain('](/api/docs#reporting)');
     expect(markdown).not.toContain('{{RESEARCHER_PROMPT}}');
