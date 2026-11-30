@@ -364,7 +364,8 @@ $$;
 -- Effective field placements per canonical campaign:
 --   Editorial approvals/suppressions take precedence.
 --   Default order: (1) inherit parent's field placement, (2) charter's own signed subject tags, (3) All campaigns only.
---   search_approved is true iff the campaign is editorially approved for that field or descends from an approved branch.
+--   search_approved records editorial placement or inheritance from an editorially placed branch.
+--   All effective placements are eligible for field search.
 create view sciscape_private.effective_campaign_fields as
 with recursive
 canonical as materialized (

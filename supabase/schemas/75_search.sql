@@ -197,17 +197,17 @@ begin
        where s.field_slug = v_scope;
     end if;
 
-    -- Use the same approved placements as the directory, including editorial
-    -- suppressions. A direct digest scope follows the campaign graph itself.
-    with approved_charters as materialized (
+    -- Use the same effective placements as the directory. A direct digest
+    -- scope follows the campaign graph itself.
+    with field_charters as materialized (
       select campaign_id from sciscape_private.effective_campaign_fields
-      where field_slug = v_scope and search_approved
+      where field_slug = v_scope
     ), expanded as (
-      select campaign_id as id from approved_charters
+      select campaign_id as id from field_charters
       union
       select eq.alias_id
-        from approved_charters a
-        join sciscape_private.campaign_equivalents eq on eq.canonical_id = a.campaign_id
+        from field_charters fc
+        join sciscape_private.campaign_equivalents eq on eq.canonical_id = fc.campaign_id
     )
     select coalesce(array_agg(id order by id), '{}'::text[])
       into v_charter_ids

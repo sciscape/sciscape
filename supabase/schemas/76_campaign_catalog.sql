@@ -262,16 +262,15 @@ returns jsonb
 language sql stable set search_path = ''
 as $$
   with field_placements as materialized (
-    select campaign_id, field_slug, search_approved
+    select campaign_id, field_slug
       from sciscape_private.effective_campaign_fields
   ),
   field_charters as (
-    select field_slug, campaign_id as id from field_placements where search_approved
+    select field_slug, campaign_id as id from field_placements
     union
     select p.field_slug, eq.alias_id
       from field_placements p
       join sciscape_private.campaign_equivalents eq on eq.canonical_id = p.campaign_id
-     where p.search_approved
   ),
   field_campaign_papers as (
     select fc.field_slug, e.source_id as paper_id

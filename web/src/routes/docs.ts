@@ -104,7 +104,7 @@ Content-Type: application/json
       details: html`<pre><code>GET ${origin}/api/search?campaign=neuroscience&amp;q=neural+decoding
 GET ${origin}/api/search?campaign=neuroscience&amp;contributions_only=1
 GET ${origin}/api/search?campaign=${id}&amp;q=motion+censoring</code></pre>
-<p><code>campaign</code> accepts a field slug (such as <code>neuroscience</code> or <code>physics</code>) or a full 64-character campaign digest. Field search returns the deduplicated union of subject-mapped papers and direct citations to approved campaign branches, their descendants, and editor-linked equivalents, with <code>match_reasons</code> for each result. Pass <code>contributions_only=1</code> to include only papers citing campaign charters. Compose with <code>q</code>, <code>tag</code>, <code>scheme</code>/<code>code</code>, <code>account</code>, <code>publisher</code>, <code>range</code>, <code>sort</code>, and <code>cursor</code>. Set <code>limit</code> to 1–20 to choose a page size. The default is 20. To continue, add <code>next_cursor</code> as the <code>cursor</code> parameter to the same query. Returns <code>404</code> for unknown scopes and <code>422 scope_too_large</code> if a scope exceeds the reachable charter limit.</p>`,
+<p><code>campaign</code> accepts a field slug (such as <code>neuroscience</code> or <code>physics</code>) or a full 64-character campaign digest. Field search returns the deduplicated union of subject-mapped papers and direct citations to campaigns placed in the field by signed tags, inheritance, or editorial decisions, including their editor-linked equivalents, with <code>match_reasons</code> for each result. Pass <code>contributions_only=1</code> to include only papers citing campaign charters. Compose with <code>q</code>, <code>tag</code>, <code>scheme</code>/<code>code</code>, <code>account</code>, <code>publisher</code>, <code>range</code>, <code>sort</code>, and <code>cursor</code>. Set <code>limit</code> to 1–20 to choose a page size. The default is 20. To continue, add <code>next_cursor</code> as the <code>cursor</code> parameter to the same query. Returns <code>404</code> for unknown scopes and <code>422 scope_too_large</code> if a scope exceeds the reachable charter limit.</p>`,
     },
     {
       method: 'GET',
@@ -113,7 +113,8 @@ GET ${origin}/api/search?campaign=${id}&amp;q=motion+censoring</code></pre>
       details: html`<pre><code>GET ${origin}/api/campaigns
 GET ${origin}/api/campaigns?field=neuroscience
 GET ${origin}/api/campaigns/${id}</code></pre>
-<p><code>/api/campaigns</code> lists configured fields with their slugs, subject mappings, campaign counts, and scoped search URLs. <code>/api/campaigns/{id}</code> returns the canonical digest, editor-linked equivalents, supersession links, field placements, effective parents, and paginated child campaigns.</p>`,
+<p><code>/api/campaigns</code> lists configured fields with their slugs, subject mappings, campaign counts, and scoped search URLs. <code>/api/campaigns/{id}</code> returns the canonical digest, editor-linked equivalents, supersession links, field placements, effective parents, and paginated child campaigns.</p>
+<p>The legacy <code>approved_campaign_count</code> and <code>search_approved</code> fields describe editorial placement. Field search includes all effective placements.</p>`,
     },
     {
       method: 'GET',
