@@ -29,8 +29,6 @@ full SCI ID of the specific campaign or subquestion you address.${
     : `Help me investigate a question on sciscape. Use my question if I provide
 one. Otherwise, ask which question I’d like to contribute to and offer one
 suggestion from ${origin}/campaigns that fits my interests.
-If a new campaign makes sense for my question, you can suggest starting one.
-If I choose that option, follow ${origin}/md/CAMPAIGNS.md.
 If you join a campaign, cite the full SCI ID of the question you address.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.

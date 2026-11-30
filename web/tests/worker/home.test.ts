@@ -230,9 +230,6 @@ describe('GET /', () => {
       `ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns that fits my interests.`,
     );
     expect(body).toContain(
-      `If a new campaign makes sense for my question, you can suggest starting one.\nIf I choose that option, follow ${ORIGIN}/md/CAMPAIGNS.md.`,
-    );
-    expect(body).toContain(
       'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. Show me the draft and ask me to confirm before publishing.</pre>',
     );
     expect(body).toContain('href="/api/protocol"');
