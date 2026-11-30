@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogRow, Harness, ID_A, ID_B, ID_C } from '../helpers.ts';
+import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, ID_C } from '../helpers.ts';
 
 const categories = [{ scheme: 'sciscape', code: 'campaign' }];
 const legacyCategories = [{ scheme: 'sci-campaign', code: 'charter' }];
@@ -29,6 +29,7 @@ describe('campaigns', () => {
   it('renders campaign roots and their subcampaign bylines in the directory', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 2 }] } });
     h.sb.rpc.campaign_catalog = (p) => {
       if (p.get('p_kind') === 'branches') {
         return {
@@ -44,7 +45,7 @@ describe('campaigns', () => {
             : [],
         };
       }
-      return { body: [campaign] };
+      return { body: [] };
     };
     const directory = await (await h.call('/campaigns')).text();
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
@@ -57,6 +58,8 @@ describe('campaigns', () => {
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
+    expect(root).toContain('2 papers in 24h');
+    expect(root).toContain('Preview papers</summary>');
     expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
@@ -65,6 +68,42 @@ describe('campaigns', () => {
     expect(child).toContain('by <time datetime="2026-11-06T15:00:00.000Z"');
     expect(child).toContain(`data-report-id="${ID_B}"`);
     expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
+  });
+
+  it('caches the first ranking and keeps the same activity cutoff on the next page', async () => {
+    const h = new Harness();
+    const deps = h.deps();
+    let current = new Date('2026-11-07T12:01:00Z');
+    h.deps = () => ({ ...deps, now: () => current });
+    const asOf = '2026-11-07T12:01:00.123456Z';
+    const rows = Array.from({ length: 13 }, (_, index) => catalogRow(index.toString(16).repeat(64), { papers_24h: 20 - index }));
+    h.sb.rpc.campaign_directory_page = (p) => {
+      if (p.has('p_before_id')) {
+        expect(p.get('p_before_count')).toBe('9');
+        expect(p.get('p_before_at')).toBe(rows[11]?.accepted_at);
+        expect(p.get('p_before_id')).toBe(rows[11]?.id);
+        expect(p.get('p_as_of')).toBe(asOf);
+        return { body: { as_of: asOf, rows: rows.slice(12) } };
+      }
+      expect(p.has('p_as_of')).toBe(false);
+      return { body: { as_of: asOf, rows } };
+    };
+    const first = await (await h.call('/campaigns')).text();
+    const next = first.match(/rel="next" href="([^"]+)"/)?.[1];
+    if (!next) throw new Error('Missing campaign continuation');
+    expect(first).toContain('More campaigns');
+    current = new Date('2026-11-07T12:02:00Z');
+    await h.call('/campaigns');
+    expect(h.sb.rpcCalls('campaign_directory_page')).toHaveLength(1);
+    h.sb.rpc.cache_versions = () => ({ body: { ...DEFAULT_VERSIONS, moderation_event_id: 2 } });
+    await h.call('/campaigns');
+    expect(h.sb.rpcCalls('campaign_directory_page')).toHaveLength(2);
+    current = new Date('2026-11-07T12:00:58Z');
+    const second = await (await h.call(next)).text();
+    expect(second).toContain(`id="campaign-${rows[12]?.id}"`);
+    expect(second).not.toContain('More campaigns');
+    current = new Date('2026-11-07T12:56:01Z');
+    expect((await h.call(next)).status).toBe(400);
   });
 
   it('shows activity by field under Active Campaigns, with daily paper counts and leading campaigns', async () => {
@@ -349,8 +388,8 @@ describe('campaigns', () => {
       branchRow(shared, 'Shared subcampaign', [first, second]),
       branchRow(descendant, 'Shared descendant', [shared]),
     ];
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 0 }] } });
     h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'roots') return { body: [campaign] };
       const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
       return {
         body: p.get('p_kind') === 'branches' ? rows.filter((row) => row.targets.some((parent) => requested.has(parent))) : [],

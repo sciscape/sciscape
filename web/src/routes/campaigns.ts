@@ -1,6 +1,7 @@
 /** A campaign is a catalog publication with the signed campaign category. */
+import { cachedJson, cacheKey, cacheTag } from '../cache.ts';
 import { decodeCursor, encodeCursor, type Filters } from '../cursor.ts';
-import type { Config, Deps } from '../env.ts';
+import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { asCategories, keyX } from '../html/components.ts';
 import { fieldIcon } from '../html/field-icons.ts';
 import { html, plural, type SafeHtml } from '../html/html.ts';
@@ -15,6 +16,9 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
+const ACTIVITY_CACHE_MS = 5 * 60 * 1000;
+const ACTIVITY_CURSOR_MAX_AGE_MS = 55 * 60 * 1000;
+const ACTIVITY_CURSOR_CLOCK_SKEW_MS = 5 * 1000;
 
 export function campaignTopics(categories: unknown) {
   return asCategories(categories).filter((c) => !isCampaignCategory(c));
@@ -32,11 +36,11 @@ ${rows.map((row) => renderRow(row, 'rated', origin))}
 </section>`;
 }
 
-function nextPaperCursor(row: Record<string, unknown>, filters: Filters = {}): string {
+function nextPaperCursor(row: Record<string, unknown>): string {
   if (typeof row.accepted_at !== 'string' || typeof row.id !== 'string' || !DIGEST_RE.test(row.id)) {
     throw new UpstreamError('Invalid publication page boundary');
   }
-  return encodeCursor(filters, 'latest', { id: row.id, accepted_at: row.accepted_at });
+  return encodeCursor({}, 'latest', { id: row.id, accepted_at: row.accepted_at });
 }
 
 function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
@@ -80,7 +84,7 @@ ${
 </section>`;
 }
 
-export async function campaignsRoute(url: URL, config: Config, deps: Deps): Promise<Response> {
+export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: ExecutionContextLike): Promise<Response> {
   const fieldValues = url.searchParams.getAll('field');
   if (fieldValues.length > 1) {
     return htmlResponse(
@@ -107,8 +111,16 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
   }
   const cursorFilters: Filters = fieldSlug ? { campaign: fieldSlug } : {};
   const cursors = url.searchParams.getAll('cursor');
-  const after = cursors.length ? decodeCursor(cursors[0] ?? '', cursorFilters, 'latest') : null;
-  if (cursors.length && (!after || cursors.length !== 1)) {
+  const now = deps.now().getTime();
+  const after = cursors.length === 1 ? decodeCursor(cursors[0] ?? '', cursorFilters, 'campaign_activity') : null;
+  const cutoff = after?.asOf ? Date.parse(after.asOf) : now;
+  if (
+    cursors.length &&
+    (!after?.asOf ||
+      after.count === undefined ||
+      cutoff > now + ACTIVITY_CURSOR_CLOCK_SKEW_MS ||
+      now - cutoff >= ACTIVITY_CURSOR_MAX_AGE_MS)
+  ) {
     return htmlResponse(
       messagePage({
         title: 'Invalid campaign page',
@@ -120,10 +132,13 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
     );
   }
   const sb = new Supabase(config, deps);
-  const fields = await sb.campaignFields().catch((error: unknown) => {
-    if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
-    throw error;
-  });
+  const [fields, tag] = await Promise.all([
+    sb.campaignFields().catch((error: unknown) => {
+      if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
+      throw error;
+    }),
+    !after && deps.cache ? cacheTag(sb) : null,
+  ]);
   const activeField = fieldSlug ? (fields.find((f) => f.slug === fieldSlug) ?? null) : null;
   if (fieldSlug && !activeField) {
     return htmlResponse(
@@ -136,17 +151,33 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
       { status: 404, noindex: true },
     );
   }
-  const rows = await sb.campaignCatalog('roots', DIRECTORY_SIZE + 1, {
-    before: after,
-    ...(activeField ? { field: activeField.slug } : {}),
-  });
+  const before =
+    after?.count === undefined || !after.asOf
+      ? null
+      : { count: after.count, accepted_at: after.accepted_at, id: after.id, asOf: after.asOf };
+  const load = () => sb.campaignDirectoryPage(DIRECTORY_SIZE + 1, fieldSlug, before);
+  const { asOf, rows } =
+    tag === null
+      ? await load()
+      : await cachedJson(
+          deps,
+          ctx,
+          cacheKey(config.origin, tag, `campaign-directory:${fieldSlug ?? ''}:${Math.floor(now / ACTIVITY_CACHE_MS)}`),
+          Math.min(config.htmlTtl, ACTIVITY_CACHE_MS / 1000),
+          load,
+        );
   const visible = rows.slice(0, DIRECTORY_SIZE);
   const last = visible.at(-1);
   const nextHref =
     rows.length > DIRECTORY_SIZE && last
       ? `/campaigns?${new URLSearchParams({
           ...(activeField ? { field: activeField.slug } : {}),
-          cursor: nextPaperCursor(last, cursorFilters),
+          cursor: encodeCursor(cursorFilters, 'campaign_activity', {
+            id: last.id,
+            accepted_at: last.accepted_at,
+            count: last.papers_24h,
+            asOf,
+          }),
         })}`
       : null;
   const canonical = after
@@ -173,9 +204,9 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps): Prom
 <details class="map-tools"><summary>Explain the tiling method</summary>
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details></div>
 ${fieldTabs(fields, activeField)}
-<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
+<div class="tree-toolbar"><p class="map-preview-hint">Top-level campaigns are ordered by papers added in the last 24 hours.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}
-${nextHref ? html`<a rel="next" href="${nextHref}">Older campaigns</a>` : ''}</section></div>`,
+${nextHref ? html`<a rel="next" href="${nextHref}">More campaigns</a>` : ''}</section></div>`,
     }),
     { cacheControl: 'no-store', noindex: !!after },
   );

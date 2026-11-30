@@ -290,17 +290,26 @@ editorial_edges as (
      and d.action = 'approve'
      and sc.canonical_id <> tc.canonical_id
 ),
+cited_edges as materialized (
+  -- Read outgoing edges once per charter, even when the planner underestimates
+  -- the number of visible charters. The target join only needs those edges.
+  select src.id as raw_child, src.canonical_id as child_id, e.target_id
+    from canonical src
+    cross join lateral (
+      select target_id from sciscape_private.citation_edges
+       where source_id = src.id and source_is_campaign
+       offset 0
+    ) e
+),
 cited_parents as (
-  select distinct src.id as raw_child,
+  select distinct src.raw_child,
          tgt.id as raw_parent,
-         src.canonical_id as child_id,
+         src.child_id,
          tgt.canonical_id as parent_id
-    from sciscape_private.citation_edges e
-    join canonical src on src.id = e.source_id
-    join canonical tgt on tgt.id = e.target_id
-   where e.source_is_campaign
-     and tgt.id <> src.id
-     and src.canonical_id <> tgt.canonical_id
+    from cited_edges src
+    join canonical tgt on tgt.id = src.target_id
+   where tgt.id <> src.raw_child
+     and src.child_id <> tgt.canonical_id
 ),
 parent_counts as (
   select raw_child, count(distinct raw_parent) as eligible_count

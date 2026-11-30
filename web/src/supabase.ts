@@ -178,6 +178,39 @@ export class Supabase {
     return rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object');
   }
 
+  async campaignDirectoryPage(
+    limit: number,
+    field: string | null,
+    before: { count: number; accepted_at: string; id: string; asOf: string } | null,
+  ): Promise<{ asOf: string; rows: (Record<string, unknown> & { id: string; accepted_at: string; papers_24h: number })[] }> {
+    const args: Record<string, string> = { p_limit: String(limit) };
+    if (field) args.p_field = field;
+    if (before) {
+      args.p_as_of = before.asOf;
+      args.p_before_count = String(before.count);
+      args.p_before_at = before.accepted_at;
+      args.p_before_id = before.id;
+    }
+    const result = (await this.rpc('campaign_directory_page', args)) as { as_of?: unknown; rows?: unknown } | null;
+    if (
+      typeof result?.as_of !== 'string' ||
+      !Number.isFinite(Date.parse(result.as_of)) ||
+      !Array.isArray(result.rows) ||
+      result.rows.length > limit ||
+      result.rows.some(
+        (row) =>
+          !row ||
+          !isDigest(row.id) ||
+          typeof row.accepted_at !== 'string' ||
+          !Number.isFinite(Date.parse(row.accepted_at)) ||
+          !Number.isSafeInteger(row.papers_24h) ||
+          row.papers_24h < 0,
+      )
+    )
+      throw new UpstreamError('Invalid campaign directory response');
+    return { asOf: result.as_of, rows: result.rows };
+  }
+
   async campaignBranchPapers(
     id: string,
     limit: number,

@@ -307,7 +307,13 @@ function filtersEqual(a: Filters, b: Filters): boolean {
   return JSON.stringify(a.tags ?? []) === JSON.stringify(b.tags ?? []);
 }
 
-export function encodeCursor(filters: Filters, sort: Sort, position: Position): string {
+type CursorSort = Sort | 'campaign_activity';
+
+function cursorUsesCount(sort: CursorSort): boolean {
+  return sort === 'campaign_activity' || SORTS[sort].column !== null;
+}
+
+export function encodeCursor(filters: Filters, sort: CursorSort, position: Position): string {
   const f: Record<string, string | string[]> = {};
   for (const name of SCALAR_FILTERS) {
     const value = filters[name];
@@ -316,12 +322,12 @@ export function encodeCursor(filters: Filters, sort: Sort, position: Position): 
   if (filters.tags?.length) f.tags = filters.tags;
   const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
-  if (SORTS[sort].column) body.c = position.count ?? 0;
+  if (cursorUsesCount(sort)) body.c = position.count ?? 0;
   return b64urlEncode(JSON.stringify(body));
 }
 
 /** Decode and validate a cursor against the request's filters and sort; null if invalid. */
-export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Position | null {
+export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort): Position | null {
   if (cursor.length > MAX_CURSOR_LENGTH) return null;
   const text = b64urlDecode(cursor);
   if (text === null) return null;
@@ -333,7 +339,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: Sort): Posi
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const o = value as Record<string, unknown>;
-  const cited = SORTS[sort].column !== null;
+  const cited = cursorUsesCount(sort);
   const expectedKeys = cited ? ['a', 'c', 'f', 'i', 's', 'v'] : ['a', 'f', 'i', 's', 'v'];
   if (o.t !== undefined) expectedKeys.push('t');
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;

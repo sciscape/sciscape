@@ -17,7 +17,7 @@ export async function campaignPreviewRoute(request: Request, id: string, config:
       ['limit', '1'],
     ]);
     if (!campaign || !isCampaign(campaign)) return jsonError(404, 'not_found', 'Campaign unavailable');
-    const rows = await sb.campaignCatalog('papers', 6, { targets: [id] });
+    const rows = await sb.campaignBranchPapers(id, 6, null);
     return jsonResponse(
       {
         papers: rows

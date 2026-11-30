@@ -4,14 +4,13 @@ import { catalogRow, Harness, ID_A } from '../helpers.ts';
 const path = `/api/campaigns/${ID_A}/preview`;
 const campaign = catalogRow(ID_A, { categories: [{ scheme: 'sciscape', code: 'campaign' }] });
 describe('campaign paper previews', () => {
-  it('returns a bounded, uncached list from the direct paper query', async () => {
+  it('returns a bounded, uncached list from the branch paper query', async () => {
     const h = new Harness();
     h.sb.catalog.publications = () => ({ body: [campaign] });
-    h.sb.rpc.campaign_catalog = (p) => {
-      expect(p.get('p_kind')).toBe('papers');
-      expect(p.get('p_targets')).toBe(`{sci:sha256:${ID_A}}`);
+    h.sb.rpc.campaign_branch_papers = (p) => {
+      expect(p.get('p_id')).toBe(ID_A);
       expect(p.get('p_limit')).toBe('6');
-      return { body: Array.from({ length: 6 }, (_, i) => catalogRow(String(i).repeat(64), { abstract: 'x'.repeat(600) })) };
+      return { body: { papers: Array.from({ length: 6 }, (_, i) => catalogRow(String(i).repeat(64), { abstract: 'x'.repeat(600) })) } };
     };
     const res = await h.call(path);
     expect(res.status).toBe(200);
@@ -29,7 +28,7 @@ describe('campaign paper previews', () => {
       const h = new Harness();
       h.sb.catalog.publications = () => ({ body: rows });
       expect((await h.call(path)).status).toBe(404);
-      expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(0);
+      expect(h.sb.rpcCalls('campaign_branch_papers')).toHaveLength(0);
     },
   );
 
@@ -44,7 +43,7 @@ describe('campaign paper previews', () => {
   it('does not disguise a failed citation query as an empty list', async () => {
     const h = new Harness();
     h.sb.catalog.publications = () => ({ body: [campaign] });
-    h.sb.rpc.campaign_catalog = () => ({ status: 503 });
+    h.sb.rpc.campaign_branch_papers = () => ({ status: 503 });
     expect((await h.call(path)).status).toBe(503);
   });
 });
