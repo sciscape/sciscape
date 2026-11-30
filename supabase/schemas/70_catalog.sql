@@ -323,6 +323,33 @@ begin
 end
 $$;
 
+-- A null paper ID checks ownership and reads the current link before any download.
+create function sciscape_private.alphaxiv_link(p_id text, p_key_x text, p_paper_id text, p_pdf_sha256 text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  link sciscape_private.alphaxiv_publications;
+begin
+  if not exists (
+    select 1 from sciscape_private.publications p
+    where p.id = p_id and p.key_x = p_key_x and p.accepted_at is not null
+      and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+  ) or sciscape_private.publication_page_state(p_id)->>'state' <> 'catalog' then
+    return null;
+  end if;
+  if p_paper_id is not null then
+    insert into sciscape_private.alphaxiv_publications (publication_id, paper_id, pdf_sha256)
+    values (p_id, p_paper_id, p_pdf_sha256)
+    on conflict do nothing;
+  end if;
+  select * into link from sciscape_private.alphaxiv_publications a where a.publication_id = p_id;
+  return jsonb_build_object('paper_id', link.paper_id, 'pdf_sha256', link.pdf_sha256);
+end
+$$;
+
 -- GET /p/{prefix}: at most 20 matches in hash order, plus has_more.
 create function sciscape_private.prefix_lookup(p_prefix text)
 returns jsonb

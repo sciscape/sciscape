@@ -15,3 +15,8 @@ Edit the subject file in `supabase/schemas/`, then add a new timestamped migrati
 ## Checks
 
 CI runs the same commands as [README.md](README.md#local-setup), plus `terraform fmt -check`, `terraform validate` for each environment, and `ops/vendor/sync-sci.sh --check`. All checks must pass before merge. Deployment is a separate, manual step and is never triggered by pull requests.
+
+
+Authors can cross-post an admitted SCI publication with `sci crosspost` from the
+[SCI CLI](https://github.com/sciscape/sci). Sciscape displays the AlphaXiv link after
+checking the SCI signer's association and the public PDF hash.

@@ -301,19 +301,18 @@ Escape publisher text and safely serialize structured metadata. Apply the reader
 
 ### AlphaXiv cross-posts
 
-Authors can cross-post their own papers with their AlphaXiv accounts. Sciscape
-operators can also submit eligible papers on behalf of authors who delegated
-that permission, including papers from projects that arranged cross-posting in
-advance. Each submission uses the paper's approved author list and AI
-disclosure. It goes through AlphaXiv's review.
+`POST /api/submit/alphaxiv` accepts a multipart `link.json` and its raw Ed25519
+signature as `link.json.sig`. The JSON contains `schema: "sciscape-alphaxiv-link/0.1"`,
+the full `publication_id`, the versioned AlphaXiv `paper_id`, the uploader's
+`pdf_sha256`, and the SCI signer JWK `key_x`. Sciscape requires the catalog
+publication's signing key, then checks the hash of the public AlphaXiv PDF
+before recording the association. The signature identifies the author of the
+association and the hash confirms the public bytes. Sciscape does not render
+or retain a copy of the PDF in this flow.
 
-The operator verifies the public, version-specific AlphaXiv PDF against the full
-SCI publication ID by checking the embedded identifier and hashing the attached
-manifest. Store the verified version in the private database. A public
-publication page shows **View on AlphaXiv** immediately before **View PDF** when
-the link is present. The Worker includes the linked version in the cache key,
-and checks publication visibility before serving it. See the
-[operating instructions](ops/README.md#cross-post-a-publication-to-alphaxiv).
+The first verified association is retained. Repeating the same signed request
+returns the existing link, and a different link returns `409`. `/p/{id}` shows
+**View on AlphaXiv** immediately before **View PDF** for catalog-visible papers.
 
 ### `GET /p/{prefix}`
 
