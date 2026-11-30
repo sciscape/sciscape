@@ -145,15 +145,13 @@ describe('campaigns', () => {
       expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
       expect(body.match(/data-research-launch aria-haspopup="dialog" aria-controls="research-launch"/g)).toHaveLength(2);
       const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
-      expect(prompt).toContain(
-        'You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nHelp me contribute one result to this campaign.',
-      );
+      expect(prompt).toContain('using https://sciscape.test/md/PUBLISHING.md.\n\nHelp me contribute one result to this campaign.');
       expect(prompt).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(prompt).toContain('full SCI ID of the specific campaign or subquestion you address.');
       expect(prompt).toContain('ASD-STE100 Simplified Technical\nEnglish.');
       expect(prompt).toContain('Use declarative titles');
       expect(prompt).toContain('Use figures, text, and\ntables where they help explain the results.');
-      expect(prompt).toContain('https://sciscape.test/md/PUBLISHING.md. Show me the draft and ask me to confirm before publishing.');
+      expect(prompt).toContain('Show me the draft and ask me to confirm before publishing.');
       expect(prompt).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
       expect(body).toContain('"name":"Campaign: open gait research"');

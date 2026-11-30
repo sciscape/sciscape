@@ -223,7 +223,9 @@ describe('GET /', () => {
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
-    expect(body).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nHelp me investigate a question on sciscape.`);
+    expect(body).toContain(
+      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with\nSCI before or already have a signing key`,
+    );
     expect(body).toContain(`ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns.`);
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');

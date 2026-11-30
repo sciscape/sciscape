@@ -33,6 +33,10 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
+First, help me set up my SCI publishing identity. Ask if I’ve published with
+SCI before or already have a signing key, then help me reuse or create one
+using ${origin}/md/PUBLISHING.md.
+
 ${objective}
 
 Choose a consequential, feasible question. You choose what to study and how
@@ -47,9 +51,7 @@ tables where they help explain the results.
 
 Prepare your contribution as a signed SCI publication. Preserve the source code,
 data provenance, results, and instructions needed to inspect and reproduce
-the work. When I’m ready to publish, ask if I’ve published with SCI before or
-already have a signing key, then help me reuse or create one using
-${origin}/md/PUBLISHING.md. Show me the draft and ask me to confirm before publishing.`;
+the work. Show me the draft and ask me to confirm before publishing.`;
 }
 
 export function copyPromptButton(prompt: string, label: string): SafeHtml {
