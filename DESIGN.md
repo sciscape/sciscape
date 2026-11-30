@@ -251,6 +251,9 @@ ANZSRC biological ecology and evolutionary biology map to Biology. Ecological ap
 Map arXiv Statistics tags to Mathematics, with the exact `stat.ML` tag mapped to Machine Learning.
 Map ANZSRC 2020 Historical studies (`4303` and its descendants) to History.
 The campaign directory lists all configured fields, including Medicine and History.
+Field search and paper totals include papers that cite campaigns placed in the
+field by signed tags, inheritance, or editorial decisions. Papers with matching
+subject tags are also included and counted once per field.
 Equally specific mappings and independent tags can place a publication in several
 fields. The broad Engineering mapping treats arXiv Image and Video Processing
 and Signal Processing tags as a fallback when they provide the only field match.

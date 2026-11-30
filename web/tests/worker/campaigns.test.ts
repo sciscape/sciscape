@@ -110,16 +110,21 @@ describe('campaigns', () => {
     const h = new Harness();
     const fields = [
       { slug: 'neuroscience', name: 'Neuroscience', papers: 10, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
+      { slug: 'physics', name: 'Physics', papers: 7, campaign_id: ID_B, campaign_title: 'Campaign: spectral gaps' },
+      { slug: 'history', name: 'History', papers: 5, campaign_id: ID_C, campaign_title: 'Campaign: historical earthquakes' },
+      { slug: 'mathematics', name: 'Mathematics', papers: 3, campaign_id: ID_B, campaign_title: 'Campaign: spectral gaps' },
       { slug: 'biology', name: 'Biology', papers: 1, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
     ];
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
     const today = await (await h.call('/')).text();
+    expect(h.sb.rpcCalls('campaign_field_activity').map(({ url }) => url.searchParams.get('p_limit'))).toEqual(['5']);
     expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in the last 24 hours">10 papers/day</span>');
     expect(today).toContain('href="/campaigns?field=biology"');
     expect(today).toContain('title="1 paper in the last 24 hours">1 paper/day</span>');
     const sidebar = today.match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
+    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(5);
     expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(3);
     expect(today).not.toContain('papers/h');
   });
