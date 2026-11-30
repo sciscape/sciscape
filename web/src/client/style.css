@@ -113,17 +113,21 @@ aside a{font-size:13px}
 .sidebar-nav svg,[data-research-launch] svg{flex:none}
 .catalog-intro .catalog-intro-title{margin:0 0 7px;font-size:18px;line-height:1.35;font-weight:600}
 .catalog-intro p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-.catalog-intro-actions{position:relative;margin-top:12px}
-.catalog-intro-actions [data-research-launch]{min-height:36px;max-width:calc(100% - 4em);vertical-align:top}
+.catalog-intro-actions{--catalog-docs-space:4rem;position:relative;margin-top:12px}
+.catalog-intro-actions [data-research-launch]{min-height:36px;max-width:calc(100% - var(--catalog-docs-space));vertical-align:top}
 /* Keep the summary beside the launch action while the resource row spans the panel. */
-.catalog-docs>summary{position:absolute;inset-block-start:0;inset-inline-end:0;display:flex;align-items:center;gap:4px;min-height:36px;color:var(--link);font-size:13px;font-weight:550;list-style:none;cursor:pointer}
+.catalog-docs>summary{position:absolute;inset-block-start:0;inset-inline-end:0;display:flex;align-items:center;justify-content:flex-end;gap:4px;min-height:36px;max-width:calc(var(--catalog-docs-space) - .5rem);color:var(--link);font-size:13px;font-weight:550;overflow-wrap:anywhere;list-style:none;cursor:pointer}
 .catalog-docs>summary::-webkit-details-marker{display:none}
 .catalog-docs>summary:hover{text-decoration:underline;text-underline-offset:3px}
 .catalog-docs>summary:focus-visible{outline:2px solid var(--link);outline-offset:4px}
+.catalog-docs>summary svg{flex:none}
 .catalog-docs[open]>summary svg{transform:rotate(180deg)}
 .catalog-docs .sidebar-nav{margin-top:8px}
-@media(pointer:coarse){.catalog-intro-actions [data-research-launch],.catalog-docs>summary{min-height:44px}.catalog-docs>summary{min-width:44px}}
 .catalog-intro-mobile{display:none}
+@media(max-width:1000px){
+  .about-sidebar .catalog-intro-actions [data-research-launch]{padding-inline:.6rem;font-size:12px}
+  .about-sidebar .sidebar-nav a{font-size:12px}
+}
 @media(max-width:760px){
   body[data-page=feed]{--mobile-divider-gap:16px}
   .about-sidebar{display:none}
@@ -131,6 +135,7 @@ aside a{font-size:13px}
   .catalog-intro-mobile .sidebar-nav{justify-content:flex-start;gap:0 16px}
   .catalog-intro-mobile .sidebar-nav a{min-height:32px;font-size:12px}
 }
+@media(pointer:coarse){.catalog-intro-actions [data-research-launch],.catalog-docs>summary,.catalog-docs .sidebar-nav a{min-height:44px}.catalog-docs>summary{min-width:44px}}
 .about-sidebar section{border:0;padding-bottom:10px;margin-bottom:22px}
 .about-sidebar .catalog-intro section{padding:0;margin:0}
 .about-sidebar section>p:last-child{margin-bottom:0}
