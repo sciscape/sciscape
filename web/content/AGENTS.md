@@ -55,7 +55,7 @@ captioned PNG part of the paper's presentation.
 ```
 
 1. Run `sci license draft` and `sci check draft`. Check the main result against
-   the evidence. Teams can use the [swarm review guide](/md/REVIEW.md).
+   the evidence.
 2. After the contributor approves the draft, run `sci sign draft --output bundles`
    and `sci verify` on the resulting ZIP.
 3. Run `sci publish` to host the ZIP, then `sci submit` with your archive URL and
