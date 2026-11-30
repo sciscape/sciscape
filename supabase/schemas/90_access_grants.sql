@@ -46,6 +46,7 @@ grant execute on function
   sciscape_private.check_request_blocks(text, inet, text[], jsonb, text),
   sciscape_private.record_submission(uuid, text, bytea, bytea, bytea, text, jsonb, bigint[], bigint[], text[], inet, jsonb),
   sciscape_private.location_check_reusable(text, text),
+  sciscape_private.reusable_locations(text, text[]),
   sciscape_private.record_location_check(text, text, text, text, timestamptz),
   sciscape_private.record_account_claim(bytea, bytea, timestamptz, timestamptz),
   sciscape_private.record_provider_claim(bytea, bytea, timestamptz, timestamptz),
@@ -133,6 +134,12 @@ create policy operator_read on sciscape_private.vote_claims for select to scisca
 
 alter table sciscape_private.current_votes enable row level security;
 create policy operator_read on sciscape_private.current_votes for select to sciscape_operator using (true);
+
+alter table sciscape_private.catalog_snapshot_dirty enable row level security;
+create policy operator_read on sciscape_private.catalog_snapshot_dirty for select to sciscape_operator using (true);
+
+alter table sciscape_private.catalog_search_vectors enable row level security;
+create policy operator_read on sciscape_private.catalog_search_vectors for select to sciscape_operator using (true);
 
 alter table sciscape_private.catalog_totals_cache enable row level security;
 create policy operator_read on sciscape_private.catalog_totals_cache for select to sciscape_operator using (true);

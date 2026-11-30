@@ -30,24 +30,25 @@ describe('campaigns', () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [] });
     h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 434 }] } });
-    h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'branches') {
-        return {
-          body: p.get('p_targets')?.includes(ID_A)
-            ? [
-                catalogRow(ID_B, {
-                  title: 'Campaign: a narrower question',
-                  proven_at: '2026-11-06T15:00:00Z',
-                  targets: [target],
-                  publisher_names: [{ account: { type: 'domain', id: 'lab.example' }, name: 'Branch Publisher' }],
-                }),
-              ]
-            : [],
-        };
-      }
-      return { body: [] };
+    h.sb.rpc.campaign_tree = (p) => {
+      expect(p.get('p_roots')).toBe(`{${ID_A}}`);
+      return {
+        body: {
+          rows: [
+            catalogRow(ID_B, {
+              title: 'Campaign: a narrower question',
+              proven_at: '2026-11-06T15:00:00Z',
+              targets: [target],
+              publisher_names: [{ account: { type: 'domain', id: 'lab.example' }, name: 'Branch Publisher' }],
+            }),
+          ],
+          partial: false,
+        },
+      };
     };
     const directory = await (await h.call('/campaigns')).text();
+    expect(h.sb.rpcCalls('campaign_tree')).toHaveLength(1);
+    expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(0);
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
     expect(directory).not.toContain('catalog-about-link');
@@ -110,18 +111,23 @@ describe('campaigns', () => {
     const h = new Harness();
     const fields = [
       { slug: 'neuroscience', name: 'Neuroscience', papers: 10, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
-      { slug: 'biology', name: 'Biology', papers: 1, campaign_id: ID_B, campaign_title: 'Campaign: bird migration' },
+      { slug: 'physics', name: 'Physics', papers: 7, campaign_id: ID_B, campaign_title: 'Campaign: spectral gaps' },
+      { slug: 'history', name: 'History', papers: 5, campaign_id: ID_C, campaign_title: 'Campaign: historical earthquakes' },
+      { slug: 'mathematics', name: 'Mathematics', papers: 3, campaign_id: 'd'.repeat(64), campaign_title: 'Campaign: sharp bounds' },
+      { slug: 'biology', name: 'Biology', papers: 1, campaign_id: 'e'.repeat(64), campaign_title: 'Campaign: bird migration' },
     ];
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
     const today = await (await h.call('/')).text();
+    expect(h.sb.rpcCalls('campaign_field_activity').map(({ url }) => url.searchParams.get('p_limit'))).toEqual(['5']);
     expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in the last 24 hours">10 papers/day</span>');
     expect(today).toContain('href="/campaigns?field=biology"');
     expect(today).toContain('title="1 paper in the last 24 hours">1 paper/day</span>');
     const sidebar = today.match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
+    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(5);
     expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(2);
-    expect(sidebar).toContain(`href="/p/${ID_B}">Bird migration</a>`);
+    expect(sidebar).toContain(`href="/p/${'e'.repeat(64)}">Bird migration</a>`);
     expect(today).not.toContain('papers/h');
   });
 
@@ -147,15 +153,15 @@ describe('campaigns', () => {
       expect(body.match(/data-research-launch aria-haspopup="dialog" aria-controls="research-launch"/g)).toHaveLength(2);
       const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
       expect(prompt).toContain(
-        'You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\nhttps://sciscape.test/md/PUBLISHING.md.\n\nHelp me contribute one result to this campaign.',
+        'You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use https://sciscape.test/md/PUBLISHING.md to help me reuse my key or create one if I’m new.\n\nHelp me contribute one result to this campaign.',
       );
       expect(prompt).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(prompt).toContain('full SCI ID of the specific campaign or subquestion you address.');
-      expect(prompt).toContain('ASD-STE100 Simplified Technical\nEnglish.');
+      expect(prompt).toContain('ASD-STE100 Simplified Technical English.');
       expect(prompt).toContain('Use declarative titles');
-      expect(prompt).toContain('Use figures, text, and\ntables where they help explain the results.');
+      expect(prompt).toContain('Illustrate the results with figures or tables as appropriate.');
       expect(prompt).toContain(
-        'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. After review, ask me to confirm before publishing.',
+        'Prepare your contribution as a signed SCI publication. Preserve the source code, data provenance, results, and instructions needed to inspect and reproduce the work. Show me the draft and ask me to confirm before publishing.',
       );
       expect(prompt).not.toContain('If a shared method would help');
       expect(body).toContain('<h1 id="campaign-title">Open gait research</h1>');
@@ -390,13 +396,9 @@ describe('campaigns', () => {
       branchRow(descendant, 'Shared descendant', [shared]),
     ];
     h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [{ ...campaign, papers_24h: 0 }] } });
-    h.sb.rpc.campaign_catalog = (p) => {
-      const requested = new Set(p.get('p_targets')?.slice(1, -1).split(','));
-      return {
-        body: p.get('p_kind') === 'branches' ? rows.filter((row) => row.targets.some((parent) => requested.has(parent))) : [],
-      };
-    };
+    h.sb.rpc.campaign_tree = () => ({ body: { rows, partial: true } });
     const body = await (await h.call('/campaigns')).text();
+    expect(body).toContain('Open a campaign to explore more of its branch.');
     const tree = body.split(`id="campaign-${ID_A}"`)[1]?.split('</article>')[0] ?? '';
     const [collapsedFirst, visibleSecond] = tree.split('>Second branch</a>');
     expect(collapsedFirst).toContain('<details class="tree-more">');

@@ -73,6 +73,8 @@ jobs:
       - run: node --test infra/email/worker.test.mjs
       - run: npm run check
         working-directory: web
+        env:
+          LANDSCAPE_CI_CATALOG: '1'
 
   vendored-library:
     name: Vendored SCI library matches its pin

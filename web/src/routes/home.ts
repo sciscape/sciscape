@@ -20,7 +20,7 @@ import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
-import { campaignDisplayTitle } from '../shared/campaign-category.ts';
+import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import { DIGEST_RE } from '../shared/ids.ts';
@@ -96,11 +96,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(
-    config.origin,
-    tag,
-    `home-campaign-suggestions-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
-  );
+  const key = cacheKey(config.origin, tag, `home-paper-feed-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals] = await Promise.all([
@@ -132,8 +128,14 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
+  // Explicit category links still let readers find citable campaign/workflow
+  // records. Every other feed filters them before ranking and pagination.
+  const category = { scheme: query.filters.scheme ?? '', code: query.filters.code ?? '' };
+  const metadataCategory =
+    isCampaignCategory(category) || (category.scheme === 'sciscape' && ['workflow', 'prompt'].includes(category.code));
   const rows = await sb.searchCatalog({
     ...query.filters,
+    papers_only: !metadataCategory,
     ...(query.filters.contributions_only ? { contributions_only: true } : {}),
     sort: query.sort,
     since,

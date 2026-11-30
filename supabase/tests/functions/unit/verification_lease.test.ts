@@ -19,6 +19,25 @@ function mockDb(renew: () => Promise<boolean>): Db {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+Deno.test("a fixed lease expires without sending any renewal", async () => {
+  let calls = 0;
+  const lease = verificationLease(
+    mockDb(() => {
+      calls++;
+      return Promise.resolve(true);
+    }),
+    "id",
+    "token",
+    0.03,
+    performance.now(),
+    false,
+  );
+  await new Promise<void>((resolve) => lease.signal.addEventListener("abort", () => resolve(), { once: true }));
+  assertThrows(() => lease.check(), ApiError);
+  lease.stop();
+  assertEquals(calls, 0);
+});
+
 Deno.test("lease renews beyond its original expiry and stops all timers", async () => {
   let calls = 0;
   const lease = verificationLease(

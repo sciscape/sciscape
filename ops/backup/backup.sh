@@ -39,6 +39,7 @@ database_info() {
       'applied_migrations', coalesce(json_agg(version order by version), '[]'::json))
     from supabase_migrations.schema_migrations"
 }
+log "reading database migration history"
 info="$(database_info)"
 version="$(python3 -I -c 'import json,sys; print(json.loads(sys.argv[1])["migration_version"])' "${info}")"
 [[ -n "${version}" ]] || die "target has no recorded migrations"
@@ -52,14 +53,17 @@ log "dumping sciscape_private (migration ${version})"
 dump_tool="$(pg_tool pg_dump)"
 "${dump_tool}" --format=custom --compress=6 --no-owner --no-privileges --lock-wait-timeout=10s \
   --schema=sciscape_private "${exclude[@]}" --file="${dump}" --dbname="${db_url}"
+log "dump complete; checking database migration history"
 [[ "$(database_info)" == "${info}" ]] || die "database migration state changed during the dump"
 
 # Row counts from the archive itself (exactly what a restore will load).
+log "counting rows in the dump archive"
 counts="$("$(pg_tool pg_restore)" --data-only --file=- "${dump}" | awk '
   /^COPY sciscape_private\./ { split($2, a, "."); table = a[2]; n = 0; inside = 1; next }
   inside && /^\\\.$/ { printf "%s %d\n", table, n; inside = 0; next }
   inside { n++ }')"
 
+log "writing backup metadata and checksum"
 printf '%s\n' "${counts}" | python3 -I -c '
 import json, os, sys
 from datetime import datetime, timezone

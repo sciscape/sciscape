@@ -113,9 +113,17 @@ aside a{font-size:13px}
 .sidebar-nav svg,[data-research-launch] svg{flex:none}
 .catalog-intro .catalog-intro-title{margin:0 0 7px;font-size:18px;line-height:1.35;font-weight:600}
 .catalog-intro p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-.catalog-intro-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:12px}
-.catalog-intro-actions [data-research-launch]{min-height:36px;max-width:100%}
+.catalog-intro-actions{--catalog-docs-space:3.25rem;position:relative;margin-top:12px}
+.catalog-intro-actions [data-research-launch]{min-height:36px;max-width:calc(100% - var(--catalog-docs-space));vertical-align:top}
 .about-sidebar .sidebar-nav{width:100%}
+/* Keep the summary beside the launch action while the resource row spans the panel. */
+.catalog-docs>summary{position:absolute;inset-block-start:0;inset-inline-end:0;display:flex;align-items:center;gap:4px;min-height:36px;max-width:calc(var(--catalog-docs-space) - .125rem);color:var(--link);font-size:13px;font-weight:550;overflow-wrap:anywhere;list-style:none;cursor:pointer}
+.catalog-docs>summary::-webkit-details-marker{display:none}
+.catalog-docs>summary:hover{text-decoration:underline;text-underline-offset:3px}
+.catalog-docs>summary:focus-visible{outline:2px solid var(--link);outline-offset:4px}
+.catalog-docs>summary svg{flex:none}
+.catalog-docs[open]>summary svg{transform:rotate(180deg)}
+.catalog-docs .sidebar-nav{margin-top:8px}
 .catalog-intro-mobile{display:none}
 @media(max-width:760px){
   body[data-page=feed]{--mobile-divider-gap:16px}

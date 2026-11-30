@@ -52,6 +52,7 @@ export class MockSupabase {
     campaign_fields: () => ({ body: [] }),
     campaign_field_activity: () => ({ body: { hours: 24, fields: [] } }),
     campaign_info: () => ({ body: null }),
+    campaign_tree: () => ({ body: { rows: [], partial: false } }),
     prefix_lookup: () => ({ body: { matches: [], has_more: false } }),
     search_catalog: (params, request) => this.catalog.publications?.(params, request) ?? { body: [] },
   };

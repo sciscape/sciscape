@@ -54,9 +54,14 @@ begin
   perform t.submit(p);
   a := sciscape_private.acquire_verification_lock(p.id);
   perform t.eq((a ->> 'ttl_seconds')::int, 180, 'old handler retains the long default after migration');
+  b := sciscape_private.acquire_verification_lock(p.id);
+  perform t.eq((b ->> 'retry_after_seconds')::int, 5, 'fixed callers retain the five-second retry hint');
+  b := sciscape_private.acquire_verification_lock(p.id, 5);
+  perform t.eq((b ->> 'retry_after_seconds')::int, 5, 'older renewable callers retain the five-second retry hint');
   perform sciscape_private.release_verification_lock(p.id, (a ->> 'owner_token')::uuid);
-  a := sciscape_private.acquire_verification_lock(p.id, (sciscape_private.setting('submissions') ->> 'verification_lease_seconds')::int);
-  perform t.eq((a ->> 'ttl_seconds')::int, 5, 'new handler opts into five-second leases');
+  perform t.assert(not (sciscape_private.setting('submissions') ? 'verification_lease_seconds'), 'submissions default to a fixed lease');
+  a := sciscape_private.acquire_verification_lock(p.id, 5);
+  perform t.eq((a ->> 'ttl_seconds')::int, 5, 'short lease remains available');
   r := sciscape_private.record_verification_location_check(gen_random_uuid(), p.id, d, 'unreachable', 'lost', now());
   perform t.eq(r #>> '{error,code}', 'verification_lock_lost', 'foreign failure write refused');
   update sciscape_private.verification_locks set expires_at = clock_timestamp() - interval '1 second' where publication_id = p.id;
@@ -224,6 +229,10 @@ begin
   perform t.eq((select verified_at from sciscape_private.locations where publication_id = p.id and descriptor = 'https://a.example/archive.json'), v1, 'reuse keeps verified_at');
   perform t.eq((select status from sciscape_private.locations where publication_id = p.id and descriptor = 'https://b.example/archive.json'), 'missing', 'b marked missing');
   perform t.eq(sciscape_private.location_check_reusable(p.id, 'https://b.example/archive.json'), false, 'failed not reusable');
+  perform t.eq(sciscape_private.reusable_locations(p.id, array[
+    'https://b.example/archive.json', 'https://a.example/archive.json', 'https://missing.example/archive.json'
+  ]), array['https://a.example/archive.json'], 'one lookup returns only reusable requested locations');
+  perform t.eq(sciscape_private.reusable_locations(p.id, '{}'::text[]), '{}'::text[], 'empty batch');
   perform t.eq(sciscape_private.lookup_sources(p.id), '{"descriptors":["https://a.example/archive.json"]}'::jsonb, 'missing source omitted');
 
   -- Reuse of a failed location is refused (must re-verify).

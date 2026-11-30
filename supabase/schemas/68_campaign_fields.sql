@@ -96,7 +96,8 @@ insert into sciscape_private.campaign_fields (slug, name, description, display_o
   ('computer-science', 'Computer Science', 'Algorithms, software, systems, and theory of computation.', 80),
   ('machine-learning', 'Machine Learning', 'Statistical learning, neural networks, and learning algorithms.', 85),
   ('engineering', 'Engineering', 'Electrical, mechanical, biomedical, and systems engineering.', 90),
-  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100)
+  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100),
+  ('history', 'History', 'Historical studies and research using primary sources.', 110)
 on conflict (slug) do nothing;
 
 insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_pattern) values
@@ -128,7 +129,6 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('chemistry', 'anzsrc-for-2020', '34*'),
   ('earth-and-environmental-sciences', 'arxiv', 'physics.ao-ph'),
   ('earth-and-environmental-sciences', 'arxiv', 'physics.geo-ph'),
-  ('earth-and-environmental-sciences', 'arxiv', 'astro-ph.EP'),
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '37*'),
   ('earth-and-environmental-sciences', 'anzsrc-for-2020', '41*'),
   ('computer-science', 'arxiv', 'cs.*'),
@@ -140,7 +140,8 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('engineering', 'anzsrc-for-2020', '40*'),
   ('medicine', 'arxiv', 'physics.med-ph'),
   ('medicine', 'anzsrc-for-2020', '32*'),
-  ('medicine', 'anzsrc-for-2020', '42*')
+  ('medicine', 'anzsrc-for-2020', '42*'),
+  ('history', 'anzsrc-for-2020', '4303*')
 on conflict do nothing;
 
 -- Keep the most specific mappings for each signed tag. Equally specific
@@ -363,7 +364,8 @@ $$;
 -- Effective field placements per canonical campaign:
 --   Editorial approvals/suppressions take precedence.
 --   Default order: (1) inherit parent's field placement, (2) charter's own signed subject tags, (3) All campaigns only.
---   search_approved is true iff the campaign is editorially approved for that field or descends from an approved branch.
+--   search_approved records editorial placement or inheritance from an editorially placed branch.
+--   All effective placements are eligible for field search.
 create view sciscape_private.effective_campaign_fields as
 with recursive
 canonical as materialized (

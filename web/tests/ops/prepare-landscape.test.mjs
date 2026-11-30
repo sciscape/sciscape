@@ -7,6 +7,8 @@ import { prepareLandscape, publisherName, validateEntries } from '../../scripts/
 
 let root;
 beforeEach(() => {
+  vi.stubEnv('LANDSCAPE_CI_CATALOG', '0');
+  vi.stubEnv('LANDSCAPE_CATALOG_PROJECT_REF', '');
   vi.stubEnv('LANDSCAPE_OFFLINE', '0');
   root = mkdtempSync(join(tmpdir(), 'prepare-landscape-'));
 });
@@ -112,6 +114,34 @@ describe('Landscape build preparation', () => {
     await prepareLandscape({ root, entries: [f.entry], fetch: unavailable, offline: true });
     expect(unavailable).not.toHaveBeenCalled();
     await expect(prepareLandscape({ root, entries: [f.entry], fetch: unavailable, offline: false })).rejects.toThrow('offline');
+  });
+
+  it('uses only a matching CI catalog fixture while fetching and verifying uncached signed files', async () => {
+    const f = fixture();
+    const fixtures = join(root, 'tests/fixtures/landscape-catalog');
+    mkdirSync(fixtures, { recursive: true });
+    writeFileSync(join(fixtures, `${f.entry.publicationId}.json`), JSON.stringify(f.row));
+    f.allFiles.set('files/figures/detail/Chart.svg', Buffer.from('tampered'));
+    await expect(prepareLandscape({ root, entries: [f.entry], fetch: f.fetcher, ciCatalog: true })).rejects.toThrow();
+    expect(f.fetcher.mock.calls.map(([url]) => url)).toContain(f.row.descriptors[0]);
+    expect(f.fetcher.mock.calls.some(([url]) => url.startsWith('https://sciscape.io/'))).toBe(false);
+
+    const newIssue = fixture('export const marker = "new issue";');
+    await expect(prepareLandscape({ root, entries: [newIssue.entry], fetch: newIssue.fetcher, ciCatalog: true })).resolves.toBeUndefined();
+    expect(newIssue.fetcher.mock.calls[0][0]).toContain(`/api/catalog/publications?id=eq.${newIssue.entry.publicationId}`);
+  });
+
+  it('uses the live public catalog view for a production build and keeps its key off archive requests', async () => {
+    const f = fixture();
+    const catalogProjectRef = 'a'.repeat(20);
+    f.fetcher.mockResolvedValueOnce(Response.json([f.row]));
+    await prepareLandscape({ root, entries: [f.entry], fetch: f.fetcher, catalogProjectRef, catalogKey: 'test-key' });
+    expect(f.fetcher).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining(`https://${catalogProjectRef}.supabase.co/rest/v1/publications?id=eq.${f.entry.publicationId}`),
+      expect.objectContaining({ headers: { apikey: 'test-key', 'Accept-Profile': 'sciscape_catalog_v1' }, redirect: 'error' }),
+    );
+    for (const [, options] of f.fetcher.mock.calls.slice(1)) expect(new Headers(options?.headers).has('apikey')).toBe(false);
   });
 
   it('rejects a corrupted cache instead of trusting the previous verification', async () => {

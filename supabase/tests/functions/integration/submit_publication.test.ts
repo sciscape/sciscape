@@ -402,7 +402,36 @@ Deno.test("busy verification lock: 429 with Retry-After", opts, () =>
     assertEquals(r.status, 429);
     assertEquals(r.body.error.code, "verification_busy");
     assertEquals(r.body.error.retryable, true);
-    assert(Number(r.headers.get("retry-after")) >= 1);
+    assertEquals(r.headers.get("retry-after"), "5");
+  }));
+
+Deno.test("default submission uses a fixed lease and one archive reuse lookup", opts, () =>
+  withHarness(async (h) => {
+    const request = qualifying(h, corpusMinimal());
+    const calls: string[] = [];
+    let firstFetch = true;
+    const deps = {
+      ...h.deps,
+      db: {
+        ...h.deps.db,
+        call: <T>(name: string, args?: Parameters<typeof h.deps.db.call>[1]) => {
+          calls.push(name);
+          return h.deps.db.call<T>(name, args);
+        },
+      },
+      fetch: async (url: string, init?: RequestInit) => {
+        if (firstFetch) {
+          firstFetch = false;
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+        }
+        return h.deps.fetch(url, init);
+      },
+    };
+    const result = await submit({ ...h, deps }, request);
+    assertEquals(result.status, 201, JSON.stringify(result.body));
+    assertEquals(calls.filter((name) => name === "renew_verification_lock"), []);
+    assertEquals(calls.filter((name) => name === "reusable_locations"), ["reusable_locations"]);
+    assertEquals(calls.filter((name) => name === "release_verification_lock"), ["release_verification_lock"]);
   }));
 
 for (const lose of [false, true]) {

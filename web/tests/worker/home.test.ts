@@ -174,6 +174,48 @@ describe('cursor encoding', () => {
 
 describe('GET /', () => {
   afterEach(() => vi.restoreAllMocks());
+  it.each(['/', '/?publisher=Claire+Wang', '/?account=domain:lab.example', '/?q=calibration', '/?scheme=arxiv&code=cs.LG'])(
+    'requests paper filtering before pagination for %s',
+    async (url) => {
+      const h = new Harness();
+      h.sb.rpc.search_catalog = (params) => {
+        expect(JSON.parse(params.get('p') ?? '{}').papers_only).toBe(true);
+        return { body: rows(21) };
+      };
+      const body = await (await h.call(url)).text();
+      expect(body.match(/<article class="pub"/g)).toHaveLength(20);
+      const next = /href="([^"]+)" rel="next(?: nofollow)?"/.exec(body)?.[1];
+      if (!next) throw new Error('Missing continuation link');
+      await h.call(next.replaceAll('&amp;', '&'));
+      expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    'scheme=sciscape&code=campaign',
+    'scheme=sci-campaign&code=charter',
+    'scheme=sciscape&code=workflow',
+    'scheme=sciscape&code=prompt',
+  ])('retains explicit metadata-category discovery for %s', async (filter) => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = (params) => {
+      expect(JSON.parse(params.get('p') ?? '{}').papers_only).toBe(false);
+      return { body: rows(1) };
+    };
+    expect((await h.call(`/?${filter}&publisher=Claire`)).status).toBe(200);
+  });
+
+  it('keeps the public search API available for all publication types', async () => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = (params) => {
+      expect(JSON.parse(params.get('p') ?? '{}')).not.toHaveProperty('papers_only');
+      return { body: [catalogRow(ID_A, { categories: [{ scheme: 'sciscape', code: 'campaign' }] })] };
+    };
+    const res = await h.call('/api/search?publisher=Claire');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ results: [{ id: ID_A, categories: [{ scheme: 'sciscape', code: 'campaign' }] }] });
+  });
+
   it('sends the exact account and text filter to search and renders its removable chip', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (params) => {
@@ -223,11 +265,20 @@ describe('GET /', () => {
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
-    expect(body).toContain(
-      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me reuse or set up my SCI publishing identity using\n${ORIGIN}/md/PUBLISHING.md.\n\nHelp me investigate a question`,
+    const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
+    expect(prompt?.split('\n\n').every((paragraph) => !paragraph.includes('\n'))).toBe(true);
+    expect(prompt).toContain(
+      'Done means you have a well-supported finding that makes meaningful progress on the question. ' +
+        'If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.',
     );
     expect(body).toContain(
-      'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. After review, ask me to confirm before publishing.</pre>',
+      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use ${ORIGIN}/md/PUBLISHING.md to help me reuse my key or create one if I’m new.\n\nHelp me investigate a question`,
+    );
+    expect(body).toContain(
+      `ask which question I’d like to contribute to and offer one suggestion from ${ORIGIN}/campaigns that fits my interests.`,
+    );
+    expect(body).toContain(
+      'Prepare your contribution as a signed SCI publication. Preserve the source code, data provenance, results, and instructions needed to inspect and reproduce the work. Show me the draft and ask me to confirm before publishing.</pre>',
     );
     expect(body).toContain('href="/api/protocol"');
     expect(body).toContain('<span>SCI protocol</span></a>');

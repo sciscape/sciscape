@@ -26,6 +26,77 @@ $$;
 create index publications_stemmed_text on sciscape_private.publications
   using gin (sciscape_private.catalog_stemmed_text(metadata));
 
+-- Store the vector used by ranking. Keep the existing expression index for
+-- matching so deployment does not rewrite publications or rebuild that index.
+create table sciscape_private.catalog_search_vectors (
+  publication_id text collate "C" primary key references sciscape_private.publications(id) on delete cascade,
+  stemmed_text tsvector not null
+);
+comment on table sciscape_private.catalog_search_vectors is
+  'Derived ranking vectors. Recreated from publication metadata.';
+
+create function sciscape_private.sync_catalog_search_vector()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.metadata is null then
+    if tg_op = 'UPDATE' then
+      delete from sciscape_private.catalog_search_vectors where publication_id = new.id;
+    end if;
+  else
+    insert into sciscape_private.catalog_search_vectors as v (publication_id, stemmed_text)
+    values (new.id, sciscape_private.catalog_stemmed_text(new.metadata))
+    on conflict (publication_id) do update set stemmed_text = excluded.stemmed_text
+      where v.stemmed_text is distinct from excluded.stemmed_text;
+  end if;
+  return null;
+end
+$$;
+
+create trigger catalog_search_vector_changed
+  after insert or update of metadata on sciscape_private.publications
+  for each row execute function sciscape_private.sync_catalog_search_vector();
+
+insert into sciscape_private.settings (key, value) values ('catalog_search_backfill', '""');
+
+-- Process a bounded primary-key range; writes during the backfill use the trigger.
+-- Return false only after reaching the end so cron can retire the job.
+create function sciscape_private.backfill_catalog_search_vectors()
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_after text;
+  v_next text;
+begin
+  select s.value #>> '{}' into v_after from sciscape_private.settings s
+   where s.key = 'catalog_search_backfill' for update;
+  if not found then return false; end if;
+
+  with batch as materialized (
+    select p.id, p.metadata from sciscape_private.publications p
+     where p.id > v_after order by p.id limit 500
+  ), filled as (
+    insert into sciscape_private.catalog_search_vectors (publication_id, stemmed_text)
+    select b.id, sciscape_private.catalog_stemmed_text(b.metadata) from batch b
+     where b.metadata is not null and not exists (
+       select 1 from sciscape_private.catalog_search_vectors v where v.publication_id = b.id
+     )
+    on conflict (publication_id) do nothing
+  )
+  select max(id) into v_next from batch;
+
+  if v_next is null then
+    delete from sciscape_private.settings where key = 'catalog_search_backfill';
+    return false;
+  end if;
+  update sciscape_private.settings set value = to_jsonb(v_next), updated_at = clock_timestamp()
+   where key = 'catalog_search_backfill';
+  return true;
+end
+$$;
+
 -- Unscoped catalog search: kept separate from scoped search so adding scope
 -- conditions never alters the PostgreSQL query plan for ordinary searches.
 create function sciscape_private.search_catalog_unscoped(p jsonb)
@@ -50,6 +121,7 @@ as $$
            p ->> 'scheme' as scheme,
            p ->> 'code' as code,
            p ->> 'key' as key_x,
+           coalesce((p ->> 'papers_only')::boolean, false) as papers_only,
            -- Older workers send a domain ID on its own.
            coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) as account,
            lower(left(p ->> 'publisher', 80)) as publisher,
@@ -74,6 +146,11 @@ as $$
     from sciscape_private.publications pub
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
+      and (not a.papers_only or (
+        not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+        and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+        and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+      ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
@@ -98,10 +175,14 @@ as $$
     -- Normalize each text rank to [0, 1), then scale to a safe integer cursor.
     -- Scores depend only on this paper and query, never on other visible papers.
     select e.id, e.accepted_at,
-      round(1000000000::numeric * (
-        ts_rank(e.search_text, a.exact_query, 32)::numeric +
-        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
-      ))::bigint as relevance
+      case when a.sort = 'relevance' then
+        round(1000000000::numeric * (
+          ts_rank(e.search_text, a.exact_query, 32)::numeric +
+          ts_rank(coalesce((select v.stemmed_text from sciscape_private.catalog_search_vectors v
+                              where v.publication_id = e.id),
+                           sciscape_private.catalog_stemmed_text(e.metadata)), a.stemmed_query, 32)::numeric
+        ))::bigint
+      else 0::bigint end as relevance
     from eligible e
     join sciscape_private.visible_catalog visible on visible.id = e.id
     cross join query a
@@ -180,6 +261,7 @@ as $$
 declare
   v_scope text := lower(btrim(coalesce(p ->> 'campaign', '')));
   v_contributions_only boolean := coalesce((p ->> 'contributions_only')::boolean, false);
+  v_papers_only boolean := coalesce((p ->> 'papers_only')::boolean, false);
   v_max_charters integer := greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500));
   v_is_field boolean := false;
   v_charter_ids text[] := '{}'::text[];
@@ -197,17 +279,17 @@ begin
        where s.field_slug = v_scope;
     end if;
 
-    -- Use the same approved placements as the directory, including editorial
-    -- suppressions. A direct digest scope follows the campaign graph itself.
-    with approved_charters as materialized (
+    -- Use the same effective placements as the directory. A direct digest
+    -- scope follows the campaign graph itself.
+    with field_charters as materialized (
       select campaign_id from sciscape_private.effective_campaign_fields
-      where field_slug = v_scope and search_approved
+      where field_slug = v_scope
     ), expanded as (
-      select campaign_id as id from approved_charters
+      select campaign_id as id from field_charters
       union
       select eq.alias_id
-        from approved_charters a
-        join sciscape_private.campaign_equivalents eq on eq.canonical_id = a.campaign_id
+        from field_charters fc
+        join sciscape_private.campaign_equivalents eq on eq.canonical_id = fc.campaign_id
     )
     select coalesce(array_agg(id order by id), '{}'::text[])
       into v_charter_ids
@@ -255,6 +337,10 @@ begin
       select r.id, r.accepted_at
         from recent r
        where not sciscape_private.is_campaign_categories(r.categories)
+         and (not v_papers_only or (
+           not sciscape_private.is_workflow_categories(r.categories)
+           and not coalesce(r.categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+         ))
          and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
          and (
            exists (select 1 from sciscape_private.citation_edges e
@@ -351,6 +437,10 @@ begin
       join sciscape_private.visible_catalog visible on visible.id = pub.id
       cross join query a
      where not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+       and (not v_papers_only or (
+         not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+         and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+       ))
        and pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
        and (a.prefix is null or starts_with(pub.id, a.prefix))
        and (a.key_x is null or pub.key_x = a.key_x)
@@ -374,10 +464,14 @@ begin
          )))
   ), matches as (
     select e.id, e.accepted_at, e.cited_ids, e.subject_matched,
-      round(1000000000::numeric * (
-        ts_rank(e.search_text, a.exact_query, 32)::numeric +
-        ts_rank(sciscape_private.catalog_stemmed_text(e.metadata), a.stemmed_query, 32)::numeric
-      ))::bigint as relevance
+      case when a.sort = 'relevance' then
+        round(1000000000::numeric * (
+          ts_rank(e.search_text, a.exact_query, 32)::numeric +
+          ts_rank(coalesce((select v.stemmed_text from sciscape_private.catalog_search_vectors v
+                              where v.publication_id = e.id),
+                           sciscape_private.catalog_stemmed_text(e.metadata)), a.stemmed_query, 32)::numeric
+        ))::bigint
+      else 0::bigint end as relevance
     from eligible e cross join query a
     where a.q is not null and (e.search_text @@ a.exact_query
        or sciscape_private.catalog_stemmed_text(e.metadata) @@ a.stemmed_query)

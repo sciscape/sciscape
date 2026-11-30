@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import signal
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -49,12 +51,6 @@ class BackupTest(unittest.TestCase):
     def test_mismatched_download_stops_before_receipt_and_cleanup(self):
         calls = []
 
-        def command(args, **_kwargs):
-            if args[0] == "git":
-                return "a" * 40
-            self.assertEqual(args[1], "--out-dir")
-            return str(Path(args[2]) / "test.dump")
-
         def aws(*args):
             calls.append(args)
             if args[2].startswith("s3://"):
@@ -68,8 +64,8 @@ class BackupTest(unittest.TestCase):
             "SCISCAPE_BACKUP_DATABASE_URL": "synthetic-db-url",
             "AWS_ACCESS_KEY_ID": "example",
             "AWS_SECRET_ACCESS_KEY": "example",
-        }), patch.dict(module, {"aws": aws}), \
-             patch.object(module["subprocess"], "check_output", command), \
+        }), patch.dict(module, {"aws": aws, "dump_database": lambda work, _: work / "test.dump"}), \
+             patch.object(module["subprocess"], "check_output", return_value="a" * 40), \
              patch.object(module["subprocess"], "run", create_archive):
             with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
                 module["publish"]("hourly")
@@ -78,6 +74,24 @@ class BackupTest(unittest.TestCase):
             ("s3api", "delete-object", "--bucket", publish["BUCKET"], "--key",
              remote.split("/", 3)[3]),
         ])
+
+    def test_dump_timeout_kills_process_group_and_does_not_publish(self):
+        with patch.dict(os.environ, {
+            "SCISCAPE_BACKUP_DATABASE_URL": "synthetic-db-url",
+            "AWS_ACCESS_KEY_ID": "example",
+            "AWS_SECRET_ACCESS_KEY": "example",
+        }), patch.object(subprocess, "check_output", return_value="a" * 40), \
+             patch.object(subprocess, "Popen") as popen, patch.object(os, "killpg") as kill_group, \
+             patch.dict(module, {"aws": lambda *_args: self.fail("Timed-out dump reached storage")}):
+            process = popen.return_value.__enter__.return_value
+            process.pid = 12345
+            process.communicate.side_effect = subprocess.TimeoutExpired("backup.sh", 300)
+            with self.assertRaisesRegex(SystemExit, "archive checks timed out after 300 seconds"):
+                module["publish"]("pre-migration")
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        process.communicate.assert_called_once_with(timeout=300)
+        kill_group.assert_called_once_with(12345, signal.SIGKILL)
+        process.wait.assert_called_once_with()
 
 
 if __name__ == "__main__":

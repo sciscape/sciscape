@@ -33,6 +33,7 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
 export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
 const RPC_TIMEOUT_MS = 10_000;
 const FUNCTION_TIMEOUT_MS = 150_000;
+const FIELD_ACTIVITY_LIMIT = 5;
 
 /** PostgreSQL query_canceled, which PostgREST returns for a statement timeout. */
 const STATEMENT_TIMEOUT = '57014';
@@ -211,6 +212,20 @@ export class Supabase {
     return { asOf: result.as_of, rows: result.rows };
   }
 
+  async campaignTree(roots: string[]): Promise<{ rows: Record<string, unknown>[]; partial: boolean }> {
+    const result = (await this.rpc('campaign_tree', { p_roots: `{${roots.join(',')}}` })) as {
+      rows?: unknown;
+      partial?: unknown;
+    } | null;
+    if (!Array.isArray(result?.rows) || typeof result.partial !== 'boolean') {
+      throw new UpstreamError('Invalid campaign tree response');
+    }
+    return {
+      rows: result.rows.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object'),
+      partial: result.partial,
+    };
+  }
+
   async campaignBranchPapers(
     id: string,
     limit: number,
@@ -258,11 +273,13 @@ export class Supabase {
   }
 
   async campaignFieldActivity(): Promise<CampaignFieldActivity> {
-    const result = (await this.rpc('campaign_field_activity')) as Partial<CampaignFieldActivity> | null;
+    const result = (await this.rpc('campaign_field_activity', {
+      p_limit: String(FIELD_ACTIVITY_LIMIT),
+    })) as Partial<CampaignFieldActivity> | null;
     if (
       result?.hours !== 24 ||
       !Array.isArray(result.fields) ||
-      result.fields.length > 3 ||
+      result.fields.length > FIELD_ACTIVITY_LIMIT ||
       result.fields.some(
         (field) =>
           !field ||

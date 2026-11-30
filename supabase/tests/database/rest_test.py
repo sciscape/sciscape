@@ -75,6 +75,9 @@ check("field discovery includes cached paper totals",
       len(fields) > 0 and all(isinstance(r["paper_count"], int) for r in fields))
 check("field scope lookup", get("/rpc/campaign_scope?p_scope=neuroscience", WORKER) ==
       {"label": "Neuroscience", "canonical_id": None})
+check("field activity with and without a limit",
+      get("/rpc/campaign_field_activity?p_limit=5", WORKER)["hours"] ==
+      get("/rpc/campaign_field_activity", WORKER)["hours"] == 24)
 
 # --- Reads -----------------------------------------------------------------
 rows = get("/publications?select=id&order=accepted_at.desc,id.desc")
@@ -172,6 +175,8 @@ check("newest distinct public citing papers", [r["id"] for r in body] == sorted(
 # before returning the same public records used for publication pages.
 roots = get("/rpc/campaign_catalog?p_kind=roots&p_limit=13", WORKER)
 check("campaign roots include only admitted root campaigns", [r["id"] for r in roots] == [target], roots)
+tree = get(f"/rpc/campaign_tree?p_roots={q('{' + target + '}')}", WORKER)
+check("anonymous Worker lookup decodes the campaign root array", tree == {"rows": [], "partial": False}, tree)
 target_arg = q("{sci:sha256:" + target + "}")
 papers = get(f"/rpc/campaign_catalog?p_kind=papers&p_limit=51&p_targets={target_arg}", WORKER)
 check("campaign papers include the distinct visible citing papers", [r["id"] for r in papers] == sorted([neural, other], reverse=True), papers)

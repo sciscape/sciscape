@@ -11,6 +11,8 @@ declare
   superseded_old t.pub;
   superseded_new t.pub;
   standalone_neuro t.pub;
+  history_charter t.pub;
+  history_contribution t.pub;
   math_phys t.pub;
   untagged_camp t.pub;
   bg_citation t.pub;
@@ -21,7 +23,7 @@ declare
   p_old_motion t.pub;
   p_both t.pub;
   p_subject_only t.pub;
-  p_unapproved_branch t.pub;
+  p_subject_branch t.pub;
   p_superseded t.pub;
   p_multi_branch t.pub;
   late_account_claim bigint;
@@ -31,6 +33,12 @@ declare
   caught text;
   i integer;
   r_tmp t.pub;
+  wide_root t.pub;
+  wide_target text;
+  shared_child_id text;
+  frontier_ids text[];
+  inside_frontier t.pub;
+  outside_frontier t.pub;
 begin
   -- 1. Pilot Neuroscience campaigns + hierarchy.
   ready_neuro := t.admit('ready-neuro', 'neuro-owner',
@@ -222,8 +230,8 @@ begin
   p_subject_only := t.admit('paper-subject-only', 'author-4',
     jsonb_build_object('title', 'Neural decoding from cortical arrays', 'abstract', 'Subject tag only.',
       'categories', '[{"scheme":"arxiv","code":"q-bio.NC"}]'::jsonb));
-  p_unapproved_branch := t.admit('paper-unapproved', 'author-5',
-    jsonb_build_object('title', 'Neural decoding on unapproved branch', 'abstract', 'Cites unapproved subject-tagged charter only.',
+  p_subject_branch := t.admit('paper-subject-branch', 'author-5',
+    jsonb_build_object('title', 'Neural decoding on a subject-mapped branch', 'abstract', 'Cites a subject-tagged charter only.',
       'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || standalone_neuro.id))),
     p_target_keys => array['sci:sha256:' || standalone_neuro.id]);
   p_superseded := t.admit('paper-superseded', 'author-6',
@@ -260,6 +268,27 @@ begin
   perform t.eq(info -> 'papers', jsonb_build_array(rows -> 1), 'the next one-paper page returns the second distinct paper');
 
   -- Directory activity uses distinct branch papers and ranks before applying the limit.
+  info := sciscape_worker_v1.campaign_tree(array[ready_neuro.id], 1);
+  perform t.eq(
+    (select jsonb_agg(jsonb_build_object('id', r -> 'id', 'targets', r -> 'targets') order by n)
+       from jsonb_array_elements(info -> 'rows') with ordinality a(r, n)),
+    (select jsonb_agg(jsonb_build_object('id', r -> 'id', 'targets', r -> 'targets') order by n)
+       from sciscape_worker_v1.campaign_catalog('branches', 49, array['sci:sha256:' || ready_neuro.id])
+            with ordinality a(r, n)),
+    'the batched tree has the same first-level order and edges');
+  perform t.eq(info -> 'partial', 'true'::jsonb, 'one-level traversal detects an unvisited frontier');
+  info := sciscape_worker_v1.campaign_tree(array[ready_neuro.id]);
+  perform t.eq(info -> 'partial', 'false'::jsonb, 'a complete multi-level tree is not marked partial');
+  perform t.eq(sciscape_worker_v1.campaign_tree(array[ready_neuro.id, null]), info,
+    'an empty root entry does not interrupt traversal');
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', motion.id)),
+    'the batched tree includes grandchildren');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', old_motion.id))),
+    'the batched tree uses canonical children');
+  perform sciscape_private.block('publication', motion.id, 'check tree moderation', 'claire');
+  perform t.assert(not (sciscape_worker_v1.campaign_tree(array[ready_neuro.id]) -> 'rows'
+    @> jsonb_build_array(jsonb_build_object('id', motion.id))), 'the tree hides a newly blocked branch');
+  perform sciscape_private.clear_block('publication', motion.id, 'restore test branch', 'claire');
   info := sciscape_worker_v1.campaign_directory_page(1) -> 'rows' -> 0;
   perform t.eq(info ->> 'id', ready_neuro.id, 'the most active branch ranks first');
   perform t.eq((info ->> 'papers_24h')::bigint, 5::bigint,
@@ -306,7 +335,7 @@ begin
 
   -- Test field-wide search: campaign=neuroscience (blank query browses scope).
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","sort":"latest"}');
-  perform t.eq(jsonb_array_length(rows), 6, 'neuroscience field search includes papers from the new branch');
+  perform t.eq(jsonb_array_length(rows), 7, 'neuroscience field search includes papers from all placed branches');
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
     'the paper citing the new branch is included in field search');
   perform t.eq((sciscape_worker_v1.campaign_info(cross_signer.id) ->> 'canonical_citing_papers')::bigint, 1::bigint,
@@ -338,7 +367,7 @@ begin
     'a suppressed field placement removes campaign contributions from field search');
   fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
-    5::bigint, 'a suppressed field placement removes campaign contributions from the field count');
+    6::bigint, 'a suppressed field placement removes campaign contributions from the field count');
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('campaign', ready_neuro.id, 'sort', 'latest'));
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_cross_signer.id),
     'suppressing a field placement leaves direct campaign scope intact');
@@ -373,7 +402,7 @@ begin
 
   -- Test contributions_only=true excludes subject-only paper.
   rows := sciscape_worker_v1.search_catalog('{"campaign":"neuroscience","contributions_only":true,"sort":"latest"}');
-  perform t.eq(jsonb_array_length(rows), 5, 'contributions_only excludes subject-only paper');
+  perform t.eq(jsonb_array_length(rows), 6, 'contributions_only excludes subject-only paper');
   perform t.assert(not exists (
     select 1 from jsonb_array_elements(rows) r where r ->> 'id' = p_subject_only.id
   ), 'subject-only paper omitted when contributions_only=true');
@@ -402,7 +431,7 @@ begin
   fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.assert(jsonb_array_length(fields) >= 10, 'campaign_fields returns seeded disciplines');
   -- The daily sidebar includes a twelve-hour-old paper and excludes a twenty-five-hour-old paper.
-  perform t.backdate(p_unapproved_branch.id, now() - interval '12 hours');
+  perform t.backdate(p_subject_branch.id, now() - interval '12 hours');
   perform t.backdate(p_cross_signer.id, now() - interval '25 hours');
   fields := sciscape_worker_v1.campaign_field_activity();
   perform t.eq(fields ->> 'hours', '24', 'field activity always uses the rolling 24-hour window');
@@ -413,7 +442,7 @@ begin
     'the most active root includes contributions to its descendants and equivalents');
   fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());
   perform t.eq((select (f ->> 'paper_count')::bigint from jsonb_array_elements(fields) f where f ->> 'slug' = 'neuroscience'),
-    6::bigint, 'field counts include the new branch paper after its inferred link is restored');
+    7::bigint, 'field counts include the new branch paper after its inferred link is restored');
   perform t.eq(sciscape_worker_v1.campaign_scope('neuroscience'),
     '{"label":"Neuroscience","canonical_id":null}'::jsonb, 'field chip lookup returns the field label');
   perform t.eq(sciscape_worker_v1.campaign_scope(old_motion.id),
@@ -494,13 +523,45 @@ begin
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
     'statistics papers without a more specific mapping appear in Mathematics search');
 
+  history_charter := t.admit('earthquake-history-charter', 'history-owner', jsonb_build_object('title', 'Campaign: Historical earthquake records',
+    'categories', marker || '[{"scheme":"anzsrc-for-2020","code":"4303"},{"scheme":"arxiv","code":"physics.geo-ph"}]'::jsonb));
+  perform t.eq((select array_agg(field_slug order by field_slug)
+    from sciscape_private.effective_campaign_fields where campaign_id = history_charter.id),
+    array['earth-and-environmental-sciences', 'history'], 'History placement preserves an independent geophysics tag');
+  r_tmp := t.admit('history-paper', 'history-author', jsonb_build_object('title', 'Historical newspaper records',
+    'categories', '[{"scheme":"anzsrc-for-2020","code":"430309"}]'::jsonb));
+  perform t.admit('geophysics-paper', 'geophysics-author', jsonb_build_object('title', 'Earthquake magnitude',
+    'categories', '[{"scheme":"arxiv","code":"physics.geo-ph"}]'::jsonb));
+  history_contribution := t.admit('earthquake-history-contribution', 'contributor',
+    jsonb_build_object('title', 'Local accounts of earthquake shaking',
+      'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || history_charter.id))),
+    p_target_keys => array['sci:sha256:' || history_charter.id]);
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"history","sort":"latest"}');
+  perform t.eq(jsonb_array_length(rows), 2, 'History search includes subject matches and campaign contributions');
+  perform t.assert(rows @> jsonb_build_array(jsonb_build_object('id', r_tmp.id),
+    jsonb_build_object('id', history_contribution.id)), 'History search includes both papers without editorial placement');
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"history","contributions_only":true}');
+  perform t.eq(jsonb_array_length(rows), 1, 'History contributions exclude subject-only papers');
+  perform t.eq(rows #>> '{0,id}', history_contribution.id, 'citation to a subject-tagged campaign is sufficient');
+  perform t.eq(sciscape_private.campaign_field_paper_counts() ->> 'history', '2',
+    'History counts include both papers without editorial placement');
+
   -- A more specific subject overrides its catchall, and independent matches still overlap.
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb)),
     array['earth-and-environmental-sciences'], 'Earth and environment supersedes the Physics wildcard');
-  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"astro-ph.EP"}]'::jsonb)),
-    array['astronomy', 'earth-and-environmental-sciences'], 'intentional mappings can share a tag');
+    array['astronomy'], 'Earth and Planetary Astrophysics defaults to Astronomy');
+  perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"q-bio.PE"}]'::jsonb)),
+    array['biology'], 'populations and evolution default to Biology');
+  perform t.eq((select array_agg(field_slug order by code) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"anzsrc-for-2020","code":"3103"},{"scheme":"anzsrc-for-2020","code":"3104"},{"scheme":"anzsrc-for-2020","code":"4102"}]'::jsonb)),
+    array['biology', 'biology', 'earth-and-environmental-sciences'], 'biological ecology and evolution differ from ecological applications');
+  perform t.eq((select array_agg(field_slug order by field_slug) from sciscape_private.campaign_subject_matches(
+    '[{"scheme":"arxiv","code":"math.MP"}]'::jsonb)),
+    array['mathematics', 'physics'], 'Mathematical Physics intentionally spans two fields');
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"eess.SP"}]'::jsonb)),
     array['engineering'], 'signal processing on its own still appears in Engineering');
@@ -519,6 +580,61 @@ begin
   rows := sciscape_worker_v1.search_catalog('{"campaign":"machine-learning","sort":"latest"}');
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
     'the imaging paper is also in Machine Learning');
+
+  -- Cross-list active campaigns and check distinct leaders and the legacy limit.
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'astronomy', 'Activity fixture', 'test');
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'engineering', 'Activity fixture', 'test');
+  fields := sciscape_worker_v1.campaign_field_activity(6) -> 'fields';
+  perform t.assert(jsonb_array_length(fields) <= 5, 'activity returns at most five distinct leaders');
+  perform t.eq((select count(distinct value ->> 'campaign_id')::integer from jsonb_array_elements(fields)),
+    jsonb_array_length(fields), 'cross-listing does not repeat a campaign in activity');
+  perform t.eq(fields #>> '{0,slug}', 'neuroscience', 'the most active field still ranks first');
+  perform t.eq(sciscape_worker_v1.campaign_field_activity() -> 'fields',
+    (select coalesce(jsonb_agg(value order by ordinality), '[]'::jsonb)
+       from jsonb_array_elements(fields) with ordinality where ordinality <= 3),
+    'the legacy activity call returns the first three distinct leaders');
+
+  wide_root := t.admit('wide-root', 'wide-owner', jsonb_build_object('title', 'Wide root', 'categories', marker));
+  wide_target := 'sci:sha256:' || wide_root.id;
+  for i in 1..49 loop
+    perform t.admit('wide-branch-' || i, 'wide-owner', jsonb_build_object('title', 'Wide branch ' || i,
+      'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', wide_target))),
+      p_target_keys => array[wide_target]);
+  end loop;
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id], 1);
+  shared_child_id := info #>> '{rows,12,id}';
+  frontier_ids := array[info #>> '{rows,23,id}', info #>> '{rows,24,id}'];
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'approve', shared_child_id,
+    ready_neuro.id, 'Shared child above only one sibling cap', 'test');
+  for i in 1..2 loop
+    info := sciscape_worker_v1.campaign_tree((array[wide_root.id, ready_neuro.id])[1:i], 1);
+    perform t.eq(
+      (select array_agg(r ->> 'id' order by n)
+       from jsonb_array_elements(info -> 'rows') with ordinality a(r, n) where r -> 'targets' ? wide_target),
+      (select array_agg(r ->> 'id' order by n) from (
+        select r, n from sciscape_worker_v1.campaign_catalog('branches', 49,
+          (array[wide_target, 'sci:sha256:' || ready_neuro.id])[1:i]) with ordinality a(r, n)
+        where r -> 'targets' ? wide_target order by n limit case i when 1 then 48 else 12 end
+      ) capped), 'the tree preserves sibling caps and order for ' || i || ' requested parents');
+    perform t.eq(info -> 'partial', 'true'::jsonb, 'a capped branch is marked partial');
+  end loop;
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array['sci:sha256:' || ready_neuro.id])),
+    'a child over one sibling cap can still appear under the other parent');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array[wide_target]))),
+    'the shared child does not appear under the parent whose cap it exceeds');
+  inside_frontier := t.admit('inside-frontier', 'wide-owner', jsonb_build_object('title', 'Last expanded branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[1]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[1]]);
+  outside_frontier := t.admit('outside-frontier', 'wide-owner', jsonb_build_object('title', 'First skipped branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[2]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[2]]);
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id]);
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', inside_frontier.id)),
+    'the 24th frontier entry is expanded');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', outside_frontier.id))),
+    'the 25th frontier entry is not expanded');
 
   -- Test append-only audit log cannot be mutated.
   begin

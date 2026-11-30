@@ -16,7 +16,7 @@ create index citation_edges_source on sciscape_private.citation_edges (source_id
 create index citation_edges_target_time on sciscape_private.citation_edges (target_id, source_accepted_at desc, source_id desc);
 create index citation_edges_target_papers on sciscape_private.citation_edges (target_id, source_accepted_at desc, source_id desc) where source_is_paper;
 
--- Acquire the policy lock before modifying a row or the catalog totals revision.
+-- Acquire the policy lock before modifying citation sources or visibility.
 -- Source writes share the lock; blocks and clears change eligibility exclusively.
 create function sciscape_private.lock_citation_edge_policy()
 returns trigger
@@ -43,8 +43,8 @@ create trigger citation_edges_policy before insert or update or delete or trunca
 create trigger citation_edges_policy before insert or truncate on sciscape_private.block_events
   for each statement execute function sciscape_private.lock_citation_edge_policy();
 
--- Reconcile outgoing edges for changed sources. All normal callers already
--- hold the policy lock and the catalog totals revision row (see 70_catalog).
+-- Reconcile outgoing edges for changed sources. Callers hold the policy lock.
+-- Serialize writes to the same source before reading its visibility and citations.
 -- Null is reserved for bulk rebuilds and uses exclusive policy coordination.
 create function sciscape_private.refresh_citation_edges(p_sources text[])
 returns void
@@ -59,7 +59,12 @@ begin
   end if;
   if p_sources is null then
     perform pg_advisory_xact_lock(hashtextextended('sciscape:citation_edges', 0));
-  elsif not exists (
+  else
+    -- NO KEY UPDATE is compatible with foreign key checks on citations.
+    perform p.id from sciscape_private.publications p
+     where p.id = any(p_sources) order by p.id for no key update;
+  end if;
+  if p_sources is not null and not exists (
     select 1 from sciscape_private.citations c
      where c.source_id = any(p_sources) and c.target_key like 'sci:sha256:%'
   ) then

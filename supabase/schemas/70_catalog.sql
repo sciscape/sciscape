@@ -154,18 +154,23 @@ comment on view sciscape_catalog_v1.citation_counts is
 -- aggregate the catalog or initiate a refresh.
 create table sciscape_private.catalog_totals_cache (
   singleton boolean primary key default true check (singleton),
-  revision bigint not null default 1,
-  refreshed_revision bigint not null default 0,
   publications bigint not null default 0,
   citations bigint not null default 0,
   updated_at timestamptz
 );
 comment on table sciscape_private.catalog_totals_cache is
-  'Derived singleton snapshot; dirty when revision differs from refreshed_revision. Rebuilt after restore.';
+  'Derived public catalog totals. Rebuilt after restore.';
 insert into sciscape_private.catalog_totals_cache (singleton) values (true);
 
--- Transactional revisions preserve invalidations committed during a refresh.
--- Statement triggers coalesce bulk publication/citation writes into one increment.
+-- Separate markers for each consumer let the two snapshots refresh independently.
+-- Multiple writes in one transaction coalesce without locking another publisher.
+create table sciscape_private.catalog_snapshot_dirty (
+  snapshot text not null check (snapshot in ('catalog', 'campaign_fields')),
+  transaction_id xid8 not null,
+  primary key (snapshot, transaction_id)
+);
+comment on table sciscape_private.catalog_snapshot_dirty is
+  'Pending invalidations for each derived totals snapshot. Rebuilt after restore.';
 create function sciscape_private.invalidate_catalog_totals()
 returns trigger
 language plpgsql
@@ -173,7 +178,9 @@ security definer
 set search_path = ''
 as $$
 begin
-  update sciscape_private.catalog_totals_cache set revision = revision + 1 where singleton;
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values ('catalog', pg_current_xact_id()), ('campaign_fields', pg_current_xact_id())
+  on conflict do nothing;
   return null;
 end
 $$;
@@ -208,7 +215,6 @@ set work_mem = '64MB'
 as $$
 declare
   v_cache sciscape_private.catalog_totals_cache%rowtype;
-  v_revision bigint;
   v_publications bigint;
   v_citations bigint;
   v_started timestamptz;
@@ -218,24 +224,26 @@ begin
     return false;
   end if;
   select * into strict v_cache from sciscape_private.catalog_totals_cache where singleton;
-  if v_cache.revision = v_cache.refreshed_revision
-     or v_cache.updated_at > clock_timestamp() - interval '5 minutes' then
+  if v_cache.updated_at > clock_timestamp() - interval '5 minutes'
+     or (v_cache.updated_at is not null and not exists (
+       select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'
+     )) then
     return false;
   end if;
 
   v_started := clock_timestamp();
-  -- Read the revision and both counts in ONE MVCC snapshot. Do not hold the
-  -- cache row lock while counting: submissions may continue to invalidate it.
-  select cache.revision,
-         (select count(*) from sciscape_private.visible_catalog),
+  -- The count and marker deletion see the same snapshot. A concurrent change
+  -- remains pending, including a transaction that started earlier but commits later.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'
+  )
+  select (select count(*) from sciscape_private.visible_catalog),
          (select count(*) from (select distinct c.source_id, c.target_key
                                   from sciscape_private.citations c
                                   join sciscape_private.visible_catalog v on v.id = c.source_id) d)
-    into v_revision, v_publications, v_citations
-    from sciscape_private.catalog_totals_cache cache where singleton;
+    into v_publications, v_citations;
   update sciscape_private.catalog_totals_cache
-     set publications = v_publications, citations = v_citations,
-         refreshed_revision = v_revision, updated_at = v_started
+     set publications = v_publications, citations = v_citations, updated_at = v_started
    where singleton;
   return true;
 end
