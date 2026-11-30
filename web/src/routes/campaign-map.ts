@@ -111,10 +111,10 @@ function viewBranches(rows: Record<string, unknown>[], root: string, views: Tree
   );
 }
 
-function treeTabs(views: TreeView[], selected: string): SafeHtml {
-  return html`<div class="tree-view-tabs" role="tablist" aria-label="Research trees" hidden>${views.map(
-    (view) =>
-      html`<button type="button" role="tab" id="tree-tab-${view.id}" aria-controls="tree-view-${view.id}" aria-selected="${String(view.id === selected)}" tabindex="${view.id === selected ? '0' : '-1'}">${view.title}</button>`,
+function treeTabs(trees: { view: TreeView; count: number }[], selected: string): SafeHtml {
+  return html`<div class="tree-view-tabs" role="tablist" aria-label="Research trees" hidden>${trees.map(
+    ({ view, count }) =>
+      html`<button type="button" role="tab" id="tree-tab-${view.id}" aria-controls="tree-view-${view.id}" aria-selected="${String(view.id === selected)}" tabindex="${view.id === selected ? '0' : '-1'}"><span class="tree-tab-title">${view.title}</span> <span class="tree-tab-count">${count === 1 ? '1 branch' : `${count} branches`}</span></button>`,
   )}</div>`;
 }
 
@@ -134,7 +134,7 @@ ${renderBranches(trees[0]?.branches ?? new Map(), root)}
 </section>`;
   }
   const active = trees.some(({ view }) => view.id === selected) ? selected : root;
-  const shown = trees.map(({ view }) => view);
+  const shown = trees.map(({ view, branches }) => ({ view, count: branches.get(root)?.length ?? 0 }));
   return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title">${toolbar}
 <p class="tree-views-note">This question has ${trees.length} research trees. Each one splits the question differently.</p>
 ${treeTabs(shown, active)}
