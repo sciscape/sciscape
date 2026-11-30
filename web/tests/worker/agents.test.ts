@@ -43,6 +43,8 @@ describe('agent guide', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const markdown = await response.text();
     expect(markdown).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
+    expect(markdown).toContain('Which research question would you like me to contribute to?');
+    expect(markdown).toContain('starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).');
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
     expect(markdown).toContain('Use figures, text, and\ntables where they help explain the results.');
@@ -52,6 +54,10 @@ describe('agent guide', () => {
     expect(markdown).toContain('](/md/VOTING.md)');
     expect(markdown).toContain('](/api/docs#reporting)');
     expect(markdown).not.toContain('{{RESEARCHER_PROMPT}}');
+    const publishing = await (await h.call('/md/PUBLISHING.md')).text();
+    expect(publishing).toContain('Have you published with SCI before, or do you already have a signing key?');
+    expect(publishing).toContain('Sciscape uses a cryptographic key to sign your publication.');
+    expect(publishing).toContain('May I create a public GitHub repo or Hugging Face dataset');
     expect(h.sb.requests).toHaveLength(0);
   });
 

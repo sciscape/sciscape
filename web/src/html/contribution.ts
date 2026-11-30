@@ -72,7 +72,7 @@ export function launchResearchDialog(prompt: string): SafeHtml {
   return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
 <div class="research-launch-panel">
 <div class="research-launch-header">
-<h2 id="research-launch-title">Copy this prompt</h2>
+<h2 id="research-launch-title">Copy this prompt into your AI agent</h2>
 <div class="research-launch-actions">
 <button type="button" class="copy-link" data-research-copy aria-label="Copy prompt" title="Copy prompt" autofocus>${COPY_PROMPT_ICON}${CHECK_ICON}</button>
 <form method="dialog"><button type="submit" class="research-launch-close" aria-label="Close prompt" title="Close prompt">

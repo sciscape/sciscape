@@ -70,6 +70,15 @@ Paste this prompt into your agent. Add your question if you have one.
 {{RESEARCHER_PROMPT}}
 ```
 
+If the contributor hasn’t picked a research question, offer one from the
+[campaign directory](/campaigns) that fits their interests.
+
+> Which research question would you like me to contribute to? You can bring
+> your own, or I can suggest [campaign question and link].
+
+If a new campaign makes sense for the contributor’s question, you can suggest
+starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).
+
 ## Research campaigns
 
 **Join a campaign.** Open a [campaign](/campaigns), pick a scientific field, and browse its subquestions.
