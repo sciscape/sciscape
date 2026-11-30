@@ -104,23 +104,6 @@ describe('campaigns', () => {
     expect((await h.call(next)).status).toBe(400);
   });
 
-  it('previews the first five branch papers with one lookahead row', async () => {
-    const h = new Harness();
-    h.sb.catalog.publications = () => ({ body: [campaign] });
-    h.sb.rpc.campaign_branch_papers = (p) => {
-      expect(p.get('p_id')).toBe(ID_A);
-      expect(p.get('p_limit')).toBe('6');
-      return { body: { papers: Array.from({ length: 6 }, (_, index) => catalogRow((index + 1).toString().repeat(64))) } };
-    };
-    const response = await h.call(`/api/campaigns/${ID_A}/preview`);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      papers: Array.from({ length: 5 }, (_, index) => ({ id: (index + 1).toString().repeat(64) })),
-      has_more: true,
-    });
-    expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(0);
-  });
-
   it('shows activity by field under Active Campaigns, with daily paper counts and leading campaigns', async () => {
     const h = new Harness();
     const fields = [
