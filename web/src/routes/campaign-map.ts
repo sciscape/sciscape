@@ -4,11 +4,8 @@ import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
 import type { Supabase } from '../supabase.ts';
 
-// Bound both the response and the Worker subrequests. Each campaign also has its own full, paginated citations feed.
-const MAP_LEVELS = 4;
-const PARENTS_PER_LEVEL = 24;
+// Each campaign also has its own full, paginated citations feed.
 const SINGLE_PARENT_LIMIT = 48;
-const BATCH_PARENT_LIMIT = 12;
 const VISIBLE_SIBLINGS = 5;
 
 export const treeDensityToggle = html`<button type="button" data-tree-density aria-label="Titles only" aria-pressed="false" title="Hide descriptions" hidden>
@@ -24,45 +21,26 @@ interface MapEntry {
   byline: SafeHtml;
 }
 
-async function loadBranches(sb: Supabase, roots: string[], origin: string, levels = MAP_LEVELS) {
+function mapBranches(rows: Record<string, unknown>[], origin: string): Map<string, MapEntry[]> {
   const branches = new Map<string, MapEntry[]>();
-  const discovered = new Set(roots);
-  let frontier = roots;
-  let partial = false;
-  for (let level = 0; level < levels && frontier.length; level++) {
-    const parents = frontier.slice(0, PARENTS_PER_LEVEL);
-    partial ||= parents.length < frontier.length;
-    const limit = parents.length === 1 ? SINGLE_PARENT_LIMIT : BATCH_PARENT_LIMIT;
-    const rows = await sb.campaignCatalog('branches', limit + 1, { targets: parents });
-    frontier = [];
-    for (const row of rows) {
-      if (!isDigest(row.id) || !Array.isArray(row.targets)) continue;
-      const entry = {
-        id: row.id,
-        title: campaignDisplayTitle(String(row.title)),
-        abstract: typeof row.abstract === 'string' ? row.abstract : '',
-        byline: publicationByline(row, row.id, origin),
-      };
-      const targets = new Set(row.targets);
-      let linked = false;
-      for (const parent of parents) {
-        if (!targets.has(`sci:sha256:${parent}`)) continue;
-        const siblings = branches.get(parent) ?? [];
-        if (siblings.length >= limit) {
-          partial = true;
-          continue;
-        }
-        siblings.push(entry);
-        linked = true;
-        branches.set(parent, siblings);
-      }
-      if (linked && !discovered.has(row.id)) {
-        discovered.add(row.id);
-        frontier.push(row.id);
-      }
+  for (const row of rows) {
+    if (!isDigest(row.id) || !Array.isArray(row.targets)) continue;
+    const entry = {
+      id: row.id,
+      title: campaignDisplayTitle(String(row.title)),
+      abstract: typeof row.abstract === 'string' ? row.abstract : '',
+      byline: publicationByline(row, row.id, origin),
+    };
+    for (const target of new Set(row.targets)) {
+      if (typeof target !== 'string' || !target.startsWith('sci:sha256:')) continue;
+      const parent = target.slice(11);
+      if (!isDigest(parent)) continue;
+      const siblings = branches.get(parent) ?? [];
+      siblings.push(entry);
+      branches.set(parent, siblings);
     }
   }
-  return { branches, partial: partial || frontier.length > 0 };
+  return branches;
 }
 
 function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract'>): SafeHtml {
@@ -113,7 +91,8 @@ ${
 }
 
 export async function campaignMap(sb: Supabase, root: string, origin: string): Promise<SafeHtml> {
-  const { branches } = await loadBranches(sb, [root], origin, 1);
+  const rows = await sb.campaignCatalog('branches', SINGLE_PARENT_LIMIT + 1, { targets: [root] });
+  const branches = mapBranches(rows.slice(0, SINGLE_PARENT_LIMIT), origin);
   if (!branches.has(root)) return html``;
   return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>
 ${renderBranches(branches, root)}
@@ -121,11 +100,8 @@ ${renderBranches(branches, root)}
 }
 
 export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
-  const { branches, partial } = await loadBranches(
-    sb,
-    roots.map((row) => String(row.id)),
-    origin,
-  );
+  const { rows, partial } = await sb.campaignTree(roots.map((row) => String(row.id)));
+  const branches = mapBranches(rows, origin);
   return html`<div class="campaign-map map-roots">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));

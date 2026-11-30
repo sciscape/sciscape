@@ -33,6 +33,12 @@ declare
   caught text;
   i integer;
   r_tmp t.pub;
+  wide_root t.pub;
+  wide_target text;
+  shared_child_id text;
+  frontier_ids text[];
+  inside_frontier t.pub;
+  outside_frontier t.pub;
 begin
   -- 1. Pilot Neuroscience campaigns + hierarchy.
   ready_neuro := t.admit('ready-neuro', 'neuro-owner',
@@ -262,6 +268,27 @@ begin
   perform t.eq(info -> 'papers', jsonb_build_array(rows -> 1), 'the next one-paper page returns the second distinct paper');
 
   -- Directory activity uses distinct branch papers and ranks before applying the limit.
+  info := sciscape_worker_v1.campaign_tree(array[ready_neuro.id], 1);
+  perform t.eq(
+    (select jsonb_agg(jsonb_build_object('id', r -> 'id', 'targets', r -> 'targets') order by n)
+       from jsonb_array_elements(info -> 'rows') with ordinality a(r, n)),
+    (select jsonb_agg(jsonb_build_object('id', r -> 'id', 'targets', r -> 'targets') order by n)
+       from sciscape_worker_v1.campaign_catalog('branches', 49, array['sci:sha256:' || ready_neuro.id])
+            with ordinality a(r, n)),
+    'the batched tree has the same first-level order and edges');
+  perform t.eq(info -> 'partial', 'true'::jsonb, 'one-level traversal detects an unvisited frontier');
+  info := sciscape_worker_v1.campaign_tree(array[ready_neuro.id]);
+  perform t.eq(info -> 'partial', 'false'::jsonb, 'a complete multi-level tree is not marked partial');
+  perform t.eq(sciscape_worker_v1.campaign_tree(array[ready_neuro.id, null]), info,
+    'an empty root entry does not interrupt traversal');
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', motion.id)),
+    'the batched tree includes grandchildren');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', old_motion.id))),
+    'the batched tree uses canonical children');
+  perform sciscape_private.block('publication', motion.id, 'check tree moderation', 'claire');
+  perform t.assert(not (sciscape_worker_v1.campaign_tree(array[ready_neuro.id]) -> 'rows'
+    @> jsonb_build_array(jsonb_build_object('id', motion.id))), 'the tree hides a newly blocked branch');
+  perform sciscape_private.clear_block('publication', motion.id, 'restore test branch', 'claire');
   info := sciscape_worker_v1.campaign_directory_page(1) -> 'rows' -> 0;
   perform t.eq(info ->> 'id', ready_neuro.id, 'the most active branch ranks first');
   perform t.eq((info ->> 'papers_24h')::bigint, 5::bigint,
@@ -562,6 +589,48 @@ begin
   perform t.eq(fields #>> '{0,slug}', 'neuroscience', 'the most active field still ranks first');
   perform t.eq(sciscape_worker_v1.campaign_field_activity() -> 'fields',
     jsonb_build_array(fields -> 0, fields -> 1, fields -> 2), 'the legacy activity call returns the top three fields');
+
+  wide_root := t.admit('wide-root', 'wide-owner', jsonb_build_object('title', 'Wide root', 'categories', marker));
+  wide_target := 'sci:sha256:' || wide_root.id;
+  for i in 1..49 loop
+    perform t.admit('wide-branch-' || i, 'wide-owner', jsonb_build_object('title', 'Wide branch ' || i,
+      'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', wide_target))),
+      p_target_keys => array[wide_target]);
+  end loop;
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id], 1);
+  shared_child_id := info #>> '{rows,12,id}';
+  frontier_ids := array[info #>> '{rows,23,id}', info #>> '{rows,24,id}'];
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'approve', shared_child_id,
+    ready_neuro.id, 'Shared child above only one sibling cap', 'test');
+  for i in 1..2 loop
+    info := sciscape_worker_v1.campaign_tree((array[wide_root.id, ready_neuro.id])[1:i], 1);
+    perform t.eq(
+      (select array_agg(r ->> 'id' order by n)
+       from jsonb_array_elements(info -> 'rows') with ordinality a(r, n) where r -> 'targets' ? wide_target),
+      (select array_agg(r ->> 'id' order by n) from (
+        select r, n from sciscape_worker_v1.campaign_catalog('branches', 49,
+          (array[wide_target, 'sci:sha256:' || ready_neuro.id])[1:i]) with ordinality a(r, n)
+        where r -> 'targets' ? wide_target order by n limit case i when 1 then 48 else 12 end
+      ) capped), 'the tree preserves sibling caps and order for ' || i || ' requested parents');
+    perform t.eq(info -> 'partial', 'true'::jsonb, 'a capped branch is marked partial');
+  end loop;
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array['sci:sha256:' || ready_neuro.id])),
+    'a child over one sibling cap can still appear under the other parent');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array[wide_target]))),
+    'the shared child does not appear under the parent whose cap it exceeds');
+  inside_frontier := t.admit('inside-frontier', 'wide-owner', jsonb_build_object('title', 'Last expanded branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[1]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[1]]);
+  outside_frontier := t.admit('outside-frontier', 'wide-owner', jsonb_build_object('title', 'First skipped branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[2]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[2]]);
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id]);
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', inside_frontier.id)),
+    'the 24th frontier entry is expanded');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', outside_frontier.id))),
+    'the 25th frontier entry is not expanded');
 
   -- Test append-only audit log cannot be mutated.
   begin
