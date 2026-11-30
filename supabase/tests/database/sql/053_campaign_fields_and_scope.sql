@@ -35,6 +35,10 @@ declare
   r_tmp t.pub;
   wide_root t.pub;
   wide_target text;
+  shared_child_id text;
+  frontier_ids text[];
+  inside_frontier t.pub;
+  outside_frontier t.pub;
 begin
   -- 1. Pilot Neuroscience campaigns + hierarchy.
   ready_neuro := t.admit('ready-neuro', 'neuro-owner',
@@ -590,6 +594,11 @@ begin
       'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', wide_target))),
       p_target_keys => array[wide_target]);
   end loop;
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id], 1);
+  shared_child_id := info #>> '{rows,12,id}';
+  frontier_ids := array[info #>> '{rows,23,id}', info #>> '{rows,24,id}'];
+  perform sciscape_private.set_campaign_decision('subcampaign_of', 'approve', shared_child_id,
+    ready_neuro.id, 'Shared child above only one sibling cap', 'test');
   for i in 1..2 loop
     info := sciscape_worker_v1.campaign_tree((array[wide_root.id, ready_neuro.id])[1:i], 1);
     perform t.eq(
@@ -602,6 +611,23 @@ begin
       ) capped), 'the tree preserves sibling caps and order for ' || i || ' requested parents');
     perform t.eq(info -> 'partial', 'true'::jsonb, 'a capped branch is marked partial');
   end loop;
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array['sci:sha256:' || ready_neuro.id])),
+    'a child over one sibling cap can still appear under the other parent');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object(
+      'id', shared_child_id, 'targets', array[wide_target]))),
+    'the shared child does not appear under the parent whose cap it exceeds');
+  inside_frontier := t.admit('inside-frontier', 'wide-owner', jsonb_build_object('title', 'Last expanded branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[1]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[1]]);
+  outside_frontier := t.admit('outside-frontier', 'wide-owner', jsonb_build_object('title', 'First skipped branch',
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || frontier_ids[2]))),
+    p_target_keys => array['sci:sha256:' || frontier_ids[2]]);
+  info := sciscape_worker_v1.campaign_tree(array[wide_root.id]);
+  perform t.assert(info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', inside_frontier.id)),
+    'the 24th frontier entry is expanded');
+  perform t.assert(not (info -> 'rows' @> jsonb_build_array(jsonb_build_object('id', outside_frontier.id))),
+    'the 25th frontier entry is not expanded');
 
   -- Test append-only audit log cannot be mutated.
   begin
