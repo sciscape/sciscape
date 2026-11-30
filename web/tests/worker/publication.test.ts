@@ -86,6 +86,25 @@ describe('/p/{id} states', () => {
     expect(body).not.toContain('README');
   });
 
+  it('puts a verified AlphaXiv link before View PDF and updates an already-cached page', async () => {
+    const h = new Harness();
+    const paper = '2611.sci-a5131355b961v1';
+    let alphaxivId: string | null = null;
+    h.sb.rpc.publication_page_state = () => ({ body: { id: ID_A, state: 'catalog', alphaxiv_id: alphaxivId } });
+    catalogFor(h, [catalogRow(ID_A)]);
+    const path = `/p/${ID_A}`;
+    const href = `https://www.alphaxiv.org/abs/${paper}`;
+
+    expect(await (await h.call(path)).text()).not.toContain('View on AlphaXiv');
+    alphaxivId = paper;
+    const body = await (await h.call(path)).text();
+    expect(body).toContain(`href="${href}"`);
+    expect(body.indexOf('View on AlphaXiv')).toBeLessThan(body.indexOf('View PDF'));
+
+    alphaxivId = 'https://example.org/unsafe';
+    expect(await (await h.call(path)).text()).not.toContain('View on AlphaXiv');
+  });
+
   it('catalog page paginates incoming citations with crawlable links (continuations noindex)', async () => {
     const h = new Harness();
     withState(h, { [ID_A]: 'catalog' });

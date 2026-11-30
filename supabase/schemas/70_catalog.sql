@@ -299,6 +299,7 @@ set search_path = ''
 as $$
 declare
   v sciscape_private.publication_visibility%rowtype;
+  v_alphaxiv_id text;
 begin
   if p_id is null or p_id !~ '^[0-9a-f]{64}$' then
     raise exception using errcode = '22023', message = 'invalid publication id';
@@ -312,7 +313,11 @@ begin
   elsif v.blocked_by is not null then
     return jsonb_build_object('id', p_id, 'state', 'blocked');
   elsif v.accepted_at is not null then
-    return jsonb_build_object('id', p_id, 'state', 'catalog', 'accepted_at', v.accepted_at);
+    select a.paper_id into v_alphaxiv_id
+      from sciscape_private.alphaxiv_publications a where a.publication_id = p_id;
+    return jsonb_build_object('id', p_id, 'state', 'catalog', 'accepted_at', v.accepted_at)
+      || case when v_alphaxiv_id is null then '{}'::jsonb
+              else jsonb_build_object('alphaxiv_id', v_alphaxiv_id) end;
   end if;
   return jsonb_build_object('id', p_id, 'state', 'lookup_only');
 end

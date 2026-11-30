@@ -30,6 +30,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `settings` | Setting key | Policy version, TSA, proof bound, job backoff, lock TTL. Operator-editable. |
 | `signing_keys` | Ed25519 key | JWK; its row lock serializes admission, revocation, and claim recording per key. |
 | `publications` | Publication ID | `key_x`, `policy_version`, `registered_at`; catalog fields `accepted_at`, `manifest`, `signature`, `sci_json` are null or all set, written once (trigger). `metadata` and `search_text` are derived. |
+| `alphaxiv_publications` | Publication ID | Public AlphaXiv version ID, unique and verified before an operator records it. The worker page-state RPC returns it for catalog-visible publications. |
 | `locations` | (publication, descriptor) | `verified_at`, `policy_version`, `status` (`ok`, `unreachable`, `missing`, `invalid`), `last_checked_at`, browser report fields. |
 | `citations` | (source, position) | `target`, `relations` (`text[]`, null when absent), `reason`, `target_key` from the TS library. Admitted publications only. |
 | `account_claims` | Distinct signed claim bytes | Key, account, claim and signature bytes, `expires_at`, `checked_at`, `invalidated_at`. History retained. |

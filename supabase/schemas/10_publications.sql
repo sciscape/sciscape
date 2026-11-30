@@ -45,6 +45,13 @@ create index publications_search_text on sciscape_private.publications using gin
 create index publications_categories on sciscape_private.publications using gin ((metadata -> 'categories') jsonb_path_ops);
 create index publications_signature_sha256 on sciscape_private.publications (sha256(signature)) where signature is not null;
 
+-- Public, version-specific AlphaXiv links verified against the full SCI digest.
+create table sciscape_private.alphaxiv_publications (
+  publication_id text collate "C" primary key references sciscape_private.publications (id),
+  paper_id text collate "C" not null unique,
+  constraint alphaxiv_paper_id_format check (paper_id ~ '^[0-9]{4}[.][A-Za-z0-9][A-Za-z0-9._-]{0,149}v[1-9][0-9]{0,5}$')
+);
+
 -- accepted_at, manifest, signature, and sci_json are written once.
 create function sciscape_private.publications_admission_immutable()
 returns trigger

@@ -163,3 +163,85 @@ fingerprints of every record table and the public views, and checks the
 restore and deploy guards. It also executes the production cron commands against
 real job rows with a recording HTTP stub, checking idle queues, retry timing,
 lease recovery, and one invocation per tick even with multiple due jobs.
+
+## Cross-post a publication to AlphaXiv
+
+The [AlphaXiv AI Track](https://www.alphaxiv.org/ai-track) accepts automated
+submissions. Authors can submit with their own AlphaXiv account, and operators
+can submit papers on behalf of authors. A project can authorize Sciscape to
+submit eligible papers in advance. Keep the permission on record and create a
+job with the paper's approved byline and AI disclosure. The
+[submission policy](https://www.alphaxiv.org/docs/submission-policy) describes
+the publication terms.
+
+Install web dependencies with `npm ci --prefix web`. The uploader uses installed
+Google Chrome (or `CHROME_PATH`) and Node 22+. Set
+`ALPHAXIV_API_KEY` from AlphaXiv Settings → MCP/API for uploads. Operators
+also set `DATABASE_URL` to a Sciscape operator connection and can set `PSQL`
+when the client is outside PATH. The renderer uses `https://sciscape.io` by
+default. Set `SCISCAPE_ORIGIN` for a different Sciscape deployment.
+
+An approved job is a JSON file with these fields. Substitute the full SCI hash
+and the paper's actual authors, stage ratings, and tool contributions.
+An empty `authors` array means there are no human authors. Optional `title`
+and `abstract` override the metadata AlphaXiv extracts from the PDF.
+
+```json
+{
+  "sci_id": "<64-character SCI publication ID>",
+  "attested": true,
+  "authors": ["Approved author name"],
+  "ai_disclosure": {
+    "stages": {
+      "idea": "mixed",
+      "literature": "ai",
+      "experiments": "ai",
+      "analysis": "mixed",
+      "writing": "ai"
+    },
+    "tools": [
+      {
+        "model": "Model name",
+        "harness": "Agent harness name",
+        "contribution": "Description of its contribution"
+      }
+    ]
+  }
+}
+```
+
+Authors can submit a cataloged paper using their own AlphaXiv key.
+
+```sh
+node web/scripts/alphaxiv.mjs crosspost /path/to/approved-paper.json
+```
+
+Send the resulting SCI ID and public AlphaXiv URL to `hi@sciscape.io` so an
+operator can verify and add the link. Authors who uploaded directly to AlphaXiv
+can send the same information if they used the Sciscape PDF.
+
+Operators can process approved jobs sequentially with one AlphaXiv account and
+write the verified links as they publish. A job whose link is already registered
+is skipped. The batch stops when a job needs attention.
+
+```sh
+node web/scripts/alphaxiv.mjs submit /secure/approved/*.json
+node web/scripts/alphaxiv.mjs check "$SCI_ID" "$ALPHAXIV_URL"
+node web/scripts/alphaxiv.mjs link "$SCI_ID" "$ALPHAXIV_URL"
+```
+
+Both submission commands render via Sciscape's `/pdf/` route and use
+[AlphaXiv MCP](https://www.alphaxiv.org/docs/mcp). AlphaXiv permits one active
+submission per account. Use one runner per account and keep its receipt
+directory (`ALPHAXIV_STATE_DIR`, default `~/.local/state/sciscape/alphaxiv` or
+under `XDG_STATE_HOME`) across runs. Run the same job again to verify and record
+a saved publication response. If review is still pending or the response was
+lost, use the AlphaXiv Publish dashboard to find the public URL, then use
+`link` to complete the job. If a killed process leaves a lock directory, remove
+it after confirming the process has stopped. Keep the submission receipt for
+reconciliation.
+
+`check` verifies a public paper's embedded SCI identifier and manifest SHA-256.
+`link` performs the same verification and records the immutable AlphaXiv version
+for the Sciscape publication page. For a withdrawn paper, an operator can remove
+its row in `sciscape_private.alphaxiv_publications`.

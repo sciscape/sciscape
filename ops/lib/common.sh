@@ -13,6 +13,7 @@ RECORD_TABLES=(
   settings
   signing_keys
   publications
+  alphaxiv_publications
   locations
   citations
   revocations

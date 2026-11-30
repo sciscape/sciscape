@@ -293,6 +293,22 @@ Label initial metadata as catalog data. Run `/reader` code automatically after H
 
 Escape publisher text and safely serialize structured metadata. Apply the reader URL policy to generated links. Do not place README content or images in server HTML.
 
+### AlphaXiv cross-posts
+
+Authors can cross-post their own papers with their AlphaXiv accounts. Sciscape
+operators can also submit eligible papers on behalf of authors who delegated
+that permission, including papers from projects that arranged cross-posting in
+advance. Each submission uses the paper's approved author list and AI
+disclosure. It goes through AlphaXiv's review.
+
+The operator verifies the public, version-specific AlphaXiv PDF against the full
+SCI publication ID by checking the embedded identifier and hashing the attached
+manifest. Store the verified version in the private database. A public
+publication page shows **View on AlphaXiv** immediately before **View PDF** when
+the link is present. The Worker includes the linked version in the cache key,
+and checks publication visibility before serving it. See the
+[operating instructions](ops/README.md#cross-post-a-publication-to-alphaxiv).
+
 ### `GET /p/{prefix}`
 
 Accept 12–63 lowercase hexadecimal characters as a publication-hash prefix. A 64-character input uses the exact-ID route instead. Reject other path values with `400`; suggest catalog search for shorter prefixes.
