@@ -74,4 +74,10 @@ begin
   perform t.assert(t.denied('sciscape_operator', 'insert into sciscape_private.block_events (target_type, target_value, action, reason, operator) values (''key'', ''x'', ''clear'', ''r'', ''o'')'), 'operator cannot bypass functions');
   perform t.assert(t.denied('sciscape_operator', 'select sciscape_private.record_report(' || quote_literal(p.id) || ', ''content'', null, ''x'')'), 'operator not a service');
   perform t.eq((select count(*) from sciscape_catalog_v1.publications where id = p.id), 0::bigint, 'operator block effective');
+
+  set local role sciscape_operator;
+  perform t.assert(exists (select 1 from sciscape_private.catalog_snapshot_dirty), 'operator can see pending refreshes');
+  perform t.assert(exists (select 1 from sciscape_private.catalog_search_vectors where publication_id = p.id),
+    'operator can see stored ranking vectors');
+  reset role;
 end $$;

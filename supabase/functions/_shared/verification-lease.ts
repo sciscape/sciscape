@@ -1,9 +1,9 @@
 import { type Db, sqlArg } from "./db.ts";
 import { ApiError } from "./http.ts";
 
-/** Renewable lease; the database also fences record_submission by owner token.
- * A failed/hung renewal aborts retrieval. A dead isolate stops renewing, so a
- * retry can take over after the short lease instead of waiting three minutes.
+/** Track the local deadline for a fixed or renewable lease. The database also
+ * fences record_submission by owner token. A failed or hung renewal cannot
+ * extend the local deadline without confirmation from the database.
  */
 export function verificationLease(
   db: Db,
@@ -11,6 +11,7 @@ export function verificationLease(
   token: string,
   ttlSeconds: number,
   acquiredAt = performance.now(),
+  renewable = true,
 ) {
   const controller = new AbortController();
   const lost = () =>
@@ -53,7 +54,7 @@ export function verificationLease(
       schedule();
     }
   };
-  schedule();
+  if (renewable) schedule();
   return {
     signal: controller.signal,
     check() {

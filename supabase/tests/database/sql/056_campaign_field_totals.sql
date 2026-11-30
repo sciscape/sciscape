@@ -3,7 +3,6 @@ declare
   paper t.pub;
   charter t.pub;
   cited text;
-  before_revision bigint;
 begin
   perform t.assert(not sciscape_private.refresh_campaign_field_totals(), 'clean field snapshot skips refresh');
   perform t.assert(t.denied('anon', 'select sciscape_private.refresh_campaign_field_totals()'), 'anon cannot refresh field totals');
@@ -18,13 +17,13 @@ begin
                 where f ->> 'slug' = 'neuroscience'), '0', 'directory serves the previous complete snapshot');
 
   update sciscape_private.campaign_field_totals_cache set updated_at = now() - interval '6 minutes';
-  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'admission invalidates through the catalog revision');
+  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'admission invalidates the field snapshot');
   perform t.eq((select f ->> 'paper_count' from jsonb_array_elements(sciscape_worker_v1.campaign_fields()) f
                 where f ->> 'slug' = 'neuroscience'), '1', 'directory serves the refreshed total');
 
   perform sciscape_private.block('publication', paper.id, 'hide fixture paper', 'test');
   update sciscape_private.campaign_field_totals_cache set updated_at = now() - interval '6 minutes';
-  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'moderation invalidates through the catalog revision');
+  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'moderation invalidates the field snapshot');
   perform t.eq((select f ->> 'paper_count' from jsonb_array_elements(sciscape_worker_v1.campaign_fields()) f
                 where f ->> 'slug' = 'neuroscience'), '0', 'hidden papers no longer count after refresh');
 
@@ -38,13 +37,12 @@ begin
   perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'refresh after admission');
   perform sciscape_private.set_campaign_decision('field_placement', 'approve', charter.id, 'physics', 'fixture placement', 'test');
   update sciscape_private.campaign_field_totals_cache set updated_at = now() - interval '6 minutes';
-  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'editorial placement invalidates the field revision');
+  perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'editorial placement invalidates the field snapshot');
   perform t.eq((select f ->> 'paper_count' from jsonb_array_elements(sciscape_worker_v1.campaign_fields()) f
                 where f ->> 'slug' = 'physics'), '1', 'new editorial placement adds its papers to the field');
 
-  select revision into before_revision from sciscape_private.campaign_field_totals_cache;
   perform sciscape_private.record_revocation(t.revocation('charter-author'), t.sig('charter-revocation'));
-  perform t.assert((select revision > before_revision from sciscape_private.campaign_field_totals_cache),
+  perform t.assert(exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields'),
     'a signer revocation invalidates the field snapshot');
   update sciscape_private.campaign_field_totals_cache set updated_at = now() - interval '6 minutes';
   perform t.assert(sciscape_private.refresh_campaign_field_totals(), 'refresh after revocation');

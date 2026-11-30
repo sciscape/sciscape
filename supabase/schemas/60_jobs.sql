@@ -279,8 +279,11 @@ begin
   returning l.* into v_row;
   if v_row.owner_token is null then
     select * into v_row from sciscape_private.verification_locks l where l.publication_id = p_id;
+    -- A live verifier can release early. Keep the same short retry hint while
+    -- fixed and renewable callers overlap during a rolling deploy.
     return jsonb_build_object('acquired', false,
-      'retry_after_seconds', greatest(1, ceil(extract(epoch from (v_row.expires_at - v_now))))::integer);
+      'retry_after_seconds', least(coalesce(p_ttl_seconds, 5),
+        greatest(1, ceil(extract(epoch from (v_row.expires_at - v_now)))))::integer);
   end if;
   return jsonb_build_object('acquired', true, 'owner_token', v_row.owner_token, 'expires_at', v_row.expires_at, 'ttl_seconds', v_ttl);
 end

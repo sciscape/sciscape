@@ -76,15 +76,25 @@ function sameTree(a, b) {
   return names.length === other.length && names.every((name, i) => name === other[i] && sameTree(join(a, name), join(b, name)));
 }
 
-/** Fetches through the catalog, with an explicit offline mode for an already prepared checkout. */
+/** Prepare each pinned issue from the live catalog, a CI fixture, or an explicit offline cache. */
 export async function prepareLandscape({
   root = WEB,
   entries = publications,
   fetch: fetcher = globalThis.fetch,
   origin = 'https://sciscape.io',
   offline = process.env.LANDSCAPE_OFFLINE === '1',
+  ciCatalog = process.env.LANDSCAPE_CI_CATALOG === '1',
+  catalogProjectRef = process.env.LANDSCAPE_CATALOG_PROJECT_REF,
+  catalogKey = process.env.SUPABASE_ANON_KEY,
 } = {}) {
   validateEntries(entries);
+  if (catalogProjectRef && (!/^[a-z]{20}$/.test(catalogProjectRef) || !catalogKey || ciCatalog)) {
+    throw new Error('Direct Landscape catalog access requires a Supabase project reference and anon key outside CI fixture mode');
+  }
+  const catalogUrl = catalogProjectRef
+    ? new URL(`https://${catalogProjectRef}.supabase.co/rest/v1/publications`)
+    : new URL('/api/catalog/publications', origin);
+  const catalogHeaders = catalogProjectRef ? { apikey: catalogKey, 'Accept-Profile': 'sciscape_catalog_v1' } : undefined;
   const cache = join(root, '.cache/landscape');
   mkdirSync(cache, { recursive: true });
   const stage = mkdtempSync(join(cache, 'prepare-'));
@@ -98,15 +108,22 @@ export async function prepareLandscape({
       const slug = slugs[0];
       const zipPath = join(cache, `${publicationId}.zip`);
       const catalogPath = join(cache, `${publicationId}.catalog.json`);
+      const fixturePath = join(root, 'tests/fixtures/landscape-catalog', `${publicationId}.json`);
       let row;
       if (offline) {
         row = JSON.parse(readFileSync(catalogPath, 'utf8'));
+      } else if (ciCatalog && existsSync(fixturePath)) {
+        row = JSON.parse(readFileSync(fixturePath, 'utf8'));
       } else {
-        const params = new URLSearchParams({
+        catalogUrl.search = new URLSearchParams({
           id: `eq.${publicationId}`,
           select: 'id,public_key,publisher_names,current_accounts,admission_accounts,descriptors',
+        }).toString();
+        const response = await fetcher(catalogUrl.href, {
+          headers: catalogHeaders,
+          redirect: catalogProjectRef ? 'error' : undefined,
+          signal: AbortSignal.timeout(30_000),
         });
-        const response = await fetcher(`${origin}/api/catalog/publications?${params}`, { signal: AbortSignal.timeout(30_000) });
         if (!response.ok) throw new Error(`Landscape catalog lookup failed: ${response.status}`);
         const rows = await response.json();
         if (!Array.isArray(rows) || rows.length !== 1) throw new Error(`Landscape publication is not in the catalog: ${publicationId}`);

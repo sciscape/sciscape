@@ -353,13 +353,9 @@ as $$
   left join field_campaign_counts fcc on fcc.field_slug = f.slug
 $$;
 
--- Use the catalog revision for admissions, citations and visibility changes.
--- The second revision covers events that only change field membership.
+-- Catalog changes and field-only edits can each invalidate this snapshot.
 create table sciscape_private.campaign_field_totals_cache (
   singleton boolean primary key default true check (singleton),
-  revision bigint not null default 1,
-  refreshed_revision bigint not null default 0,
-  refreshed_catalog_revision bigint not null default 0,
   paper_counts jsonb not null default '{}'::jsonb,
   updated_at timestamptz
 );
@@ -372,7 +368,8 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  update sciscape_private.campaign_field_totals_cache set revision = revision + 1 where singleton;
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values ('campaign_fields', pg_current_xact_id()) on conflict do nothing;
   return null;
 end
 $$;
@@ -397,8 +394,6 @@ set work_mem = '64MB'
 as $$
 declare
   v_cache sciscape_private.campaign_field_totals_cache%rowtype;
-  v_revision bigint;
-  v_catalog_revision bigint;
   v_paper_counts jsonb;
   v_started timestamptz;
 begin
@@ -407,28 +402,22 @@ begin
   end if;
 
   select * into strict v_cache from sciscape_private.campaign_field_totals_cache where singleton;
-  if v_cache.updated_at > clock_timestamp() - interval '5 minutes' then
-    return false;
-  end if;
-
-  select revision into strict v_catalog_revision from sciscape_private.catalog_totals_cache where singleton;
-  if v_cache.updated_at is not null and v_cache.revision = v_cache.refreshed_revision
-     and v_catalog_revision = v_cache.refreshed_catalog_revision then
+  if v_cache.updated_at > clock_timestamp() - interval '5 minutes'
+     or (v_cache.updated_at is not null and not exists (
+       select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields'
+     )) then
     return false;
   end if;
 
   v_started := clock_timestamp();
-  -- Capture both revisions and the counts in one snapshot. A change during
-  -- the refresh leaves the new snapshot dirty for the next run.
-  select fields.revision, catalog.revision, sciscape_private.campaign_field_paper_counts()
-    into strict v_revision, v_catalog_revision, v_paper_counts
-    from sciscape_private.campaign_field_totals_cache fields
-    cross join sciscape_private.catalog_totals_cache catalog
-   where fields.singleton and catalog.singleton;
+  -- Consume only the changes visible to the count, in the same statement.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields'
+  )
+  select sciscape_private.campaign_field_paper_counts() into v_paper_counts;
 
   update sciscape_private.campaign_field_totals_cache
-     set paper_counts = v_paper_counts, updated_at = v_started,
-         refreshed_revision = v_revision, refreshed_catalog_revision = v_catalog_revision
+     set paper_counts = v_paper_counts, updated_at = v_started
    where singleton;
   return true;
 end

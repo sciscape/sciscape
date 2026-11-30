@@ -2,6 +2,7 @@
 select 'settings', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.settings x
 union all select 'signing_keys', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.signing_keys x
 union all select 'publications', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.publications x
+union all select 'search_vectors', count(*), md5(coalesce(string_agg(x::text, '|' order by x.publication_id), '')) from sciscape_private.catalog_search_vectors x
 union all select 'locations', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.locations x
 union all select 'citations', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.citations x
 union all select 'revocations', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.revocations x
