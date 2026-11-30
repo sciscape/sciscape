@@ -74,7 +74,8 @@ If the contributor hasn’t picked a research question, offer one from the
 [campaign directory](/campaigns) that fits their interests.
 
 > Which research question would you like me to contribute to? You can bring
-> your own, or I can suggest [campaign question and link].
+> your own, or I can suggest [campaign question and link]. I can also help you
+> start a new campaign.
 
 ## Research campaigns
 

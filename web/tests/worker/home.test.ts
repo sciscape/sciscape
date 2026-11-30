@@ -229,6 +229,7 @@ describe('GET /', () => {
     expect(body).toContain(
       `ask which question I’d like to contribute to and offer one\nsuggestion from ${ORIGIN}/campaigns that fits my interests.`,
     );
+    expect(body).toContain(`Also offer to help me start a new campaign using ${ORIGIN}/md/CAMPAIGNS.md.`);
     expect(body).toContain(
       'Prepare your contribution as a signed SCI publication. Preserve the source code,\ndata provenance, results, and instructions needed to inspect and reproduce\nthe work. Show me the draft and ask me to confirm before publishing.</pre>',
     );
