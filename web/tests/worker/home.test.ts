@@ -174,6 +174,48 @@ describe('cursor encoding', () => {
 
 describe('GET /', () => {
   afterEach(() => vi.restoreAllMocks());
+  it.each(['/', '/?publisher=Claire+Wang', '/?account=domain:lab.example', '/?q=calibration', '/?scheme=arxiv&code=cs.LG'])(
+    'requests paper filtering before pagination for %s',
+    async (url) => {
+      const h = new Harness();
+      h.sb.rpc.search_catalog = (params) => {
+        expect(JSON.parse(params.get('p') ?? '{}').papers_only).toBe(true);
+        return { body: rows(21) };
+      };
+      const body = await (await h.call(url)).text();
+      expect(body.match(/<article class="pub"/g)).toHaveLength(20);
+      const next = /href="([^"]+)" rel="next(?: nofollow)?"/.exec(body)?.[1];
+      if (!next) throw new Error('Missing continuation link');
+      await h.call(next.replaceAll('&amp;', '&'));
+      expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    'scheme=sciscape&code=campaign',
+    'scheme=sci-campaign&code=charter',
+    'scheme=sciscape&code=workflow',
+    'scheme=sciscape&code=prompt',
+  ])('retains explicit metadata-category discovery for %s', async (filter) => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = (params) => {
+      expect(JSON.parse(params.get('p') ?? '{}').papers_only).toBe(false);
+      return { body: rows(1) };
+    };
+    expect((await h.call(`/?${filter}&publisher=Claire`)).status).toBe(200);
+  });
+
+  it('keeps the public search API available for all publication types', async () => {
+    const h = new Harness();
+    h.sb.rpc.search_catalog = (params) => {
+      expect(JSON.parse(params.get('p') ?? '{}')).not.toHaveProperty('papers_only');
+      return { body: [catalogRow(ID_A, { categories: [{ scheme: 'sciscape', code: 'campaign' }] })] };
+    };
+    const res = await h.call('/api/search?publisher=Claire');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ results: [{ id: ID_A, categories: [{ scheme: 'sciscape', code: 'campaign' }] }] });
+  });
+
   it('sends the exact account and text filter to search and renders its removable chip', async () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (params) => {
