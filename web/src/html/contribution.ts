@@ -30,9 +30,9 @@ full SCI ID of the specific campaign or subquestion you address.${
 one. Otherwise, ask which question I’d like to contribute to and offer one
 suggestion from ${origin}/campaigns that fits my interests.
 If you join a campaign, cite the full SCI ID of the question you address.
-Standalone research does not need a campaign. If I ask you to start one,
-follow ${origin}/md/CAMPAIGNS.md to publish its charter to sciscape within
-my publication authorization and verify that it is listed.`;
+If I ask you to start a campaign, follow ${origin}/md/CAMPAIGNS.md to publish
+its charter within my authorization and verify its listing. Standalone work
+does not need a campaign.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
