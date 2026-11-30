@@ -54,6 +54,8 @@ captioned PNG part of the paper's presentation.
 }
 ```
 
+In `categories`, prefer an [ANZSRC 2020 Fields of Research code](https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-research-classification-anzsrc/2020) when it describes the main contribution more precisely than an arXiv category.
+
 1. Run `sci license draft` and `sci check draft`. Check the main result against
    the evidence.
 2. After authorization to publish, run `sci sign draft --output bundles`
