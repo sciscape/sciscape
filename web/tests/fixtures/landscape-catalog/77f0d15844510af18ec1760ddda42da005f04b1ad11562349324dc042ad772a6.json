@@ -1,0 +1,8 @@
+{
+  "id": "77f0d15844510af18ec1760ddda42da005f04b1ad11562349324dc042ad772a6",
+  "public_key": { "x": "Qd-SezmF6yyMfJUjpFemm7y8ErtF-wx_9Rjaaq_RuHQ", "crv": "Ed25519", "kty": "OKP" },
+  "publisher_names": [{ "name": "Claire Wang", "account": { "id": "clairebookworm.com", "type": "domain" } }],
+  "current_accounts": [{ "id": "clairebookworm.com", "type": "domain" }],
+  "admission_accounts": [{ "id": "clairebookworm.com", "type": "domain" }],
+  "descriptors": ["https://raw.githubusercontent.com/ClaireBookworm/landscape/main/sci/archive.json"]
+}

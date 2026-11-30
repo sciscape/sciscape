@@ -166,9 +166,15 @@ with open(sys.argv[1], "w") as out:
     json.dump({name: os.environ[name] for name in ["SCISCAPE_GATEWAY_SECRET", "SUPABASE_ANON_KEY"]}, out)
 PYSECRETS
     )
-    (cd "${root}/web" && npx --no-install wrangler deploy --env "$(worker_env)" \
-      --var "SCISCAPE_COMMIT:${commit}" --var "SUPABASE_URL:${supabase_url}" \
-      --secrets-file "${release_tmp}/worker-secrets.json")
+    (
+      cd "${root}/web"
+      if [[ "${env_name}" == production ]]; then
+        export LANDSCAPE_CATALOG_PROJECT_REF="${SUPABASE_PROJECT_REF}"
+      fi
+      npx --no-install wrangler deploy --env "$(worker_env)" \
+        --var "SCISCAPE_COMMIT:${commit}" --var "SUPABASE_URL:${supabase_url}" \
+        --secrets-file "${release_tmp}/worker-secrets.json"
+    )
     rm -rf "${release_tmp}"
     release_tmp=""
   fi

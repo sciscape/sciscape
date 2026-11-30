@@ -37,8 +37,8 @@ verified again on every build. It checks `files/issue.ts` without evaluating it,
 - `web/src/landscape/generated.ts`: module imports and resolved publisher credits used by the Worker.
 
 All three locations and `web/.cache/landscape/` are ignored by Git. Removed issues are removed from generated
-output too. A download, verification or identity mismatch stops the build before replacing generated output;
-a failed build does not replace the running deployment. CI and deployment start from the small registry alone.
+output too. A download, verification or identity mismatch stops the build before replacing generated output.
+A failed build leaves the running Worker in place.
 
 Publisher names come from `publisher_names` for an associated account in Sciscape's catalog. The catalog
 publication ID and public key must match the verified bundle. Names fall back to an account identifier, then
@@ -52,11 +52,16 @@ cached catalog snapshot and re-verifies cached bundle bytes. Normal builds fail 
 silently using stale identity. To recover from a corrupt cache, remove the affected ZIP in `web/.cache/landscape/`
 and prepare online again.
 
-Operational tradeoff: a fresh CI runner needs the production catalog and an archive to be reachable, even for
-an unrelated site fix. Keep a successfully prepared checkout/cache available for recovery. During an outage,
-an operator can run the usual build/deployment command from that checkout with `LANDSCAPE_OFFLINE=1`; the
-signed bundles are still fully verified, but publisher display information is the saved snapshot. A fresh
-checkout without the cache cannot deploy offline. No automatic stale-identity fallback is enabled.
+The Worker check sets `LANDSCAPE_CI_CATALOG=1`. For a pinned ID with a public catalog fixture in
+`web/tests/fixtures/landscape-catalog/`, the check reads the fixture and verifies the complete signed bundle
+from the publisher archive. An ID without a fixture uses the live catalog. To add a fixture for an already
+reviewed issue, run online preparation and copy its `.cache/landscape/<id>.catalog.json` to the fixture
+directory as `<id>.json`. Commit the public catalog record only. The signed bundle stays in the archive.
+
+A normal production deployment reads the live public catalog view directly from its Supabase project with
+the deploy's existing anon key. This keeps publisher and visibility checks live without depending on the
+running Worker. An operator can still use `LANDSCAPE_OFFLINE=1` with a prepared checkout during an outage.
+That explicit mode uses the saved publisher data and verifies every bundle again.
 
 The Worker renders the compiled module beneath the site shell and serves deployed assets. Visitors do not
 fetch or execute code from the publication archive, and requests do not need a catalog lookup. The publication's
