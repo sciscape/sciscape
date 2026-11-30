@@ -66,18 +66,24 @@ describe('campaign fields and scoped search', () => {
     );
   });
 
-  it('lists Machine Learning and keeps the unlisted Medicine directory reachable', async () => {
+  it('lists Machine Learning, Medicine, and History and links to History search', async () => {
     const h = new Harness();
     h.sb.rpc.campaign_fields = () => ({
-      body: [...FIELDS, { slug: 'machine-learning', name: 'Machine Learning' }, { slug: 'medicine', name: 'Medicine' }],
+      body: [
+        ...FIELDS,
+        { slug: 'machine-learning', name: 'Machine Learning', display_order: 85 },
+        { slug: 'medicine', name: 'Medicine', display_order: 100 },
+        { slug: 'history', name: 'History', display_order: 110 },
+      ],
     });
     const directory = await (await h.call('/campaigns')).text();
     expect(directory).toContain('href="/campaigns?field=machine-learning"');
-    expect(directory).not.toContain('href="/campaigns?field=medicine"');
+    expect(directory).toContain('href="/campaigns?field=medicine"');
+    expect(directory).toContain('href="/campaigns?field=history"');
 
-    const medicine = await h.call('/campaigns?field=medicine');
-    expect(medicine.status).toBe(200);
-    expect(await medicine.text()).toContain('Search Medicine papers');
+    const history = await h.call('/campaigns?field=history');
+    expect(history.status).toBe(200);
+    expect(await history.text()).toContain('<a class="scope-search-link" href="/?campaign=history">Search History papers →</a>');
   });
 
   it('serves campaign-scope suggestions with field labels and formatted campaign titles', async () => {

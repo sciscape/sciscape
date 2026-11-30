@@ -96,7 +96,8 @@ insert into sciscape_private.campaign_fields (slug, name, description, display_o
   ('computer-science', 'Computer Science', 'Algorithms, software, systems, and theory of computation.', 80),
   ('machine-learning', 'Machine Learning', 'Statistical learning, neural networks, and learning algorithms.', 85),
   ('engineering', 'Engineering', 'Electrical, mechanical, biomedical, and systems engineering.', 90),
-  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100)
+  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100),
+  ('history', 'History', 'Historical studies and research using primary sources.', 110)
 on conflict (slug) do nothing;
 
 insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_pattern) values
@@ -139,7 +140,8 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('engineering', 'anzsrc-for-2020', '40*'),
   ('medicine', 'arxiv', 'physics.med-ph'),
   ('medicine', 'anzsrc-for-2020', '32*'),
-  ('medicine', 'anzsrc-for-2020', '42*')
+  ('medicine', 'anzsrc-for-2020', '42*'),
+  ('history', 'anzsrc-for-2020', '4303*')
 on conflict do nothing;
 
 -- Keep the most specific mappings for each signed tag. Equally specific

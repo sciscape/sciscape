@@ -494,6 +494,19 @@ begin
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
     'statistics papers without a more specific mapping appear in Mathematics search');
 
+  r_tmp := t.admit('earthquake-history-charter', 'history-owner', jsonb_build_object('title', 'Campaign: Historical earthquake records',
+    'categories', marker || '[{"scheme":"anzsrc-for-2020","code":"4303"},{"scheme":"arxiv","code":"physics.geo-ph"}]'::jsonb));
+  perform t.eq((select array_agg(field_slug order by field_slug)
+    from sciscape_private.effective_campaign_fields where campaign_id = r_tmp.id),
+    array['earth-and-environmental-sciences', 'history'], 'History placement preserves an independent geophysics tag');
+  r_tmp := t.admit('history-paper', 'history-author', jsonb_build_object('title', 'Historical newspaper records',
+    'categories', '[{"scheme":"anzsrc-for-2020","code":"430309"}]'::jsonb));
+  perform t.admit('geophysics-paper', 'geophysics-author', jsonb_build_object('title', 'Earthquake magnitude',
+    'categories', '[{"scheme":"arxiv","code":"physics.geo-ph"}]'::jsonb));
+  rows := sciscape_worker_v1.search_catalog('{"campaign":"history","sort":"latest"}');
+  perform t.eq(jsonb_array_length(rows), 1, 'History search includes Historical studies and excludes geophysics-only papers');
+  perform t.eq(rows #>> '{0,id}', r_tmp.id, 'a descendant of 4303 appears in History search');
+
   -- A more specific subject overrides its catchall, and independent matches still overlap.
   perform t.eq((select array_agg(field_slug) from sciscape_private.campaign_subject_matches(
     '[{"scheme":"arxiv","code":"physics.ao-ph"}]'::jsonb)),
