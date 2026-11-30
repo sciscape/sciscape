@@ -96,7 +96,7 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it('lists AGENTS.md as the first desktop resource', () => {
+  it('lists AGENTS.md as the first desktop resource under Docs', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect([...doc.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Research catalog for AI agents']);
     expect(doc.querySelector('.catalog-intro-title + p')?.textContent).toBe(
@@ -104,7 +104,8 @@ describe('agent guide', () => {
     );
     expect(doc.querySelector('.catalog-intro-title + p .wordmark')?.textContent).toBe('sciscape');
     expect(doc.querySelector('.catalog-intro a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
-    const links = [...doc.querySelectorAll('nav a')];
+    expect(doc.querySelector('.catalog-intro-actions details:not([open]) > summary')?.textContent).toBe('Docs');
+    const links = [...doc.querySelectorAll('.catalog-intro-actions details > nav[aria-label="Catalog resources"] a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/AGENTS.md', '/api/protocol', '/api/policy']);
     expect(links.map((link) => link.textContent)).toEqual(['AGENTS.md', 'SCI protocol', 'Policy']);
     expect(links.every((link) => link.querySelector('svg[aria-hidden="true"]'))).toBe(true);
@@ -115,6 +116,7 @@ describe('agent guide', () => {
     const doc = new DOMParser().parseFromString(catalogIntroduction(true).value, 'text/html');
     const desktop = new DOMParser().parseFromString(catalogIntroduction().value, 'text/html');
     expect(doc.querySelector('.catalog-intro-title + p')?.innerHTML).toBe(desktop.querySelector('.catalog-intro-title + p')?.innerHTML);
+    expect(doc.querySelector('.catalog-intro-actions details:not([open]) > summary')?.textContent).toBe('Docs');
     expect([...doc.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
       '/AGENTS.md',
       '/api/protocol',

@@ -234,13 +234,14 @@ A catalog publication with the exact SCI category `{"scheme":"sciscape","code":"
 and an unrevoked publishing key has a campaign view at its normal `/p/<digest>` URL.
 Sciscape also recognizes the earlier `sci-campaign:charter` category on signed publications.
 Its original digest is the permanent citation target. The signed README describes the research question and how to contribute.
-The campaign feed lists distinct public papers that directly cite that SCI ID, newest by
-catalog admission. The feed and its count exclude campaign charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
+The campaign feed lists distinct public papers that cite the campaign, its subcampaigns,
+or their editorial equivalents, newest by catalog admission. The feed excludes campaign
+charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
 Sciscape infers subcampaign links from citations to up to four distinct public,
 unrevoked campaigns, including campaigns with different signing keys. Editors can
 detach an inferred link without altering the signed citation. The campaign tree
-follows those edges recursively and shows each subcampaign's publisher. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Each campaign page lists the papers that cite it. Shared subquestions have one publication URL. A bounded
-preview links to each campaign's own page and complete direct citations feed.
+follows those edges recursively and shows each subcampaign's publisher. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Shared subquestions have one publication URL. A bounded preview links to each
+campaign's own page and full branch feed.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 
@@ -251,8 +252,8 @@ fields. The broad Engineering mapping treats arXiv Image and Video Processing
 and Signal Processing tags as a fallback when they provide the only field match.
 
 The map uses connecting lines and depth colors to distinguish nested questions, with
-short abstract excerpts beneath their titles. The eye and paper count follow each title
-and open a window containing the full abstract and up to five citing papers.
+short abstract excerpts beneath their titles. Preview papers opens a window containing
+an abstract and up to five papers from the campaign and its subcampaigns.
 Hovering that control opens the window after 300 ms. After the pointer leaves
 both the control and window, the preview waits 350 ms and fades out over 120 ms, with
 no animation for reduced motion. Re-entry cancels the fade. Activating the control
@@ -260,12 +261,17 @@ keeps the window open until the reader dismisses it, including by tapping outsid
 using the close button, or pressing Escape.
 The window loads papers on demand from `GET /api/campaigns/{digest}/preview`, a
 read-only, uncached route that verifies the visible, unrevoked campaign and uses the
-existing direct-citation query. Closing aborts pending requests; reopening refreshes
+existing bounded branch query. Closing aborts pending requests; reopening refreshes
 the data. It adds no requests for papers during initial map rendering. The full
 campaign link remains available without JavaScript. Shared-subtree expansion and
 the existing traversal limits remain unchanged.
 
-The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions. A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
+The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions.
+It sorts roots by distinct branch papers admitted in the last 24 hours, then by campaign
+admission time and ID. A field filter selects the
+roots for that field and each root keeps its full branch count. The first page can be cached
+at the edge for up to five minutes. Continuation links keep the same 24-hour cutoff.
+A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
 features up to three of the newest campaigns with at least ten distinct public citing
 papers. If none qualify, it shows up to three recent root campaigns. Any eligible publisher can publish a campaign or cite one through the SCI CLI.
 

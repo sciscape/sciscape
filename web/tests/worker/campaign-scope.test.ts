@@ -30,12 +30,9 @@ describe('campaign fields and scoped search', () => {
     h.sb.rpc.campaign_fields = () => ({
       body: [...FIELDS, { ...FIELDS[0], slug: 'earth-and-environmental-sciences', name: 'Earth and Environmental Sciences' }],
     });
-    h.sb.rpc.campaign_catalog = (p) => {
-      if (p.get('p_kind') === 'roots') {
-        expect(p.get('p_field')).toBe('physics');
-        return { body: [catalogRow(ID_A, { title: 'Campaign: Spectral gaps', categories: [{ scheme: 'sciscape', code: 'campaign' }] })] };
-      }
-      return { body: [] };
+    h.sb.rpc.campaign_directory_page = (p) => {
+      expect(p.get('p_field')).toBe('physics');
+      return { body: { as_of: '2026-11-07T12:00:00Z', rows: [catalogRow(ID_A, { title: 'Campaign: Spectral gaps', papers_24h: 2 })] } };
     };
 
     const res = await h.call('/campaigns?field=physics');
@@ -59,7 +56,8 @@ describe('campaign fields and scoped search', () => {
     expect(introIdx).toBeLessThan(tabsIdx);
     expect(tabsIdx).toBeLessThan(captionIdx);
 
-    h.sb.rpc.campaign_catalog = () => ({ body: [] });
+    h.cache.store.clear();
+    h.sb.rpc.campaign_directory_page = () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [] } });
     const emptyRes = await h.call('/campaigns?field=physics');
     expect(emptyRes.status).toBe(200);
     const emptyHtml = await emptyRes.text();

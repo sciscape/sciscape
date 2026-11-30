@@ -38,7 +38,7 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
     if (signal.aborted) return;
     list.replaceChildren();
     if (items.childElementCount) list.append(items);
-    else list.textContent = 'No public papers cite this question yet.';
+    else list.textContent = 'No public papers cite this campaign or its subcampaigns yet.';
     if (data.has_more) {
       const more = document.createElement('p');
       more.append('Showing the five newest papers. ', allPapers);
