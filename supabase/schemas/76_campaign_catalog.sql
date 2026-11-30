@@ -41,11 +41,16 @@ as $$
         or (p_kind = 'workflows' and e.source_is_workflow and not e.source_is_campaign)
      group by e.source_id
   ),
+  -- A subcampaign of a canonical campaign may cite it or one of its editor-linked
+  -- equivalents; cited_targets keeps which charters it cited so each tree can be shown.
   branch_matches as materialized (
     select ecp.child_id as source_id,
-           array_agg(distinct 'sci:sha256:' || ecp.parent_id order by 'sci:sha256:' || ecp.parent_id) as targets
+           array_agg(distinct 'sci:sha256:' || ecp.parent_id order by 'sci:sha256:' || ecp.parent_id) as targets,
+           array_remove(array_agg(distinct e.target_id order by e.target_id), null) as cited_targets
       from sciscape_private.effective_campaign_parents ecp
       join target_ids t on t.id = ecp.parent_id
+      left join sciscape_private.campaign_canonical tc on tc.canonical_id = ecp.parent_id
+      left join sciscape_private.citation_edges e on e.source_id = ecp.child_id and e.target_id = tc.id
      where p_kind = 'branches'
      group by ecp.child_id
   ),
@@ -77,7 +82,7 @@ as $$
          end
        ))
     union all
-    select p.id, bm.targets, null::text[] as cited_targets
+    select p.id, bm.targets, bm.cited_targets
       from branch_matches bm
       join sciscape_private.publications p on p.id = bm.source_id
      where p.accepted_at is not null
@@ -111,7 +116,7 @@ as $$
      limit greatest(0, least(p_limit, 51))
   ),
   branch_edges as (
-    select r.id, r.activity_at, t.target,
+    select r.id, r.activity_at, r.cited_targets, t.target,
            row_number() over (partition by t.target order by r.activity_at desc, r.id desc) as position
       from ranked r cross join lateral unnest(r.targets) t(target)
      where p_kind = 'branches'
@@ -119,10 +124,10 @@ as $$
   selected as materialized (
     select id, activity_at, targets, cited_targets from single_list
     union all
-    select id, activity_at, array_agg(target order by target), null::text[] as cited_targets
+    select id, activity_at, array_agg(target order by target), cited_targets
       from branch_edges
      where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
-     group by id, activity_at
+     group by id, activity_at, cited_targets
   )
   select to_jsonb(p)
          || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end

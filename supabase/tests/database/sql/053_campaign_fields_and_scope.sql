@@ -131,6 +131,11 @@ begin
     select 1 from sciscape_private.effective_campaign_parents
      where child_id = r_tmp.id and parent_id = motion.id and source = 'inferred'
   ), 'citation to an equivalent alias attaches to its canonical campaign');
+  perform t.eq(
+    (select r -> 'cited_targets' from sciscape_worker_v1.campaign_catalog('branches', 49, array['sci:sha256:' || motion.id]) r
+      where r ->> 'id' = r_tmp.id),
+    jsonb_build_array(old_motion.id),
+    'a branch row names the equivalent charter it cited');
 
   -- Verify cycle rejection after resolving equivalents.
   begin

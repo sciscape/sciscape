@@ -267,5 +267,50 @@ export function wireTreeDensity(root: Document = document): () => void {
   }
   return () => events.abort();
 }
+/** Without scripts every tree is listed in turn; with them, tabs show one tree at a time. */
+export function wireTreeViews(root: Document = document): () => void {
+  const events = new AbortController();
+  for (const tablist of root.querySelectorAll<HTMLElement>('.tree-view-tabs')) {
+    const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panel = (tab: HTMLButtonElement) => root.getElementById(tab.getAttribute('aria-controls') ?? '');
+    if (tabs.length < 2 || tabs.some((tab) => !panel(tab))) continue;
+    const select = (chosen: HTMLButtonElement, focus: boolean) => {
+      for (const tab of tabs) {
+        const active = tab === chosen;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        const view = panel(tab);
+        if (view) view.hidden = !active;
+      }
+      if (focus) chosen.focus();
+    };
+    select(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? (tabs[0] as HTMLButtonElement), false);
+    tablist.hidden = false;
+    tablist.closest('.campaign-map')?.classList.add('tree-views-tabbed');
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener('click', () => select(tab, false), { signal: events.signal });
+      tab.addEventListener(
+        'keydown',
+        (event) => {
+          const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+          const target =
+            event.key === 'Home'
+              ? tabs[0]
+              : event.key === 'End'
+                ? tabs.at(-1)
+                : step
+                  ? tabs[(index + step + tabs.length) % tabs.length]
+                  : undefined;
+          if (!target) return;
+          event.preventDefault();
+          select(target, true);
+        },
+        { signal: events.signal },
+      );
+    }
+  }
+  return () => events.abort();
+}
 wireEvidenceWindows();
 wireTreeDensity();
+wireTreeViews();

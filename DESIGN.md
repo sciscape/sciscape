@@ -242,6 +242,12 @@ unrevoked campaigns, including campaigns with different signing keys. Editors ca
 detach an inferred link without altering the signed citation. The campaign tree
 follows those edges recursively and shows each subcampaign's publisher. Sibling subcampaigns are ordered by the latest admission of the campaign or a public paper directly citing it. The first five siblings appear by default, with more available in a disclosure. Shared subquestions have one publication URL. A bounded preview links to each
 campaign's own page and full branch feed.
+When editors mark charters as the same question, the canonical campaign keeps every
+subcampaign, and each charter's own subcampaigns form a separate research tree. A
+subcampaign belongs to each tree whose charter it cites; one linked only by an editor
+belongs to the canonical tree. With two or more non-empty trees, the map shows each tree
+under a heading that links its charter. With scripts, tabs show one tree at a time,
+starting with the tree of the page being viewed, and arrow keys move between tabs.
 The homepage threshold uses the same direct paper count.
 Existing catalog visibility and admission rules apply.
 

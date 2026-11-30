@@ -351,6 +351,76 @@ describe('campaigns', () => {
     expect(leafPage).toContain('>Second branch</a> <span class="small muted">Parent campaign');
   });
 
+  it('shows one tree per charter when editors mark duplicate campaigns as the same question', async () => {
+    const h = new Harness();
+    const alias = ID_B;
+    const children = [
+      { ...catalogRow('1'.repeat(64), { title: 'Split by variable' }), targets: [target], cited_targets: [ID_A] },
+      { ...catalogRow('2'.repeat(64), { title: 'Split by people' }), targets: [target], cited_targets: [alias] },
+      { ...catalogRow('3'.repeat(64), { title: 'Editor-linked branch' }), targets: [target], cited_targets: [] },
+    ];
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = (p) => ({
+      body: [campaign, catalogRow(alias, { title: 'Campaign: same question, other tree', categories })].filter((row) =>
+        p.get('id')?.includes(String(row.id)),
+      ),
+    });
+    h.sb.rpc.campaign_catalog = (p) => ({ body: p.get('p_kind') === 'branches' && p.get('p_targets') === `{${target}}` ? children : [] });
+    h.sb.rpc.campaign_info = () => ({
+      body: {
+        canonical_id: ID_A,
+        canonical_title: 'Campaign: open gait research',
+        is_canonical: true,
+        equivalents: [{ id: alias, title: 'Campaign: same question, other tree' }],
+        parents: [],
+      },
+    });
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    const map = body.split('id="research-map"')[1]?.split('id="cited-by"')[0] ?? '';
+    expect(map).toContain('This question has 2 research trees.');
+    expect(map).toContain('role="tablist" aria-label="Research trees" hidden>');
+    expect(map).toContain(`aria-controls="tree-view-${ID_A}" aria-selected="true"`);
+    expect(map).toContain(`aria-controls="tree-view-${alias}" aria-selected="false"`);
+    const [canonicalTree, aliasTree] = map.split(`id="tree-view-${alias}"`);
+    expect(canonicalTree?.split(`id="tree-view-${ID_A}"`)[1]).toContain(`Tree from <a href="/p/${ID_A}">Open gait research</a>`);
+    expect(canonicalTree).toContain('>Split by variable</a>');
+    expect(canonicalTree).toContain('>Editor-linked branch</a>');
+    expect(canonicalTree).not.toContain('>Split by people</a>');
+    expect(aliasTree).toContain(`Tree from <a href="/p/${alias}">Same question, other tree</a>`);
+    expect(aliasTree).toContain('>Split by people</a>');
+    expect(aliasTree).not.toContain('>Split by variable</a>');
+
+    const aliasPage = await (await h.call(`/p/${alias}`)).text();
+    expect(aliasPage).toContain(`aria-controls="tree-view-${alias}" aria-selected="true"`);
+    expect(aliasPage).toContain(
+      `id="tree-view-${ID_A}" role="tabpanel" aria-labelledby="tree-tab-${ID_A}" data-tree-view="${ID_A}" data-inactive`,
+    );
+  });
+
+  it('keeps a single tree when only one charter has subcampaigns', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_catalog = (p) => ({
+      body:
+        p.get('p_kind') === 'branches'
+          ? [{ ...catalogRow('1'.repeat(64), { title: 'Only branch' }), targets: [target], cited_targets: [ID_A] }]
+          : [],
+    });
+    h.sb.rpc.campaign_info = () => ({
+      body: {
+        canonical_id: ID_A,
+        canonical_title: 'Campaign: open gait research',
+        equivalents: [{ id: ID_B, title: 'Campaign: twin' }],
+        parents: [],
+      },
+    });
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    expect(body).toContain('>Only branch</a>');
+    expect(body).not.toContain('role="tablist"');
+    expect(body).not.toContain('research trees');
+  });
+
   it('shows the five most recently active subcampaigns in titles-only mode', async () => {
     const h = new Harness();
     const children = Array.from({ length: 7 }, (_, index) => ({

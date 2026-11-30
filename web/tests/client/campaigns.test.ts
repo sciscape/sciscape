@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { loadCampaignPapers, wireEvidenceWindows, wireTreeDensity } from '../../src/client/campaigns.ts';
+import { loadCampaignPapers, wireEvidenceWindows, wireTreeDensity, wireTreeViews } from '../../src/client/campaigns.ts';
 import { treeDensityToggle } from '../../src/routes/campaign-map.ts';
 
 let cleanup: () => void;
@@ -188,5 +188,27 @@ it.each(['campaign-directory', 'campaign-map titles-only'])('toggles titles-only
   control.click();
   expect(tree.classList.contains('titles-only')).toBe(compactByDefault);
   expect(control.getAttribute('aria-pressed')).toBe(String(compactByDefault));
+  unwire();
+});
+
+it('shows one research tree at a time once tabs are wired', () => {
+  document.body.innerHTML = `<section class="campaign-map"><div class="tree-view-tabs" role="tablist" hidden>
+<button type="button" role="tab" id="tree-tab-a" aria-controls="tree-view-a" aria-selected="false" tabindex="-1">A</button>
+<button type="button" role="tab" id="tree-tab-b" aria-controls="tree-view-b" aria-selected="true" tabindex="0">B</button></div>
+<div class="tree-view" id="tree-view-a" role="tabpanel">Tree A</div><div class="tree-view" id="tree-view-b" role="tabpanel">Tree B</div></section>`;
+  const unwire = wireTreeViews();
+  const [first, second] = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')] as [HTMLButtonElement, HTMLButtonElement];
+  const panelA = document.getElementById('tree-view-a') as HTMLElement;
+  const panelB = document.getElementById('tree-view-b') as HTMLElement;
+  expect((document.querySelector('[role="tablist"]') as HTMLElement).hidden).toBe(false);
+  expect(document.querySelector('.campaign-map')?.classList.contains('tree-views-tabbed')).toBe(true);
+  expect([panelA.hidden, panelB.hidden]).toEqual([true, false]);
+  first.click();
+  expect([panelA.hidden, panelB.hidden]).toEqual([false, true]);
+  expect(first.getAttribute('aria-selected')).toBe('true');
+  expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
+  first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect([panelA.hidden, panelB.hidden]).toEqual([true, false]);
+  expect(document.activeElement).toBe(second);
   unwire();
 });

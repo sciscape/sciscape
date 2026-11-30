@@ -126,7 +126,9 @@ to track the question, its draft, and its full SCI ID after admission. Check
 the catalog and the shared record again before signing.
 
 If duplicates exist, choose one campaign for future contributions and record
-that choice.
+that choice. Use **Report** on the other charter to ask the editors to mark it as the
+same question. The chosen campaign then shows both charters' subcampaigns as
+separate research trees, and readers can switch between them.
 
 ### Publish roots and meaningful main branches first
 

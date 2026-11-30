@@ -23,9 +23,18 @@ import {
   safeExternalUrl,
 } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
-import { campaignMap } from './campaign-map.ts';
+import { campaignMap, type TreeView } from './campaign-map.ts';
 import { campaignActivity, campaignTopics, communityWorkflows, isCampaign } from './campaigns.ts';
 import { unavailable } from './home.ts';
+
+/** The canonical charter and its editor-linked equivalents, each the root of one research tree. */
+function treeViews(info: CampaignInfo | null): TreeView[] {
+  if (!info?.equivalents?.length) return [];
+  return [
+    { id: info.canonical_id, title: campaignDisplayTitle(info.canonical_title) },
+    ...info.equivalents.map((link) => ({ id: link.id, title: campaignDisplayTitle(link.title) })),
+  ];
+}
 
 const INCOMING_PAGE = 50;
 /** Non-catalog SCI citation targets whose state is resolved individually (subrequest budget). */
@@ -247,7 +256,7 @@ export async function renderCatalogPage(
     const contributionId = info?.superseded_by?.id ?? branchId;
     const prefix = contributionId.slice(0, 12);
     const [map, workflows, lookup] = await Promise.all([
-      paperAfter ? undefined : campaignMap(sb, branchId, config.origin),
+      paperAfter ? undefined : campaignMap(sb, branchId, config.origin, treeViews(info), id),
       paperAfter
         ? []
         : sb.campaignCatalog('workflows', 3, { targets: [branchId] }).catch((error: unknown) => {
