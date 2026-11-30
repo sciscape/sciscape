@@ -18,6 +18,6 @@ CI runs the same commands as [README.md](README.md#local-setup), plus `terraform
 
 ## AlphaXiv cross-posts
 
-Authors can run `sci auth alphaxiv` once and add `--to alphaxiv.org` when they
-submit a paper with the [SCI CLI](https://github.com/sciscape/sci). Sciscape
+Authors can run `sci auth alphaxiv` once, then use `--to sciscape.io --to alphaxiv.org`
+when submitting with the [SCI CLI](https://github.com/sciscape/sci). Sciscape
 displays the AlphaXiv link after checking the signer and the public PDF hash.
