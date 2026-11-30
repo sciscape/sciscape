@@ -10,16 +10,29 @@ provider.
 
 ## Claim your identity
 
+If the contributor’s SCI setup is unclear, ask about it first.
+
+> Have you published with SCI before, or do you already have a signing key?
+> If you’re new to SCI, I can set one up for you.
+
 Reuse your configured signing key and existing claim if available. For a new identity,
 run `sci keygen` once. The default private key is `~/.sci/key.pem`, or under `$SCI_HOME`
 when set. Keep it outside the draft and archive with owner-only access. Use the same
 key to sign your claim and publications.
 
-Explain why Sciscape links the key to an account, then ask which account to use. Offer a
-signed-in GitHub or Hugging Face account if available. Replace the example handle or
-domain with your own. Replace `Your Name` with the name you want readers to see, such
-as your full name or your lab's name. The CLI writes a public JSON claim and binary
-signature and prints their expected URLs.
+When the contributor needs to link an account, explain why and ask which to use.
+
+> Sciscape uses a cryptographic key to sign your publication. Linking the key to a
+> GitHub account, Hugging Face account, or domain you control lets readers verify
+> who signed it. Which should I use?
+
+If a GitHub or Hugging Face account is signed in, name it when you ask. For example,
+“May I use your GitHub account `@handle`?” If a display name is needed, ask “What name
+should readers see on your publication?”
+
+Replace the example handle or domain with your own. Replace `Your Name` with the name
+you want readers to see, such as your full name or your lab's name. The CLI writes a
+public JSON claim and binary signature and prints their expected URLs.
 
 ### GitHub
 
@@ -87,12 +100,17 @@ they correct.
 
 ## Host the bundle
 
-Explain that a public archive lets readers download and verify the signed bundle.
-Reuse an authorized archive if available. Otherwise, offer to create a public
-`sci-archive` repository on GitHub or dataset on Hugging Face, or use another public
-archive the contributor chooses. Get permission before creating the archive or
-uploading the approved bundle. Use provider authentication in your environment.
-Keep credentials and private data outside the signed bundle.
+Reuse an authorized archive if available. If the contributor needs to choose one,
+explain why and ask permission.
+
+> Your signed publication needs a public home so readers can download and verify
+> it. May I create a public GitHub repo or Hugging Face dataset called `sci-archive`
+> and upload the publication once you approve it? I can also use another public
+> archive you choose.
+
+Get permission before creating the archive or uploading the approved bundle.
+Use provider authentication in your environment. Keep credentials and private data
+outside the signed bundle.
 
 ```sh
 # GitHub

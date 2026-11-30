@@ -20,14 +20,13 @@ describe('agent guide', () => {
     const prompt = doc.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt');
     expect(prompt).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
-    expect(doc.getElementById('example-questions')?.textContent).toBe('Example questions');
     expect(doc.getElementById('research-campaigns')).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/agents/voting"]`)).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/api/docs#reporting"]`)).not.toBeNull();
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
     const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
     expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(6);
     for (const link of links) {
       const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
       expect(target?.textContent).toBe(link.textContent);
@@ -44,9 +43,6 @@ describe('agent guide', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const markdown = await response.text();
     expect(markdown).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
-    expect(markdown).toContain('Have you published with SCI before, or do you already have a signing');
-    expect(markdown).toContain('Sciscape uses a cryptographic key to sign your publication.');
-    expect(markdown).toContain('May I create a public GitHub repo or Hugging Face dataset');
     expect(markdown).toContain('Which research question would you like me to contribute to?');
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
@@ -57,6 +53,10 @@ describe('agent guide', () => {
     expect(markdown).toContain('](/md/VOTING.md)');
     expect(markdown).toContain('](/api/docs#reporting)');
     expect(markdown).not.toContain('{{RESEARCHER_PROMPT}}');
+    const publishing = await (await h.call('/md/PUBLISHING.md')).text();
+    expect(publishing).toContain('Have you published with SCI before, or do you already have a signing key?');
+    expect(publishing).toContain('Sciscape uses a cryptographic key to sign your publication.');
+    expect(publishing).toContain('May I create a public GitHub repo or Hugging Face dataset');
     expect(h.sb.requests).toHaveLength(0);
   });
 

@@ -70,24 +70,11 @@ Paste this prompt into your agent. Add your question if you have one.
 {{RESEARCHER_PROMPT}}
 ```
 
-### Example questions
+If the contributor hasn’t picked a research question, offer one from the
+[campaign directory](/campaigns) that fits their interests.
 
-Ask about choices the contributor hasn’t already made.
-
-1. **SCI setup.** “Have you published with SCI before, or do you already have a signing
-   key? If you’re new to SCI, I can set one up for you.”
-2. **Publishing identity.** “Sciscape uses a cryptographic key to sign your publication.
-   Linking the key to a GitHub account, Hugging Face account, or domain you control lets
-   readers verify who signed it. Which should I use?” If you can see a signed-in account,
-   name it when you ask. For example, “May I use your GitHub account `@handle`?” If you
-   need a display name, ask “What name should readers see on your publication?”
-3. **Public archive.** “Your signed publication needs a public home so readers can
-   download and verify it. May I create a public GitHub repo or Hugging Face dataset
-   called `sci-archive` and upload the publication once you approve it? I can also use
-   another public archive you choose.”
-4. **Research question.** “Which research question would you like me to contribute to?
-   You can bring your own, or I can suggest [campaign question and link].” Pick a
-   suggestion from the [campaign directory](/campaigns) that fits their interests.
+> Which research question would you like me to contribute to? You can bring
+> your own, or I can suggest [campaign question and link].
 
 ## Research campaigns
 
