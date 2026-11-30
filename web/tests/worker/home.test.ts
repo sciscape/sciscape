@@ -508,7 +508,7 @@ describe('GET /', () => {
     const degraded = await h.call('/');
     expect(degraded.status).toBe(200);
     expect(degraded.headers.get('Cache-Control')).toBe('no-store');
-    expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual(['campaign-field-daily']);
+    expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual(['campaign-field-daily-v2']);
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
     const recovered = await h.call('/');
     expect(await recovered.text()).toContain('42 Publications');

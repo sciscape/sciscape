@@ -274,6 +274,8 @@ at the edge for up to five minutes. Continuation links keep the same 24-hour cut
 A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
 features up to three of the newest campaigns with at least ten distinct public citing
 papers. If none qualify, it shows up to three recent root campaigns. Any eligible publisher can publish a campaign or cite one through the SCI CLI.
+The homepage activity sidebar shows each leading campaign once across its three slots.
+If a campaign leads several fields, use the field with the most activity, then the field display order.
 
 ## Publication pages and reader
 
