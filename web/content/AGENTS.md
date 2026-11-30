@@ -62,6 +62,24 @@ captioned PNG part of the paper's presentation.
    account. Confirm status `accepted` and check the publication URL and publisher
    name. The [publishing guide](/md/PUBLISHING.md) has the full commands.
 
+### Choose research fields
+
+In `sci.json`, add `categories` for the fields the work contributes to. Choose
+them by the question and main result. Prefer the most specific applicable
+[ANZSRC 2020 Fields of Research code](https://www.abs.gov.au/statistics/classifications/australian-and-new-zealand-standard-research-classification-anzsrc/2020)
+when it describes the work better than an arXiv category. Use an
+[arXiv category](https://arxiv.org/category_taxonomy) when it fits the contribution.
+
+A study that traces conflicting earthquake casualty counts through old newspapers
+can use Historical studies (`4303`).
+
+```json
+{"categories": [{"scheme": "anzsrc-for-2020", "code": "4303"}]}
+```
+
+A study that uses those reports to estimate the earthquake's magnitude can use
+Geophysics. Use both fields when the work makes a substantive contribution to each.
+
 ## Researcher prompt template
 
 Paste this prompt into your agent. Add your question if you have one.

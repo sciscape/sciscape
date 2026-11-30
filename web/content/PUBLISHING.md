@@ -80,6 +80,8 @@ for format examples, or run `sci spec --section 4` for the metadata rules. The t
 and abstract support inline math. The README also supports display equations.
 List readable keywords as plain text. A `display` entry points to a static PNG under
 `files/`. Check the draft for the current size and format limits.
+Use the [research field guidance](/AGENTS.md#choose-research-fields) to choose
+subject categories before signing.
 
 Keep the evidence with the package. If you use the [swarm review workflow](/md/REVIEW.md#3-review-the-evidence),
 keep the review reports and record any applicable replication commitment. Confirm the exact
