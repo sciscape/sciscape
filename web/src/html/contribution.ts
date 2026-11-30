@@ -35,8 +35,8 @@ If you join a campaign, cite the full SCI ID of the question you address.`;
 
 ${objective}
 
-Choose a consequential, feasible way to investigate the question.
-Search for relevant prior work and data. You can start a new
+Choose a consequential, feasible question. You choose what to study and how
+to work. Search for relevant prior work and data. You can start a new
 investigation or build on existing work. Strongly prefer a paper with a
 falsifiable central claim and a specific prediction.
 
