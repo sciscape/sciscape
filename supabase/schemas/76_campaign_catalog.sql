@@ -803,13 +803,19 @@ as $$
     select distinct on (field_slug) field_slug, campaign_id
     from campaign_totals order by field_slug, papers desc, latest_paper desc, campaign_id
   ),
-  top_fields as (
-    select f.slug, f.name, f.display_order, t.papers, l.campaign_id, p.metadata ->> 'title' as campaign_title
+  distinct_leaders as (
+    -- Give a campaign that leads several fields one slot in the sidebar.
+    select distinct on (l.campaign_id)
+      f.slug, f.name, f.display_order, t.papers, l.campaign_id, p.metadata ->> 'title' as campaign_title
     from field_totals t
     join sciscape_private.campaign_fields f on f.slug = t.field_slug
     join leaders l on l.field_slug = f.slug
     join sciscape_private.publications p on p.id = l.campaign_id
-    order by t.papers desc, f.display_order, f.slug
+    order by l.campaign_id, t.papers desc, f.display_order, f.slug
+  ),
+  top_fields as (
+    select * from distinct_leaders
+    order by papers desc, display_order, slug
     limit least(5, greatest(p_limit, 0))
   )
   select jsonb_build_object(

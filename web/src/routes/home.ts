@@ -96,18 +96,18 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(config.origin, tag, `home-paper-feed${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
+  const key = cacheKey(config.origin, tag, `home-paper-feed-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals] = await Promise.all([
         loadPage(sb, query, asOf),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily'), config.htmlTtl, () => sb.campaignFieldActivity()).catch(
-          (error) => {
-            if (error instanceof UpstreamError) return null;
-            throw error;
-          },
-        ),
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v2'), config.htmlTtl, () =>
+          sb.campaignFieldActivity(),
+        ).catch((error) => {
+          if (error instanceof UpstreamError) return null;
+          throw error;
+        }),
         cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;

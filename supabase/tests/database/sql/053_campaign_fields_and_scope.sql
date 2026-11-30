@@ -581,14 +581,18 @@ begin
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r ->> 'id' = r_tmp.id),
     'the imaging paper is also in Machine Learning');
 
-  -- Make six fields active and check both the current and legacy limits.
+  -- Cross-list active campaigns and check distinct leaders and the legacy limit.
   perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'astronomy', 'Activity fixture', 'test');
   perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'engineering', 'Activity fixture', 'test');
   fields := sciscape_worker_v1.campaign_field_activity(6) -> 'fields';
-  perform t.eq(jsonb_array_length(fields), 5, 'activity returns at most five active fields');
+  perform t.assert(jsonb_array_length(fields) <= 5, 'activity returns at most five distinct leaders');
+  perform t.eq((select count(distinct value ->> 'campaign_id')::integer from jsonb_array_elements(fields)),
+    jsonb_array_length(fields), 'cross-listing does not repeat a campaign in activity');
   perform t.eq(fields #>> '{0,slug}', 'neuroscience', 'the most active field still ranks first');
   perform t.eq(sciscape_worker_v1.campaign_field_activity() -> 'fields',
-    jsonb_build_array(fields -> 0, fields -> 1, fields -> 2), 'the legacy activity call returns the top three fields');
+    (select coalesce(jsonb_agg(value order by ordinality), '[]'::jsonb)
+       from jsonb_array_elements(fields) with ordinality where ordinality <= 3),
+    'the legacy activity call returns the first three distinct leaders');
 
   wide_root := t.admit('wide-root', 'wide-owner', jsonb_build_object('title', 'Wide root', 'categories', marker));
   wide_target := 'sci:sha256:' || wide_root.id;
