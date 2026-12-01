@@ -143,9 +143,7 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('medicine', 'anzsrc-for-2020', '32*'),
   ('medicine', 'anzsrc-for-2020', '42*'),
   ('history', 'anzsrc-for-2020', '4303*'),
-  ('linguistics', 'anzsrc-for-2020', '4704*'),
-  ('linguistics', 'anzsrc-for', '4704'),
-  ('linguistics', 'anzsrc', '470409')
+  ('linguistics', 'anzsrc-for-2020', '4704*')
 on conflict do nothing;
 
 -- Keep the most specific mappings for each signed tag. Equally specific

@@ -92,10 +92,10 @@ begin
       jsonb_build_object('target', root_target), jsonb_build_object('target', tagged_target))),
     p_target_keys => array[root_target, tagged_target]);
   perform t.admit('field-subject-only', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
-  perform t.admit('field-legacy-group', 'paper-owner',
-    '{"categories":[{"scheme":"anzsrc-for","code":"4704"}]}');
-  perform t.admit('field-legacy-structure', 'paper-owner',
-    '{"categories":[{"scheme":"anzsrc","code":"470409"}]}');
+  perform t.admit('field-subject-group', 'paper-owner',
+    '{"categories":[{"scheme":"anzsrc-for-2020","code":"4704"}]}');
+  perform t.admit('field-subject-corpus', 'paper-owner',
+    '{"categories":[{"scheme":"anzsrc-for-2020","code":"470404"}]}');
 
   perform t.admit('field-workflow', 'paper-owner', jsonb_build_object(
     'categories', linguistic_subject || '[{"scheme":"sciscape","code":"workflow"}]'::jsonb));
@@ -107,9 +107,17 @@ begin
   perform t.backdate(paper.id, now() - interval '24 hours 1 second');
   paper := t.admit('field-future', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
   perform t.backdate(paper.id, now() + interval '1 second');
+  paper := t.admit('field-blocked', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
+  perform sciscape_private.block('publication', paper.id, 'Exclude blocked subject matches', 'test');
+  for n in 1..6 loop
+    perform t.admit('chemistry-without-campaign-' || n, 'paper-owner',
+      '{"categories":[{"scheme":"anzsrc-for-2020","code":"3401"}]}');
+  end loop;
 
   fields := sciscape_worker_v1.campaign_field_activity(5) -> 'fields';
-  perform t.eq(fields #>> '{0,slug}', 'linguistics', 'fields rank by the full 24-hour paper count');
+  perform t.eq(fields #>> '{0,slug}', 'linguistics', 'fields with active campaigns rank by the full 24-hour paper count');
+  perform t.assert(not fields @> '[{"slug":"chemistry"}]'::jsonb,
+    'subject-only fields without recent campaign contributions do not occupy a sidebar slot');
   perform t.eq(fields #>> '{0,papers}', '5', 'the field count includes subject and citation matches and deduplicates overlaps');
   perform t.eq(fields #>> '{0,campaign_id}', root.id, 'the main campaign leads by branch citations');
   perform t.eq((select count(*) from jsonb_array_elements(sciscape_private.search_catalog_scoped(

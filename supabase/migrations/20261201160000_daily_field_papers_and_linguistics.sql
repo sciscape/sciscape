@@ -2,11 +2,8 @@ insert into sciscape_private.campaign_fields (slug, name, description, display_o
 values ('linguistics', 'Linguistics', 'Language structure, variation, change, and use.', 120)
 on conflict (slug) do nothing;
 
--- Include the standard ANZSRC group and the spellings already in the catalog.
-insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_pattern) values
-  ('linguistics', 'anzsrc-for-2020', '4704*'),
-  ('linguistics', 'anzsrc-for', '4704'),
-  ('linguistics', 'anzsrc', '470409')
+insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_pattern)
+values ('linguistics', 'anzsrc-for-2020', '4704*')
 on conflict do nothing;
 
 -- The existing root charter predates subject tagging. Its descendants inherit
@@ -21,8 +18,9 @@ where c.id = '014bbd256f10413ed579d638e4ae7221282687577f733bed757d91d561ae2f52'
     where d.decision_type = 'field_placement' and d.subject_id = c.id and d.target_id = 'linguistics'
   );
 
--- Seed the new field's directory total without waiting for the next refresh.
-update sciscape_private.campaign_field_totals_cache set updated_at = null;
+-- Serialize with the scheduled refresh and rebuild the snapshot for existing papers.
+select pg_advisory_xact_lock(hashtextextended('sciscape:campaign_field_totals', 0));
+update sciscape_private.campaign_field_totals_cache set updated_at = null where singleton;
 select sciscape_private.refresh_campaign_field_totals();
 
 -- Count all recent field papers and choose leaders by activity in each campaign branch.
