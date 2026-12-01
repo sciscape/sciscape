@@ -5,11 +5,11 @@ import { BRAND, html, type SafeHtml } from '../html/html.ts';
 import { page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse } from '../http.ts';
+import { DR4_RELEASE } from '../shared/gaia-dr4.ts';
 import { publicationPath } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
 
-/** ESA: the Gaia archive re-opens with DR4 on 2 December 2026 at 12:00 CET. */
-export const DR4_RELEASE = '2026-12-02T11:00:00Z';
+export { DR4_RELEASE };
 /** Campaign charter that predictions cite. */
 export const DR4_CAMPAIGN_ID = '404569e9df5db33b9681c056a30018f329e3057fc59031338e0c651275f1444e';
 /** Keyword that also lists a prediction on this page (matched after normalizeTag: trimmed, lower case). */

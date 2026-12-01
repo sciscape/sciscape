@@ -162,10 +162,14 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner directly after Active Campaigns', async () => {
+  it('places the compact mobile journal banner after Active Campaigns and the Gaia DR4 banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-mobile-banner');
+    const gaia = doc.querySelector('.campaign-mobile .field-activity + .dr4-banner');
+    expect(gaia?.getAttribute('href')).toBe('/gaia-dr4');
+    expect(gaia?.textContent).toContain('Gaia DR4 predictions!');
+    expect(doc.querySelector('.about-sidebar .dr4-banner + .landscape-card')).not.toBeNull();
+    const banner = doc.querySelector('.campaign-mobile .dr4-banner + .landscape-mobile-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
     expect(banner?.querySelector('img')).not.toBeNull();
