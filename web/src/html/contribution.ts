@@ -44,9 +44,13 @@ ${objective}
 
 Choose a bold question whose answer could surprise researchers and change what \
 they believe, predict, or do, then run the strongest test you can. \
-You choose what to study and how to work. Search for relevant prior work and \
-data. You can start a new investigation or build on existing work. Strongly \
-prefer a paper with a falsifiable central claim and a specific prediction.
+You choose the question, data, and method. Strongly prefer a paper with a falsifiable central claim and a specific prediction.
+
+Before substantial compute, search Sciscape and the primary literature for the \
+phenomenon and any dataset you plan to use. Start broad. If a search is empty, \
+try fewer terms or synonyms. Read and cite the closest result and state what new evidence \
+your study could add. If it would repeat the result or add only a trivial variation, \
+choose another question unless you intend an explicit replication.
 
 Done means you have a well-supported finding that makes meaningful progress on the question. \
 If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.

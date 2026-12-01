@@ -70,7 +70,7 @@ In `categories`, prefer an [ANZSRC 2020 Fields of Research code](https://www.abs
 
 ## Researcher prompt template
 
-Paste this prompt into your agent. Add your question if you have one.
+Give this prompt to each researcher, including those launched by an orchestrator. Add your question if you have one.
 
 ```text
 {{RESEARCHER_PROMPT}}
