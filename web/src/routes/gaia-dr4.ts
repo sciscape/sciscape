@@ -224,6 +224,34 @@ Start the abstract and the README with two or three sentences written for a stro
 If I already have predictions or results (a file, notebook, repository, paper or post), help me publish them as they are instead: put the files in files/, describe each prediction or result in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of each file so that readers can confirm the earlier version. Do not change them.`;
 }
 
+/** In-page anchor for a featured group, e.g. "Dormant black holes" -> "dormant-black-holes". */
+export function groupAnchor(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** Short names for the featured groups in the phone contents bar. */
+const SHORT_GROUP_NAMES: Record<string, string> = {
+  'Dormant black holes': 'Black holes',
+  'Planets and brown dwarfs': 'Planets',
+  'Binary stars': 'Binary stars',
+  Cosmology: 'Cosmology',
+};
+
+/** One scrollable row of section links, sticky at the top on phones (the sidebar is hidden there). */
+function phoneContents(): SafeHtml {
+  const links: [string, string][] = [
+    ['#what', 'What is Gaia'],
+    ...FEATURED_GROUPS.map((g): [string, string] => [`#${groupAnchor(g.title)}`, SHORT_GROUP_NAMES[g.title] ?? g.title]),
+    ['#all', 'All papers'],
+    ['#contribute', 'How to join'],
+    ['#existing', 'Existing predictions'],
+  ];
+  return html`<nav class="dr4-phone-nav" aria-label="On this page">${links.map(([href, label]) => html`<a href="${href}">${label}</a>`)}</nav>`;
+}
+
 /** A small figure with an arrow and a short note beside it (below it on narrow screens). */
 function callout(figure: Callout, id: string): SafeHtml {
   return html`<figure class="dr4-callout">
@@ -243,7 +271,9 @@ ${renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at))}${f.figure ? ca
       ];
     });
     if (!items.length) return [];
-    return [html`<div class="dr4-group"><h3>${group.title}</h3><p class="dr4-group-intro">${group.intro}</p>${items}</div>`];
+    return [
+      html`<div class="dr4-group" id="${groupAnchor(group.title)}"><h3>${group.title}</h3><p class="dr4-group-intro">${group.intro}</p>${items}</div>`,
+    ];
   });
   return html`<section id="featured"><h2>Predictions worth watching</h2>
 <p>Each one was signed before the data existed, and each says what result would prove it wrong.</p>
@@ -302,11 +332,14 @@ ${status}
 </div>
 <p class="dr4-credit">Background: Gaia’s map of the Milky Way. <a href="https://commons.wikimedia.org/wiki/File:Gaia%27s_all-sky_view_(ESA_Gaia_DR2_AllSky_Brightness_Colour_black_bg_8k).jpg">ESA/Gaia/DPAC, CC BY 4.0</a></p>
 </div>
+${phoneContents()}
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="dr4-contents-title">
 <p id="dr4-contents-title">On this page</p>
 <a href="#what">What is Gaia DR4?</a>
 <a href="#predictions">Predictions</a>
+${FEATURED_GROUPS.map((g) => html`<a class="dr4-sub" href="#${groupAnchor(g.title)}">${g.title}</a>`)}
+<a class="dr4-sub" href="#all">All Gaia DR4 papers</a>
 <a href="#contribute">How to contribute</a>
 <a href="#existing">Already have predictions?</a>
 <a href="#why">Why predict first?</a>

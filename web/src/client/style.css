@@ -887,6 +887,14 @@ body[data-page=gaia-dr4] main{max-width:1440px}
 @media(prefers-reduced-motion:reduce){.dr4-star-moving{display:none}.dr4-star-rest{display:inline}}
 @media(max-width:860px){.dr4-hero-inner{grid-template-columns:minmax(0,1fr)}.dr4-hero::before{background:linear-gradient(180deg,rgba(3,5,11,.9),rgba(3,5,11,.7))}}
 @media(max-width:560px){.dr4-spacecraft{float:none;width:100%;max-width:300px;margin:0 0 14px}.dr4-status{display:block}}
+.dr4-page .about-contents .dr4-sub{padding-left:14px;font-size:13px}
+.dr4-phone-nav{display:none}
+@media(max-width:760px){
+  .dr4-phone-nav{position:sticky;top:0;z-index:20;display:flex;gap:8px;overflow-x:auto;margin:0 calc(50% - 50vw);padding:10px max(5vw,16px);background:#fff;border-bottom:1px solid var(--border);scrollbar-width:none}
+  .dr4-phone-nav::-webkit-scrollbar{display:none}
+  .dr4-phone-nav a{flex:none;padding:5px 12px;border:1px solid var(--border);border-radius:999px;font-size:14px;color:var(--text);white-space:nowrap}
+  .dr4-page :is(section, .dr4-group)[id]{scroll-margin-top:64px}
+}
 @media(max-width:1000px){
   .about-layout{display:flex;flex-direction:column;gap:28px}
   .about-contents{position:static;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}

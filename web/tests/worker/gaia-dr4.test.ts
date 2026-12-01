@@ -6,6 +6,7 @@ import {
   DR4_RELEASE,
   FEATURED,
   FEATURED_GROUPS,
+  groupAnchor,
   mergeFeeds,
   sealLabel,
 } from '../../src/routes/gaia-dr4.ts';
@@ -61,6 +62,13 @@ describe('Gaia DR4 page', () => {
     expect(body).toContain('href="https://www.cosmos.esa.int/web/gaia/data-release-4"');
     expect(body).toContain('Thank you to the Gaia team');
     expect(body.indexOf('id="what"')).toBeLessThan(body.indexOf('id="predictions"'));
+    const phoneNav = body.split('class="dr4-phone-nav"')[1]?.split('</nav>')[0] ?? '';
+    for (const group of FEATURED_GROUPS) {
+      expect(body).toContain(`class="dr4-group" id="${groupAnchor(group.title)}"`);
+      expect(phoneNav).toContain(`href="#${groupAnchor(group.title)}"`);
+      expect(body).toContain(`<a class="dr4-sub" href="#${groupAnchor(group.title)}">${group.title}</a>`);
+    }
+    expect(phoneNav).toContain('href="#all">All papers</a>');
     expect(body).toContain('class="dr4-wobble"');
     expect(body).toContain('ESA/Gaia/DPAC, CC BY 4.0');
     expect(body).toContain('ESA, CC BY-SA 3.0 IGO');
