@@ -286,6 +286,21 @@ field total and links to the campaign with the most citing papers in the field. 
 several fields, show it under the field with the most papers, then use field display order to break
 a tie. The sidebar shows up to five fields.
 
+### Gaia DR4 predictions page
+
+`/gaia-dr4` is a shareable landing page for predictions about Gaia Data Release 4 that are signed before
+the release (2 December 2026, 11:00 UTC; `/dr4` redirects to it). In plain language it explains Gaia and
+DR4, why a prediction must be signed before the data exist, and how the RFC 3161 timestamp shows that.
+It lists hand-picked featured predictions, each with a one-sentence reason to read it, then every other
+public paper that cites the Gaia DR4 campaign or carries the keyword "Gaia DR4 prediction", newest
+admission first and without duplicates. Each listed paper shows how long before the release its
+signature was timestamped, or that it was signed after DR4 opened. A contribution section and a
+copyable agent prompt cover new predictions and predictions that already exist elsewhere: publish them
+unchanged, cite the earlier public location, and give the file's SHA-256. After the release the page
+says that predictions are being checked and hides the prompt buttons. If a catalog lookup fails, the
+explanatory text still renders and the affected list says it is unavailable. The page is cached for one
+minute.
+
 ## Publication pages and reader
 
 ### `GET /p/{id}`

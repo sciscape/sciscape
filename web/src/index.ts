@@ -31,6 +31,7 @@ import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
 import { campaignDetailApiRoute, campaignSuggestionsApiRoute, campaignsListApiRoute } from './routes/campaigns-api.ts';
 import { docsPage } from './routes/docs.ts';
+import { gaiaDr4Route } from './routes/gaia-dr4.ts';
 import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
 import { pdfRoute } from './routes/pdf.ts';
@@ -140,6 +141,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
   if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps, ctx);
+  if (path === '/gaia-dr4') return htmlMethodCheck(request) ?? gaiaDr4Route(config(), deps);
+  if (path === '/dr4') return htmlMethodCheck(request) ?? redirect('/gaia-dr4', 301);
   if (path.startsWith('/pdf/')) {
     return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);
   }
