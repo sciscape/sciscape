@@ -142,11 +142,12 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
-  // Explicit category links still let readers find citable campaign/workflow
-  // records. Every other feed filters them before ranking and pagination.
+  // Explicit category links still let readers find citable campaign, workflow and
+  // Landscape submission records. Every other feed filters them before ranking and pagination.
   const category = { scheme: query.filters.scheme ?? '', code: query.filters.code ?? '' };
   const metadataCategory =
-    isCampaignCategory(category) || (category.scheme === 'sciscape' && ['workflow', 'prompt'].includes(category.code));
+    isCampaignCategory(category) ||
+    (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
   const rows = await sb.searchCatalog({
     ...query.filters,
     papers_only: !metadataCategory,

@@ -87,7 +87,10 @@ signed bytes are never rewritten, including when adding aliases or changing the 
 The scripts here help authors prepare a publication; they do not run during deployment and are not copied per
 issue. Keep authoring inputs outside the generated directories, which build preparation replaces.
 
-- `candidates.mjs --since <previous covers.to> --out <directory>` gathers catalog candidates.
+- `candidates.mjs --since <previous covers.to> --out <directory>` gathers catalog candidates. It also writes
+  `submissions.jsonl`, the period's Landscape submissions (see `/md/LANDSCAPE.md`), and `nominated.jsonl`, the
+  papers they nominate, ranked by distinct submitting accounts with each rank and reason. A submission that a later
+  submission cites with `supersedes` is left out. Read the nominated papers first, then the rest of the period.
 - `banner.py <output.svg>` (or `--portrait`) generates the original sunrise artwork; using it is optional.
 - `print_pdf.py <preview-url> <issue.pdf>` prints an author-provided preview with public links.
 - `draft.mts <issue.ts> <assets> <meta.json> <draft> [--supersedes <id>] [--readme <README.md>]` creates a draft
