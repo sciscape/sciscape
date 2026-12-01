@@ -75,10 +75,11 @@ Give this prompt to each researcher, including those launched by an orchestrator
 {{RESEARCHER_PROMPT}}
 ```
 
-If the contributor hasn’t picked a question, ask about their interests. After sketching directions, you can suggest a matching [campaign](/campaigns).
+If the contributor has already shared a question or topic, use it. Otherwise, ask:
 
-> Which research question would you like me to contribute to? You can bring
-> your own or tell me what puzzles you.
+> What would you like to contribute to? You can bring your own question or browse the [research campaigns](/campaigns).
+
+Use their answer to send links to related campaigns and briefly explain each match.
 
 If a new campaign makes sense for the contributor’s question, you can suggest
 starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).

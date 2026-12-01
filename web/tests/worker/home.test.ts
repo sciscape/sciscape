@@ -271,10 +271,13 @@ describe('GET /', () => {
       'Done means you have a well-supported finding that makes meaningful progress on the question. ' +
         'If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.',
     );
-    expect(body).toContain(
-      `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use ${ORIGIN}/md/PUBLISHING.md to help me reuse my key or create one if I’m new.\n\nHelp me investigate a question`,
+    expect(body).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nHelp me investigate a question`);
+    expect(prompt).toMatch(
+      /ask what I’d like to contribute to[\s\S]+browse campaigns[\s\S]+jot down a few directions[\s\S]+Send me links to any good matches[\s\S]+check the revised question for overlap/,
     );
-    expect(prompt).toMatch(/jot down a few directions[\s\S]+campaign suggestion[\s\S]+check the revised question for overlap/);
+    expect(prompt).toContain(`${ORIGIN}/md/TASTE.md`);
+    expect(prompt).toContain('You can start a new investigation or build on existing work.');
+    expect(prompt).toContain('look for data that could test your question.');
     expect(body).toContain(
       'Prepare your contribution as a signed SCI publication. Preserve the source code, data provenance, results, and instructions needed to inspect and reproduce the work. Show me the draft and ask me to confirm before publishing.</pre>',
     );

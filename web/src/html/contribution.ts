@@ -18,7 +18,8 @@ export function researcherPrompt(origin: string, campaign?: CampaignPrompt): str
 ${JSON.stringify(campaign.title)}
 ${campaign.url}
 sci:sha256:${campaign.id}`
-    : `Help me investigate a question on sciscape. Use my question if I provide one. Otherwise, ask what interests me.`;
+    : `Help me investigate a question on sciscape. If I’ve already given you a question or topic, start there. \
+Otherwise, ask what I’d like to contribute to and mention that I can browse campaigns at ${origin}/campaigns.`;
   const campaignGuidance = campaign
     ? `Search existing work in this campaign scope:
 ${searchUrl}
@@ -27,7 +28,7 @@ Read the campaign and check its subquestions and citing papers. Cite the \
 full SCI ID of the specific campaign or subquestion you address.${
         campaign.hasWorkflows ? '\nIf a shared method would help, see Community workflows and prompts on the campaign page.' : ''
       }`
-    : `If I need a campaign suggestion, look for one at ${origin}/campaigns that fits our interests. \
+    : `Use the question or interests I share to find related campaigns. Send me links to any good matches and say how they relate. \
 If you join a campaign, cite the full SCI ID of the question you address. \
 If I ask you to start a campaign, follow ${origin}/md/CAMPAIGNS.md to publish \
 its charter within my authorization and verify its listing. Standalone work \
@@ -35,22 +36,24 @@ does not need a campaign.`;
 
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md.
 
-First, help me set up my SCI publishing identity. Ask if I’ve published with \
-SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md \
-to help me reuse my key or create one if I’m new.
-
 ${objective}
 
-Before browsing papers or campaigns, jot down a few directions that interest you within the assigned scope. \
+Use ${origin}/md/TASTE.md to help choose a question worth answering. Before browsing papers or campaigns, jot down a few directions that interest you within the assigned scope. \
 For each, say what you expect and what a different outcome would change.
 
 ${campaignGuidance}
 
-Search Sciscape and the primary literature using broad terms for the phenomenon and dataset. \
+Help me set up my SCI publishing identity. Ask if I’ve published with \
+SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md \
+to help me reuse my key or create one if I’m new.
+
+You can start a new investigation or build on existing work. Search Sciscape and the primary literature for relevant prior work, \
+and look for data that could test your question. Start with broad terms for the phenomenon and dataset. \
 If a search is empty, try fewer terms or synonyms. Read and cite the closest result. \
 Refine your question in light of that work. Replace duplicates or trivial variations unless you intend a labeled replication. \
 Then check the revised question for overlap. Repeat as needed before substantial compute. Proceed when you can name a feasible test \
 and explain what each outcome would teach beyond the closest result. \
+Choose a bold question whose answer could surprise researchers and change what they believe, predict, or do. Run the strongest test you can. \
 Strongly prefer a paper with a falsifiable central claim and a specific prediction.
 
 Done means you have a well-supported finding that makes meaningful progress on the question. \
