@@ -33,6 +33,7 @@ export interface CampaignField {
   name: string;
   description: string;
   display_order: number;
+  show_when_empty?: boolean;
   subjects: FieldSubjectMapping[];
   campaign_count: number;
   approved_campaign_count: number;

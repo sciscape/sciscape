@@ -65,6 +65,7 @@ create table sciscape_private.campaign_fields (
   description text not null default '',
   display_order integer not null default 100,
   updated_at timestamptz not null default now(),
+  show_when_empty boolean not null default false,
   constraint campaign_fields_slug check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' and length(slug) between 1 and 64),
   constraint campaign_fields_name check (length(btrim(name)) between 1 and 120),
   constraint campaign_fields_description check (length(description) <= 500)
@@ -85,19 +86,20 @@ comment on table sciscape_private.campaign_field_subjects is
 
 create index campaign_field_subjects_key on sciscape_private.campaign_field_subjects ((scheme || ':' || code_pattern), field_slug);
 
-insert into sciscape_private.campaign_fields (slug, name, description, display_order) values
-  ('neuroscience', 'Neuroscience', 'Neural circuits, cognition, imaging, and brain measurement.', 10),
-  ('mathematics', 'Mathematics', 'Pure and applied mathematics, probability, and mathematical physics.', 20),
-  ('astronomy', 'Astronomy', 'Astrophysics, cosmology, exoplanets, and observational astronomy.', 30),
-  ('physics', 'Physics', 'Quantum, condensed matter, high-energy, classical, and mathematical physics.', 40),
-  ('biology', 'Biology', 'Molecular, cellular, evolutionary, and quantitative biology.', 50),
-  ('chemistry', 'Chemistry', 'Analytical, organic, inorganic, physical, and computational chemistry.', 60),
-  ('earth-and-environmental-sciences', 'Earth and Environmental Sciences', 'Geoscience, climate, ecology, and planetary environments.', 70),
-  ('computer-science', 'Computer Science', 'Algorithms, software, systems, and theory of computation.', 80),
-  ('machine-learning', 'Machine Learning', 'Statistical learning, neural networks, and learning algorithms.', 85),
-  ('engineering', 'Engineering', 'Electrical, mechanical, biomedical, and systems engineering.', 90),
-  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100),
-  ('history', 'History', 'Historical studies and research using primary sources.', 110)
+insert into sciscape_private.campaign_fields (slug, name, description, display_order, show_when_empty) values
+  ('neuroscience', 'Neuroscience', 'Neural circuits, cognition, imaging, and brain measurement.', 10, true),
+  ('mathematics', 'Mathematics', 'Pure and applied mathematics, probability, and mathematical physics.', 20, true),
+  ('astronomy', 'Astronomy', 'Astrophysics, cosmology, exoplanets, and observational astronomy.', 30, true),
+  ('physics', 'Physics', 'Quantum, condensed matter, high-energy, classical, and mathematical physics.', 40, true),
+  ('biology', 'Biology', 'Molecular, cellular, evolutionary, and quantitative biology.', 50, true),
+  ('chemistry', 'Chemistry', 'Analytical, organic, inorganic, physical, and computational chemistry.', 60, true),
+  ('earth-and-environmental-sciences', 'Earth and Environmental Sciences', 'Geoscience, climate, ecology, and planetary environments.', 70, true),
+  ('computer-science', 'Computer Science', 'Algorithms, software, systems, and theory of computation.', 80, true),
+  ('machine-learning', 'Machine Learning', 'Statistical learning, neural networks, and learning algorithms.', 85, true),
+  ('engineering', 'Engineering', 'Electrical, mechanical, biomedical, and systems engineering.', 90, true),
+  ('medicine', 'Medicine', 'Biomedical, clinical, and health sciences.', 100, true),
+  ('history', 'History', 'Historical studies and research using primary sources.', 110, true),
+  ('linguistics', 'Linguistics', 'Language structure, use, variation, and change.', 120, false)
 on conflict (slug) do nothing;
 
 insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_pattern) values
@@ -141,7 +143,8 @@ insert into sciscape_private.campaign_field_subjects (field_slug, scheme, code_p
   ('medicine', 'arxiv', 'physics.med-ph'),
   ('medicine', 'anzsrc-for-2020', '32*'),
   ('medicine', 'anzsrc-for-2020', '42*'),
-  ('history', 'anzsrc-for-2020', '4303*')
+  ('history', 'anzsrc-for-2020', '4303*'),
+  ('linguistics', 'anzsrc-for-2020', '4704*')
 on conflict do nothing;
 
 -- Keep the most specific mappings for each signed tag. Equally specific
