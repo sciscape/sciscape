@@ -114,7 +114,7 @@ function viewBranches(rows: Record<string, unknown>[], root: string, views: Tree
 function treeTabs(trees: { view: TreeView; count: number }[], selected: string): SafeHtml {
   return html`<div class="tree-view-tabs" role="tablist" aria-label="Research trees" hidden>${trees.map(
     ({ view, count }) =>
-      html`<button type="button" role="tab" id="tree-tab-${view.id}" aria-controls="tree-view-${view.id}" aria-selected="${String(view.id === selected)}" tabindex="${view.id === selected ? '0' : '-1'}"><span class="tree-tab-title">${view.title}</span> <span class="tree-tab-count">${count === 1 ? '1 branch' : `${count} branches`}</span></button>`,
+      html`<button type="button" role="tab" title="${view.title}" id="tree-tab-${view.id}" aria-controls="tree-view-${view.id}" aria-selected="${String(view.id === selected)}" tabindex="${view.id === selected ? '0' : '-1'}"><span class="tree-tab-title">${view.title}</span><span class="tree-tab-count" aria-hidden="true">${count}</span><span class="sr-only">, ${count === 1 ? '1 branch' : `${count} branches`}</span></button>`,
   )}</div>`;
 }
 
