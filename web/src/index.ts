@@ -139,6 +139,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
+  if (path === '/calls') {
+    const guide = agentsRoute(request, path, publicOrigin(env), assetVersionOf(env));
+    if (guide) return guide;
+  }
   if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps, ctx);
   if (path.startsWith('/pdf/')) {
     return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);

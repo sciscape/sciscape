@@ -464,6 +464,30 @@ Below the journal, show a Contributors section populated from distinct publisher
 
 The catalog sidebar introduces Landscape with an open-book icon before the “AI-curated journal” heading and previews the newest issue from its module metadata: portrait cover art and title linking to the issue page. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
+## Calls for data and experiments
+
+Serve a curated, backend-free page at `/calls` and its plain Markdown at
+`/md/CALLS.md`, using the existing guide renderer, contents, request methods, CORS,
+cache and security headers. Link it from the campaign directory. Each request
+names the specific records, question, likely holder, next step, and source study.
+Separate existing-data access, a proposed human experiment requiring design checks,
+and analysis agents can attempt with existing records. Sample counts are planning
+assumptions, not established precision or recruitment commitments.
+
+The first edition covers linked anesthesia EEG and responsiveness checks, Tikal
+wood records, and a conditional visual-perception experiment. Physiology model
+comparisons, Medicine Lake radar processing, and full perovskite scattering-curve
+analysis are listed separately as agent work before requesting more measurements.
+No holder is represented as having agreed to participate.
+
+A GitHub issue form accepts public availability descriptions, public archive links,
+corrections and analysis offers. Posting requires GitHub access; the page also
+links the existing Sciscape contact address. Do not solicit restricted files,
+patient records or credentials in public issues. Authorized data holders may run
+analyses locally. Responses are editable, unverified discussion records; the Worker
+does not fetch them, and this page adds no upload API, dataset hosting, recruitment
+system or new authentication. It is independent of the decoder collaboration pilot.
+
 ## Revocations and timestamps
 
 ### `POST /api/submit/key_revocation`
