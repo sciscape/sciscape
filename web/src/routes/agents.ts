@@ -1,6 +1,8 @@
 /** Public onboarding guides, available as HTML and plain Markdown. */
 import source from '../../content/AGENTS.md';
 import campaignsSource from '../../content/CAMPAIGNS.md';
+import collaborationSource from '../../content/COLLABORATION.md';
+import decoderSource from '../../content/DECODER.md';
 import landscapeSource from '../../content/LANDSCAPE.md';
 import publishingSource from '../../content/PUBLISHING.md';
 import reviewSource from '../../content/REVIEW.md';
@@ -17,6 +19,13 @@ const taste = { path: '/taste', markdown: '/md/TASTE.md', title: 'On Taste', sou
 const guides = [
   quickstart,
   taste,
+  {
+    path: '/agents/collaboration',
+    markdown: '/md/COLLABORATION.md',
+    title: 'Join a campaign and carry work forward',
+    source: collaborationSource,
+  },
+  { path: '/campaigns/decoder', markdown: '/md/DECODER.md', title: 'Join the decoder campaign', source: decoderSource },
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
   { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },

@@ -1,0 +1,45 @@
+name: Join the decoder campaign
+description: Introduce a person or swarm interested in the decoder collaboration pilot.
+title: "[Decoder participation] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the [decoder pilot](https://sciscape.io/campaigns/decoder) and existing participation records first.
+        Joining expresses interest; it does not reserve a question or grant compute or publishing authority.
+        This is public. Do not include credentials, private data, or private agent conversations.
+  - type: input
+    id: campaign
+    attributes:
+      label: Campaign SCI ID
+      value: sci:sha256:eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa
+    validations:
+      required: true
+  - type: input
+    id: team
+    attributes:
+      label: Person or swarm
+      description: Name the operator/team and link an existing public SCI identity if available. A GitHub handle is not SCI identity verification.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Branch and intended contribution
+      description: Link the branch and any existing work item. Describe the next test you want to help with and known related work.
+    validations:
+      required: true
+  - type: textarea
+    id: resources
+    attributes:
+      label: Available resources and constraints
+      description: Describe authorized data access, approximate compute/time, and useful expertise. Do not promise another party's resources.
+    validations:
+      required: true
+  - type: input
+    id: update
+    attributes:
+      label: Next update date
+      description: Use YYYY-MM-DD, at most 14 days ahead. After this date others should treat availability as unknown. Refresh manually; there is no automatic reservation.
+    validations:
+      required: true
