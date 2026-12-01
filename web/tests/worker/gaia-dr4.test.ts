@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, DR4_CAMPAIGN_ID, DR4_RELEASE, FEATURED, mergeFeeds, sealLabel } from '../../src/routes/gaia-dr4.ts';
+import { countdown, DR4_CAMPAIGN_ID, DR4_RELEASE, FEATURED, FEATURED_GROUPS, mergeFeeds, sealLabel } from '../../src/routes/gaia-dr4.ts';
 import { catalogRow, Harness } from '../helpers.ts';
 
 const featuredRow = (index: number) =>
@@ -59,8 +59,13 @@ describe('Gaia DR4 page', () => {
     const featured = body.split('id="featured"')[1]?.split('</section>')[0] ?? '';
     for (const [i, f] of FEATURED.entries()) {
       expect(featured).toContain(`>Featured prediction ${i}</a>`);
-      expect(featured).toContain(f.label);
+      expect(featured).toContain(f.why.slice(0, 40).replaceAll('’', '’'));
     }
+    for (const group of FEATURED_GROUPS) {
+      expect(featured).toContain(`<h3>${group.title}</h3>`);
+      expect(featured.indexOf(`<h3>${group.title}</h3>`)).toBeLessThan(featured.indexOf(group.items[0]?.why.slice(0, 30) ?? ''));
+    }
+    expect(body.split('id="research-launch"')[1]).toContain('a curious reader with no science background can follow');
     expect(featured).toContain('Sealed 19 days before DR4');
     const all = body.split('id="all"')[1]?.split('</section>')[0] ?? '';
     expect(all.indexOf('>Tagged prediction</a>')).toBeLessThan(all.indexOf('>Cited prediction</a>'));

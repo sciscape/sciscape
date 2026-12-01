@@ -867,7 +867,11 @@ body[data-page=gaia-dr4]{overflow-x:clip}
 .dr4-spacecraft img{display:block;width:100%;height:auto;border-radius:8px}
 .dr4-spacecraft figcaption{margin-top:6px;font-size:13px;line-height:1.4;color:var(--muted)}
 #what{display:flow-root}
-.dr4-featured-item{border-top:1px solid var(--border);padding-top:16px;margin-top:16px}
+.dr4-group{margin-top:30px;padding:20px 22px 6px;border-radius:10px;background:#f7f6f2;border:1px solid #ebe7de}
+.dr4-group h3{margin:0 0 8px;font-size:20px;font-weight:600;letter-spacing:-.015em}
+.dr4-group-intro{margin:0 0 4px;font-size:16px;line-height:1.6}
+.dr4-featured-item{border-top:1px solid #e3ded3;padding-top:16px;margin-top:16px}
+.dr4-why{font-weight:550}
 .dr4-featured-item .pub{border-bottom:0;padding-top:6px}
 .dr4-why{margin:0;font-size:16px;line-height:1.6}
 .dr4-label{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:#03050b;color:#e8c9a0;font-size:13px;font-weight:600;vertical-align:1px}

@@ -20,39 +20,64 @@ const FEED_LIMIT = 50;
 const COLUMNS =
   'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
 
-/** Hand-picked predictions, each with a plain-language reason to read it. */
-export const FEATURED: { id: string; label: string; why: string }[] = [
+/** Hand-picked predictions in topic groups, each explained for a reader with no science background. */
+export const FEATURED_GROUPS: { title: string; intro: string; items: { id: string; why: string }[] }[] = [
   {
-    id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
-    label: 'Black holes',
-    why: 'Of 98 stars that may orbit a hidden black hole, about 34 will keep a heavy unseen partner in the new data, but only 1 to 4 will enter Gaia’s own black-hole list.',
+    title: 'Hidden black holes',
+    intro:
+      'Some stars move as if something heavy and dark is circling them. That something could be a black hole: the collapsed core of a dead star, so dense that not even light escapes. The last Gaia catalogue turned up many suspects. With twice as much data, most of them will be explained in a less exciting way.',
+    items: [
+      {
+        id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
+        why: 'Of the 98 best suspects, about 34 will still have a heavy, invisible partner. Only 1 to 4 will make it onto Gaia’s own official list of black holes.',
+      },
+      {
+        id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
+        why: 'Of the 30 suspects that look heaviest, at most 3 will pass a strict test for a black hole. The rest will turn out to be something more ordinary.',
+      },
+    ],
   },
   {
-    id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
-    label: 'Black holes',
-    why: 'At most 3 of the 30 heaviest “dark companions” in the old catalogue will pass a strict black-hole mass test.',
+    title: 'Planets and brown dwarfs',
+    intro:
+      'A brown dwarf is too big to be a planet but too small to shine like a star. Gaia finds planets and brown dwarfs by the tiny wobble they cause in their star. Follow-up work has shown that many wobbles in the last catalogue were not what they seemed.',
+    items: [
+      {
+        id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
+        why: 'This gives every one of 169,129 wobbling stars a chance of showing the same wobble again. The risky bet: when a “brown dwarf” disappears, the wobble was usually real, but it came from two similar stars that looked like one star and a small partner.',
+      },
+    ],
   },
   {
-    id: '3ea19af9ea29b3ec4f38092d77c34f274cd7f90701cb109c3793819986b2a9e4',
-    label: 'Cosmology',
-    why: 'Distant quasars should look slightly more common in the direction we move through space. Is the effect twice as large as expected? The test was frozen before the data, to run once.',
+    title: 'Pairs of stars',
+    intro:
+      'Many stars have a partner star. Gaia finds some pairs from how they wobble, and others from how their light changes colour slightly as they swing towards and away from us. The new data will show which pairs were real.',
+    items: [
+      {
+        id: '15182ea0df76962dbd29956ed9725ed2b31bc880db0b7632b68c08ee4c0e1a06',
+        why: 'NASA’s TESS telescope saw some Gaia pairs pass in front of each other, which only happens when we see the orbit edge-on. That predicts the tilt Gaia will measure, and it flags 6 “pairs” that are really three stars.',
+      },
+      {
+        id: 'c4a2abd6e9b4ba26d6ace34158a3a2f612099460e1c90d6d3207fa23aecc378c',
+        why: 'This predicts that about 6 in 10 of 186,905 pairs found from changes in their light will show up again. Another team says fewer than 1 in 10 of the smallest, fastest pairs are real. The new data will show who is right.',
+      },
+    ],
   },
   {
-    id: '15182ea0df76962dbd29956ed9725ed2b31bc880db0b7632b68c08ee4c0e1a06',
-    label: 'Double stars',
-    why: 'Another telescope already saw which of Gaia’s double stars eclipse. That predicts which orbits the new data will show edge-on, and flags 6 “eclipsing pairs” that are really three stars.',
-  },
-  {
-    id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
-    label: 'Brown dwarfs and planets',
-    why: 'A probability for each of 169,129 orbits. The risky bet: most failed brown-dwarf candidates are real orbits around two similar stars, not fake orbits.',
-  },
-  {
-    id: 'c4a2abd6e9b4ba26d6ace34158a3a2f612099460e1c90d6d3207fa23aecc378c',
-    label: 'Double stars',
-    why: 'A prediction that 62% of 186,905 orbits measured from star speeds come back. Another team says fewer than 1 in 10 of the low-mass, short-period ones are real. The new data will decide.',
+    title: 'The universe as a whole',
+    intro:
+      'The Sun moves through space, so very distant galaxies should look a little more crowded in the direction we travel, like rain hitting the front of a moving car harder. Some studies found this effect about twice as large as expected. If that is true, the universe may not look the same in every direction, as most models assume.',
+    items: [
+      {
+        id: '3ea19af9ea29b3ec4f38092d77c34f274cd7f90701cb109c3793819986b2a9e4',
+        why: 'A test written before the data, to run once on Gaia’s new list of quasars, the bright centres of very distant galaxies. It will tell whether the effect is the expected size or twice as large.',
+      },
+    ],
   },
 ];
+
+/** Every featured prediction, in display order. */
+export const FEATURED = FEATURED_GROUPS.flatMap((group) => group.items);
 
 /** Short label: how long before the release the signature was timestamped. */
 export function sealLabel(provenAt: unknown): string {
@@ -154,21 +179,27 @@ export function dr4Prompt(origin: string): string {
 
 About this campaign: Gaia Data Release 4 (DR4) opens on 2 December 2026 at about 11:00 UTC (${'https://www.cosmos.esa.int/web/gaia/data-release-4'}). Make predictions about what DR4 will show, and sign and publish them before it opens: the Sciscape timestamp of the signature proves the prediction came before the data. Use everything public from before the release: all earlier Gaia data (DR1, DR2, DR3 and the Focused Product Release; the ESA archive is closed until DR4, and the ARI Heidelberg mirror https://gaia.ari.uni-heidelberg.de/tap serves DR3), other surveys and catalogues, and published research and papers, including the predictions already listed at ${origin}/gaia-dr4 (do not repeat one). Each prediction must give a number with an interval, or a probability for a stated outcome, and say exactly which DR4 tables and columns will check it, with the rule and the threshold. Add the keyword ${JSON.stringify(DR4_KEYWORD)} to sci.json.
 
+Start the abstract and the README with two or three sentences that a curious reader with no science background can follow: what you predict, why it is interesting, and what result would prove it wrong. Use everyday words, short sentences, and one familiar comparison where it helps; explain any technical term the first time you use it. These sentences are shown on ${origin}/gaia-dr4.
+
 If I already have predictions or results (a file, notebook, repository, paper or post), help me publish them as they are instead: put the files in files/, describe each prediction or result in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of each file so that readers can confirm the earlier version. Do not change them.`;
 }
 
 function featuredSection(rows: Map<string, Record<string, unknown>>, origin: string): SafeHtml {
-  const items = FEATURED.flatMap((f) => {
-    const row = rows.get(f.id);
-    if (!row) return [];
-    return [
-      html`<div class="dr4-featured-item"><p class="dr4-why"><span class="dr4-label">${f.label}</span> ${f.why}</p>
+  const groups = FEATURED_GROUPS.flatMap((group) => {
+    const items = group.items.flatMap((f) => {
+      const row = rows.get(f.id);
+      if (!row) return [];
+      return [
+        html`<div class="dr4-featured-item"><p class="dr4-why">${f.why}</p>
 ${renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at))}</div>`,
-    ];
+      ];
+    });
+    if (!items.length) return [];
+    return [html`<div class="dr4-group"><h3>${group.title}</h3><p class="dr4-group-intro">${group.intro}</p>${items}</div>`];
   });
   return html`<section id="featured"><h2>Predictions worth watching</h2>
-<p>Each one was signed before the data existed, and each says what would prove it wrong.</p>
-${items.length ? html`<div class="dr4-featured">${items}</div>` : html`<p>The featured predictions are temporarily unavailable.</p>`}</section>`;
+<p>Each one was signed before the data existed, and each says what result would prove it wrong.</p>
+${groups.length ? html`<div class="dr4-featured">${groups}</div>` : html`<p>The featured predictions are temporarily unavailable.</p>`}</section>`;
 }
 
 function feedSection(rows: Record<string, unknown>[] | null, origin: string): SafeHtml {
