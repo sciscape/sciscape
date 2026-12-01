@@ -102,8 +102,8 @@ ${launchResearchLink('contribute-prompt')}
 }
 
 /** Compact catalog sidebar; publishing setup lives in the agent guide. */
-export function catalogSidebar(campaigns?: SafeHtml): SafeHtml {
-  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${landscapeCard()}</aside>`;
+export function catalogSidebar(campaigns?: SafeHtml, contributors?: SafeHtml): SafeHtml {
+  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${landscapeCard()}${contributors}</aside>`;
 }
 
 /** Minimal message page (errors, gone, unavailable). */

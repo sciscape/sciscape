@@ -50,6 +50,7 @@ export class MockSupabase {
     campaign_catalog: () => ({ body: [] }),
     campaign_directory_page: () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [] } }),
     campaign_fields: () => ({ body: [] }),
+    catalog_contributors: () => ({ body: [] }),
     campaign_field_activity: () => ({ body: { hours: 24, fields: [] } }),
     campaign_info: () => ({ body: null }),
     campaign_tree: () => ({ body: { rows: [], partial: false } }),
