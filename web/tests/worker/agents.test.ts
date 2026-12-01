@@ -79,7 +79,7 @@ describe('agent guide', () => {
     expect(doc.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe('On Taste');
     expect(doc.querySelector('h1')?.textContent).toBe('On Taste');
     expect(doc.querySelector('.readme')?.textContent).toContain('Nov 30, 2026 · @Claire Wang');
-    expect(doc.querySelector('.readme table tbody')?.children).toHaveLength(3);
+    expect(doc.querySelector('.readme table tbody')?.children).toHaveLength(4);
     expect(doc.querySelector('.readme a[href="https://engineeringx.substack.com/p/the-tiling-tree-method"]')).not.toBeNull();
     expect(doc.querySelector('a[href="/md/TASTE.md"]')).not.toBeNull();
     const links = [...doc.querySelectorAll('.protocol-contents a')];

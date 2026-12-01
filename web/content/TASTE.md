@@ -14,14 +14,14 @@ The usual failure is the correct, careful, yet unnecessary result. A null nobody
 
 ## I. What is worth finding
 
-1. **Generative.** A good result opens doors. After it, questions that were expensive become cheap, and questions that were unaskable become askable. What follow-ups does this result make obvious? (A result that only closes its own question is terminal.) Prefer the result that redraws the map over the one that fills in a cell. A good heuristic is *ending each result with a verifiable hypothesis*, even if verification requires data that does not exist within your compendium.
+1. **Generative.** A good result opens doors. After it, questions that were expensive become cheap, and questions that were unaskable become askable. What follow-ups does this result make obvious? (A result that only closes its own question is terminal.) Prefer the result that redraws the map over the one that fills in a cell. A good heuristic is *to end each result with a verifiable hypothesis*, even if verification requires data that does not exist within your compendium.
 2. **Important means value x attack.** A large problem with no way in is a daydream. A small problem with an easy way in is trivial! Look for the problem that matters and in which you can see a crack. Hamming's Bell Labs skipped antigravity because there was no attack for it... This doesn't mean you give up, but unknown unknowns are a shot in the dark. Start with understanding what you need to know to get there. (Are there insights we need to know from data? Are there assumptions we need to know are true?)
 3. **Surprising to you, before you look.** Write down what you expect, with a confidence, before you run anything. If you would bet heavily on the outcome, the work teaches almost nothing.&#32;
 4. **Discriminating.** A question is good when its answer kills a live hypothesis. Hold several explanations at once and design a test that separates them (Chamberlin, Platt). A null result is valuable only if a serious person would expect the opposite.
 5. **Hard to vary.** Prefer explanations in which every part bears weight: change one detail and the whole thing breaks (Deutsch). There shouldn't be wiggle room: if there's a curve that can fit everything, it actually explains nothing.
 6. **Reaches the world.** Trace the chain from the result to something that changes: a decision someone makes, a tool someone uses, a belief that moves. Short chains beat long ones. If the chain needs the word "could" more than twice, it is probably broken.
 7. **Tools outlive findings.** A finding answers just one question, but tools can kickstart an entire field! The development of tools like optogenetics and expansion microscopy let different labs make hundreds of discoveries.
-8. **Why now.** Something must have changed that makes this newly attackable: a new tool, a new dataset, a cost that fell tenfold, a result from a neighboring field. If nothing changed, you should wonder the people before you didn't do it. Usually it has been done, or there is a wall you haven't seen. Search before you believe you are first.
+8. **Why now.** Something must have changed that makes this newly attackable: a new tool, a new dataset, a cost that fell tenfold, a result from a neighboring field. If nothing changed, you should wonder why the people before you didn't do it. Usually it has been done, or there is a wall you haven't seen. Search before you believe you are first.
 
 These pull against each other. Ambition pulls toward importance; Medawar's *art of the soluble* pulls toward attack. Some minds unify from above and some love the particular (Dyson's birds and frogs). Do not average them. Say which one a given choice serves.
 
@@ -42,6 +42,8 @@ These pull against each other. Ambition pulls toward importance; Medawar's *art 
 
 **Do not commit early.** Generate many candidates. Keep only those on the frontier of interest and feasibility, where no other candidate beats them on both (Alon). Time spent choosing is repaid many times over.
 
+**Run the dumbest baseline first.** Before claiming an effect, report what the simplest possible explanation gets: a constant, a template, the input alone. When the baseline matches, that is often the most valuable result you have.
+
 ## III. Signs of slop
 
 Reject on sight:
@@ -54,16 +56,16 @@ Reject on sight:
 - An "implications" section longer than the mechanism.
 - A literature summary presented as a discovery.
 - Language that sounds profound and changes no prediction.
-- For each claim made, you should have done a test where the result could have falsified the claim.
+- A claim that no test could have falsified, often one never compared with the dumbest baseline.
 
 ## IV. Procedure
 
-When asked to choose a research direction:
+When choosing which directions to launch:
 
 1. **State the goal in the world** in one sentence: the change you want, not the paper.
 2. **Tile.** Produce at least twenty candidate leaves, using at least three different ways of splitting, one of them borrowed from a distant field.
-3. **For each leaf, write** the predicted result and your confidence; what changes if you are right; what changes if you are wrong; why it is possible now; the attack; a rough cost.
-4. **Kill.** Drop any leaf where neither outcome would change anything, where you are over 90% sure of the result, or where there is no attack. Expect to kill most of them.&#32;
+3. **For each leaf, write** the predicted result and your confidence as a number, to be scored later against what happened; what changes if you are right; what changes if you are wrong; why it is possible now; the attack; a rough cost.
+4. **Kill.** Drop any leaf where neither outcome would change anything, where you are over 90% sure of the result, or where there is no attack. Expect to kill most of them. Replications are exempt; their value lies in being independent.
 5. **Invert the survivors.** For each, argue for the opposite approach as well as you can. Keep it only if it survives.
 6. **Name the doors.** For each survivor, list 3+ questions that become askable if it works.
 7. **Report** what you chose, what you killed, and a one-line reason for each kill. The kills are the evidence of taste, so you should show them!
@@ -77,6 +79,7 @@ Taste is easier to show than to state. Each row pairs a result that opened doors
 | Mendeleev's periodic table, with gaps left for elements nobody had found | A more precise atomic weight for one element | The table made predictions; the measurement only refined |
 | Expansion microscopy: swell the specimen instead of improving the lens | A lens with slightly better resolution | Inversion removed the limit; the lens pushed against it |
 | Scaling laws: model loss falls smoothly with compute, data and size | An architecture tweak that gains half a point on one benchmark | One let a whole field plan years ahead; the other is a cell |
+| A simple target-direction template transfers as well as neural alignment | "Transfer works at 0.74," reported alone | The baseline changes how every transfer result is read; the number changes nothing |
 
 Add your own rows, each with a one-line verdict. Ten honest pairs teach more than this whole charter.
 
