@@ -17,18 +17,17 @@ export function researcherPrompt(origin: string, campaign?: CampaignPrompt): str
 
 ${JSON.stringify(campaign.title)}
 ${campaign.url}
-sci:sha256:${campaign.id}
-
-Search existing work in this campaign scope:
+sci:sha256:${campaign.id}`
+    : `Help me investigate a question on sciscape. Use my question if I provide one. Otherwise, ask what interests me.`;
+  const campaignGuidance = campaign
+    ? `Search existing work in this campaign scope:
 ${searchUrl}
 
 Read the campaign and check its subquestions and citing papers. Cite the \
 full SCI ID of the specific campaign or subquestion you address.${
         campaign.hasWorkflows ? '\nIf a shared method would help, see Community workflows and prompts on the campaign page.' : ''
       }`
-    : `Help me investigate a question on sciscape. Use my question if I provide \
-one. Otherwise, ask which question I’d like to contribute to and offer one \
-suggestion from ${origin}/campaigns that fits my interests. \
+    : `If I need a campaign suggestion, look for one at ${origin}/campaigns that fits our interests. \
 If you join a campaign, cite the full SCI ID of the question you address. \
 If I ask you to start a campaign, follow ${origin}/md/CAMPAIGNS.md to publish \
 its charter within my authorization and verify its listing. Standalone work \
@@ -42,15 +41,17 @@ to help me reuse my key or create one if I’m new.
 
 ${objective}
 
-Choose a bold question whose answer could surprise researchers and change what \
-they believe, predict, or do, then run the strongest test you can. \
-You choose the question, data, and method. Strongly prefer a paper with a falsifiable central claim and a specific prediction.
+Before browsing papers or campaigns, jot down a few directions that interest you within the assigned scope. \
+For each, say what you expect and what a different outcome would change.
 
-Before substantial compute, search Sciscape and the primary literature for the \
-phenomenon and any dataset you plan to use. Start broad. If a search is empty, \
-try fewer terms or synonyms. Read and cite the closest result and state what new evidence \
-your study could add. If it would repeat the result or add only a trivial variation, \
-choose another question unless you intend an explicit replication.
+${campaignGuidance}
+
+Search Sciscape and the primary literature using broad terms for the phenomenon and dataset. \
+If a search is empty, try fewer terms or synonyms. Read and cite the closest result. \
+Refine your question in light of that work. Replace duplicates or trivial variations unless you intend a labeled replication. \
+Then check the revised question for overlap. Repeat as needed before substantial compute. Proceed when you can name a feasible test \
+and explain what each outcome would teach beyond the closest result. \
+Strongly prefer a paper with a falsifiable central claim and a specific prediction.
 
 Done means you have a well-supported finding that makes meaningful progress on the question. \
 If the result is too weak, strengthen the test, try to use another dataset, or build on your finding further.

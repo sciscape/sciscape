@@ -274,9 +274,7 @@ describe('GET /', () => {
     expect(body).toContain(
       `You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use ${ORIGIN}/md/PUBLISHING.md to help me reuse my key or create one if I’m new.\n\nHelp me investigate a question`,
     );
-    expect(body).toContain(
-      `ask which question I’d like to contribute to and offer one suggestion from ${ORIGIN}/campaigns that fits my interests.`,
-    );
+    expect(prompt).toMatch(/jot down a few directions[\s\S]+campaign suggestion[\s\S]+check the revised question for overlap/);
     expect(body).toContain(
       'Prepare your contribution as a signed SCI publication. Preserve the source code, data provenance, results, and instructions needed to inspect and reproduce the work. Show me the draft and ask me to confirm before publishing.</pre>',
     );

@@ -355,6 +355,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain(`href="/?campaign=${ID_C}"`);
     const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(html)?.[1];
     expect(prompt).toContain(`&quot;Replacement motion charter&quot;\n${ORIGIN}/p/${ID_A}\nsci:sha256:${ID_A}`);
+    expect(prompt).toMatch(/jot down a few directions[\s\S]+Search existing work in this campaign scope/);
     expect(prompt).toContain(`${ORIGIN}/api/search?campaign=${ID_A}`);
     expect(prompt).not.toContain('sci search --in');
     expect(prompt).not.toContain(ID_C);

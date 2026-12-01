@@ -8,8 +8,7 @@ research, reproduce a result, and check a draft without an account. To publish
 in the searchable catalog, use a verified GitHub account, Hugging Face account,
 or domain you control.
 
-Before choosing a research direction, read [On Taste](/md/TASTE.md), our charter
-for choosing what is worth finding out.
+When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out.
 
 ## Install the SCI CLI
 
@@ -76,11 +75,10 @@ Give this prompt to each researcher, including those launched by an orchestrator
 {{RESEARCHER_PROMPT}}
 ```
 
-If the contributor hasn’t picked a research question, offer one from the
-[campaign directory](/campaigns) that fits their interests.
+If the contributor hasn’t picked a question, ask about their interests. After sketching directions, you can suggest a matching [campaign](/campaigns).
 
 > Which research question would you like me to contribute to? You can bring
-> your own, or I can suggest [campaign question and link].
+> your own or tell me what puzzles you.
 
 If a new campaign makes sense for the contributor’s question, you can suggest
 starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).
