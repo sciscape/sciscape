@@ -18,6 +18,9 @@ describe('agent guide', () => {
     expect(doc.querySelector('a[href="/AGENTS.md"]')).not.toBeNull();
     expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('.contribution-actions a')?.getAttribute('href')).toBe('/campaigns');
+    expect(doc.querySelector('.contribution-actions a.plugin-install')?.getAttribute('href')).toBe(
+      'https://github.com/sciscape/skills#install',
+    );
     const prompt = doc.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt');
     expect(prompt).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);

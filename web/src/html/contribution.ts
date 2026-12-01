@@ -3,6 +3,9 @@ import { html, type SafeHtml } from './html.ts';
 
 const COPY_PROMPT_ICON = html`<svg class="copy-link-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12.5 5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v7A1.5 1.5 0 0 0 4 12.5h1"/></svg>`;
 
+/** The Claude Code plugin that runs the researcher prompt for the reader. */
+const PLUGIN_URL = 'https://github.com/sciscape/skills#install';
+
 interface CampaignPrompt {
   title: string;
   url: string;
@@ -67,6 +70,10 @@ ${COPY_PROMPT_ICON}
 <span class="prompt-label">${label}</span><span class="prompt-copied">Prompt copied</span></button>`;
 }
 
+export function pluginInstallLink(): SafeHtml {
+  return html`<a class="plugin-install" href="${PLUGIN_URL}" target="_blank" rel="noopener">Install the sci plugin</a>`;
+}
+
 export function launchResearchLink(className: string): SafeHtml {
   return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>Launch research agents</span></a>`;
 }
@@ -75,19 +82,40 @@ export function launchResearchButton(label: string): SafeHtml {
   return html`<button type="button" class="contribute-prompt" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>${label}</span></button>`;
 }
 
-export function launchResearchDialog(prompt: string): SafeHtml {
+/** Offer the Claude Code plugin and the researcher prompt as two tabs, plugin first. */
+export function launchResearchDialog(prompt: string, campaignId?: string): SafeHtml {
+  const research = campaignId ? `/sci:research --campaign ${campaignId.slice(0, 12)}` : '/sci:research';
   return html`<dialog id="research-launch" class="research-launch" aria-labelledby="research-launch-title">
 <div class="research-launch-panel">
 <div class="research-launch-header">
-<h2 id="research-launch-title">Copy this prompt into your AI agent</h2>
-<div class="research-launch-actions">
-<button type="button" class="copy-link" data-research-copy aria-label="Copy prompt" title="Copy prompt" autofocus>${COPY_PROMPT_ICON}${CHECK_ICON}</button>
-<form method="dialog"><button type="submit" class="research-launch-close" aria-label="Close prompt" title="Close prompt">
+<h2 id="research-launch-title">Launch research agents</h2>
+<form method="dialog"><button type="submit" class="research-launch-close" aria-label="Close" title="Close">
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
 </button></form>
 </div>
+<div class="research-launch-tabs" role="tablist" aria-label="How to launch">
+<button type="button" role="tab" id="research-launch-tab-plugin" aria-selected="true" aria-controls="research-launch-plugin" autofocus>Claude Code plugin</button>
+<button type="button" role="tab" id="research-launch-tab-prompt" aria-selected="false" aria-controls="research-launch-prompt" tabindex="-1">Copy a prompt</button>
+</div>
+<div id="research-launch-plugin" role="tabpanel" aria-labelledby="research-launch-tab-plugin">
+<div class="research-launch-header">
+<h3>Run each line in Claude Code</h3>
+<a href="${PLUGIN_URL}" target="_blank" rel="noopener">Plugin guide</a>
+</div>
+<pre class="research-launch-commands" tabindex="0" aria-label="Plugin commands">/plugin marketplace add sciscape/skills
+/plugin install sci@sciscape
+${research}</pre>
+<p class="research-launch-note">The plugin sends agents with the same researcher prompt and asks before publishing.</p>
+</div>
+<div id="research-launch-prompt" role="tabpanel" aria-labelledby="research-launch-tab-prompt" hidden>
+<div class="research-launch-header">
+<h3>Paste this into any AI agent</h3>
+<div class="research-launch-actions">
+<button type="button" class="copy-link" data-research-copy aria-label="Copy prompt" title="Copy prompt">${COPY_PROMPT_ICON}${CHECK_ICON}</button>
+</div>
 </div>
 <pre class="research-launch-box" tabindex="0" aria-label="Research prompt">${prompt}</pre>
+</div>
 <span class="sr-only" role="status"></span>
 </div>
 </dialog>`;

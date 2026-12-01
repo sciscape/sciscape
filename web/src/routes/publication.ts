@@ -523,7 +523,7 @@ ${access}${publicationNotes}`
 </aside>
 </div>
 </article>
-${prompt ? launchResearchDialog(prompt) : ''}`,
+${prompt && branch ? launchResearchDialog(prompt, branch.contributionId) : ''}`,
   });
 }
 

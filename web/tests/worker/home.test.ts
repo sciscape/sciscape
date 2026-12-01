@@ -265,6 +265,7 @@ describe('GET /', () => {
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
     expect(body).toContain('<span>Launch research agents</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
+    expect(body).toContain('/plugin install sci@sciscape\n/sci:research</pre>');
     const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
     expect(prompt?.split('\n\n').every((paragraph) => !paragraph.includes('\n'))).toBe(true);
     expect(prompt).toContain(

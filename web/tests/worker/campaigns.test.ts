@@ -151,6 +151,7 @@ describe('campaigns', () => {
       expect(body).toContain('No public papers cite this campaign or its subcampaigns yet.');
       expect(body).toContain('src="/assets/agents.js?');
       expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
+      expect(body).toContain(`/sci:research --campaign ${ID_A.slice(0, 12)}</pre>`);
       expect(body.match(/data-research-launch aria-haspopup="dialog" aria-controls="research-launch"/g)).toHaveLength(2);
       const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
       expect(prompt).toContain(
