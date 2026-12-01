@@ -167,7 +167,7 @@ The Worker uses the Supabase anon (publishable) key only.
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
-  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID | homepage contributor list |
+  | `catalog_contributors()` | `[{account:{type,id}, name:string|null, contributor:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID; contributor groups come from connected current claims on visible catalog keys | homepage contributor list |
   | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
 
   Any database error → `503`.
@@ -212,7 +212,8 @@ restored with `block_events`.
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in
   file-name order: `00_access_roles`, `05_common`, `10_publications`,
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
-  `60_jobs`, `65_votes`, `67_citation_edges`, `70_catalog`, `75_search`,
+  `60_jobs`, `65_votes`, `67_citation_edges`, `68_campaign_fields`,
+  `69_contributors`, `70_catalog`, `75_search`,
   `76_campaign_catalog`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
@@ -249,3 +250,9 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+### Contributor account groups
+
+`sciscape_private.contributor_account_groups()` derives connected components of public publisher accounts that currently verify a shared signing key. It uses current, non-invalidated claims on keys with visible catalog entries; revoked or blocked keys and lookup-only records cannot connect accounts. No display-name matching, manually maintained identity table, or person-specific mapping is used. Shared control can represent a person or a team.
+
+`contributor_search_accounts(type:id)` resolves either a group's canonical account or any member to its current connected accounts, falling back to the requested account when no current link remains. `contributor=type:id` on `/` and `/api/search` applies the union of those accounts before ranking and keyset pagination, including campaign/field scope. It composes with other filters; `account=type:id` keeps its existing exact-account behavior. Account links are recomputed from claims; they do not alter signed publications, admission history, or voting identities.

@@ -111,6 +111,7 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
           range,
           ...(filters.scheme && filters.code ? { subject: `${filters.scheme}:${filters.code}` } : {}),
           ...(filters.tags?.length ? { tags: filters.tags } : {}),
+          ...(filters.contributor ? { contributor: filters.contributor } : {}),
           ...(filters.account ? { account: filters.account } : {}),
           ...(filters.publisher ? { publisher: filters.publisher } : {}),
           ...(filters.key ? { key: filters.key } : {}),

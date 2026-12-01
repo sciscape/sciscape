@@ -133,6 +133,13 @@ as $$
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
     from args
+  ), contributor_accounts as materialized (
+    select * from sciscape_private.contributor_search_accounts(p ->> 'contributor')
+  ), contributor_keys as materialized (
+    select distinct c.key_x
+      from contributor_accounts a
+      join sciscape_private.current_account_claims c
+        on c.account_type = a.account_type and c.account_id = a.account_id
   ), current_account_keys as materialized (
     -- Resolve current claims once per search using the same rules as the byline.
     select distinct c.key_x
@@ -157,6 +164,11 @@ as $$
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
       and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
+      and (p ->> 'contributor' is null or pub.key_x in (select key_x from contributor_keys) or exists (
+        select 1 from sciscape_private.admission_claims ac
+        join sciscape_private.account_claims c on c.id = ac.claim_id
+        join contributor_accounts ca on ca.account_type = c.account_type and ca.account_id = c.account_id
+        where ac.publication_id = pub.id))
       and (a.account is null or pub.key_x in (select key_x from current_account_keys) or exists (
         select 1 from sciscape_private.admission_claims ac
         join sciscape_private.account_claims c on c.id = ac.claim_id
@@ -321,7 +333,7 @@ begin
      and coalesce(p ->> 'sort', 'latest') = 'latest'
      and nullif(left(p ->> 'q', 300), '') is null
      and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
-     and p ->> 'account' is null and p ->> 'domain' is null
+     and p ->> 'account' is null and p ->> 'domain' is null and p ->> 'contributor' is null
      and p ->> 'publisher' is null and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb
      and coalesce((p #>> '{after,count}')::bigint, 0) = 0 then
     with recent as materialized (
@@ -386,6 +398,13 @@ begin
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
     from args
+  ), contributor_accounts as materialized (
+    select * from sciscape_private.contributor_search_accounts(p ->> 'contributor')
+  ), contributor_keys as materialized (
+    select distinct c.key_x
+      from contributor_accounts a
+      join sciscape_private.current_account_claims c
+        on c.account_type = a.account_type and c.account_id = a.account_id
   ), current_account_keys as materialized (
     -- Resolve current claims once per search using the same rules as the byline.
     select distinct c.key_x
@@ -450,7 +469,12 @@ begin
        and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
          @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
        and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
-       and (a.account is null or pub.key_x in (select key_x from current_account_keys) or exists (
+       and (p ->> 'contributor' is null or pub.key_x in (select key_x from contributor_keys) or exists (
+        select 1 from sciscape_private.admission_claims ac
+        join sciscape_private.account_claims c on c.id = ac.claim_id
+        join contributor_accounts ca on ca.account_type = c.account_type and ca.account_id = c.account_id
+        where ac.publication_id = pub.id))
+      and (a.account is null or pub.key_x in (select key_x from current_account_keys) or exists (
          select 1 from sciscape_private.admission_claims ac
          join sciscape_private.account_claims c on c.id = ac.claim_id
          where ac.publication_id = pub.id

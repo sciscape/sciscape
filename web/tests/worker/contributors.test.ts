@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { assert, describe, expect, it } from 'vitest';
+import { decodeCursor, encodeCursor, parseHomeQuery } from '../../src/cursor.ts';
 import { catalogRow, Harness, ID_A, ORIGIN } from '../helpers.ts';
 
 const contributors = [
@@ -16,7 +17,7 @@ function setup() {
 }
 
 describe('catalog contributors', () => {
-  it('lists distinct account profiles beneath the journal and links to exact all-time account searches', async () => {
+  it('keeps equal names separate without verified links and preserves exact account searches', async () => {
     const h = setup();
     const doc = new DOMParser().parseFromString(await (await h.call('/?q=unrelated&range=24h')).text(), 'text/html');
     const sidebar = doc.querySelector('.about-sidebar');
@@ -40,6 +41,47 @@ describe('catalog contributors', () => {
     expect(search.papers_only).toBe(true);
     expect(search.since).toBeUndefined();
     expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(1);
+  });
+
+  it('groups verified connections, preserves both profiles, and searches the full contributor', async () => {
+    const h = setup();
+    h.sb.rpc.catalog_contributors = () => ({
+      body: contributors.map((row, i) => ({
+        ...row,
+        contributor: i < 2 ? 'domain:lab.example.org' : null,
+      })),
+    });
+    const doc = new DOMParser().parseFromString(await (await h.call('/')).text(), 'text/html');
+    const section = doc.querySelector('.about-sidebar .contributors');
+    assert(section);
+    expect(section.querySelectorAll('li')).toHaveLength(2);
+    const grouped = section.querySelector('li');
+    assert(grouped);
+    expect(grouped.querySelectorAll('.contributor-identity a')).toHaveLength(2);
+    const href = grouped.querySelector('.contributor-publications')?.getAttribute('href') ?? '';
+    expect(href).toBe('/?contributor=domain%3Alab.example.org');
+    const filtered = new DOMParser().parseFromString(await (await h.call(href)).text(), 'text/html');
+    expect(filtered.querySelector('input[name="contributor"]')?.getAttribute('value')).toBe('domain:lab.example.org');
+    expect(filtered.querySelector('.filter-chip')?.textContent).toContain('Contributor: Ada & Team');
+    expect(filtered.querySelector('.filter-chip')?.getAttribute('href')).toBe('/');
+    const query = JSON.parse(h.sb.rpcCalls('search_catalog').at(-1)?.body ?? '{}').p;
+    expect(query.contributor).toBe('domain:lab.example.org');
+    expect(query.account).toBeUndefined();
+    const api = await h.call('/api/search?contributor=domain%3Alab.example.org');
+    expect(api.status).toBe(200);
+    expect(((await api.json()) as { query: { contributor: string } }).query.contributor).toBe('domain:lab.example.org');
+  });
+
+  it('validates contributor filters and binds pagination to the full contributor filter', () => {
+    const filters = { contributor: 'domain:lab.example.org' };
+    const cursor = encodeCursor(filters, 'latest', { id: ID_A, accepted_at: '2026-11-07T12:00:00Z' });
+    expect(decodeCursor(cursor, filters, 'latest')).not.toBeNull();
+    expect(decodeCursor(cursor, { contributor: 'github:someone-else' }, 'latest')).toBeNull();
+    expect(parseHomeQuery(new URLSearchParams('contributor=github%3AResearcher'))).toEqual({
+      kind: 'redirect',
+      location: '/?contributor=github%3Aresearcher',
+    });
+    expect(parseHomeQuery(new URLSearchParams('contributor=javascript%3Abad')).kind).toBe('error');
   });
 
   it('keeps every contributor accessible and escapes declared names', async () => {

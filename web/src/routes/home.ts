@@ -100,7 +100,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tag,
-    `home-field-activity-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-contributor-groups-v1${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
@@ -118,7 +118,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v1'), config.htmlTtl, () => loadContributors(sb)).catch(
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
           (error) => {
             if (error instanceof UpstreamError) return null;
             throw error;
@@ -204,7 +204,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
 </details>`;
 }
 
-function filterForm(query: HomeQuery, scopeLabel: string | null): SafeHtml {
+function filterForm(query: HomeQuery, scopeLabel: string | null, contributors: Contributor[] | null): SafeHtml {
   const f = query.filters;
   return html`<form id="filters" class="search-frame" role="search" method="get" action="/">
 <label class="search-label" for="search">Search publications</label>
@@ -224,13 +224,14 @@ ${f.publisher !== undefined ? html`<input type="hidden" name="publisher" value="
 ${f.scheme !== undefined && f.code !== undefined ? html`<input type="hidden" name="subject" value="${`${f.scheme}:${f.code}`}">` : ''}
 ${(f.tags ?? []).map((tag) => html`<input type="hidden" name="tag" value="${tag}">`)}
 ${f.account !== undefined ? html`<input type="hidden" name="account" value="${f.account}">` : ''}
+${f.contributor !== undefined ? html`<input type="hidden" name="contributor" value="${f.contributor}">` : ''}
 ${f.key !== undefined ? html`<input type="hidden" name="key" value="${f.key}">` : ''}
-${activeFilters(f, query.sort, scopeLabel)}
+${activeFilters(f, query.sort, scopeLabel, contributors)}
 ${f.prefix !== undefined ? html`<input type="hidden" name="prefix" value="${f.prefix}">` : ''}
 </form>`;
 }
 
-function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeHtml {
+function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null, contributors: Contributor[] | null): SafeHtml {
   const items: SafeHtml[] = [];
   const without = (name: keyof Filters): string => {
     const copy: Filters = { ...f };
@@ -267,6 +268,13 @@ function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeH
     const id = account.type === 'domain' ? account.id : `@${account.id}`;
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter for ${id}"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
+    );
+  }
+  if (f.contributor !== undefined) {
+    const contributor = contributors?.find((c) => c.id === f.contributor || c.accounts.some((a) => `${a.type}:${a.id}` === f.contributor));
+    const label = contributor?.name || f.contributor;
+    items.push(
+      html`<a class="filter-chip" rel="nofollow" href="${without('contributor')}" aria-label="Remove contributor filter ${label}"><span class="chip-label">Contributor: ${label}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );
   }
   if (f.key !== undefined)
@@ -357,7 +365,7 @@ function renderHome(
 <div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
-${filterForm(query, scopeLabel)}
+${filterForm(query, scopeLabel, contributors)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}

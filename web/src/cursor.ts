@@ -20,7 +20,19 @@ export const PAGE_SIZE = 20;
 export const MAX_QUERY_LENGTH = 300;
 const MAX_CURSOR_LENGTH = 8192;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-const SCALAR_FILTERS = ['q', 'campaign', 'contributions_only', 'prefix', 'scheme', 'code', 'account', 'key', 'publisher', 'range'] as const;
+const SCALAR_FILTERS = [
+  'q',
+  'campaign',
+  'contributions_only',
+  'prefix',
+  'scheme',
+  'code',
+  'account',
+  'contributor',
+  'key',
+  'publisher',
+  'range',
+] as const;
 const KNOWN_PARAMS = [...SCALAR_FILTERS, 'tag', 'sort', 'cursor'] as const;
 const RANGES = ['24h', '7d', 'all'] as const;
 export type DateRange = (typeof RANGES)[number];
@@ -50,6 +62,7 @@ export interface Filters {
   scheme?: string;
   code?: string;
   account?: string;
+  contributor?: string;
   key?: string;
   publisher?: string;
   range?: DateRange;
@@ -107,6 +120,7 @@ function checkFilters(f: Filters): string | null {
   if ((f.scheme === undefined) !== (f.code === undefined)) return 'Subject filters need both scheme and code.';
   if (f.scheme !== undefined && !SCHEME_RE.test(f.scheme)) return 'Invalid category scheme.';
   if (f.code !== undefined && !validCode(f.code)) return 'Invalid category code.';
+  if (f.contributor !== undefined && !parseAccountFilter(f.contributor)) return 'Invalid contributor filter.';
   if (f.publisher !== undefined && (codePoints(f.publisher) > 80 || /[\u0000-\u001f\u007f]/.test(f.publisher))) {
     return 'Publisher search is limited to 80 characters.';
   }
@@ -205,6 +219,13 @@ function parseSearchQuery(params: URLSearchParams, mode: 'api' | 'home'): HomePa
     if (!account) return { kind: 'error', message: 'Invalid account filter.' };
     filters.account = `${account.type}:${account.id}`;
     if (filters.account !== get('account')) needsRedirect = true;
+  }
+  const contributorRaw = get('contributor');
+  if (contributorRaw !== undefined) {
+    const contributor = parseAccountFilter(contributorRaw);
+    if (!contributor) return { kind: 'error', message: 'Invalid contributor filter.' };
+    filters.contributor = `${contributor.type}:${contributor.id}`;
+    if (filters.contributor !== contributorRaw) needsRedirect = true;
   }
   const key = get('key')?.trim();
   if (key !== undefined) {

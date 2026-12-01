@@ -537,9 +537,11 @@ as $$
               (expires_at > now()) desc, checked_at desc, id desc
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-    'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name
+    'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name,
+    'contributor', g.contributor_id
   ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb)
   from publishers
+  left join sciscape_private.contributor_account_groups() g using (account_type, account_id)
 $$;
 
 comment on function sciscape_worker_v1.catalog_contributors() is
