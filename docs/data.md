@@ -207,6 +207,20 @@ columns (`search_text`, `host`, `claim_sha256`, `proof_sha256`), and
 Restores require the same migration version and an empty target; blocks are
 restored with `block_events`.
 
+## Campaign sections
+
+Catalog operators can add a field with `sciscape_private.upsert_campaign_field`
+and select the signed subject-code patterns it recognizes with
+`sciscape_private.set_campaign_field_subject`. The directory displays a new field
+as soon as it has eligible content. Adding a field requires no change to the
+web template.
+
+For an already published charter, use `sciscape_private.set_campaign_decision`
+with decision type `field_placement`, action `approve`, the existing publication
+digest, the field slug, and a reason. The placement is recorded in the catalog
+and inherited by the campaign's branches. The signed publication and citations
+keep their original IDs. Use `clear` to remove that editorial decision.
+
 ## Migration rules
 
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in

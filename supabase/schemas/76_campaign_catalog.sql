@@ -397,6 +397,7 @@ as $$
       'name', f.name,
       'description', f.description,
       'display_order', f.display_order,
+      'show_when_empty', f.show_when_empty,
       'subjects', coalesce((
         select jsonb_agg(jsonb_build_object('scheme', s.scheme, 'code_pattern', s.code_pattern)
                          order by s.scheme, s.code_pattern)

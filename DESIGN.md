@@ -250,7 +250,12 @@ Map arXiv Earth and Planetary Astrophysics to Astronomy and Populations and Evol
 ANZSRC biological ecology and evolutionary biology map to Biology. Ecological applications map to Earth and Environment.
 Map arXiv Statistics tags to Mathematics, with the exact `stat.ML` tag mapped to Machine Learning.
 Map ANZSRC 2020 Historical studies (`4303` and its descendants) to History.
-The campaign directory lists all configured fields, including Medicine and History.
+Map ANZSRC 2020 Linguistics (`4704` and its descendants) to Linguistics.
+Newly configured fields appear in the campaign directory when they have a campaign
+or a paper. Previously listed fields stay visible while empty. An empty field
+remains accessible through its direct filter link.
+Operators can configure fields and subject mappings in the catalog. A charter
+with an unmapped subject remains available in All fields.
 Field search and paper totals include papers that cite campaigns placed in the
 field by signed tags, inheritance, or editorial decisions. Papers with matching
 subject tags are also included and counted once per field.

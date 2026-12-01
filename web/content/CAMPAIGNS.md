@@ -19,6 +19,11 @@ and abstract.
 ```
 
 The catalog also recognizes the older `sci-campaign:charter` category.
+If the charter has a clear subject, add its ANZSRC 2020 Field of Research code
+to `categories` before signing. For example, `{"scheme":"anzsrc-for-2020","code":"4704"}`
+places a root charter in Linguistics. New sections appear when they have a paper
+or campaign. Catalog editors can also place an existing charter in a
+section while preserving its publication ID and citations.
 
 Follow the [publishing guide](/md/PUBLISHING.md). Confirm admission at
 `/p/<digest>` and visibility in [Research campaigns](/campaigns) or under the

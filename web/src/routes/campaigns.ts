@@ -48,19 +48,25 @@ function fieldMapLabel(field: Pick<CampaignField, 'slug' | 'name'>): string {
 }
 
 function fieldTabs(fields: CampaignField[], activeField: CampaignField | null): SafeHtml {
-  if (!fields.length) return html``;
+  const visible = fields.filter(
+    (field) =>
+      field.show_when_empty !== false || field.slug === activeField?.slug || field.campaign_count > 0 || (field.paper_count ?? 0) > 0,
+  );
+  if (!visible.length) return html``;
   return html`<div class="field-map-section">
 <div class="field-map-header">
 <a class="field-map-all" href="/campaigns"${activeField === null ? html` aria-current="page"` : ''}>${fieldIcon('all')}<span>All fields</span></a>
 ${activeField ? html`<a class="scope-search-link" href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers →</a>` : ''}
 </div>
 <nav class="field-tabs field-map" aria-label="Scientific fields">
-${fields.map((field) => {
+${visible.map((field) => {
   const papers = field.paper_count ?? 0;
+  const count =
+    papers === 0 && field.campaign_count > 0 ? plural(field.campaign_count, 'campaign', 'campaigns') : plural(papers, 'paper', 'papers');
   const active = activeField?.slug === field.slug;
   return html`<a class="field-tile${papers === 0 && field.campaign_count === 0 ? ' is-quiet' : ''}" href="/campaigns?field=${encodeURIComponent(field.slug)}" title="${field.name}${field.description ? ` — ${field.description}` : ''}"${active ? html` aria-current="page"` : ''}>
 ${fieldIcon(field.slug)}
-<span class="field-tile-copy"><span class="field-tile-name">${fieldMapLabel(field)}</span><span class="field-tile-meta">${plural(papers, 'paper', 'papers')}</span></span>
+<span class="field-tile-copy"><span class="field-tile-name">${fieldMapLabel(field)}</span><span class="field-tile-meta">${count}</span></span>
 </a>`;
 })}
 </nav>

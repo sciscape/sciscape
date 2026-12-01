@@ -7,6 +7,32 @@ const campaign = catalogRow(ID_A, { title: 'Campaign: open gait research', categ
 const target = `sci:sha256:${ID_A}`;
 
 describe('campaigns', () => {
+  it('shows a configured section once it has content and keeps empty field links usable', async () => {
+    const h = new Harness();
+    const linguistics = {
+      slug: 'linguistics',
+      name: 'Linguistics',
+      description: '',
+      show_when_empty: false,
+      campaign_count: 0,
+      paper_count: 0,
+    };
+    const engineering = { slug: 'engineering', name: 'Engineering', description: '', campaign_count: 0, paper_count: 3 };
+    h.sb.rpc.campaign_fields = () => ({ body: [linguistics, engineering] });
+
+    const initial = await (await h.call('/campaigns')).text();
+    expect(initial).toContain('href="/campaigns?field=engineering"');
+    expect(initial).not.toContain('href="/campaigns?field=linguistics"');
+
+    const direct = await h.call('/campaigns?field=linguistics');
+    expect(direct.status).toBe(200);
+    expect(await direct.text()).toMatch(/href="\/campaigns\?field=linguistics"[^>]* aria-current="page"/);
+
+    linguistics.campaign_count = 1;
+    const populated = (await (await h.call('/campaigns')).text()).split('href="/campaigns?field=linguistics"')[1];
+    expect(populated?.split('</a>')[0]).toContain('<span class="field-tile-meta">1 campaign</span>');
+  });
+
   it('uses the shared logo and primary navigation on the homepage, directory, and About', async () => {
     const h = new Harness();
     for (const [path, current] of [
