@@ -65,7 +65,7 @@ describe('Gaia DR4 page', () => {
       expect(featured).toContain(`<h3>${group.title}</h3>`);
       expect(featured.indexOf(`<h3>${group.title}</h3>`)).toBeLessThan(featured.indexOf(group.items[0]?.why.slice(0, 30) ?? ''));
     }
-    expect(body.split('id="research-launch"')[1]).toContain('a curious reader with no science background can follow');
+    expect(body.split('id="research-launch"')[1]).toContain('written for a strong undergraduate outside astronomy');
     expect(featured).toContain('Sealed 19 days before DR4');
     const all = body.split('id="all"')[1]?.split('</section>')[0] ?? '';
     expect(all.indexOf('>Tagged prediction</a>')).toBeLessThan(all.indexOf('>Cited prediction</a>'));

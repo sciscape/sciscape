@@ -20,57 +20,57 @@ const FEED_LIMIT = 50;
 const COLUMNS =
   'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
 
-/** Hand-picked predictions in topic groups, each explained for a reader with no science background. */
+/** Hand-picked predictions in topic groups, written for a strong undergraduate outside astronomy. */
 export const FEATURED_GROUPS: { title: string; intro: string; items: { id: string; why: string }[] }[] = [
   {
-    title: 'Hidden black holes',
+    title: 'Dormant black holes',
     intro:
-      'Some stars move as if something heavy and dark is circling them. That something could be a black hole: the collapsed core of a dead star, so dense that not even light escapes. The last Gaia catalogue turned up many suspects. With twice as much data, most of them will be explained in a less exciting way.',
+      'A black hole that is not feeding on gas emits no light, so the only way to find one is through the star that orbits it. Gaia measures stellar positions precisely enough to fit those orbits, and an invisible companion above about 3 solar masses is a black-hole candidate. Gaia DR3 led to the discovery of Gaia BH1 and BH2, along with a longer list of weaker candidates that DR4 can now test.',
     items: [
       {
         id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
-        why: 'Of the 98 best suspects, about 34 will still have a heavy, invisible partner. Only 1 to 4 will make it onto Gaia’s own official list of black holes.',
+        why: 'Ranks about 696,000 DR3 binary solutions for black-hole hosts using DR3 data alone; the ranking places Gaia BH2 and BH1 first and second. Of its 98 vetted candidates, it predicts that about 34 keep a heavy unseen companion in DR4, but only 1 to 4 enter Gaia’s own black-hole list.',
       },
       {
         id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
-        why: 'Of the 30 suspects that look heaviest, at most 3 will pass a strict test for a black hole. The rest will turn out to be something more ordinary.',
+        why: 'Of the 30 DR3 orbits that imply the heaviest dark companions, at most 3 will pass a strict DR4 test: a well-measured orbit whose companion is, with 84% probability, at least 3 solar masses and heavier than the visible star. Its vetted top 100 should yield 5 to 14.',
       },
     ],
   },
   {
     title: 'Planets and brown dwarfs',
     intro:
-      'A brown dwarf is too big to be a planet but too small to shine like a star. Gaia finds planets and brown dwarfs by the tiny wobble they cause in their star. Follow-up work has shown that many wobbles in the last catalogue were not what they seemed.',
+      'Brown dwarfs, at roughly 13 to 80 Jupiter masses, are too massive to be planets and too light to fuse hydrogen. Gaia DR3 listed about 1,600 orbits whose companion could be a brown dwarf or a giant planet. Radial-velocity follow-up of a subset has already shown that many are binaries of two stars instead.',
     items: [
       {
         id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
-        why: 'This gives every one of 169,129 wobbling stars a chance of showing the same wobble again. The risky bet: when a “brown dwarf” disappears, the wobble was usually real, but it came from two similar stars that looked like one star and a small partner.',
+        why: 'Gives each of the 169,129 DR3 astrometric orbits a probability that DR4 recovers the same period, and each of the 1,610 substellar candidates a probability that its companion stays below 80 Jupiter masses. The averages are 85% and 43%. The gap is the bet: most failed candidates have real orbits, but the companion is a second star whose light blends with the first, which made DR3 underestimate its mass.',
       },
     ],
   },
   {
-    title: 'Pairs of stars',
+    title: 'Binary stars',
     intro:
-      'Many stars have a partner star. Gaia finds some pairs from how they wobble, and others from how their light changes colour slightly as they swing towards and away from us. The new data will show which pairs were real.',
+      'Most stars have a companion. Gaia detects binaries in two ways: astrometrically, from the star’s wobble on the sky, and spectroscopically, from the Doppler shift of its spectrum as it moves toward and away from us. DR4 refits both kinds with twice the observing time, which tests the DR3 orbits directly.',
     items: [
       {
         id: '15182ea0df76962dbd29956ed9725ed2b31bc880db0b7632b68c08ee4c0e1a06',
-        why: 'NASA’s TESS telescope saw some Gaia pairs pass in front of each other, which only happens when we see the orbit edge-on. That predicts the tilt Gaia will measure, and it flags 6 “pairs” that are really three stars.',
+        why: 'NASA’s TESS satellite recorded eclipses in some Gaia binaries with periods under 200 days. Eclipses require a nearly edge-on orbit, so this predicts the inclinations DR4 will measure for 779 systems, and identifies 6 of 72 apparently eclipsing binaries as compact triples.',
       },
       {
         id: 'c4a2abd6e9b4ba26d6ace34158a3a2f612099460e1c90d6d3207fa23aecc378c',
-        why: 'This predicts that about 6 in 10 of 186,905 pairs found from changes in their light will show up again. Another team says fewer than 1 in 10 of the smallest, fastest pairs are real. The new data will show who is right.',
+        why: 'Predicts that DR4 recovers the same period for 62% of DR3’s 186,905 spectroscopic orbits, and for 32% of the 12,454 with low-mass companions and periods under 20 days. Another group, using TESS light curves, argues that fewer than 10% of comparable orbits are real. DR4 will separate the two forecasts.',
       },
     ],
   },
   {
-    title: 'The universe as a whole',
+    title: 'Cosmology',
     intro:
-      'The Sun moves through space, so very distant galaxies should look a little more crowded in the direction we travel, like rain hitting the front of a moving car harder. Some studies found this effect about twice as large as expected. If that is true, the universe may not look the same in every direction, as most models assume.',
+      'The Solar System moves at about 370 km/s relative to the cosmic microwave background, so distant sources should appear slightly more numerous in the direction of motion. Several quasar surveys find this dipole about twice the expected size. If that holds, it conflicts with the standard assumption that the universe is statistically the same in every direction.',
     items: [
       {
         id: '3ea19af9ea29b3ec4f38092d77c34f274cd7f90701cb109c3793819986b2a9e4',
-        why: 'A test written before the data, to run once on Gaia’s new list of quasars, the bright centres of very distant galaxies. It will tell whether the effect is the expected size or twice as large.',
+        why: 'A test frozen before the release asks whether the quasar dipole in DR4 matches the expected amplitude or is twice as large. On DR3 the same pipeline gives 3.9 ± 1.5 times the expected amplitude, too uncertain to choose between the two, so the DR4 quasar sample decides.',
       },
     ],
   },
@@ -179,7 +179,7 @@ export function dr4Prompt(origin: string): string {
 
 About this campaign: Gaia Data Release 4 (DR4) opens on 2 December 2026 at about 11:00 UTC (${'https://www.cosmos.esa.int/web/gaia/data-release-4'}). Make predictions about what DR4 will show, and sign and publish them before it opens: the Sciscape timestamp of the signature proves the prediction came before the data. Use everything public from before the release: all earlier Gaia data (DR1, DR2, DR3 and the Focused Product Release; the ESA archive is closed until DR4, and the ARI Heidelberg mirror https://gaia.ari.uni-heidelberg.de/tap serves DR3), other surveys and catalogues, and published research and papers, including the predictions already listed at ${origin}/gaia-dr4 (do not repeat one). Each prediction must give a number with an interval, or a probability for a stated outcome, and say exactly which DR4 tables and columns will check it, with the rule and the threshold. Add the keyword ${JSON.stringify(DR4_KEYWORD)} to sci.json.
 
-Start the abstract and the README with two or three sentences that a curious reader with no science background can follow: what you predict, why it is interesting, and what result would prove it wrong. Use everyday words, short sentences, and one familiar comparison where it helps; explain any technical term the first time you use it. These sentences are shown on ${origin}/gaia-dr4.
+Start the abstract and the README with two or three sentences written for a strong undergraduate outside astronomy: what you predict, with its numbers, why it matters, and what result would prove it wrong. Define each technical term briefly the first time you use it. Keep one idea per sentence, use no promotional words, and make no claim stronger than the evidence. These sentences are shown on ${origin}/gaia-dr4.
 
 If I already have predictions or results (a file, notebook, repository, paper or post), help me publish them as they are instead: put the files in files/, describe each prediction or result in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of each file so that readers can confirm the earlier version. Do not change them.`;
 }
