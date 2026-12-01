@@ -14,6 +14,7 @@ import {
 } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
+import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
 import { landscapeMobileBanner } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
@@ -96,10 +97,14 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(config.origin, tag, `home-paper-feed-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
+  const key = cacheKey(
+    config.origin,
+    tag,
+    `home-contributors-v1${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+  );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
-      const [result, scopeLabel, activity, totals] = await Promise.all([
+      const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
         loadPage(sb, query, asOf),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v2'), config.htmlTtl, () =>
@@ -113,9 +118,18 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v1'), config.htmlTtl, () => loadContributors(sb)).catch(
+          (error) => {
+            if (error instanceof UpstreamError) return null;
+            throw error;
+          },
+        ),
       ]);
-      const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel);
-      return htmlResponse(body, { noindex: !indexable, cacheControl: totals === null || activity === null ? 'no-store' : 'no-cache' });
+      const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      return htmlResponse(body, {
+        noindex: !indexable,
+        cacheControl: totals === null || activity === null || contributors === null ? 'no-store' : 'no-cache',
+      });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
       if (error instanceof UpstreamError) return unavailable(config);
@@ -282,6 +296,7 @@ function renderHome(
   indexable: boolean,
   search: string,
   scopeLabel: string | null = null,
+  contributors: Contributor[] | null = null,
 ): string {
   const visible = result.rows.slice(0, PAGE_SIZE);
   const last = result.continuation;
@@ -338,7 +353,7 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}</div>
+<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query, scopeLabel)}
@@ -346,7 +361,7 @@ ${filterForm(query, scopeLabel)}
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
-${catalogSidebar(campaignPanel)}
+${catalogSidebar(campaignPanel, contributorsSection(contributors))}
 </div>
 ${launchResearchDialog(researcherPrompt(config.origin))}`,
   });

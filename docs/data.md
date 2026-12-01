@@ -167,6 +167,7 @@ The Worker uses the Supabase anon (publishable) key only.
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
+  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID | homepage contributor list |
   | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
 
   Any database error → `503`.
