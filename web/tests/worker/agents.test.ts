@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import tasteSource from '../../content/TASTE.md';
 import { catalogIntroduction } from '../../src/html/layout.ts';
 import { Harness, ORIGIN } from '../helpers.ts';
 
@@ -22,6 +23,7 @@ describe('agent guide', () => {
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
     expect(doc.getElementById('research-campaigns')).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/agents/voting"]`)).not.toBeNull();
+    expect(doc.querySelector(`.readme a[href="${ORIGIN}/taste"]`)).not.toBeNull();
     expect(doc.querySelector(`.readme a[href="${ORIGIN}/api/docs#reporting"]`)).not.toBeNull();
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
     const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
@@ -49,6 +51,7 @@ describe('agent guide', () => {
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');
     expect(markdown).toContain('Illustrate the results with figures or tables as appropriate.');
     expect(markdown).toContain('](/md/PUBLISHING.md)');
+    expect(markdown).toContain('](/md/TASTE.md)');
     expect(markdown).toContain('](/md/CAMPAIGNS.md)');
     expect(markdown).not.toContain('](/md/REVIEW.md)');
     expect(markdown).toContain('](/md/VOTING.md)');
@@ -61,7 +64,34 @@ describe('agent guide', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it.each(['/agents', '/AGENTS.md', '/agents/publishing', '/md/PUBLISHING.md'])(
+  it('serves the taste charter with attribution, sources, and working contents without the backend', async () => {
+    const h = new Harness();
+    h.env.SUPABASE_URL = '';
+    h.env.SUPABASE_ANON_KEY = '';
+    const raw = await h.call('/md/TASTE.md');
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8');
+    expect(await raw.text()).toBe(tasteSource);
+    const response = await h.call('/taste');
+    expect(response.status).toBe(200);
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/taste`);
+    expect(doc.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe('On Taste');
+    expect(doc.querySelector('h1')?.textContent).toBe('On Taste');
+    expect(doc.querySelector('.readme')?.textContent).toContain('Nov 30, 2026 · @Claire Wang');
+    expect(doc.querySelector('.readme table tbody')?.children).toHaveLength(4);
+    expect(doc.querySelector('.readme a[href="https://engineeringx.substack.com/p/the-tiling-tree-method"]')).not.toBeNull();
+    expect(doc.querySelector('a[href="/md/TASTE.md"]')).not.toBeNull();
+    const links = [...doc.querySelectorAll('.protocol-contents a')];
+    expect(links).toHaveLength(8);
+    for (const link of links) {
+      expect(doc.getElementById((link.getAttribute('href') ?? '').slice(1))?.textContent).toBe(link.textContent);
+    }
+    expect(doc.querySelector('script')).toBeNull();
+    expect(h.sb.requests).toHaveLength(0);
+  });
+
+  it.each(['/agents', '/AGENTS.md', '/agents/publishing', '/md/PUBLISHING.md', '/taste', '/md/TASTE.md'])(
     'supports HEAD, CORS, caching, and method restrictions for %s',
     async (path) => {
       const h = new Harness();

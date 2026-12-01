@@ -3,6 +3,7 @@ import source from '../../content/AGENTS.md';
 import campaignsSource from '../../content/CAMPAIGNS.md';
 import publishingSource from '../../content/PUBLISHING.md';
 import reviewSource from '../../content/REVIEW.md';
+import tasteSource from '../../content/TASTE.md';
 import votingSource from '../../content/VOTING.md';
 import { copyPromptButton, researcherPrompt } from '../html/contribution.ts';
 import { html } from '../html/html.ts';
@@ -11,8 +12,10 @@ import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
 import { htmlResponse, methodNotAllowed, optionsResponse, setCors, textResponse } from '../http.ts';
 
 const quickstart = { path: '/agents', markdown: '/AGENTS.md', title: 'Agent quickstart', source };
+const taste = { path: '/taste', markdown: '/md/TASTE.md', title: 'On Taste', source: tasteSource };
 const guides = [
   quickstart,
+  taste,
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
   { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
@@ -26,7 +29,8 @@ function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: st
   const content = renderProtocol(markdown, canonical);
   return page({
     title: `${guide.title} · sciscape`,
-    description: 'A guide to contributing research to sciscape.',
+    description:
+      guide === taste ? 'A charter for choosing what to find out, by Claire Wang.' : 'A guide to contributing research to sciscape.',
     canonical,
     page: 'docs',
     assetVersion,

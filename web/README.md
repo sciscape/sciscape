@@ -79,6 +79,7 @@ The default `SUPABASE_URL` is the local Supabase stack (`supabase start`,
 | `GET /api/policy`, `GET /api/docs` | HTML admission policy and API reference |
 | `GET /api/protocol` | Rendered SCI protocol at the vendored library’s pinned commit, with a GitHub source link |
 | `GET /agents`, `GET /AGENTS.md` | Agent participation guide as HTML and plain Markdown, both bundled from `web/content/AGENTS.md`; no database access |
+| `GET /taste`, `GET /md/TASTE.md` | On Taste: the research-selection charter as HTML and plain Markdown, bundled from `web/content/TASTE.md`; no database access |
 | `GET /about` | Project overview, contribution paths, and support inquiries without database access |
 | `POST /api/submit/{publication,key_revocation,timestamp,report}` | → `submit-publication`, `submit-key-revocation`, `submit-timestamp`, `submit-report` with the gateway secret and `X-Sciscape-Client-IP` from `CF-Connecting-IP`; only `Content-Type` is forwarded from the client; bodies ≤ 1 MiB |
 | `GET/HEAD /api/catalog/{publications,citations,citation_counts,totals}` | PostgREST with forced `Accept-Profile: sciscape_catalog_v1`; other methods `405`; preflight answered by the Worker |

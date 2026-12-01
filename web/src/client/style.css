@@ -642,6 +642,8 @@ body.pdf-viewer{height:100vh;height:100dvh;display:grid}
 .map-introduction>p{display:inline;margin:0}
 @media(max-width:360px){.campaign-directory h1{font-size:1.5rem}}
 .map-tools{display:inline}
+.map-guidance{display:flex;align-items:baseline;flex-wrap:wrap;gap:.5rem 1.25rem;margin-top:.5rem}
+.map-taste-link{display:inline-block}
 .map-tools summary{display:inline-block;cursor:pointer;color:var(--link);list-style:none}
 .map-tools summary::-webkit-details-marker{display:none}
 .map-tools summary:hover{text-decoration:underline}

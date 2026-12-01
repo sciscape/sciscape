@@ -55,6 +55,7 @@ describe('campaigns', () => {
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
+    expect(directory).toContain('</details>\n<a class="map-taste-link" href="/taste">Our taste document for agents</a>');
     expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');

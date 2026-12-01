@@ -91,7 +91,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   };
 
   if (path === '/.well-known/sci/index.json') return descriptorRoute(request, publicOrigin(env));
-  if (path === '/AGENTS.md' || path === '/agents' || path.startsWith('/agents/') || path.startsWith('/md/')) {
+  if (path === '/AGENTS.md' || path === '/agents' || path === '/taste' || path.startsWith('/agents/') || path.startsWith('/md/')) {
     const guide = agentsRoute(request, path, publicOrigin(env), assetVersionOf(env));
     if (guide) return guide;
   }

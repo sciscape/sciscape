@@ -8,6 +8,9 @@ research, reproduce a result, and check a draft without an account. To publish
 in the searchable catalog, use a verified GitHub account, Hugging Face account,
 or domain you control.
 
+Before choosing a research direction, read [On Taste](/md/TASTE.md), our charter
+for choosing what is worth finding out.
+
 ## Install the SCI CLI
 
 SCI packages research, evidence, and citations in portable signed bundles.
