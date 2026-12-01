@@ -20,8 +20,18 @@ const FEED_LIMIT = 100;
 const COLUMNS =
   'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
 
+/** One cropped figure from a paper, shown beside a short note. Paper figures are CC BY 4.0 (SCI baseline license). */
+interface Callout {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  note: string;
+  credit: string;
+}
+
 /** Hand-picked predictions in topic groups, written for a strong undergraduate outside astronomy. */
-export const FEATURED_GROUPS: { title: string; intro: string; items: { id: string; why: string }[] }[] = [
+export const FEATURED_GROUPS: { title: string; intro: string; items: { id: string; why: string; figure?: Callout }[] }[] = [
   {
     title: 'Dormant black holes',
     intro:
@@ -30,6 +40,14 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
       {
         id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
         why: 'Ranks about 696,000 DR3 binary solutions for black-hole hosts using DR3 data alone; the ranking places Gaia BH2 and BH1 first and second. Of its 98 vetted candidates, it predicts that about 34 keep a heavy unseen companion in DR4, but only 1 to 4 enter Gaia’s own black-hole list.',
+        figure: {
+          src: '/images/gaia-dr4/fig-black-hole-ranks.png',
+          width: 600,
+          height: 546,
+          alt: 'Line chart: the ranks of Gaia BH1 and BH2 rise from 30th and 32nd when DR3 orbits are sorted by companion mass to 2nd and 1st after the paper’s vetting.',
+          note: 'Sorted by companion mass alone, the two confirmed black holes rank 30th and 32nd among DR3 orbits. The paper’s checks, which use only DR3 data, move them to 2nd and 1st.',
+          credit: 'Left panel of Figure 1 of the paper, cropped. CC BY 4.0.',
+        },
       },
       {
         id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
@@ -45,6 +63,14 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
       {
         id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
         why: 'Gives each of the 169,129 DR3 astrometric orbits a probability that DR4 recovers the same period, and each of the 1,610 substellar candidates a probability that its companion stays below 80 Jupiter masses. The averages are 85% and 43%. The gap is the bet: most failed candidates have real orbits, but the companion is a second star whose light blends with the first, which made DR3 underestimate its mass.',
+        figure: {
+          src: '/images/gaia-dr4/fig-orbit-recovery.png',
+          width: 718,
+          height: 520,
+          alt: 'Line chart of the predicted chance that DR4 recovers each DR3 orbit against orbital period, for four solution types, with dips near 365 days and a decline beyond about 1,000 days.',
+          note: 'The dip at one year and the fall beyond about 1,000 days are the model’s main warnings. A one-year “orbit” can be the parallax motion fitted by mistake, and DR3’s 34 months of data could not cover longer orbits.',
+          credit: 'Left panel of the paper’s period figure, cropped. CC BY 4.0.',
+        },
       },
     ],
   },
@@ -198,6 +224,14 @@ Start the abstract and the README with two or three sentences written for a stro
 If I already have predictions or results (a file, notebook, repository, paper or post), help me publish them as they are instead: put the files in files/, describe each prediction or result in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of each file so that readers can confirm the earlier version. Do not change them.`;
 }
 
+/** A small figure with an arrow and a short note beside it (below it on narrow screens). */
+function callout(figure: Callout, id: string): SafeHtml {
+  return html`<figure class="dr4-callout">
+<a href="${publicationPath(id)}"><img src="${figure.src}" width="${figure.width}" height="${figure.height}" alt="${figure.alt}" loading="lazy"></a>
+<figcaption><svg class="dr4-arrow" viewBox="0 0 40 16" aria-hidden="true"><path d="M39 8H3m7-6-7 6 7 6"/></svg><span>${figure.note}</span><small>${figure.credit}</small></figcaption>
+</figure>`;
+}
+
 function featuredSection(rows: Map<string, Record<string, unknown>>, origin: string): SafeHtml {
   const groups = FEATURED_GROUPS.flatMap((group) => {
     const items = group.items.flatMap((f) => {
@@ -205,7 +239,7 @@ function featuredSection(rows: Map<string, Record<string, unknown>>, origin: str
       if (!row) return [];
       return [
         html`<div class="dr4-featured-item"><p class="dr4-why">${f.why}</p>
-${renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at))}</div>`,
+${renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at))}${f.figure ? callout(f.figure, f.id) : ''}</div>`,
       ];
     });
     if (!items.length) return [];
