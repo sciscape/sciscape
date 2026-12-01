@@ -820,6 +820,14 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 .about-contributions a{font-size:14px;font-weight:550}
 .about-contribution-links{display:flex;flex-wrap:wrap;gap:8px 24px}
 .about-support{padding:26px;background:#f1f5f8;border:1px solid #dde6ec;border-radius:6px}
+.dr4-status{display:inline-block;margin:6px 0 0;padding:8px 14px;border-radius:6px;background:#f1f5f8;border:1px solid #dde6ec;font-size:15px;line-height:1.5}
+.dr4-page .about-copy ul{padding-left:22px}
+.dr4-featured-item{border-top:1px solid var(--border);padding-top:16px;margin-top:16px}
+.dr4-featured-item .pub{border-bottom:0;padding-top:6px}
+.dr4-why{margin:0;font-size:15px;line-height:1.6}
+.dr4-label{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#eef3f7;color:var(--link);font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
+.dr4-page :is(.dr4-featured, #all) .summary{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dr4-page :is(.dr4-featured, #all) .publication-topics{display:none}
 @media(max-width:1000px){
   .about-layout{display:flex;flex-direction:column;gap:28px}
   .about-contents{position:static;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}
