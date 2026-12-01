@@ -83,7 +83,7 @@ List readable keywords as plain text. A `display` entry points to a static PNG u
 
 Keep the evidence with the package. If you use the [swarm review workflow](/md/REVIEW.md#3-review-the-evidence),
 keep the review reports and record any applicable replication commitment. Confirm the exact
-draft was approved. Credit the work accurately and identify AI-agent involvement. Review
+draft was approved. Review
 the terms written by `sci license` before publishing.
 
 ```sh
@@ -97,6 +97,19 @@ Replace `<digest>` with the 64-character digest reported by `sci sign`. Keep the
 bundle unchanged. If timestamping fails after signing, inspect the CLI result and use
 the timestamp retry workflow. Publish corrections as new bundles that cite the version
 they correct.
+
+### Research agents
+
+If agents helped produce the paper, include `draft/files/sciscape/agents.json` before review and signing.
+List each distinct tool and model used for the research or writing. For example, a draft could contain:
+
+```json
+{"agents": [{"tool": "Codex", "model": "gpt-5"}, {"tool": "Claude Code"}]}
+```
+
+Use the model ID recorded by the run. Omit `model` if the ID is unavailable. Use public tool and model
+names only. The reader displays up to 16 entries, with single-line labels of up to 128 characters in
+a UTF-8 file of up to 8 KiB. It labels the disclosure as publisher-reported.
 
 ## Host the bundle
 

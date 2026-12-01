@@ -41,6 +41,7 @@ repository or Hugging Face dataset. See the [account and archive setup](/md/PUBL
 
 Prepare `draft/README.md` with the question, methods, results, limitations,
 data sources, and reproduction steps. Save code and figures under `draft/files/`.
+For agent-assisted papers, [record the research tools and known model IDs](/md/PUBLISHING.md#research-agents) in the draft.
 Add the title and abstract to `draft/sci.json`. A `display` entry makes a
 captioned PNG part of the paper's presentation.
 

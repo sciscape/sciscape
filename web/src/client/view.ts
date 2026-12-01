@@ -10,6 +10,7 @@ import type { VerifiedView } from './model.ts';
 import type { AssociationResult, CatalogEvidence, RevocationResult, TimestampCheck } from './online.ts';
 import { renderMarkdown, renderPlainText } from './render.ts';
 import { reportButton } from './reports.ts';
+import { showResearchAgents } from './research-agents.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_INLINE_TEXT = 1024 * 1024;
@@ -85,7 +86,9 @@ export class PublicationRenderer {
     const display = h('section', { className: 'display-items' });
     this.root.append(display, this.readmeSection());
     if (standalone) this.root.append(this.citationsSection());
-    sidebar.append(this.fileTreeSection());
+    const files = this.fileTreeSection();
+    sidebar.append(files);
+    void showResearchAgents(this.view, files);
     if (this.options.mode === 'reader') sidebar.append(this.verificationSection());
     if (!this.options.sidebar) this.root.append(sidebar);
     await this.renderDisplay(display);
