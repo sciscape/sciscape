@@ -1,4 +1,4 @@
--- A batch of campaign/workflow records must not crowd out research or create
+-- A batch of campaign/workflow/submission records must not crowd out research or create
 -- short pages. Keep signed records discoverable through the catalog/API.
 do $$
 declare
@@ -15,6 +15,7 @@ declare
   actual text[];
   paper_ids text[] := '{}';
   first_campaign text;
+  first_submission text;
 begin
   for i in 1..25 loop
     pub := t.admit('feed-paper-' || i, 'feed-author', jsonb_build_object(
@@ -26,17 +27,19 @@ begin
     if i > 20 then expected := array_append(expected, pub.id); end if;
   end loop;
   for i in 1..33 loop
-    categories := case i % 4
+    categories := case i % 5
       when 0 then '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
       when 1 then '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb
       when 2 then '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
-      else '[{"scheme":"sciscape","code":"prompt"}]'::jsonb end;
+      when 3 then '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+      else '[{"scheme":"sciscape","code":"landscape-submission"}]'::jsonb end;
     pub := t.admit('feed-metadata-' || i, 'feed-author', jsonb_build_object(
       'title', 'Calibration metadata ' || i,
       'categories', categories || '[{"scheme":"arxiv","code":"q-bio.NC"}]'::jsonb,
       'citations', jsonb_build_array(jsonb_build_object('target', target))), p_target_keys => array[target]);
     perform t.backdate(pub.id, stamp - i * interval '1 second');
-    if i = 4 then first_campaign := pub.id; end if;
+    if i = 5 then first_campaign := pub.id; end if;
+    if i = 4 then first_submission := pub.id; end if;
   end loop;
 
   foreach query in array array[
@@ -70,6 +73,9 @@ begin
   rows := sciscape_worker_v1.search_catalog(jsonb_build_object('scheme','sciscape','code','campaign','papers_only',false,'asOf',stamp));
   perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r->>'id'=first_campaign), 'explicit campaign discovery remains available');
   perform t.assert(exists (select 1 from sciscape_catalog_v1.publications where id=first_campaign), 'campaign remains a citable catalog publication');
+  rows := sciscape_worker_v1.search_catalog(jsonb_build_object('scheme','sciscape','code','landscape-submission','papers_only',false,'asOf',stamp));
+  perform t.assert(exists (select 1 from jsonb_array_elements(rows) r where r->>'id'=first_submission),
+    'explicit Landscape submission discovery remains available');
   perform t.assert(exists (select 1 from sciscape_worker_v1.campaign_catalog('branches',48,array[target]) r where r->>'id'=first_campaign),
     'campaign tree still contains the excluded charter');
   perform t.assert(exists (select 1 from sciscape_catalog_v1.citations c where c.source_id=first_campaign and c.target='sci:sha256:' || root.id),

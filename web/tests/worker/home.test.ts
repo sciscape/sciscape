@@ -196,6 +196,7 @@ describe('GET /', () => {
     'scheme=sci-campaign&code=charter',
     'scheme=sciscape&code=workflow',
     'scheme=sciscape&code=prompt',
+    'scheme=sciscape&code=landscape-submission',
   ])('retains explicit metadata-category discovery for %s', async (filter) => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (params) => {

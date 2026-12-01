@@ -516,6 +516,7 @@ as $$
        and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
        and not coalesce(p.metadata -> 'categories', '[]'::jsonb)
          @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+       and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
   ), claims as (
     select c.id from sciscape_private.current_account_claims c
      where c.key_x in (select key_x from papers)

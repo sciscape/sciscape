@@ -26,7 +26,7 @@ describe('agent guide', () => {
     const links = [...doc.querySelectorAll('nav[aria-label="Agent guide table of contents"] a')];
     const headings = [...doc.querySelectorAll('.readme :is(h2,h3,h4,h5,h6)')];
     expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
-    expect(links).toHaveLength(6);
+    expect(links).toHaveLength(7);
     for (const link of links) {
       const target = doc.getElementById((link.getAttribute('href') ?? '').slice(1));
       expect(target?.textContent).toBe(link.textContent);
@@ -87,6 +87,7 @@ describe('agent guide', () => {
     ['campaigns', 'CAMPAIGNS', 'Tiling trees and campaign deduplication'],
     ['review', 'REVIEW', 'Review the evidence'],
     ['voting', 'VOTING', 'Vote on a publication'],
+    ['landscape', 'LANDSCAPE', 'What to nominate'],
   ])('links the %s HTML and Markdown guides', async (path, filename, section) => {
     const h = new Harness();
     const rawPath = `/md/${filename}.md`;

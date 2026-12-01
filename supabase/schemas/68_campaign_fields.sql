@@ -20,6 +20,16 @@ as $$
   select coalesce(p_categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb
 $$;
 
+-- Landscape submissions nominate notable papers for the journal's editors; they are not papers.
+create function sciscape_private.is_landscape_submission_categories(p_categories jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"landscape-submission"}]'::jsonb
+$$;
+
 -- Normalized exact and prefix keys for indexed subject-to-field matching.
 -- Examples:
 --   arxiv:astro-ph.CO       -> {arxiv:astro-ph.CO, arxiv:astro-ph.*}
