@@ -306,6 +306,11 @@ Link SCI catalog citations to publication pages, using target titles when availa
 
 Label initial metadata as catalog data. Run `/reader` code automatically after HTML loads. On retrieval failure, retain the metadata page and offer another archive or local ZIP.
 
+On paper pages and in the standalone reader, show publisher-reported research tools and model IDs
+in the sidebar when the signed bundle includes a readable `files/sciscape/agents.json` as defined
+in the publishing guide. Read it through verified file retrieval. Omit the section if the record
+is absent, invalid, or unavailable. The disclosure is optional and independent of signer identity.
+
 Escape publisher text and safely serialize structured metadata. Apply the reader URL policy to generated links. Do not place README content or images in server HTML.
 
 ### `GET /p/{prefix}`
