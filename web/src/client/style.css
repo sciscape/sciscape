@@ -820,14 +820,54 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 .about-contributions a{font-size:14px;font-weight:550}
 .about-contribution-links{display:flex;flex-wrap:wrap;gap:8px 24px}
 .about-support{padding:26px;background:#f1f5f8;border:1px solid #dde6ec;border-radius:6px}
-.dr4-status{display:inline-block;margin:6px 0 0;padding:8px 14px;border-radius:6px;background:#f1f5f8;border:1px solid #dde6ec;font-size:15px;line-height:1.5}
+/* Gaia DR4 page. IDEA: Gaia's own view of the sky. PICTURE: the Milky Way map with a star's measured, wobbling path.
+   COLOUR: deep space #03050b, starlight #f4f1ea, Milky Way dust #e8c9a0, Gaia blue-white #9cc8ff; sciscape light below. */
+body[data-page=gaia-dr4]{overflow-x:clip}
+.dr4-hero{position:relative;margin:-8px calc(50% - 50vw) 0;padding:clamp(40px,6vw,88px) max(5vw,16px) 18px;background:#03050b image-set(url(/images/gaia-dr4/gaia-sky-1200.jpg) 1x,url(/images/gaia-dr4/gaia-sky.jpg) 2x) center 42%/cover no-repeat;color:#f4f1ea}
+.dr4-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(3,5,11,.92) 0%,rgba(3,5,11,.72) 42%,rgba(3,5,11,.25) 100%)}
+.dr4-hero-inner{position:relative;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.dr4-kicker{margin:0 0 14px;color:#e8c9a0;font-size:15px;font-weight:600}
+.dr4-hero h1{margin:0 0 20px;color:#fff;font-size:clamp(40px,6vw,72px);font-weight:600;line-height:1.02;letter-spacing:-.04em}
+.dr4-lead{max-width:34em;margin:0 0 22px;font-size:clamp(18px,2vw,21px);line-height:1.5;color:#e9e6df}
+.dr4-status{display:inline-block;margin:0;padding:9px 14px;border:1px solid rgba(156,200,255,.45);border-radius:6px;background:rgba(3,5,11,.55);font-size:15px;line-height:1.5;color:#dfe9f7}
+.dr4-status strong{color:#fff}
+.dr4-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:24px}
+.dr4-actions a{color:#9cc8ff;font-weight:550}
+.dr4-hero .contribute-prompt{background:#f4f1ea;border-color:#f4f1ea;color:#03050b}
+.dr4-hero .contribute-prompt:hover{background:#fff}
+.dr4-wobble{margin:0;padding:14px 16px 12px;border:1px solid rgba(156,200,255,.25);border-radius:10px;background:rgba(3,5,11,.62)}
+.dr4-wobble svg{display:block;width:100%;height:auto}
+.dr4-wobble figcaption{margin-top:6px;font-size:14px;line-height:1.5;color:#c9cfd9}
+.dr4-lone{stroke:#9cc8ff;stroke-width:1.5;stroke-dasharray:3 7;opacity:.45}
+.dr4-track{fill:none;stroke:#e8c9a0;stroke-width:1.6;opacity:.55}
+.dr4-dots circle{fill:#9cc8ff}
+.dr4-star{fill:#fff;stroke:#e8c9a0;stroke-width:3}
+.dr4-star-rest{display:none}
+.dr4-credit{position:relative;max-width:1240px;margin:clamp(22px,4vw,48px) auto 0;font-size:13px;color:#aab2bf}
+.dr4-credit a{color:#c9d6e8}
+.dr4-timeline{max-width:1240px;margin:0 auto;padding:22px 0 10px;border-bottom:1px solid var(--border)}
+.dr4-timeline p{margin:0;font-size:15px}
+.dr4-timeline svg{display:block;width:100%;height:auto;margin:6px 0 0}
+.dr4-axis{stroke:#c9d2dc;stroke-width:3}
+.dr4-now{stroke:var(--muted);stroke-width:2;stroke-dasharray:3 3}
+.dr4-seal{fill:#35699b;stroke:#fff;stroke-width:2.5}
+.dr4-release{fill:#03050b;stroke:#e8c9a0;stroke-width:4}
+.dr4-timeline-ends{display:flex;justify-content:space-between;color:var(--muted);font-size:13px!important}
+.dr4-page .about-layout{margin-top:30px}
 .dr4-page .about-copy ul{padding-left:22px}
+.dr4-spacecraft{float:right;width:min(42%,260px);margin:4px 0 12px 22px}
+.dr4-spacecraft img{display:block;width:100%;height:auto;border-radius:8px}
+.dr4-spacecraft figcaption{margin-top:6px;font-size:13px;line-height:1.4;color:var(--muted)}
+#what{display:flow-root}
 .dr4-featured-item{border-top:1px solid var(--border);padding-top:16px;margin-top:16px}
 .dr4-featured-item .pub{border-bottom:0;padding-top:6px}
-.dr4-why{margin:0;font-size:15px;line-height:1.6}
-.dr4-label{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#eef3f7;color:var(--link);font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;vertical-align:1px}
+.dr4-why{margin:0;font-size:16px;line-height:1.6}
+.dr4-label{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:#03050b;color:#e8c9a0;font-size:13px;font-weight:600;vertical-align:1px}
 .dr4-page :is(.dr4-featured, #all) .summary{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dr4-page :is(.dr4-featured, #all) .publication-topics{display:none}
+@media(prefers-reduced-motion:reduce){.dr4-star-moving{display:none}.dr4-star-rest{display:inline}}
+@media(max-width:860px){.dr4-hero-inner{grid-template-columns:minmax(0,1fr)}.dr4-hero::before{background:linear-gradient(180deg,rgba(3,5,11,.9),rgba(3,5,11,.7))}}
+@media(max-width:560px){.dr4-spacecraft{float:none;width:100%;max-width:300px;margin:0 0 14px}.dr4-status{display:block}}
 @media(max-width:1000px){
   .about-layout{display:flex;flex-direction:column;gap:28px}
   .about-contents{position:static;display:flex;flex-wrap:wrap;gap:10px 20px;border:0;padding:0}

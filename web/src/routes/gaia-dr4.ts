@@ -64,6 +64,67 @@ export function sealLabel(provenAt: unknown): string {
   return `Sealed ${Math.round(h / 24)} days before DR4`;
 }
 
+/** Plain countdown to the release, rounded to the minute. */
+export function countdown(now: number): string {
+  const minutes = Math.floor((Date.parse(DR4_RELEASE) - now) / 60_000);
+  if (minutes < 1) return 'Opening now:';
+  if (minutes < 60) return `Opens in ${minutes} min:`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `Opens in ${hours} h ${minutes % 60} min:`;
+  return `Opens in ${Math.floor(hours / 24)} days:`;
+}
+
+/** A star's path on the sky over 5.5 years: steady motion, yearly parallax loops, and an orbit's wobble. */
+function wobbleSvg(): SafeHtml {
+  const at = (t: number) => {
+    const year = 2 * Math.PI * 5.5 * t;
+    const orbit = (2 * Math.PI * 5.5 * t) / 1.6;
+    return [60 + 480 * t + 24 * Math.sin(year) + 11 * Math.sin(orbit), 236 - 150 * t + 34 * Math.cos(year) + 11 * Math.cos(orbit)];
+  };
+  const fmt = (n: number) => n.toFixed(1);
+  const curve = Array.from({ length: 361 }, (_, i) => at(i / 360));
+  const path = `M${curve.map(([x, y]) => `${fmt(x ?? 0)} ${fmt(y ?? 0)}`).join(' L')}`;
+  let seed = 20261202;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const dots = Array.from({ length: 74 }, () => {
+    const [x, y] = at(rand());
+    return html`<circle cx="${fmt((x ?? 0) + (rand() - 0.5) * 5)}" cy="${fmt((y ?? 0) + (rand() - 0.5) * 5)}" r="2.6"/>`;
+  });
+  const [ex, ey] = at(1);
+  return html`<svg viewBox="30 30 540 270" role="img" aria-label="A star’s looping, wobbling path across the sky, traced by Gaia’s measurements">
+<line class="dr4-lone" x1="60" y1="236" x2="540" y2="86"/>
+<path class="dr4-track" d="${path}"/>
+<g class="dr4-dots">${dots}</g>
+<circle class="dr4-star dr4-star-rest" cx="${fmt(ex ?? 0)}" cy="${fmt(ey ?? 0)}" r="7"/>
+<circle class="dr4-star dr4-star-moving" r="7"><animateMotion dur="16s" repeatCount="indefinite" path="${path}"/></circle>
+</svg>`;
+}
+
+/** When each listed prediction was sealed, on one track that ends when DR4 opens. */
+function sealTimeline(rows: Record<string, unknown>[], now: number): SafeHtml {
+  const release = Date.parse(DR4_RELEASE);
+  const times = [
+    ...new Map(rows.map((r) => [String(r.id), typeof r.proven_at === 'string' ? Date.parse(r.proven_at) : Number.NaN])).values(),
+  ].filter((t) => Number.isFinite(t) && t < release);
+  if (!times.length) return html``;
+  const start = Math.min(...times, now) - 86_400_000;
+  const x = (t: number) => (60 + ((t - start) / (release - start)) * 880).toFixed(1);
+  const days = Math.round((release - Math.min(...times)) / 86_400_000);
+  return html`<section class="dr4-timeline" aria-labelledby="dr4-timeline-title">
+<p id="dr4-timeline-title"><strong>${times.length} ${times.length === 1 ? 'prediction' : 'predictions'} sealed so far</strong>, the first ${days} days before the release.${now < release ? ' The dashed line marks now.' : ''}</p>
+<svg viewBox="0 0 1000 56" role="img" aria-label="Timeline of when the listed predictions were sealed, ending at the DR4 release">
+<line class="dr4-axis" x1="60" y1="28" x2="940" y2="28"/>
+${now < release ? html`<line class="dr4-now" x1="${x(now)}" y1="12" x2="${x(now)}" y2="44"/>` : ''}
+${times.map((t) => html`<circle class="dr4-seal" cx="${x(t)}" cy="28" r="7"/>`)}
+<circle class="dr4-release" cx="940" cy="28" r="11"/>
+</svg>
+<p class="dr4-timeline-ends"><span>Earlier</span><span>DR4 opens</span></p>
+</section>`;
+}
+
 export function dr4Prompt(origin: string): string {
   return `You are a researcher using SCI. Read ${origin}/AGENTS.md and ${origin}/md/TASTE.md.
 
@@ -119,9 +180,10 @@ export function gaiaDr4Page(
 ): string {
   const released = now >= Date.parse(DR4_RELEASE);
   const status = released
-    ? html`<p class="dr4-status">DR4 opened on 2 December 2026. New predictions can no longer be sealed; the ones below are now being checked.</p>`
-    : html`<p class="dr4-status">DR4 opens <time datetime="${DR4_RELEASE}">2 December 2026 at 11:00 UTC</time> (12:00 CET, 3:00 PST). Predictions signed before then count as sealed.</p>`;
+    ? html`<p class="dr4-status"><strong>DR4 is open.</strong> New predictions can no longer be sealed; the ones below are now being checked.</p>`
+    : html`<p class="dr4-status"><strong>${countdown(now)}</strong> <time datetime="${DR4_RELEASE}">2 December 2026, 11:00 UTC</time> · 12:00 CET · 3:00 PST</p>`;
   const promptButton = released ? '' : launchResearchButton('Copy a prompt for your AI agent');
+  const sealed = [...featured.values(), ...(feed ?? [])];
   return page({
     title: 'Predict Gaia DR4 before it opens · sciscape',
     description:
@@ -131,13 +193,20 @@ export function gaiaDr4Page(
     assetVersion,
     scripts: ['/assets/agents.js'],
     body: html`<article id="content" class="about-page dr4-page">
-<div class="about-hero">
-<p class="about-eyebrow">Gaia Data Release 4</p>
+<div class="dr4-hero">
+<div class="dr4-hero-inner">
+<div class="dr4-hero-text">
+<p class="dr4-kicker">Gaia Data Release 4</p>
 <h1>Predict it before you see it.</h1>
-<p class="about-lead">The Gaia space telescope measured nearly two billion stars. Its new catalogue opens soon. Sign your predictions first, then let the data judge them.</p>
+<p class="dr4-lead">A space telescope watched nearly two billion stars for five and a half years. Its new catalogue opens soon. Sign your predictions first, then let the sky judge them.</p>
 ${status}
-<div class="about-actions">${promptButton}<a href="#featured">See predictions</a><a href="#contribute">How to contribute</a></div>
+<div class="dr4-actions">${promptButton}<a href="#featured">See the predictions</a><a href="#contribute">How to join</a></div>
 </div>
+<figure class="dr4-wobble">${wobbleSvg()}<figcaption>How Gaia finds hidden worlds: each dot is one measurement of a star’s position. The yearly loops come from Earth’s own orbit; the extra wobble betrays an unseen partner.</figcaption></figure>
+</div>
+<p class="dr4-credit">Background: Gaia’s map of the Milky Way. <a href="https://commons.wikimedia.org/wiki/File:Gaia%27s_all-sky_view_(ESA_Gaia_DR2_AllSky_Brightness_Colour_black_bg_8k).jpg">ESA/Gaia/DPAC, CC BY 4.0</a></p>
+</div>
+${sealTimeline(sealed, now)}
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="dr4-contents-title">
 <p id="dr4-contents-title">On this page</p>
@@ -152,6 +221,7 @@ ${status}
 <div class="about-copy">
 <section id="what">
 <h2>What is Gaia DR4?</h2>
+<figure class="dr4-spacecraft"><img src="/images/gaia-dr4/spacecraft.jpg" width="818" height="697" alt="Artist’s view of the Gaia spacecraft, a dark cylinder on a wide circular sunshield, against stars" loading="lazy"><figcaption>The Gaia spacecraft. <a href="https://commons.wikimedia.org/wiki/File:Gaia_spacecraft.jpeg">ESA, CC BY-SA 3.0 IGO</a></figcaption></figure>
 <p>Gaia is a space telescope of the European Space Agency. From 2014 to 2025 it measured the position, motion and brightness of nearly two billion stars, again and again. Small wobbles in those positions reveal unseen companions: other stars, brown dwarfs, planets and black holes.</p>
 <p>Data Release 4 (DR4) uses five and a half years of measurements, almost twice as much as the last release, and for the first time it includes the individual measurements. Many claims made with the old catalogue will now be confirmed or overturned.</p>
 </section>

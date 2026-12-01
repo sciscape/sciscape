@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DR4_CAMPAIGN_ID, DR4_RELEASE, FEATURED, mergeFeeds, sealLabel } from '../../src/routes/gaia-dr4.ts';
+import { countdown, DR4_CAMPAIGN_ID, DR4_RELEASE, FEATURED, mergeFeeds, sealLabel } from '../../src/routes/gaia-dr4.ts';
 import { catalogRow, Harness } from '../helpers.ts';
 
 const featuredRow = (index: number) =>
@@ -43,7 +43,11 @@ describe('Gaia DR4 page', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=60');
     const body = await response.text();
     expect(body).toContain('<h1>Predict it before you see it.</h1>');
-    expect(body).toContain('DR4 opens <time datetime="2026-12-02T11:00:00Z">');
+    expect(body).toContain('<strong>Opens in 24 days:</strong> <time datetime="2026-12-02T11:00:00Z">');
+    expect(body).toContain('class="dr4-wobble"');
+    expect(body).toContain('ESA/Gaia/DPAC, CC BY 4.0');
+    expect(body).toContain('ESA, CC BY-SA 3.0 IGO');
+    expect(body).toContain('<strong>8 predictions sealed so far</strong>, the first 19 days before the release.');
     const featured = body.split('id="featured"')[1]?.split('</section>')[0] ?? '';
     for (const [i, f] of FEATURED.entries()) {
       expect(featured).toContain(`>Featured prediction ${i}</a>`);
@@ -80,7 +84,8 @@ describe('Gaia DR4 page', () => {
     const deps = h.deps.bind(h);
     h.deps = () => ({ ...deps(), now: () => new Date('2026-12-02T12:00:00Z') });
     const body = await (await h.call('/gaia-dr4')).text();
-    expect(body).toContain('DR4 opened on 2 December 2026.');
+    expect(body).toContain('<strong>DR4 is open.</strong>');
+    expect(body).not.toContain('class="dr4-now"');
     expect(body).not.toContain('Copy a prompt for your AI agent');
   });
 
@@ -99,6 +104,14 @@ describe('Gaia DR4 page', () => {
     expect(sealLabel(new Date(release - 20 * 86_400_000).toISOString())).toBe('Sealed 20 days before DR4');
     expect(sealLabel(new Date(release + 60_000).toISOString())).toBe('Signed after DR4 opened');
     expect(sealLabel(null)).toBe('No trusted timestamp yet');
+  });
+
+  it('counts down to the release', () => {
+    const release = Date.parse(DR4_RELEASE);
+    expect(countdown(release - 3 * 86_400_000)).toBe('Opens in 3 days:');
+    expect(countdown(release - (8 * 60 + 12) * 60_000)).toBe('Opens in 8 h 12 min:');
+    expect(countdown(release - 5 * 60_000)).toBe('Opens in 5 min:');
+    expect(countdown(release - 10_000)).toBe('Opening now:');
   });
 
   it('merges feeds without duplicates and survives one failed source', () => {
