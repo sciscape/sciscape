@@ -861,7 +861,8 @@ body[data-page=gaia-dr4]{overflow-x:clip}
 .dr4-seal{fill:#35699b;stroke:#fff;stroke-width:2.5}
 .dr4-release{fill:#03050b;stroke:#e8c9a0;stroke-width:4}
 .dr4-timeline-ends{display:flex;justify-content:space-between;color:var(--muted);font-size:13px!important}
-.dr4-page .about-layout{margin-top:30px}
+body[data-page=gaia-dr4] main{max-width:1440px}
+.dr4-page .about-layout{margin-top:30px;grid-template-columns:minmax(0,920px) minmax(200px,260px);gap:48px}
 .dr4-page .about-copy ul{padding-left:22px}
 .dr4-spacecraft{float:right;width:min(42%,260px);margin:4px 0 12px 22px}
 .dr4-spacecraft img{display:block;width:100%;height:auto;border-radius:8px}

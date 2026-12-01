@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, DR4_CAMPAIGN_ID, DR4_RELEASE, FEATURED, FEATURED_GROUPS, mergeFeeds, sealLabel } from '../../src/routes/gaia-dr4.ts';
+import {
+  ALSO_LISTED,
+  countdown,
+  DR4_CAMPAIGN_ID,
+  DR4_RELEASE,
+  FEATURED,
+  FEATURED_GROUPS,
+  mergeFeeds,
+  sealLabel,
+} from '../../src/routes/gaia-dr4.ts';
 import { catalogRow, Harness } from '../helpers.ts';
 
 const featuredRow = (index: number) =>
@@ -19,7 +28,7 @@ describe('Gaia DR4 page', () => {
       proven_at: '2026-12-01T21:00:00+00:00',
     });
     h.sb.catalog.publications = (p) => {
-      expect(p.get('id')).toBe(`in.(${FEATURED.map((f) => f.id).join(',')})`);
+      expect(p.get('id')).toBe(`in.(${[...FEATURED.map((f) => f.id), ...ALSO_LISTED].join(',')})`);
       return { body: FEATURED.map((_, i) => featuredRow(i)) };
     };
     h.sb.rpc.campaign_branch_papers = (p) => {
@@ -70,7 +79,7 @@ describe('Gaia DR4 page', () => {
     const all = body.split('id="all"')[1]?.split('</section>')[0] ?? '';
     expect(all.indexOf('>Tagged prediction</a>')).toBeLessThan(all.indexOf('>Cited prediction</a>'));
     expect(all.match(/>Cited prediction<\/a>/g)).toHaveLength(1);
-    expect(all).not.toContain('>Featured prediction 0</a>');
+    expect(all).toContain('>Featured prediction 0</a>');
     expect(all).toContain('Sealed 14 h before DR4');
     const prompt = body.split('id="research-launch"')[1] ?? '';
     expect(prompt).toContain(`sci:sha256:${DR4_CAMPAIGN_ID}`);
@@ -93,7 +102,7 @@ describe('Gaia DR4 page', () => {
     const body = await response.text();
     expect(body).toContain('id="what"');
     expect(body).toContain('The featured predictions are temporarily unavailable.');
-    expect(body).toContain('The list of new predictions is temporarily unavailable.');
+    expect(body).toContain('The list of papers is temporarily unavailable.');
   });
 
   it('switches to the after-release wording and hides the prompt buttons after DR4 opens', async () => {

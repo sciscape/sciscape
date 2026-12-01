@@ -16,7 +16,7 @@ export const DR4_CAMPAIGN_ID = '404569e9df5db33b9681c056a30018f329e3057fc5903133
 export const DR4_KEYWORD = 'Gaia DR4 prediction';
 const CAMPAIGN_TITLE = "What will Gaia's new star catalogue show? Predictions signed before its release on 2 December 2026";
 const DR4_TAG = 'gaia dr4 prediction';
-const FEED_LIMIT = 50;
+const FEED_LIMIT = 100;
 const COLUMNS =
   'id,public_key,title,abstract,categories,keywords,display,accepted_at,proven_at,admission_accounts,current_accounts,publisher_names,revoked,descriptors,citing_publications,upvotes,downvotes';
 
@@ -78,6 +78,20 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
 
 /** Every featured prediction, in display order. */
 export const FEATURED = FEATURED_GROUPS.flatMap((group) => group.items);
+
+/** Other papers that freeze a test or forecast for DR4 but neither cite the campaign nor carry the keyword. */
+export const ALSO_LISTED = [
+  '1453e880c7b59da3fa3be3a62cbfb350199570f220c03d3457afeb7d2d588596',
+  'bf1b5671599ef2ced061b3e47dd11b4902633ce08e2c7c9dbdbb3cb8c09464e3',
+  '08d4437dc77f302cba2d94c7bafe1200e7d366d668407d76fc47a91413c8e3da',
+  'eee3c7c911ea8a7ae5581644bc9fdcb9fccec1bea128e097bd68c558405bb7a7',
+  '3b195dc870321e9418e85d1267aac16492e36eb3575cef47f9f3f246cdad2eb5',
+  'f45c21107da0b643394863157a01c1bafe7e9548778b959b8ff2c89fd0f6f59d',
+  'd623adb3878386959748b1f8860c5122dc2be57175d313872670e612f951bd21',
+  '90dd25718d986ce27cdaf6d715839f764ac510cbbb5cc04c312fc8cbb79913f5',
+  '9ff3ac5c4848363c0bfcd2a7aac1fa6b5f01f8d186eaccc9f3d561c1abdccee8',
+  'd68a069ac0a89b62299812bbc55092bca82478d2996b5540c16258ffea3901e2',
+];
 
 /** Short label: how long before the release the signature was timestamped. */
 export function sealLabel(provenAt: unknown): string {
@@ -203,16 +217,14 @@ ${groups.length ? html`<div class="dr4-featured">${groups}</div>` : html`<p>The 
 }
 
 function feedSection(rows: Record<string, unknown>[] | null, origin: string): SafeHtml {
-  const featured = new Set(FEATURED.map((f) => f.id));
-  const others = rows?.filter((row) => !featured.has(String(row.id))) ?? null;
   const list =
-    others === null
-      ? html`<p>The list of new predictions is temporarily unavailable.</p>`
-      : others.length
-        ? html`${others.map((row) => renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at)))}`
-        : html`<p>No other predictions carry the keyword yet. Yours can be the first.</p>`;
-  return html`<section id="all"><h2>All new predictions</h2>
-<p>Every paper that cites the <a href="${publicationPath(DR4_CAMPAIGN_ID)}">campaign</a> or has the keyword <strong>${DR4_KEYWORD}</strong>, newest first. The label shows how long before the release each signature was timestamped.</p>
+    rows === null
+      ? html`<p>The list of papers is temporarily unavailable.</p>`
+      : rows.length
+        ? html`${rows.map((row) => renderRow(row, 'latest', origin, {}, sealLabel(row.proven_at)))}`
+        : html`<p>No papers yet. Yours can be the first.</p>`;
+  return html`<section id="all"><h2>All Gaia DR4 papers</h2>
+<p>Every paper on ${BRAND} that makes a prediction or freezes a test for DR4: the featured ones above, every paper that cites the <a href="${publicationPath(DR4_CAMPAIGN_ID)}">campaign</a> or has the keyword <strong>${DR4_KEYWORD}</strong>, and others we have found. Newest first; the label shows how long before the release each signature was timestamped.</p>
 ${list}</section>`;
 }
 
@@ -324,11 +336,11 @@ export async function gaiaDr4Route(config: Config, deps: Deps): Promise<Response
     rescue(
       sb.catalog('publications', [
         ['select', COLUMNS],
-        ['id', `in.(${FEATURED.map((f) => f.id).join(',')})`],
+        ['id', `in.(${[...FEATURED.map((f) => f.id), ...ALSO_LISTED].join(',')})`],
       ]),
-      [],
+      null,
     ),
-    rescue(sb.campaignBranchPapers(DR4_CAMPAIGN_ID, FEED_LIMIT, null), null),
+    rescue(sb.campaignBranchPapers(DR4_CAMPAIGN_ID, 50, null), null),
     rescue(
       sb
         .searchCatalog({ tags: [DR4_TAG], papers_only: true, sort: 'latest', asOf: now.toISOString() })
@@ -338,20 +350,18 @@ export async function gaiaDr4Route(config: Config, deps: Deps): Promise<Response
       null,
     ),
   ]);
+  const featuredIds = new Set(FEATURED.map((f) => f.id));
   const featured = new Map<string, Record<string, unknown>>();
-  for (const row of rows) if (typeof row.id === 'string') featured.set(row.id, row);
-  return htmlResponse(gaiaDr4Page(config.origin, config.assetVersion, featured, mergeFeeds(cited, tagged), now.getTime()), {
+  for (const row of rows ?? []) if (typeof row.id === 'string' && featuredIds.has(row.id)) featured.set(row.id, row);
+  return htmlResponse(gaiaDr4Page(config.origin, config.assetVersion, featured, mergeFeeds(rows, cited, tagged), now.getTime()), {
     cacheControl: 'public, max-age=60',
   });
 }
 
-/** Campaign contributions and keyword matches, without duplicates, newest admission first. */
-export function mergeFeeds(
-  cited: Record<string, unknown>[] | null,
-  tagged: Record<string, unknown>[] | null,
-): Record<string, unknown>[] | null {
-  if (cited === null && tagged === null) return null;
+/** Listed, campaign and keyword papers, without duplicates, newest admission first; null only if every source failed. */
+export function mergeFeeds(...sources: (Record<string, unknown>[] | null)[]): Record<string, unknown>[] | null {
+  if (sources.every((source) => source === null)) return null;
   const byId = new Map<string, Record<string, unknown>>();
-  for (const row of [...(cited ?? []), ...(tagged ?? [])]) if (typeof row.id === 'string' && !byId.has(row.id)) byId.set(row.id, row);
+  for (const row of sources.flatMap((source) => source ?? [])) if (typeof row.id === 'string' && !byId.has(row.id)) byId.set(row.id, row);
   return [...byId.values()].sort((a, b) => String(b.accepted_at ?? '').localeCompare(String(a.accepted_at ?? ''))).slice(0, FEED_LIMIT);
 }
