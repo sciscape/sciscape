@@ -41,16 +41,18 @@ as $$
         or (p_kind = 'workflows' and e.source_is_workflow and not e.source_is_campaign)
      group by e.source_id
   ),
-  -- A subcampaign of a canonical campaign may cite it or one of its editor-linked
-  -- equivalents; cited_targets keeps which charters it cited so each tree can be shown.
+  -- A subcampaign or any of its editor-linked equivalents may cite the canonical
+  -- parent or one of the parent's equivalents; cited_targets keeps which parent
+  -- charters were cited so each tree can be shown.
   branch_matches as materialized (
     select ecp.child_id as source_id,
            array_agg(distinct 'sci:sha256:' || ecp.parent_id order by 'sci:sha256:' || ecp.parent_id) as targets,
            array_remove(array_agg(distinct e.target_id order by e.target_id), null) as cited_targets
       from sciscape_private.effective_campaign_parents ecp
       join target_ids t on t.id = ecp.parent_id
+      left join sciscape_private.campaign_canonical sc on sc.canonical_id = ecp.child_id
       left join sciscape_private.campaign_canonical tc on tc.canonical_id = ecp.parent_id
-      left join sciscape_private.citation_edges e on e.source_id = ecp.child_id and e.target_id = tc.id
+      left join sciscape_private.citation_edges e on e.source_id = sc.id and e.target_id = tc.id
      where p_kind = 'branches'
      group by ecp.child_id
   ),

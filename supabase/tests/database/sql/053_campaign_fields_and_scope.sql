@@ -33,6 +33,7 @@ declare
   caught text;
   i integer;
   r_tmp t.pub;
+  r_tmp2 t.pub;
   wide_root t.pub;
   wide_target text;
   shared_child_id text;
@@ -136,6 +137,18 @@ begin
       where r ->> 'id' = r_tmp.id),
     jsonb_build_array(old_motion.id),
     'a branch row names the equivalent charter it cited');
+  -- When the subcampaign itself has an equivalent, that charter's citations count too.
+  r_tmp2 := t.admit('boundary-child-twin', 'other-neuro-owner',
+    jsonb_build_object('title', 'Campaign: Same new question citing the canonical charter', 'categories', marker,
+      'citations', jsonb_build_array(jsonb_build_object('target', 'sci:sha256:' || motion.id))),
+    p_target_keys => array['sci:sha256:' || motion.id]);
+  perform sciscape_private.set_campaign_decision('same_question_as', 'approve', r_tmp.id, r_tmp2.id, 'Twin subquestion', 'claire');
+  perform t.eq(
+    (select r -> 'cited_targets' from sciscape_worker_v1.campaign_catalog('branches', 49, array['sci:sha256:' || motion.id]) r
+      where r ->> 'id' = r_tmp2.id),
+    (select jsonb_agg(x order by x) from unnest(array[motion.id, old_motion.id]) x),
+    'a branch row includes citations from the subcampaign''s own equivalents');
+  perform sciscape_private.set_campaign_decision('same_question_as', 'clear', r_tmp.id, r_tmp2.id, 'Clear twin subquestion', 'claire');
 
   -- Verify cycle rejection after resolving equivalents.
   begin
