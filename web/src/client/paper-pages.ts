@@ -2,7 +2,7 @@ import { GlobalWorkerOptions, getDocument, version } from 'pdfjs-dist/legacy/bui
 import { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 
 /** Display the verified PDF bytes in this document so Safari can scroll and pinch the pages. */
-export async function showPaperPages(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+export async function showPaperPages(bytes: Uint8Array<ArrayBuffer>, viewport: HTMLElement): Promise<void> {
   const assets = `/assets/pdfjs-${version}/`;
   GlobalWorkerOptions.workerSrc = `${assets}worker.js`;
   const css = document.createElement('link');
@@ -19,7 +19,7 @@ export async function showPaperPages(bytes: Uint8Array<ArrayBuffer>): Promise<vo
   const pages = document.createElement('div');
   pages.className = 'pdfViewer';
   container.append(pages);
-  document.body.append(container);
+  viewport.append(container);
   try {
     const [pdf] = await Promise.all([loading.promise, styled]);
     const eventBus = new EventBus();

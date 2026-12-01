@@ -5,7 +5,8 @@ async function openPdf(): Promise<void> {
   const frame = document.querySelector('iframe');
   const download = document.querySelector<HTMLAnchorElement>('#paper-download');
   const input = document.body.dataset.paper;
-  if (!status || !frame || !download || !input) return;
+  const viewport = document.getElementById('paper-viewport');
+  if (!status || !frame || !download || !input || !viewport) return;
   const paper = JSON.parse(input);
   void shortenPublicationUrl(paper.id, 'pdf');
   const workerUrl = new URL('/paper-worker.js', location.origin);
@@ -26,29 +27,27 @@ async function openPdf(): Promise<void> {
     // PDF.js transfers the byte buffer to its worker. Keep a download available if display fails.
     const pdf = new Blob([data.bytes], { type: 'application/pdf' });
     const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (isIOS && !navigator.userAgent.includes('CriOS/')) {
+    const isSafari = /Version\/\S+.* Safari\//.test(navigator.userAgent);
+    const url = URL.createObjectURL(pdf);
+    download.href = url;
+    download.download = `${paper.id}.pdf`;
+    download.hidden = false;
+    if (isSafari || (isIOS && !navigator.userAgent.includes('CriOS/'))) {
       status.textContent = 'Opening the PDF…';
       try {
         const { showPaperPages } = await import('./paper-pages.ts');
-        await showPaperPages(data.bytes);
-        status.parentElement?.setAttribute('hidden', '');
+        await showPaperPages(data.bytes, viewport);
+        status.hidden = true;
       } catch (error) {
         console.error('PDF viewer failed', error);
         status.textContent = 'Could not display this PDF.';
-        download.href = URL.createObjectURL(pdf);
-        download.download = `${paper.id}.pdf`;
-        download.hidden = false;
       }
       return;
     }
 
-    const url = URL.createObjectURL(pdf);
     if (isIOS) {
       location.replace(url);
     } else if (navigator.pdfViewerEnabled === false) {
-      download.href = url;
-      download.download = `${paper.id}.pdf`;
-      download.hidden = false;
       status.textContent = 'Your PDF is ready.';
     } else {
       frame.src = `${url}#view=FitH`;

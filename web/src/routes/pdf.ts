@@ -55,7 +55,7 @@ export async function pdfRoute(url: URL, segment: string, config: Config, deps: 
     html`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${String(row.title ?? segment)} · PDF</title>
 <link rel="stylesheet" href="/assets/style.css?v=${config.assetVersion}"></head>
 <body class="pdf-viewer" data-paper="${JSON.stringify(args)}"><div class="pdf-feedback"><p role="status">Opening paper…</p><noscript>Enable JavaScript to view the PDF.</noscript><a id="paper-download" hidden>Download PDF</a> <a href="/p/${segment}">Back to publication</a> · <a href="/reader?sha=${segment}">Open SCI reader</a></div>
-<iframe title="Publication PDF" hidden></iframe><script type="module" src="/assets/pdf.js?v=${config.assetVersion}"></script></body></html>`
+<div id="paper-viewport"><iframe title="Publication PDF" hidden></iframe></div><script type="module" src="/assets/pdf.js?v=${config.assetVersion}"></script></body></html>`
       .value,
     { noindex: true, cacheControl: 'no-store' },
   );
