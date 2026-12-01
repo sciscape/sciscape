@@ -100,14 +100,14 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tag,
-    `home-contributors-v1${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-field-activity-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
         loadPage(sb, query, asOf),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v2'), config.htmlTtl, () =>
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v3'), config.htmlTtl, () =>
           sb.campaignFieldActivity(),
         ).catch((error) => {
           if (error instanceof UpstreamError) return null;

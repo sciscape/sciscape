@@ -740,12 +740,21 @@ as $$
   from suggestions
 $$;
 
--- Count distinct papers from the last 24 hours under each field root, including shared descendants.
+-- Count all recent field papers and choose leaders by activity in each campaign branch.
 create function sciscape_worker_v1.campaign_field_activity(p_limit integer)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
-  with recursive placements as materialized (
+  with recursive recent_papers as materialized (
+    select p.id, p.metadata -> 'categories' as categories
+    from sciscape_private.publications p
+    join sciscape_private.visible_catalog v on v.id = p.id
+    where p.accepted_at between now() - interval '24 hours' and now()
+      and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+      and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+  ),
+  placements as materialized (
     select campaign_id, field_slug from sciscape_private.effective_campaign_fields
   ),
   parents as materialized (
@@ -773,6 +782,7 @@ as $$
          and e.source_accepted_at between now() - interval '24 hours' and now()
       offset 0
     ) e
+    join recent_papers p on p.id = e.source_id
   ),
   ancestors(field_slug, campaign_id, paper_id, accepted_at) as (
     select f.field_slug, f.campaign_id, c.paper_id, c.accepted_at
@@ -791,9 +801,24 @@ as $$
       where e.child_id = a.campaign_id
     )
   ),
+  subject_categories as materialized (
+    select distinct categories from recent_papers
+  ),
+  matched_categories as materialized (
+    select distinct c.categories, m.field_slug
+    from subject_categories c
+    cross join lateral sciscape_private.campaign_subject_matches(c.categories) m
+  ),
+  field_papers as (
+    select f.field_slug, c.paper_id
+    from cited_campaigns c join placements f on f.campaign_id = c.campaign_id
+    union
+    select m.field_slug, p.id
+    from matched_categories m join recent_papers p using (categories)
+  ),
   field_totals as (
-    select field_slug, count(distinct paper_id) as papers
-    from root_papers group by field_slug
+    select field_slug, count(*) as papers
+    from field_papers group by field_slug
   ),
   campaign_totals as (
     select field_slug, campaign_id, count(*) as papers, max(accepted_at) as latest_paper

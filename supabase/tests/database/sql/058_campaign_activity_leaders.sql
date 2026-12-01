@@ -64,3 +64,55 @@ begin
   perform t.eq(sciscape_worker_v1.campaign_field_activity(-1) -> 'fields', '[]'::jsonb,
     'a negative limit returns no leaders');
 end $$;
+
+-- Count each subject or citation match once, and rank campaigns by citations.
+do $$
+declare
+  marker jsonb := '[{"scheme":"sciscape","code":"campaign"}]';
+  linguistic_subject jsonb := '[{"scheme":"anzsrc-for-2020","code":"470409"}]';
+  root t.pub := t.admit('untagged-linguistics-root', 'linguistics-owner', jsonb_build_object('categories', marker));
+  root_target text := 'sci:sha256:' || root.id;
+  child t.pub := t.admit('linguistics-child', 'child-owner', jsonb_build_object(
+    'categories', marker, 'citations', jsonb_build_array(jsonb_build_object('target', root_target))),
+    p_target_keys => array[root_target]);
+  child_target text := 'sci:sha256:' || child.id;
+  tagged t.pub := t.admit('tagged-linguistics-root', 'tagged-owner',
+    jsonb_build_object('categories', marker || linguistic_subject));
+  tagged_target text := 'sci:sha256:' || tagged.id;
+  paper t.pub;
+  fields jsonb;
+begin
+  perform sciscape_private.set_campaign_decision('field_placement', 'approve',
+    root.id, 'linguistics', 'Place the untagged root', 'test');
+  perform t.admit('field-citation-only', 'paper-owner', jsonb_build_object(
+    'citations', jsonb_build_array(jsonb_build_object('target', child_target))),
+    p_target_keys => array[child_target]);
+  perform t.admit('field-citation-and-subject', 'paper-owner', jsonb_build_object(
+    'categories', linguistic_subject, 'citations', jsonb_build_array(
+      jsonb_build_object('target', root_target), jsonb_build_object('target', tagged_target))),
+    p_target_keys => array[root_target, tagged_target]);
+  perform t.admit('field-subject-only', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
+  perform t.admit('field-legacy-group', 'paper-owner',
+    '{"categories":[{"scheme":"anzsrc-for","code":"4704"}]}');
+  perform t.admit('field-legacy-structure', 'paper-owner',
+    '{"categories":[{"scheme":"anzsrc","code":"470409"}]}');
+
+  perform t.admit('field-workflow', 'paper-owner', jsonb_build_object(
+    'categories', linguistic_subject || '[{"scheme":"sciscape","code":"workflow"}]'::jsonb));
+  perform t.admit('field-prompt', 'paper-owner', jsonb_build_object(
+    'categories', linguistic_subject || '[{"scheme":"sciscape","code":"prompt"}]'::jsonb,
+    'citations', jsonb_build_array(jsonb_build_object('target', tagged_target))),
+    p_target_keys => array[tagged_target]);
+  paper := t.admit('field-old', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
+  perform t.backdate(paper.id, now() - interval '24 hours 1 second');
+  paper := t.admit('field-future', 'paper-owner', jsonb_build_object('categories', linguistic_subject));
+  perform t.backdate(paper.id, now() + interval '1 second');
+
+  fields := sciscape_worker_v1.campaign_field_activity(5) -> 'fields';
+  perform t.eq(fields #>> '{0,slug}', 'linguistics', 'fields rank by the full 24-hour paper count');
+  perform t.eq(fields #>> '{0,papers}', '5', 'the field count includes subject and citation matches and deduplicates overlaps');
+  perform t.eq(fields #>> '{0,campaign_id}', root.id, 'the main campaign leads by branch citations');
+  perform t.eq((select count(*) from jsonb_array_elements(sciscape_private.search_catalog_scoped(
+    jsonb_build_object('campaign', 'linguistics', 'since', now() - interval '24 hours', 'papers_only', true)))),
+    5::bigint, 'the field count matches the past-day homepage field search');
+end $$;

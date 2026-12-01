@@ -278,11 +278,13 @@ It sorts roots by distinct branch papers admitted in the last 24 hours, then by 
 admission time and ID. A field filter selects the
 roots for that field and each root keeps its full branch count. The first page can be cached
 at the edge for up to five minutes. Continuation links keep the same 24-hour cutoff.
-A campaign with no public, unrevoked campaign parent is a root, including one with zero citations. The homepage
-features up to three of the newest campaigns with at least ten distinct public citing
-papers. If none qualify, it shows up to three recent root campaigns. Any eligible publisher can publish a campaign or cite one through the SCI CLI.
-The homepage activity sidebar shows each leading campaign once across its five slots.
-If a campaign leads several fields, use the field with the most activity, then the field display order.
+A campaign with no public, unrevoked campaign parent is a root, including one with zero citations.
+Any eligible publisher can publish a campaign or cite one through the SCI CLI.
+The homepage sidebar ranks fields with campaign activity by the number of distinct papers admitted
+in the past 24 hours that match their subject codes or cite their campaigns. Each row shows that
+field total and links to the campaign with the most citing papers in the field. If a campaign leads
+several fields, show it under the field with the most papers, then use field display order to break
+a tie. The sidebar shows up to five fields.
 
 ## Publication pages and reader
 
