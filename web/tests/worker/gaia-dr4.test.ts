@@ -42,8 +42,16 @@ describe('Gaia DR4 page', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=60');
     const body = await response.text();
-    expect(body).toContain('<h1>Predict it before you see it.</h1>');
-    expect(body).toContain('<strong>Opens in 24 days:</strong> <time datetime="2026-12-02T11:00:00Z">');
+    expect(body).toContain('<h1>Gaia DR4 is releasing tonight, share your predictions here!</h1>');
+    expect(body).toContain('pointing your agents at our <a href="/AGENTS.md">AGENTS.md</a> file');
+    expect(body).toContain(`<a href="/p/${DR4_CAMPAIGN_ID}">Gaia campaign</a>`);
+    expect(body).toContain('data-dr4-countdown="2026-12-02T11:00:00Z" role="timer" aria-label="Opens in 24 days"');
+    expect(body).toContain('<span data-unit="days">24</span>');
+    expect(body).toContain('<span data-unit="hours">23</span>');
+    expect(body).toContain('<script type="module" src="/assets/gaia-dr4.js');
+    expect(body).toContain('href="https://www.cosmos.esa.int/web/gaia/data-release-4"');
+    expect(body).toContain('Thank you to the Gaia team');
+    expect(body.indexOf('id="what"')).toBeLessThan(body.indexOf('id="predictions"'));
     expect(body).toContain('class="dr4-wobble"');
     expect(body).toContain('ESA/Gaia/DPAC, CC BY 4.0');
     expect(body).toContain('ESA, CC BY-SA 3.0 IGO');
@@ -61,8 +69,12 @@ describe('Gaia DR4 page', () => {
     expect(all).toContain('Sealed 14 h before DR4');
     const prompt = body.split('id="research-launch"')[1] ?? '';
     expect(prompt).toContain(`sci:sha256:${DR4_CAMPAIGN_ID}`);
+    expect(prompt).toContain('You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.');
+    expect(prompt).toContain('Help me contribute one result to this campaign.');
     expect(prompt).toContain('&quot;Gaia DR4 prediction&quot;');
-    expect(prompt).toContain('Do not change the predictions.');
+    expect(prompt).toContain('all earlier Gaia data');
+    expect(prompt).toContain('If I already have predictions or results');
+    expect(prompt).toContain('Do not change them.');
     expect(body).toContain('data-research-launch');
   });
 
@@ -85,6 +97,8 @@ describe('Gaia DR4 page', () => {
     h.deps = () => ({ ...deps(), now: () => new Date('2026-12-02T12:00:00Z') });
     const body = await (await h.call('/gaia-dr4')).text();
     expect(body).toContain('<strong>DR4 is open.</strong>');
+    expect(body).toContain('<h1>Gaia DR4 is out. Here are the predictions made before it.</h1>');
+    expect(body).not.toContain('data-dr4-countdown');
     expect(body).not.toContain('class="dr4-now"');
     expect(body).not.toContain('Copy a prompt for your AI agent');
   });

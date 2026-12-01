@@ -826,9 +826,16 @@ body[data-page=gaia-dr4]{overflow-x:clip}
 .dr4-hero{position:relative;margin:-8px calc(50% - 50vw) 0;padding:clamp(40px,6vw,88px) max(5vw,16px) 18px;background:#03050b image-set(url(/images/gaia-dr4/gaia-sky-1200.jpg) 1x,url(/images/gaia-dr4/gaia-sky.jpg) 2x) center 42%/cover no-repeat;color:#f4f1ea}
 .dr4-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(3,5,11,.92) 0%,rgba(3,5,11,.72) 42%,rgba(3,5,11,.25) 100%)}
 .dr4-hero-inner{position:relative;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
-.dr4-kicker{margin:0 0 14px;color:#e8c9a0;font-size:15px;font-weight:600}
-.dr4-hero h1{margin:0 0 20px;color:#fff;font-size:clamp(40px,6vw,72px);font-weight:600;line-height:1.02;letter-spacing:-.04em}
-.dr4-lead{max-width:34em;margin:0 0 22px;font-size:clamp(18px,2vw,21px);line-height:1.5;color:#e9e6df}
+.dr4-hero h1{margin:0 0 18px;color:#fff;font-size:clamp(34px,4.6vw,56px);font-weight:600;line-height:1.05;letter-spacing:-.035em}
+.dr4-lead{max-width:36em;margin:0 0 22px;font-size:clamp(17px,1.7vw,19px);line-height:1.55;color:#e9e6df}
+.dr4-lead a{color:#9cc8ff;text-decoration:underline;text-underline-offset:3px}
+.dr4-countdown{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.dr4-countdown>div{min-width:76px;padding:8px 12px 6px;border:1px solid rgba(156,200,255,.4);border-radius:8px;background:rgba(3,5,11,.6);text-align:center}
+.dr4-countdown span{display:block;color:#fff;font-size:clamp(28px,3.2vw,40px);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.dr4-countdown small{display:block;color:#e8c9a0;font-size:13px}
+.dr4-countdown-done span{color:#e8c9a0}
+.dr4-when{margin:0;font-size:15px;color:#c9cfd9}
+.dr4-thanks{padding:14px 18px;border-radius:8px;background:#f4f1ea;border:1px solid #e6dccb}
 .dr4-status{display:inline-block;margin:0;padding:9px 14px;border:1px solid rgba(156,200,255,.45);border-radius:6px;background:rgba(3,5,11,.55);font-size:15px;line-height:1.5;color:#dfe9f7}
 .dr4-status strong{color:#fff}
 .dr4-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:24px}
@@ -838,6 +845,7 @@ body[data-page=gaia-dr4]{overflow-x:clip}
 .dr4-wobble{margin:0;padding:14px 16px 12px;border:1px solid rgba(156,200,255,.25);border-radius:10px;background:rgba(3,5,11,.62)}
 .dr4-wobble svg{display:block;width:100%;height:auto}
 .dr4-wobble figcaption{margin-top:6px;font-size:14px;line-height:1.5;color:#c9cfd9}
+.dr4-wobble figcaption a{color:#9cc8ff;text-decoration:underline;text-underline-offset:2px}
 .dr4-lone{stroke:#9cc8ff;stroke-width:1.5;stroke-dasharray:3 7;opacity:.45}
 .dr4-track{fill:none;stroke:#e8c9a0;stroke-width:1.6;opacity:.55}
 .dr4-dots circle{fill:#9cc8ff}

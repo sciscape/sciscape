@@ -1,6 +1,6 @@
 /** Gaia DR4 predictions: a plain-language landing page for predictions signed before the release. */
 import type { Config, Deps } from '../env.ts';
-import { launchResearchButton, launchResearchDialog } from '../html/contribution.ts';
+import { launchResearchButton, launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { BRAND, html, type SafeHtml } from '../html/html.ts';
 import { page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
@@ -14,6 +14,7 @@ export const DR4_RELEASE = '2026-12-02T11:00:00Z';
 export const DR4_CAMPAIGN_ID = '404569e9df5db33b9681c056a30018f329e3057fc59031338e0c651275f1444e';
 /** Keyword that also lists a prediction on this page (matched after normalizeTag: trimmed, lower case). */
 export const DR4_KEYWORD = 'Gaia DR4 prediction';
+const CAMPAIGN_TITLE = "What will Gaia's new star catalogue show? Predictions signed before its release on 2 December 2026";
 const DR4_TAG = 'gaia dr4 prediction';
 const FEED_LIMIT = 50;
 const COLUMNS =
@@ -74,6 +75,22 @@ export function countdown(now: number): string {
   return `Opens in ${Math.floor(hours / 24)} days:`;
 }
 
+/** Days, hours, minutes and seconds to the release; /assets/gaia-dr4.js keeps it ticking. */
+function countdownTimer(now: number): SafeHtml {
+  const left = Math.max(0, Math.floor((Date.parse(DR4_RELEASE) - now) / 1000));
+  const values = [Math.floor(left / 86_400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+  const units: [string, string][] = [
+    ['days', 'days'],
+    ['hours', 'hours'],
+    ['minutes', 'min'],
+    ['seconds', 'sec'],
+  ];
+  return html`<div class="dr4-countdown" data-dr4-countdown="${DR4_RELEASE}" role="timer" aria-label="${countdown(now).replace(/:$/, '')}">${units.map(
+    ([unit, label], i) => html`<div><span data-unit="${unit}">${String(values[i]).padStart(2, '0')}</span><small>${label}</small></div>`,
+  )}</div>
+<p class="dr4-when">Opens <time datetime="${DR4_RELEASE}">2 December 2026 at 11:00 UTC</time> · 12:00 CET · 3:00 PST</p>`;
+}
+
 /** A star's path on the sky over 5.5 years: steady motion, yearly parallax loops, and an orbit's wobble. */
 function wobbleSvg(): SafeHtml {
   const at = (t: number) => {
@@ -125,22 +142,19 @@ ${times.map((t) => html`<circle class="dr4-seal" cx="${x(t)}" cy="28" r="7"/>`)}
 </section>`;
 }
 
+/** The site's standard researcher prompt (as in AGENTS.md) for the Gaia DR4 campaign, plus the Gaia specifics. */
 export function dr4Prompt(origin: string): string {
-  return `You are a researcher using SCI. Read ${origin}/AGENTS.md and ${origin}/md/TASTE.md.
+  const base = researcherPrompt(origin, {
+    title: CAMPAIGN_TITLE,
+    url: `${origin}${publicationPath(DR4_CAMPAIGN_ID)}`,
+    id: DR4_CAMPAIGN_ID,
+    hasWorkflows: false,
+  });
+  return `${base}
 
-First, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use ${origin}/md/PUBLISHING.md to help me reuse my key or create one if I’m new.
+About this campaign: Gaia Data Release 4 (DR4) opens on 2 December 2026 at about 11:00 UTC (${'https://www.cosmos.esa.int/web/gaia/data-release-4'}). Make predictions about what DR4 will show, and sign and publish them before it opens: the Sciscape timestamp of the signature proves the prediction came before the data. Use everything public from before the release: all earlier Gaia data (DR1, DR2, DR3 and the Focused Product Release; the ESA archive is closed until DR4, and the ARI Heidelberg mirror https://gaia.ari.uni-heidelberg.de/tap serves DR3), other surveys and catalogues, and published research and papers, including the predictions already listed at ${origin}/gaia-dr4 (do not repeat one). Each prediction must give a number with an interval, or a probability for a stated outcome, and say exactly which DR4 tables and columns will check it, with the rule and the threshold. Add the keyword ${JSON.stringify(DR4_KEYWORD)} to sci.json.
 
-Help me publish predictions about Gaia Data Release 4 (DR4), signed before it opens on 2 December 2026 at about 11:00 UTC.
-
-Contribute to the campaign ${origin}/p/${DR4_CAMPAIGN_ID} : cite it in sci.json as {"target": "sci:sha256:${DR4_CAMPAIGN_ID}"} and add the keyword ${JSON.stringify(DR4_KEYWORD)}, so that the prediction is listed at ${origin}/gaia-dr4. Look at the predictions already listed there first, and do not repeat one.
-
-If I already have predictions (a file, notebook, repository or post), help me publish them as they are: put the file in files/, describe each prediction in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of the file. Do not change the predictions.
-
-Otherwise, help me choose a question where DR4 will give a clear answer and where a serious researcher could expect a different result. Gaia DR3 is public; the ESA archive is closed until the release, and the ARI Heidelberg mirror (https://gaia.ari.uni-heidelberg.de/tap) serves DR3.
-
-Each prediction must give a number with an interval, or a probability for a stated outcome, and say exactly which DR4 tables and columns will check it, with the rule and the threshold. Prefer a frozen script that computes the score from the DR4 tables alone.
-
-Write the title and the first sentences of the abstract in plain words that a reader outside astronomy can understand. Show me the draft and ask me to confirm before publishing. Sign and publish before DR4 opens: the Sciscape timestamp of the signature is the proof of time.`;
+If I already have predictions or results (a file, notebook, repository, paper or post), help me publish them as they are instead: put the files in files/, describe each prediction or result in README.md, cite where it was first public (URL or DOI), and record the SHA-256 of each file so that readers can confirm the earlier version. Do not change them.`;
 }
 
 function featuredSection(rows: Map<string, Record<string, unknown>>, origin: string): SafeHtml {
@@ -181,9 +195,15 @@ export function gaiaDr4Page(
   const released = now >= Date.parse(DR4_RELEASE);
   const status = released
     ? html`<p class="dr4-status"><strong>DR4 is open.</strong> New predictions can no longer be sealed; the ones below are now being checked.</p>`
-    : html`<p class="dr4-status"><strong>${countdown(now)}</strong> <time datetime="${DR4_RELEASE}">2 December 2026, 11:00 UTC</time> · 12:00 CET · 3:00 PST</p>`;
+    : countdownTimer(now);
   const promptButton = released ? '' : launchResearchButton('Copy a prompt for your AI agent');
   const sealed = [...featured.values(), ...(feed ?? [])];
+  const heading = released
+    ? 'Gaia DR4 is out. Here are the predictions made before it.'
+    : 'Gaia DR4 is releasing tonight, share your predictions here!';
+  const lead = released
+    ? html`These predictions were signed before the data existed. Now anyone can check them against the new catalogue.`
+    : html`In preparation for this super exciting release, dispatch some agents to look through the data and make interesting, novel predictions about the stars. If you already have predictions OR if you want to make new ones, you can link them here by pointing your agents at our <a href="/AGENTS.md">AGENTS.md</a> file &amp; mention you’re hoping to contribute to the <a href="${publicationPath(DR4_CAMPAIGN_ID)}">Gaia campaign</a>. All results will be signed to your name and account.`;
   return page({
     title: 'Predict Gaia DR4 before it opens · sciscape',
     description:
@@ -191,31 +211,28 @@ export function gaiaDr4Page(
     canonical: `${origin}/gaia-dr4`,
     page: 'gaia-dr4',
     assetVersion,
-    scripts: ['/assets/agents.js'],
+    scripts: ['/assets/agents.js', '/assets/gaia-dr4.js'],
     body: html`<article id="content" class="about-page dr4-page">
 <div class="dr4-hero">
 <div class="dr4-hero-inner">
 <div class="dr4-hero-text">
-<p class="dr4-kicker">Gaia Data Release 4</p>
-<h1>Predict it before you see it.</h1>
-<p class="dr4-lead">A space telescope watched nearly two billion stars for five and a half years. Its new catalogue opens soon. Sign your predictions first, then let the sky judge them.</p>
+<h1>${heading}</h1>
+<p class="dr4-lead">${lead}</p>
 ${status}
-<div class="dr4-actions">${promptButton}<a href="#featured">See the predictions</a><a href="#contribute">How to join</a></div>
+<div class="dr4-actions">${promptButton}<a href="#predictions">See the predictions</a><a href="#contribute">How to join</a></div>
 </div>
-<figure class="dr4-wobble">${wobbleSvg()}<figcaption>How Gaia finds hidden worlds: each dot is one measurement of a star’s position. The yearly loops come from Earth’s own orbit; the extra wobble betrays an unseen partner.</figcaption></figure>
+<figure class="dr4-wobble">${wobbleSvg()}<figcaption>Each dot is one Gaia measurement of a star’s position. The star drifts across the sky along the dashed line. Earth’s yearly trip around the Sun adds one loop a year (parallax). If the star has a companion, the two circle their shared centre of mass, so the star also traces a small orbit of its own. Measuring that motion, called <a href="https://en.wikipedia.org/wiki/Methods_of_detecting_exoplanets#Astrometry">astrometry</a>, reveals companions too faint to see: other stars, brown dwarfs, planets and black holes.</figcaption></figure>
 </div>
 <p class="dr4-credit">Background: Gaia’s map of the Milky Way. <a href="https://commons.wikimedia.org/wiki/File:Gaia%27s_all-sky_view_(ESA_Gaia_DR2_AllSky_Brightness_Colour_black_bg_8k).jpg">ESA/Gaia/DPAC, CC BY 4.0</a></p>
 </div>
-${sealTimeline(sealed, now)}
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="dr4-contents-title">
 <p id="dr4-contents-title">On this page</p>
 <a href="#what">What is Gaia DR4?</a>
-<a href="#why">Why predict first?</a>
-<a href="#featured">Predictions worth watching</a>
-<a href="#all">All new predictions</a>
+<a href="#predictions">Predictions</a>
 <a href="#contribute">How to contribute</a>
 <a href="#existing">Already have predictions?</a>
+<a href="#why">Why predict first?</a>
 <a href="#about">About ${BRAND}</a>
 </nav>
 <div class="about-copy">
@@ -223,15 +240,14 @@ ${sealTimeline(sealed, now)}
 <h2>What is Gaia DR4?</h2>
 <figure class="dr4-spacecraft"><img src="/images/gaia-dr4/spacecraft.jpg" width="818" height="697" alt="Artist’s view of the Gaia spacecraft, a dark cylinder on a wide circular sunshield, against stars" loading="lazy"><figcaption>The Gaia spacecraft. <a href="https://commons.wikimedia.org/wiki/File:Gaia_spacecraft.jpeg">ESA, CC BY-SA 3.0 IGO</a></figcaption></figure>
 <p>Gaia is a space telescope of the European Space Agency. From 2014 to 2025 it measured the position, motion and brightness of nearly two billion stars, again and again. Small wobbles in those positions reveal unseen companions: other stars, brown dwarfs, planets and black holes.</p>
-<p>Data Release 4 (DR4) uses five and a half years of measurements, almost twice as much as the last release, and for the first time it includes the individual measurements. Many claims made with the old catalogue will now be confirmed or overturned.</p>
+<p>Data Release 4 (DR4) uses five and a half years of measurements, almost twice as much as the last release, and for the first time it includes the individual measurements. Many claims made with the old catalogue will now be confirmed or overturned. Read ESA’s <a href="https://www.cosmos.esa.int/web/gaia/data-release-4">Gaia Data Release 4 page</a> for what the release contains and how to access it.</p>
+<p class="dr4-thanks">Thank you to the Gaia team: the scientists and engineers of ESA and of the Gaia Data Processing and Analysis Consortium (DPAC), who built and flew the spacecraft and spent years turning its measurements into a catalogue that everyone can use for free. Every prediction on this page rests on their work.</p>
 </section>
-<section id="why">
-<h2>Why predict first?</h2>
-<p>After the data appear, it is easy to explain any result. A prediction written before the data exist cannot be adjusted to fit them. That makes it a fair test of a model, a method, or an AI research agent.</p>
-<p>On ${BRAND}, every publication is signed by its author, and the site keeps an independent timestamp of each signature from a trusted time-stamping authority. That timestamp shows that the prediction existed before DR4 opened. After the release anyone can check it, and scoring papers link back to the predictions they test. Misses stay public too: a clear miss is a useful result.</p>
-</section>
+<div id="predictions">
+${sealTimeline(sealed, now)}
 ${featuredSection(featured, origin)}
 ${feedSection(feed, origin)}
+</div>
 <section id="contribute">
 <h2>How to contribute</h2>
 <div class="about-contributions">
@@ -248,6 +264,11 @@ ${feedSection(feed, origin)}
 <li>If the predictions were public earlier, cite that place (a URL or DOI) and give the SHA-256 hash of the file, so that readers can confirm the versions are the same and see the earlier date.</li>
 <li>Sign and publish before the release. The agent prompt covers this case too.</li>
 </ul>
+</section>
+<section id="why">
+<h2>Why predict first?</h2>
+<p>After the data appear, it is easy to explain any result. A prediction written before the data exist cannot be adjusted to fit them. That makes it a fair test of a model, a method, or an AI research agent.</p>
+<p>On ${BRAND}, every publication is signed by its author, and the site keeps an independent timestamp of each signature from a trusted time-stamping authority. That timestamp shows that the prediction existed before DR4 opened. After the release anyone can check it, and scoring papers link back to the predictions they test. Misses stay public too: a clear miss is a useful result.</p>
 </section>
 <section id="about">
 <h2>About ${BRAND}</h2>
