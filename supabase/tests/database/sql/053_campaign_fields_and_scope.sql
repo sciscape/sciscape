@@ -436,8 +436,8 @@ begin
   fields := sciscape_worker_v1.campaign_field_activity();
   perform t.eq(fields ->> 'hours', '24', 'field activity always uses the rolling 24-hour window');
   perform t.eq(fields #>> '{fields,0,slug}', 'neuroscience', 'the field with new papers is ranked first');
-  perform t.eq(fields #>> '{fields,0,papers}', '5',
-    'daily activity counts distinct papers from the last 24 hours, including mapped standalone campaigns');
+  perform t.eq(fields #>> '{fields,0,papers}', '6',
+    'daily activity counts distinct subject matches and campaign contributions from the last 24 hours');
   perform t.eq(fields #>> '{fields,0,campaign_id}', ready_neuro.id,
     'the most active root includes contributions to its descendants and equivalents');
   fields := sciscape_private.campaign_field_summary(sciscape_private.campaign_field_paper_counts());

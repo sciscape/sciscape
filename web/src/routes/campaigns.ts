@@ -74,7 +74,7 @@ ${
   activity?.fields.length
     ? html`<ul class="field-activity-list">${activity.fields.map(
         (field) => html`<li>
-<div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
+<div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in this field in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
 <a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>
 </li>`,
       )}</ul>`

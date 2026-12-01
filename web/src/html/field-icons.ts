@@ -44,6 +44,10 @@ const ICONS: Readonly<Record<string, SafeHtml>> = {
   ),
   // Medicine: medical cross inside soft frame
   medicine: icon(html`<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5Z"/>`),
+  // Linguistics: speech bubble
+  linguistics: icon(
+    html`<path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5H8l-4.5 2 1.3-4.2a7.5 7.5 0 0 1 6.2-12.8h2a7.5 7.5 0 0 1 7.5 7.5Z"/><path d="M8 10h8m-8 4h5"/>`,
+  ),
   // History: open book
   history: icon(
     html`<path d="M12 6.5C9.6 4.6 6.1 4 3 4.8v13c3.1-.8 6.6-.2 9 1.7 2.4-1.9 5.9-2.5 9-1.7v-13c-3.1-.8-6.6-.2-9 1.7Zm0 0v13"/>`,
