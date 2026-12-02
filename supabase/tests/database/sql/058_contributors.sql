@@ -35,7 +35,7 @@ begin
   result := sciscape_worker_v1.catalog_contributors();
   perform t.eq(result #>> '{0,name}', 'Ada', 'declared name is shown and determines alphabetical order');
   update sciscape_private.account_claims set invalidated_at = now() where id = claim_id;
-  perform t.assert(sciscape_private.cache_versions() ->> 'contributors_snapshot_at' is null, 'edge version hides the withdrawn directory');
+  perform t.assert(sciscape_private.cache_versions() ->> 'contributors_snapshot_available' = 'false', 'edge version hides the withdrawn directory');
   perform t.assert(sciscape_worker_v1.catalog_contributors() is null, 'invalidated names immediately withdraw the snapshot');
   perform t.assert(sciscape_private.refresh_catalog_contributors(), 'refreshes after claim invalidation');
   result := sciscape_worker_v1.catalog_contributors();

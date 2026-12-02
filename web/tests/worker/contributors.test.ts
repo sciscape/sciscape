@@ -18,22 +18,32 @@ function setup() {
 describe('catalog contributors', () => {
   it('follows snapshot refreshes and withdrawals even when other catalog versions stay the same', async () => {
     const h = setup();
-    let snapshotAt: string | null = '2026-11-07T11:55:00Z';
-    h.sb.rpc.cache_versions = () => ({ body: { ...DEFAULT_VERSIONS, contributors_snapshot_at: snapshotAt } });
+    let snapshotAt = '2026-11-07T11:55:00Z';
+    let snapshotAvailable = true;
+    h.sb.rpc.cache_versions = () => ({
+      body: { ...DEFAULT_VERSIONS, contributors_snapshot_at: snapshotAt, contributors_snapshot_available: snapshotAvailable },
+    });
     expect(await (await h.call('/')).text()).toContain('ResearchLab');
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
 
-    snapshotAt = null;
+    // The refresh can complete between the version read and the snapshot read.
+    snapshotAvailable = false;
+    h.sb.rpc.catalog_contributors = () => ({ body: contributors.slice(0, 2) });
+    expect(await (await h.call('/')).text()).toContain('class="contributors-count">2</span>');
+
+    // A later withdrawal must not serve the result cached during that race.
+    snapshotAt = '2026-11-07T12:00:00Z';
     h.sb.rpc.catalog_contributors = () => ({ body: null });
     const withdrawn = await h.call('/');
     expect(withdrawn.headers.get('Cache-Control')).toBe('no-store');
     expect(await withdrawn.text()).toContain('Contributors are temporarily unavailable.');
 
-    snapshotAt = '2026-11-07T12:00:00Z';
-    h.sb.rpc.catalog_contributors = () => ({ body: contributors.slice(0, 2) });
+    snapshotAt = '2026-11-07T12:01:00Z';
+    snapshotAvailable = true;
+    h.sb.rpc.catalog_contributors = () => ({ body: contributors.slice(0, 1) });
     const refreshed = await h.call('/');
-    expect(await refreshed.text()).toContain('class="contributors-count">2</span>');
-    expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(3);
+    expect(await refreshed.text()).toContain('class="contributors-count">1</span>');
+    expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(4);
   });
 
   it('lists distinct account profiles beneath the journal and links to exact all-time account searches', async () => {

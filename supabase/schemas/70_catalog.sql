@@ -501,7 +501,9 @@ as $$
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0),
     'latest_campaign_event_id', coalesce((select max(e.id) from sciscape_private.campaign_editorial_events e), 0),
     'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f),
-    'contributors_snapshot_at', (select c.updated_at from sciscape_private.visible_contributors_snapshot c))
+    -- Keep the generation in the cache key even while its list is unavailable.
+    'contributors_snapshot_at', (select c.updated_at from sciscape_private.catalog_contributors_cache c where c.singleton),
+    'contributors_snapshot_available', exists (select 1 from sciscape_private.visible_contributors_snapshot))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.

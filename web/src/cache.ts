@@ -27,7 +27,7 @@ export async function cacheTag(sb: Supabase, { contributors = false } = {}): Pro
     o.latest_campaign_event_id ?? 0,
     o.latest_campaign_field_at ?? null,
   ];
-  if (contributors) versions.push(o.contributors_snapshot_at ?? null);
+  if (contributors) versions.push(o.contributors_snapshot_at ?? null, o.contributors_snapshot_available ?? null);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(versions))));
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
