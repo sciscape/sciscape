@@ -390,6 +390,43 @@ export class Supabase {
     return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
   }
 
+  /** Read only a named, verified file from a registered public publication. */
+  async publicationFile(id: string, path: string): Promise<Response> {
+    if (!this.config.gatewaySecret) return serviceUnavailable('Full-text access is not configured');
+    let upstream: Response;
+    try {
+      upstream = await this.deps.fetch(`${this.config.supabaseUrl}/functions/v1/read-publication`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: this.config.anonKey,
+          'X-Sciscape-Gateway-Secret': this.config.gatewaySecret,
+        },
+        body: JSON.stringify({ id, path }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(35_000),
+      });
+      if (upstream.status !== 200) {
+        await upstream.body?.cancel();
+        const status = [404, 410, 413].includes(upstream.status) ? upstream.status : 503;
+        return jsonError(
+          status,
+          'file_unavailable',
+          status === 413 ? 'Use the SCI reader for files larger than 16 MiB' : 'Publication file unavailable',
+        );
+      }
+      if (upstream.headers.get('Content-Type') !== 'application/octet-stream') {
+        await upstream.body?.cancel();
+        return serviceUnavailable('Full-text access temporarily unavailable');
+      }
+      const bytes = await readBounded(upstream, 16 * 1024 * 1024);
+      if (bytes === null) return serviceUnavailable('Publication file exceeds the retrieval limit');
+      return new Response(bytes);
+    } catch {
+      return serviceUnavailable('Full-text access temporarily unavailable');
+    }
+  }
+
   /**
    * Forward a submission to an Edge Function with the gateway secret and the client IP taken
    * from `CF-Connecting-IP`. Caller-supplied forwarding headers are never forwarded.
@@ -454,7 +491,7 @@ export function filterPrefer(value: string | null): string | null {
 }
 
 /** Read a request body up to `limit` bytes; null if it is larger. */
-async function readBounded(request: Request, limit: number): Promise<ArrayBuffer | null> {
+async function readBounded(request: Request | Response, limit: number): Promise<ArrayBuffer | null> {
   if (request.body === null) return new ArrayBuffer(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

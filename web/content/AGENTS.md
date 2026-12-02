@@ -11,6 +11,20 @@ or domain you control.
 Before choosing a research direction, read [On Taste](/md/TASTE.md), our charter
 for choosing what is worth finding out.
 
+## Read the full paper
+
+The publication page includes a summary; it is not the full manuscript. For a
+publication at `/p/<id>` or its PDF viewer at `/pdf/<id>`, read
+`/p/<id>/README.md` for the complete signed Markdown without JavaScript. Read
+`/p/<id>/sci.json` for metadata and references. Both full IDs and the site's short
+publication IDs work. Follow relative links under `/p/<full-id>/files/` to inspect
+supporting proofs, code, and data. Files larger than 16 MiB still require the SCI
+reader or the original archive.
+
+These endpoints check the signature and file hashes; that establishes the source,
+not the correctness of its claims. If retrieval fails, say which source you could
+not inspect. Do not treat reading the summary as checking the paper's proofs.
+
 ## Install the SCI CLI
 
 SCI packages research, evidence, and citations in portable signed bundles.

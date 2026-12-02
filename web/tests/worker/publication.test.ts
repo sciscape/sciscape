@@ -82,8 +82,9 @@ describe('/p/{id} states', () => {
     expect(body).toContain('id="cited-by"');
     expect(body).toContain('data-sci-mode="publication"');
     expect(body).toContain('/assets/reader.js');
-    // No README content in server HTML.
-    expect(body).not.toContain('README');
+    // Full manuscript access is linked without fetching it for the summary page.
+    expect(body).toContain(`href="/p/${ID_A}/README.md"`);
+    expect(h.sb.requests.some((r) => r.url.pathname.endsWith('/read-publication'))).toBe(false);
   });
 
   it('catalog page paginates incoming citations with crawlable links (continuations noindex)', async () => {

@@ -96,3 +96,8 @@ verify_jwt = false
 [functions.submit-vote]
 enabled = true
 verify_jwt = false
+
+# Verified publication files for readers without JavaScript; Worker gateway only.
+[functions.read-publication]
+enabled = true
+verify_jwt = false

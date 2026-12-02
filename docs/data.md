@@ -173,6 +173,8 @@ The Worker uses the Supabase anon (publishable) key only.
   Any database error → `503`.
 - Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).
 
+- Verified file reads: the Worker calls gateway-authenticated `POST /functions/v1/read-publication` with `{id,path}`. The function uses `publication_page_state` and `lookup_sources` before and after retrieval and the existing guarded SCI reader; no new database schema or storage is required. `/p/{id}/README.md` exposes the full manuscript without browser JavaScript; supporting manifest files use the same path structure. Deploy the new function before the Worker.
+
 ## Retention
 
 | Data | Retention |
