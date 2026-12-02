@@ -141,6 +141,16 @@ as $$
         on c.account_type = split_part(a.account, ':', 1)
        and c.account_id = substr(a.account, strpos(a.account, ':') + 1)
      where strpos(a.account, ':') > 1
+  ), admission_account_publications as materialized (
+    -- Find claims by exact account and follow the admission-claim index once.
+    -- A membership test keeps publications unique across multiple claims.
+    select ac.publication_id
+      from args a
+      join sciscape_private.account_claims c
+        on c.account_type = split_part(a.account, ':', 1)
+       and c.account_id = substr(a.account, strpos(a.account, ':') + 1)
+      join sciscape_private.admission_claims ac on ac.claim_id = c.id
+     where strpos(a.account, ':') > 1
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
     from sciscape_private.publications pub
@@ -157,13 +167,8 @@ as $$
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
       and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
-      and (a.account is null or pub.key_x in (select key_x from current_account_keys) or exists (
-        select 1 from sciscape_private.admission_claims ac
-        join sciscape_private.account_claims c on c.id = ac.claim_id
-        where ac.publication_id = pub.id
-          and strpos(a.account, ':') > 1
-          and c.account_type = split_part(a.account, ':', 1)
-          and c.account_id = substr(a.account, strpos(a.account, ':') + 1)))
+      and (a.account is null or pub.key_x in (select key_x from current_account_keys)
+        or pub.id in (select publication_id from admission_account_publications))
       and (a.publisher is null or exists (
         select 1 from sciscape_catalog_v1.publications display
         where display.id = pub.id and (
