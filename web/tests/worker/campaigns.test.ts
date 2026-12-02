@@ -114,7 +114,7 @@ describe('campaigns', () => {
       { slug: 'neuroscience', name: 'Neuroscience', papers: 10, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
       { slug: 'linguistics', name: 'Linguistics', papers: 7, campaign_id: ID_B, campaign_title: 'Campaign: word order' },
       { slug: 'history', name: 'History', papers: 5, campaign_id: ID_C, campaign_title: 'Campaign: historical earthquakes' },
-      { slug: 'mathematics', name: 'Mathematics', papers: 3, campaign_id: 'd'.repeat(64), campaign_title: 'Campaign: sharp bounds' },
+      { slug: 'mathematics', name: 'Mathematics', papers: 1, campaign_id: 'd'.repeat(64), campaign_title: 'Campaign: sharp bounds' },
       { slug: 'biology', name: 'Biology', papers: 1, campaign_id: 'e'.repeat(64), campaign_title: 'Campaign: bird migration' },
     ];
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
@@ -123,14 +123,19 @@ describe('campaigns', () => {
     expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in this field in the last 24 hours">10 papers/day</span>');
-    expect(today).toContain('href="/campaigns?field=biology"');
+    expect(today).not.toContain('href="/campaigns?field=biology"');
     expect(today).toContain('title="1 paper in this field in the last 24 hours">1 paper/day</span>');
     const sidebar = today.match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
-    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(5);
+    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(4);
     expect(sidebar).toMatch(/Linguistics<\/a><\/h3>.*7 papers\/day<\/span><\/div>\s*<a class="field-activity-campaign"/);
     expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(2);
-    expect(sidebar).toContain(`href="/p/${'e'.repeat(64)}">Bird migration</a>`);
+    expect(sidebar).toContain(`href="/p/${'d'.repeat(64)}">Sharp bounds</a>`);
+    expect(sidebar).toContain('<a class="field-activity-more" href="/campaigns">More campaigns');
     expect(today).not.toContain('papers/h');
+
+    const noOverflow = new Harness();
+    noOverflow.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: fields.slice(0, 4) } });
+    expect(await (await noOverflow.call('/')).text()).not.toContain('class="field-activity-more"');
   });
 
   it.each([categories, legacyCategories, [...categories, ...legacyCategories]].map((markers) => ({ markers })))(

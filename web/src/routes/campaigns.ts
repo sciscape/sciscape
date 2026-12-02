@@ -4,6 +4,7 @@ import { decodeCursor, encodeCursor, type Filters } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { asCategories, keyX } from '../html/components.ts';
 import { fieldIcon } from '../html/field-icons.ts';
+import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
 import { html, plural, type SafeHtml } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
@@ -16,6 +17,7 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
+const SIDEBAR_FIELD_COUNT = 4;
 const ACTIVITY_CACHE_MS = 5 * 60 * 1000;
 const ACTIVITY_CURSOR_MAX_AGE_MS = 55 * 60 * 1000;
 const ACTIVITY_CURSOR_CLOCK_SKEW_MS = 5 * 1000;
@@ -72,14 +74,15 @@ export function fieldActivitySidebar(activity: CampaignFieldActivity | null): Sa
 <h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
 ${
   activity?.fields.length
-    ? html`<ul class="field-activity-list">${activity.fields.map(
+    ? html`<ul class="field-activity-list">${activity.fields.slice(0, SIDEBAR_FIELD_COUNT).map(
         (field) => html`<li>
 <div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in this field in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
 <a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>
 </li>`,
-      )}</ul>`
+      )}</ul>${activity.fields.length > SIDEBAR_FIELD_COUNT ? html`<a class="field-activity-more" href="/campaigns">More campaigns <span aria-hidden="true">→</span></a>` : ''}`
     : html`<p class="small">${activity ? 'No campaign papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
 }
+${gaiaDr4Banner()}
 </section>`;
 }
 

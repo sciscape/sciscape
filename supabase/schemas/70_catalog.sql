@@ -165,7 +165,7 @@ insert into sciscape_private.catalog_totals_cache (singleton) values (true);
 -- Separate markers for each consumer let the two snapshots refresh independently.
 -- Multiple writes in one transaction coalesce without locking another publisher.
 create table sciscape_private.catalog_snapshot_dirty (
-  snapshot text not null check (snapshot in ('catalog', 'campaign_fields')),
+  snapshot text not null check (snapshot in ('catalog', 'campaign_fields', 'contributors', 'contributors_visibility')),
   transaction_id xid8 not null,
   primary key (snapshot, transaction_id)
 );
@@ -404,6 +404,78 @@ as $$
    limit p_shard_size
 $$;
 
+-- Keep the directory in one row so a read never aggregates the catalog.
+create table sciscape_private.catalog_contributors_cache (
+  singleton boolean primary key default true check (singleton),
+  contributors jsonb not null default '[]'::jsonb,
+  updated_at timestamptz,
+  next_expiry timestamptz
+);
+comment on table sciscape_private.catalog_contributors_cache is
+  'Derived directory of public publisher accounts. Rebuilt after restore.';
+insert into sciscape_private.catalog_contributors_cache (singleton) values (true);
+
+-- Removals and invalidations can hide accounts or display names. Hide the old
+-- directory immediately and let the next refresh publish the updated list.
+create view sciscape_private.visible_contributors_snapshot as
+select c.contributors, c.updated_at
+  from sciscape_private.catalog_contributors_cache c
+ where c.singleton and c.updated_at is not null
+   and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility');
+
+create function sciscape_private.invalidate_catalog_contributors()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values (coalesce(tg_argv[0], 'contributors'), pg_current_xact_id())
+  on conflict do nothing;
+  return null;
+end
+$$;
+
+create trigger contributors_changed
+  after insert or update of accepted_at, key_x, metadata on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after delete or truncate on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_publication_changed
+  after update of accepted_at, key_x, metadata on sciscape_private.publications
+  for each row when (old.accepted_at is not null and
+    (new.accepted_at is null or new.key_x is distinct from old.key_x or
+      (new.metadata -> 'categories') is distinct from (old.metadata -> 'categories')))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+create trigger contributors_changed
+  after insert on sciscape_private.admission_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after update or delete or truncate on sciscape_private.admission_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+create trigger contributors_changed
+  after insert or update of checked_at, invalidated_at, expires_at on sciscape_private.account_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after delete or truncate or update of key_x, account_type, account_id, claim on sciscape_private.account_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_claim_invalidated
+  after update of invalidated_at, expires_at on sciscape_private.account_claims
+  for each row when ((new.invalidated_at is not null and new.invalidated_at is distinct from old.invalidated_at)
+                      or new.expires_at < old.expires_at)
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+create trigger contributors_removed
+  after insert or truncate on sciscape_private.block_events
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_removed
+  after insert or update or delete or truncate on sciscape_private.revocations
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
 -- Cache validation: change markers the Worker compares before serving cached
 -- pages, sitemaps, or citation previews.
 create function sciscape_private.cache_versions()
@@ -423,7 +495,8 @@ as $$
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0),
     'latest_campaign_event_id', coalesce((select max(e.id) from sciscape_private.campaign_editorial_events e), 0),
-    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f))
+    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f),
+    'contributors_snapshot_at', (select c.updated_at from sciscape_private.visible_contributors_snapshot c))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.
@@ -503,9 +576,8 @@ create trigger read_only instead of insert or update or delete on sciscape_catal
   for each row execute function sciscape_private.catalog_read_only();
 
 -- Unique publisher accounts across the paper catalog, independent of feed filters.
--- Aggregate to one JSON value so PostgREST's row limit cannot truncate the list.
-create function sciscape_worker_v1.catalog_contributors()
-returns jsonb
+create function sciscape_private.compute_catalog_contributors()
+returns table (contributors jsonb, next_expiry timestamptz)
 language sql stable security definer set search_path = ''
 as $$
   with papers as materialized (
@@ -517,9 +589,11 @@ as $$
        and not coalesce(p.metadata -> 'categories', '[]'::jsonb)
          @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
        and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+  ), current_claims as materialized (
+    select c.id, c.expires_at from sciscape_private.current_account_claims c
+     where c.key_x in (select key_x from papers) and c.account_type in ('domain', 'github', 'huggingface')
   ), claims as (
-    select c.id from sciscape_private.current_account_claims c
-     where c.key_x in (select key_x from papers)
+    select id from current_claims
     union
     select ac.claim_id from sciscape_private.admission_claims ac
       join papers p on p.id = ac.publication_id
@@ -538,9 +612,63 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name
-  ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb)
+  ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb),
+    (select min(expires_at) from current_claims)
   from publishers
 $$;
 
+create function sciscape_private.refresh_catalog_contributors()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+set work_mem = '64MB'
+as $$
+declare
+  v_cache sciscape_private.catalog_contributors_cache%rowtype;
+  v_contributors jsonb;
+  v_next_expiry timestamptz;
+  v_started timestamptz := clock_timestamp();
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('sciscape:catalog_contributors', 0)) then
+    return false;
+  end if;
+
+  select * into strict v_cache from sciscape_private.catalog_contributors_cache where singleton;
+  if v_cache.updated_at is not null
+     and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility')
+     and (v_cache.updated_at > v_started - interval '5 minutes'
+          or ((v_cache.next_expiry is null or v_cache.next_expiry > v_started)
+              and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors'))) then
+    return false;
+  end if;
+
+  -- Consume markers in the same database snapshot as the aggregation.
+  -- Changes committed during the refresh leave their markers for the next run.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty
+     where snapshot in ('contributors', 'contributors_visibility')
+  )
+  select c.contributors, c.next_expiry into v_contributors, v_next_expiry
+    from sciscape_private.compute_catalog_contributors() c;
+
+  update sciscape_private.catalog_contributors_cache
+     set contributors = v_contributors, updated_at = v_started, next_expiry = v_next_expiry
+   where singleton;
+  return true;
+end
+$$;
+
+select sciscape_private.refresh_catalog_contributors();
+
+-- PostgREST receives the full sorted list as one JSON value. Null means the
+-- previous result has been withdrawn and the next background refresh is due.
+create function sciscape_worker_v1.catalog_contributors()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select contributors from sciscape_private.visible_contributors_snapshot
+$$;
+
 comment on function sciscape_worker_v1.catalog_contributors() is
-  'Distinct current or admission publisher accounts with public research papers; declared names are display labels, not proof of authorship.';
+  'Snapshot of distinct current or admission publisher accounts with public research papers; null while a visibility refresh is pending.';

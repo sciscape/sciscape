@@ -8,8 +8,11 @@ export interface Contributor {
   name: string | null;
 }
 
+const VISIBLE_CONTRIBUTORS = 8;
+
 export async function loadContributors(sb: Supabase): Promise<Contributor[]> {
   const rows = await sb.rpc('catalog_contributors');
+  if (rows === null) throw new UpstreamError('Contributors snapshot is temporarily unavailable');
   if (!Array.isArray(rows)) throw new UpstreamError('Invalid contributors response');
   return rows.map((row) => {
     const account = parseAccountFilter(`${row?.account?.type}:${row?.account?.id}`);
@@ -23,22 +26,25 @@ export async function loadContributors(sb: Supabase): Promise<Contributor[]> {
 function contributorList(contributors: Contributor[]): SafeHtml {
   return html`<ul class="contributor-list">${contributors.map(({ account, name }) => {
     const href = `/?${new URLSearchParams({ account: `${account.type}:${account.id}` })}`;
+    const label = name ? `Publications by ${name} (${account.id})` : `Publications by ${account.id}`;
+    const profile = affiliationLink(account);
     return html`<li>
-<div class="contributor-identity">${name ? html`<span class="contributor-name"><bdi>${name}</bdi></span>` : ''}${affiliationLink(account)}</div>
-<a class="contributor-publications" href="${href}" rel="nofollow" aria-label="Publications by ${name || account.id}">Publications <span aria-hidden="true">↗</span></a>
+<a class="contributor-name" href="${href}" rel="nofollow" aria-label="${label}" title="${label}"><bdi>${name || account.id}</bdi></a>
+${name ? html`<span class="contributor-profile" title="${account.id}">(${profile})</span>` : html`<span class="contributor-profile contributor-profile-icon" title="${account.id}">${profile}</span>`}
 </li>`;
   })}</ul>`;
 }
 
 /** Native disclosures keep the complete publisher list accessible without JavaScript. */
 export function contributorsSection(contributors: Contributor[] | null, mobile = false): SafeHtml {
+  const heading = html`Contributors${contributors === null ? '' : html` <span class="contributors-count">${contributors.length}</span>`}`;
   const content =
     contributors === null
       ? html`<p class="contributors-note">Contributors are temporarily unavailable.</p>`
       : contributors.length === 0
         ? html`<p class="contributors-note">Publish research to join the list.</p>`
-        : html`${contributorList(contributors.slice(0, 5))}${contributors.length > 5 ? html`<details class="contributors-more"><summary>All ${contributors.length} contributors</summary><div class="contributors-overflow">${contributorList(contributors.slice(5))}</div></details>` : ''}`;
+        : html`${contributorList(contributors.slice(0, VISIBLE_CONTRIBUTORS))}${contributors.length > VISIBLE_CONTRIBUTORS ? html`<details class="contributors-more"><summary>All ${contributors.length} contributors</summary><div class="contributors-overflow">${contributorList(contributors.slice(VISIBLE_CONTRIBUTORS))}</div></details>` : ''}`;
   return mobile
-    ? html`<details class="contributors contributors-mobile"><summary>Contributors${contributors?.length ? html` <span>(${contributors.length})</span>` : ''}</summary>${content}</details>`
-    : html`<section class="contributors"><h2>Contributors</h2>${content}</section>`;
+    ? html`<details class="contributors contributors-mobile"><summary>${heading}</summary>${content}</details>`
+    : html`<section class="contributors" id="contributors"><h2>${heading}</h2>${content}</section>`;
 }

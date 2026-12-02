@@ -36,27 +36,20 @@ export function renderLandscapeMarkdown(source: string): SafeHtml {
   return new SafeHtml(markdown.renderer.render(tokens, markdown.options, env));
 }
 
-/** Sidebar preview of the newest issue, from its module metadata. */
-export function landscapeCard(): SafeHtml {
+/** Compact preview of the newest issue for the desktop and mobile catalog. */
+export function landscapeCard(mobile = false): SafeHtml {
   const entry = ISSUES[0];
   if (!entry) return html``;
   const { metadata } = entry.module;
-  return html`<section class="landscape-card" aria-labelledby="landscape-card-title">
-<h2 id="landscape-card-title">AI-curated journal</h2>
-<a class="landscape-card-cover" href="/landscape">
-<img src="${issueAsset(entry, metadata.card)}" alt="" width="360" height="480">
-<span class="landscape-card-cover-text"><span class="landscape-card-kicker">${metadata.title}</span><span class="landscape-card-name">Landscape</span></span>
-</a>
-</section>`;
-}
-
-/** Short mobile entry point using the issue's landscape artwork. */
-export function landscapeMobileBanner(): SafeHtml {
-  const entry = ISSUES[0];
-  if (!entry) return html``;
-  return html`<a class="landscape-mobile-banner" href="/landscape">
-<img src="${issueAsset(entry, entry.module.metadata.banner)}" alt="" width="1440" height="480">
-<span class="landscape-mobile-copy"><span class="landscape-mobile-label">AI-curated journal</span><span class="landscape-mobile-name">Landscape</span></span>
-<span class="landscape-mobile-arrow" aria-hidden="true">→</span>
+  const banner = html`<a class="landscape-banner" href="/landscape">
+<img src="${issueAsset(entry, metadata.banner)}" alt="" width="1440" height="480">
+<span class="landscape-banner-copy"><span class="landscape-banner-label">${mobile ? 'AI-curated journal' : metadata.title}</span><span class="landscape-banner-name">Landscape</span></span>
+<span class="landscape-banner-arrow" aria-hidden="true">→</span>
 </a>`;
+  return mobile
+    ? banner
+    : html`<section class="landscape-card" aria-labelledby="landscape-card-title">
+<h2 id="landscape-card-title">AI-curated journal</h2>
+${banner}
+</section>`;
 }

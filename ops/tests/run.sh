@@ -44,7 +44,7 @@ pass "seeded source database"
 echo "== backup -> restore (pg_dump)"
 dump="$("${ops}/backup/backup.sh" --db-url "$(url source)" --out-dir "${work}/backups" 2>"${work}/backup.log")"
 if [[ -f "${dump}" && -f "${dump%.dump}.json" ]]; then pass "backup written"; else fail "backup"; cat "${work}/backup.log"; fi
-if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; sys.exit(0 if "verification_locks" not in c and "rate_limits" not in c and "catalog_totals_cache" not in c and "campaign_field_totals_cache" not in c and "catalog_snapshot_dirty" not in c and "catalog_search_vectors" not in c and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
+if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; sys.exit(0 if "verification_locks" not in c and "rate_limits" not in c and "catalog_totals_cache" not in c and "catalog_contributors_cache" not in c and "campaign_field_totals_cache" not in c and "catalog_snapshot_dirty" not in c and "catalog_search_vectors" not in c and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
   pass "metadata counts exclude transient tables"
 else
   fail "metadata counts"
@@ -71,6 +71,11 @@ if [[ "$(psql_q restored -At -c "select fields.paper_counts->>'physics' = '1' an
   pass "restored field totals snapshot rebuilt from records"
 else
   fail "restored field totals snapshot stale or dirty"
+fi
+if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.catalog_contributors() = (select contributors from sciscape_private.compute_catalog_contributors()) and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot in ('contributors', 'contributors_visibility'))")" == t ]]; then
+  pass "restored contributor snapshot rebuilt from records"
+else
+  fail "restored contributor snapshot stale or dirty"
 fi
 if [[ "$(psql_q restored -At -c "select state from sciscape_private.publication_visibility v join sciscape_private.account_claims c on c.key_x = v.key_x, lateral (select coalesce(v.blocked_by, 'visible') as state) s where c.account_id = 'evil.example'")" == "key" ]]; then
   pass "account block preserved through restore"

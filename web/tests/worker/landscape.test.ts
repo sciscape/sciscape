@@ -165,26 +165,28 @@ describe('Landscape sidebar card', () => {
   it('places the compact mobile journal banner after Active Campaigns and the Gaia DR4 banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    const gaia = doc.querySelector('.campaign-mobile .field-activity + .dr4-banner');
+    const gaia = doc.querySelector('.campaign-mobile .field-activity > .dr4-banner:last-child');
     expect(gaia?.getAttribute('href')).toBe('/gaia-dr4');
     expect(gaia?.textContent).toContain('Gaia DR4 predictions!');
-    expect(doc.querySelector('.about-sidebar .dr4-banner + .landscape-card')).not.toBeNull();
-    const banner = doc.querySelector('.campaign-mobile .dr4-banner + .landscape-mobile-banner');
+    expect(doc.querySelector('.about-sidebar .field-activity > .dr4-banner:last-child')).not.toBeNull();
+    expect(doc.querySelector('.about-sidebar .field-activity + .landscape-card')).not.toBeNull();
+    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
     expect(banner?.querySelector('img')).not.toBeNull();
   });
 
-  it('previews the newest issue with its portrait art linking to the page', () => {
+  it('previews the newest issue with a horizontal card linking to the journal', () => {
     const entry = ISSUES[0];
     if (!entry) throw new Error('no issue');
     const card = parse(landscapeCard().value);
-    const art = issueAsset(entry, entry.module.metadata.card);
-    expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
-    expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
+    const art = issueAsset(entry, entry.module.metadata.banner);
+    expect(card.querySelector(`a.landscape-banner[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
+    expect(card.querySelector('a.landscape-banner')?.textContent).toContain('Landscape');
+    expect(card.querySelector('.landscape-banner-label')?.textContent).toBe(entry.module.metadata.title);
     expect(card.querySelectorAll('a')).toHaveLength(1);
     expect(card.querySelector('p')).toBeNull();
-    expect(localCopy(entry.slug, entry.module.metadata.card)).not.toBeNull();
+    expect(localCopy(entry.slug, entry.module.metadata.banner)).not.toBeNull();
     expect(parse(catalogSidebar().value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
   });
 });

@@ -37,9 +37,9 @@ declare
   after_jobs jsonb;
   calls bigint;
 begin
-  if (select count(*) from cron.job) <> 6
+  if (select count(*) from cron.job) <> 7
      or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
-    raise exception 'expected six schedules, including hourly maintenance';
+    raise exception 'expected seven schedules, including hourly maintenance';
   end if;
 
   select j.command into strict command from cron.job j
@@ -56,6 +56,16 @@ begin
   execute command;
   if not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog') then
     raise exception 'totals cron bypassed the five-minute limit';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-catalog-contributors' and j.schedule = '* * * * *';
+  update sciscape_private.catalog_contributors_cache set updated_at = null;
+  insert into sciscape_private.catalog_snapshot_dirty values ('contributors', pg_current_xact_id()) on conflict do nothing;
+  execute command;
+  if exists (select 1 from sciscape_private.catalog_contributors_cache where updated_at is null)
+     or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors') then
+    raise exception 'contributors cron did not refresh a dirty snapshot';
   end if;
 
   select j.command into strict command from cron.job j
