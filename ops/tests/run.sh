@@ -146,7 +146,7 @@ import sys
 
 sql = pathlib.Path(sys.argv[1]).read_text()
 schedules = re.findall(r"select cron\.schedule\(.*?\$job\$\);", sql, re.S)
-assert len(schedules) == 6, "expected all six production schedules"
+assert len(schedules) == 7, "expected all seven production schedules"
 pathlib.Path(sys.argv[2]).write_text("\n".join(schedules))
 extensions = re.findall(r"do \$extensions\$.*?\$extensions\$;", sql, re.S)
 assert len(extensions) == 1, "expected extension bootstrap block"
