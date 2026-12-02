@@ -1,5 +1,5 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
-import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
+import { cached, cachedJson, cacheKey, homeCacheTags } from '../cache.ts';
 import {
   dateRange,
   defaultSort,
@@ -86,9 +86,9 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const indexable =
     Object.keys(query.filters).every((key) => key === 'range') && dateRange(query.filters) === 'all' && query.sort === 'latest';
   const sb = new Supabase(config, deps);
-  let tag: string;
+  let tags: Awaited<ReturnType<typeof homeCacheTags>>;
   try {
-    tag = await cacheTag(sb, { contributors: true });
+    tags = await homeCacheTags(sb);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;
@@ -97,24 +97,30 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(config.origin, tag, `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
+  const key = cacheKey(
+    config.origin,
+    tags.page,
+    `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+  );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
         loadPage(sb, query, asOf),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v3'), config.htmlTtl, () =>
-          sb.campaignFieldActivity(),
-        ).catch((error) => {
-          if (error instanceof UpstreamError) return null;
-          throw error;
-        }),
-        cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
+        tags.activity === null
+          ? Promise.resolve(null)
+          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v3'), config.htmlTtl, () =>
+              sb.campaignFieldActivity(),
+            ).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            }),
+        cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tags.catalog, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
+        cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
           (error) => {
             if (error instanceof UpstreamError) return null;
             throw error;
@@ -122,9 +128,10 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         ),
       ]);
       const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      const activityReadFailed = tags.activity !== null && activity === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || activity === null || contributors === null ? 'no-store' : 'no-cache',
+        cacheControl: totals === null || activityReadFailed || contributors === null ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);

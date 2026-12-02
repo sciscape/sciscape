@@ -168,9 +168,12 @@ The Worker uses the Supabase anon (publishable) key only.
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
   | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers, alphabetized by display name or account ID, or `null` pending a visibility refresh | homepage contributor list |
-  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at, contributors_snapshot_at, contributors_snapshot_available, …}` | cache validation |
+  | `campaign_field_activity(p_limit)` | `{hours:24, fields:[…]}` from the rolling activity snapshot, or `null` when unavailable; up to five rows, three when the limit is omitted | homepage campaign sidebar |
+  | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
 
   The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
+
+  The campaign activity job refreshes the 24-hour counts every five minutes, including when there are no admissions. Changes that can narrow visibility withdraw the result until refresh. A generation older than ten minutes expires. The Worker keys sidebar data by snapshot generation and includes its availability in the homepage cache key.
 
   Any database error → `503`.
 - Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).

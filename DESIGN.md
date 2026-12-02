@@ -285,6 +285,10 @@ in the past 24 hours that match their subject codes or cite their campaigns. Eac
 field total and links to the campaign with the most citing papers in the field. If a campaign leads
 several fields, show it under the field with the most papers, then use field display order to break
 a tie. The sidebar shows up to four fields and links to the campaign directory when more fields qualify.
+The homepage reads these results from a shared snapshot. A minute job refreshes the rolling counts
+at least five minutes apart during ordinary traffic. Moderation changes that can hide a paper or
+campaign withdraw the old result immediately, and the next successful tick rebuilds it.
+An unavailable or expired snapshot leaves the campaign directory link and paper feed accessible.
 
 ### Gaia DR4 predictions page
 

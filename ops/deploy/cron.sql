@@ -106,6 +106,12 @@ select cron.schedule('sciscape-campaign-field-totals', '* * * * *', $job$
   select sciscape_private.refresh_campaign_field_totals();
 $job$);
 
+-- Keep the rolling sidebar counts fresh without running the aggregate on reads.
+select cron.schedule('sciscape-campaign-field-activity', '* * * * *', $job$
+  set local transaction_timeout = '30s';
+  select sciscape_private.refresh_campaign_field_activity();
+$job$);
+
 -- Existing publications retain exact search results while ranking vectors are filled.
 -- New publications are filled at admission. Retire this job after the last key range.
 select cron.schedule('sciscape-search-vector-backfill', '* * * * *', $job$

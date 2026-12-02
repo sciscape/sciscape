@@ -272,10 +272,11 @@ export class Supabase {
     return result;
   }
 
-  async campaignFieldActivity(): Promise<CampaignFieldActivity> {
+  async campaignFieldActivity(): Promise<CampaignFieldActivity | null> {
     const result = (await this.rpc('campaign_field_activity', {
       p_limit: String(FIELD_ACTIVITY_LIMIT),
     })) as Partial<CampaignFieldActivity> | null;
+    if (result === null) return null;
     if (
       result?.hours !== 24 ||
       !Array.isArray(result.fields) ||

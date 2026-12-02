@@ -741,7 +741,7 @@ as $$
 $$;
 
 -- Count all recent field papers and choose leaders by activity in each campaign branch.
-create function sciscape_worker_v1.campaign_field_activity(p_limit integer)
+create function sciscape_private.compute_campaign_field_activity(p_as_of timestamptz)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -749,7 +749,7 @@ as $$
     select p.id, p.metadata -> 'categories' as categories
     from sciscape_private.publications p
     join sciscape_private.visible_catalog v on v.id = p.id
-    where p.accepted_at between now() - interval '24 hours' and now()
+    where p.accepted_at between p_as_of - interval '24 hours' and p_as_of
       and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
       and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
       and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
@@ -779,7 +779,7 @@ as $$
     cross join lateral (
       select e.source_id, e.source_accepted_at from sciscape_private.citation_edges e
        where e.target_id = c.id and e.source_is_paper
-         and e.source_accepted_at between now() - interval '24 hours' and now()
+         and e.source_accepted_at between p_as_of - interval '24 hours' and p_as_of
       offset 0
     ) e
     join recent_papers p on p.id = e.source_id
@@ -841,16 +841,61 @@ as $$
   top_fields as (
     select * from distinct_leaders
     order by papers desc, display_order, slug
-    limit least(5, greatest(p_limit, 0))
+    limit 5
   )
-  select jsonb_build_object(
-    'hours', 24,
-    'fields', coalesce((select jsonb_agg(jsonb_build_object(
+  select coalesce(jsonb_agg(jsonb_build_object(
       'slug', slug, 'name', name, 'papers', papers,
       'campaign_id', campaign_id, 'campaign_title', campaign_title
-    ) order by papers desc, display_order, slug) from top_fields), '[]'::jsonb)
-  )
+    ) order by papers desc, display_order, slug), '[]'::jsonb)
+  from top_fields
 $$;
+
+create function sciscape_private.refresh_campaign_field_activity()
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_started timestamptz;
+  v_fields jsonb;
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('sciscape:campaign_field_activity', 0)) then
+    return false;
+  end if;
+
+  v_started := clock_timestamp();
+  if exists (select 1 from sciscape_private.visible_campaign_field_activity_snapshot
+             where updated_at > v_started - interval '5 minutes') then
+    return false;
+  end if;
+
+  -- Consume only the markers visible to the aggregation. A block committed
+  -- while this statement runs still withdraws its result until the next tick.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_activity_visibility'
+  )
+  select sciscape_private.compute_campaign_field_activity(v_started) into v_fields;
+
+  update sciscape_private.campaign_field_activity_cache
+     set fields = v_fields, updated_at = v_started
+   where singleton;
+  return true;
+end
+$$;
+
+create function sciscape_worker_v1.campaign_field_activity(p_limit integer)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object('hours', 24, 'fields', coalesce((
+    select jsonb_agg(field order by position)
+      from jsonb_array_elements(c.fields) with ordinality as f(field, position)
+     where position <= least(5, greatest(p_limit, 0))
+  ), '[]'::jsonb))
+    from sciscape_private.visible_campaign_field_activity_snapshot c
+$$;
+
+comment on function sciscape_worker_v1.campaign_field_activity(integer) is
+  'Reads the rolling 24-hour homepage campaign activity snapshot; null while stale or withdrawn.';
 
 -- Keep the three-entry response available for Workers deployed before p_limit.
 create function sciscape_worker_v1.campaign_field_activity()
