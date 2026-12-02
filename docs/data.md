@@ -167,8 +167,10 @@ The Worker uses the Supabase anon (publishable) key only.
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
-  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID | homepage contributor list |
-  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
+  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers, alphabetized by display name or account ID, or `null` pending a visibility refresh | homepage contributor list |
+  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at, contributors_snapshot_at, contributors_snapshot_available, …}` | cache validation |
+
+  The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
 
   Any database error → `503`.
 - Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).

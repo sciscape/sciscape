@@ -10,12 +10,12 @@ import type { Deps, ExecutionContextLike } from './env.ts';
 import type { Supabase } from './supabase.ts';
 import { UpstreamError } from './supabase.ts';
 
-export async function cacheTag(sb: Supabase): Promise<string> {
+export async function cacheTag(sb: Supabase, { contributors = false } = {}): Promise<string> {
   const v = await sb.rpc('cache_versions');
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new UpstreamError('invalid cache_versions');
   const o = v as Record<string, unknown>;
   if (typeof o.moderation_event_id !== 'number') throw new UpstreamError('invalid cache_versions');
-  const material = JSON.stringify([
+  const versions = [
     o.moderation_event_id,
     o.latest_admission_at ?? null,
     o.latest_revocation_at ?? null,
@@ -26,8 +26,9 @@ export async function cacheTag(sb: Supabase): Promise<string> {
     o.latest_claim_invalidation_at ?? null,
     o.latest_campaign_event_id ?? 0,
     o.latest_campaign_field_at ?? null,
-  ]);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material)));
+  ];
+  if (contributors) versions.push(o.contributors_snapshot_at ?? null, o.contributors_snapshot_available ?? null);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(versions))));
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 

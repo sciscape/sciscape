@@ -96,6 +96,11 @@ select cron.schedule('sciscape-catalog-totals', '* * * * *', $job$
   select sciscape_private.refresh_catalog_totals();
 $job$);
 
+-- Match the totals schedule while keeping directory failures isolated.
+select cron.schedule('sciscape-catalog-contributors', '* * * * *', $job$
+  select sciscape_private.refresh_catalog_contributors();
+$job$);
+
 -- Field totals have their own refresh so wide counts cannot delay the site total.
 select cron.schedule('sciscape-campaign-field-totals', '* * * * *', $job$
   select sciscape_private.refresh_campaign_field_totals();

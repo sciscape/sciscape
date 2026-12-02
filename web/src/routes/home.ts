@@ -15,9 +15,8 @@ import {
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
-import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
-import { landscapeMobileBanner } from '../html/landscape.ts';
+import { landscapeCard } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
@@ -89,7 +88,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const sb = new Supabase(config, deps);
   let tag: string;
   try {
-    tag = await cacheTag(sb);
+    tag = await cacheTag(sb, { contributors: true });
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;
@@ -98,11 +97,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
   const asOf = query.after?.asOf ?? new Date(now).toISOString();
-  const key = cacheKey(
-    config.origin,
-    tag,
-    `home-field-activity-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
-  );
+  const key = cacheKey(config.origin, tag, `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`);
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
@@ -119,7 +114,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v1'), config.htmlTtl, () => loadContributors(sb)).catch(
+        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
           (error) => {
             if (error instanceof UpstreamError) return null;
             throw error;
@@ -355,7 +350,7 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}${gaiaDr4Banner()}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
+<div class="campaign-mobile">${campaignPanel}${landscapeCard(true)}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query, scopeLabel)}
