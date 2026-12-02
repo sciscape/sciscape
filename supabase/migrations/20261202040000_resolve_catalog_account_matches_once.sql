@@ -1,4 +1,4 @@
--- Resolve admission-account membership once for each unscoped catalog search.
+-- Feed unscoped account searches from their distinct publication IDs.
 create or replace function sciscape_private.search_catalog_unscoped(p jsonb)
 returns jsonb
 language sql
@@ -41,9 +41,14 @@ as $$
         on c.account_type = split_part(a.account, ':', 1)
        and c.account_id = substr(a.account, strpos(a.account, ':') + 1)
      where strpos(a.account, ':') > 1
-  ), admission_account_publications as materialized (
-    -- Find claims by exact account and follow the admission-claim index once.
-    -- A membership test keeps publications unique across multiple claims.
+  ), account_publications as materialized (
+    -- Combine current and historical membership once. UNION removes duplicate
+    -- admissions and can spill when the account has many publications.
+    select pub.id
+      from current_account_keys k
+      join sciscape_private.publications pub on pub.key_x = k.key_x
+     where pub.accepted_at is not null
+    union
     select ac.publication_id
       from args a
       join sciscape_private.account_claims c
@@ -51,9 +56,17 @@ as $$
        and c.account_id = substr(a.account, strpos(a.account, ':') + 1)
       join sciscape_private.admission_claims ac on ac.claim_id = c.id
      where strpos(a.account, ':') > 1
+  ), account_scope as not materialized (
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
+      from args a
+      join sciscape_private.publications pub on a.account is null
+    union all
+    select pub.id, pub.accepted_at, pub.search_text, pub.metadata, pub.key_x
+      from account_publications ap
+      join sciscape_private.publications pub on pub.id = ap.id
   ), eligible as not materialized (
     select pub.id, pub.accepted_at, pub.search_text, pub.metadata
-    from sciscape_private.publications pub
+    from account_scope pub
     cross join query a
     where pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
       and (not a.papers_only or (
@@ -67,8 +80,6 @@ as $$
       and (a.scheme is null or coalesce(pub.metadata -> 'categories', '[]'::jsonb)
         @> jsonb_build_array(jsonb_build_object('scheme', a.scheme, 'code', a.code)))
       and (cardinality(a.tags) = 0 or sciscape_private.keyword_tags(pub.metadata -> 'keywords') @> a.tags)
-      and (a.account is null or pub.key_x in (select key_x from current_account_keys)
-        or pub.id in (select publication_id from admission_account_publications))
       and (a.publisher is null or exists (
         select 1 from sciscape_catalog_v1.publications display
         where display.id = pub.id and (
