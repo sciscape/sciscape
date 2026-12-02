@@ -115,13 +115,16 @@ export async function cachedJson<T>(
   if (cache) {
     try {
       const hit = await cache.match(key);
-      if (hit) return (await hit.json()) as T;
+      if (hit) {
+        const value = (await hit.json()) as T;
+        if (value !== null) return value;
+      }
     } catch {
       // fall through
     }
   }
   const value = await produce();
-  if (cache) {
+  if (cache && value !== null) {
     const response = new Response(JSON.stringify(value), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${ttlSeconds}` },
     });

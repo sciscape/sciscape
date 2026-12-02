@@ -128,9 +128,10 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         ),
       ]);
       const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      const activityReadFailed = tags.activity !== null && activity === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || activity === null || contributors === null ? 'no-store' : 'no-cache',
+        cacheControl: totals === null || activityReadFailed || contributors === null ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);

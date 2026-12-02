@@ -160,18 +160,45 @@ describe('campaigns', () => {
     versions.campaign_activity_snapshot_available = false;
     const withdrawn = await h.call('/');
     expect(withdrawn.status).toBe(200);
-    expect(withdrawn.headers.get('Cache-Control')).toBe('no-store');
+    expect(withdrawn.headers.get('Cache-Control')).toBe('no-cache');
     const html = await withdrawn.text();
     expect(html).toContain('Field activity is temporarily unavailable.');
     expect(html).toContain('Browse all campaigns');
     expect(html).toContain(`data-id="${ID_C}"`);
     expect(html).not.toContain('Hidden leader');
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
+    const cachedWithdrawal = await h.call('/');
+    expect(cachedWithdrawal.headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(await cachedWithdrawal.text()).not.toContain('Hidden leader');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(3);
 
     versions.campaign_activity_snapshot_at = '2026-11-07T12:02:00Z';
     versions.campaign_activity_snapshot_available = true;
     field = { ...field, campaign_id: ID_B, campaign_title: 'Campaign: current leader' };
     expect(await (await h.call('/')).text()).toContain('Current leader');
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(2);
+  });
+
+  it.each([true, false])('retries a null activity read with snapshot metadata present = %s', async (hasSnapshotMetadata) => {
+    const h = new Harness();
+    if (hasSnapshotMetadata) {
+      h.sb.rpc.cache_versions = () => ({
+        body: {
+          ...DEFAULT_VERSIONS,
+          campaign_activity_snapshot_at: '2026-11-07T11:55:00Z',
+          campaign_activity_snapshot_available: true,
+        },
+      });
+    }
+    h.sb.rpc.campaign_field_activity = () => ({ body: null });
+    const missed = await h.call('/');
+    expect(missed.headers.get('Cache-Control')).toBe('no-store');
+    expect(await missed.text()).toContain('Field activity is temporarily unavailable.');
+    expect([...h.cache.store.keys()].some((key) => key.endsWith('/campaign-field-daily-v3'))).toBe(false);
+
+    h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: [] } });
+    const recovered = await h.call('/');
+    expect(await recovered.text()).toContain('No campaign papers in the last 24 hours.');
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(2);
   });
 

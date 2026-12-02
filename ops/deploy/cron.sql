@@ -108,7 +108,7 @@ $job$);
 
 -- Keep the rolling sidebar counts fresh without running the aggregate on reads.
 select cron.schedule('sciscape-campaign-field-activity', '* * * * *', $job$
-  set local statement_timeout = '30s';
+  set local transaction_timeout = '30s';
   select sciscape_private.refresh_campaign_field_activity();
 $job$);
 

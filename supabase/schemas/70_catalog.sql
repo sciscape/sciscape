@@ -527,6 +527,18 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
+  if tg_argv[0] = 'admitted_campaign' then
+    -- Revocations remove charters from the campaign graph. The signing-key
+    -- index bounds the lookup to this author's publications.
+    if not exists (
+      select 1 from sciscape_private.publications p
+       where p.key_x = new.key_x and p.accepted_at is not null
+         and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+    ) then
+      return null;
+    end if;
+  end if;
+
   insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
   values ('campaign_activity_visibility', pg_current_xact_id()) on conflict do nothing;
   return null;
@@ -544,8 +556,12 @@ create trigger campaign_activity_blocked_claim
   for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
   execute function sciscape_private.invalidate_campaign_field_activity();
 create trigger campaign_activity_revoked
-  after insert or update of key_x on sciscape_private.revocations
-  for each row execute function sciscape_private.invalidate_campaign_field_activity();
+  after insert on sciscape_private.revocations
+  for each row execute function sciscape_private.invalidate_campaign_field_activity('admitted_campaign');
+create trigger campaign_activity_revocation_key_changed
+  after update of key_x on sciscape_private.revocations
+  for each row when (old.key_x is distinct from new.key_x)
+  execute function sciscape_private.invalidate_campaign_field_activity();
 create trigger campaign_activity_publication_changed
   after update of id, accepted_at, key_x, metadata on sciscape_private.publications
   for each row when (old.accepted_at is not null and
