@@ -113,6 +113,17 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
     ],
   },
   {
+    title: 'Testing gravity',
+    intro:
+      'Stars at the edges of galaxies orbit faster than their visible mass allows. Most astronomers attribute this to dark matter. MOND, the main alternative, changes gravity itself below an acceleration of about 1e-10 m/s². Pairs of stars thousands of AU apart feel accelerations that small, so their orbital speeds are a direct test without dark matter. Analyses of DR3 reached opposite conclusions, mostly because of choices made after seeing the data.',
+    items: [
+      {
+        id: '8e41e41a1eed6d775fa453366e8f87d9e2a74ff513df74178e9d4b74c447c9fa',
+        why: 'Freezes one complete analysis before DR4, so it can be rerun unchanged. On DR3 it finds that the widest pairs move about 7% faster than Newtonian gravity predicts, with an uncertainty that does not exclude Newton. MOND would predict 12% to 16% faster on this measure. The bet is that the excess shrinks in DR4, because DR4 will expose more hidden third stars that sped up some pairs.',
+      },
+    ],
+  },
+  {
     title: 'Cosmology',
     intro:
       'The Solar System moves at about 370 km/s relative to the cosmic microwave background, so distant sources should appear slightly more numerous in the direction of motion. Several quasar surveys find this dipole about twice the expected size. If that holds, it conflicts with the standard assumption that the universe is statistically the same in every direction.',
@@ -263,6 +274,7 @@ const SHORT_GROUP_NAMES: Record<string, string> = {
   'Planets and brown dwarfs': 'Planets',
   'Binary stars': 'Binary stars',
   'Stars passing the Sun': 'Flybys',
+  'Testing gravity': 'Gravity',
   Cosmology: 'Cosmology',
 };
 
