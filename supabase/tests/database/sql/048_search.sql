@@ -34,13 +34,14 @@ declare
   github_p t.pub := t.make_pub('github-optics', 'k-search-github', '{"title":"Prism alignment guidelines"}');
   hub_p t.pub := t.make_pub('hub-optics', 'k-search-hub', '{"title":"Prism calibration","categories":[{"scheme":"arxiv","code":"physics.optics"}]}');
   github_claim bigint := t.add_claim('k-search-github', 'github', 'orbitlab');
+  renewed_claim bigint := t.add_claim('k-search-github', 'github', 'orbitlab', now() + interval '31 days');
   literal_claim bigint := t.add_claim('k-search-github', 'github', 'github');
   hub_claim bigint := t.add_claim('k-search-hub', 'huggingface', 'OrbitLab');
   late_p t.pub;
   late_claim bigint;
   rows jsonb;
 begin
-  perform t.submit(github_p, p_claims => array[github_claim, literal_claim]);
+  perform t.submit(github_p, p_claims => array[github_claim, renewed_claim, literal_claim]);
   perform t.submit(hub_p, p_claims => array[hub_claim]);
   late_p := t.admit('current-only-account', 'k-search-current-only', '{"title":"Prism assembly"}');
   late_claim := t.add_claim('k-search-current-only', 'github', 'orbitlab');
@@ -52,7 +53,7 @@ begin
   perform t.assert(rows @> jsonb_build_array(jsonb_build_object('id', late_p.id), jsonb_build_object('id', github_p.id)),
     'matches a current claim added later and separates the same handle on a different provider');
 
-  update sciscape_private.account_claims set invalidated_at = now() where id = github_claim;
+  update sciscape_private.account_claims set invalidated_at = now() where id in (github_claim, renewed_claim);
   rows := sciscape_worker_v1.search_catalog('{"account":"github:orbitlab","q":"prism","sort":"relevance"}');
   perform t.eq(jsonb_array_length(rows), 2, 'lapsed admission evidence and current claims both compose with text filters');
   perform t.eq(sciscape_worker_v1.search_catalog('{"account":"github:github"}') #>> '{0,id}', github_p.id,
