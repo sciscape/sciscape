@@ -91,6 +91,10 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
         id: 'c4a2abd6e9b4ba26d6ace34158a3a2f612099460e1c90d6d3207fa23aecc378c',
         why: 'Predicts that DR4 recovers the same period for 62% of DR3’s 186,905 spectroscopic orbits, and for 32% of the 12,454 with low-mass companions and periods under 20 days. Another group, using TESS light curves, argues that fewer than 10% of comparable orbits are real. DR4 will separate the two forecasts.',
       },
+      {
+        id: '9b02e3f27465590536d07598df42645dacd36b604e33b537fdf179cbf626ea8d',
+        why: 'In DR3, 338,215 stars drifted across the sky along a curve, a sign of an unseen companion, but 34 months of data were too short to fit an orbit. With 66 months, DR4 can fit orbits up to about 5 years. The paper gives each star a probability of getting an orbit and a range for its period. Its main bet: 30% to 63% of them get one (about 158,600 at the central 47%), with a median period of 1,280 to 2,000 days. The authors flag their model as uncalibrated, since no earlier release lets them check it.',
+      },
     ],
   },
   {
