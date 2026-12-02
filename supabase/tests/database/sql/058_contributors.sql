@@ -26,6 +26,18 @@ begin
   perform t.assert(result @> '[{"account":{"type":"domain","id":"shared.example"}}]', 'includes old papers');
   perform t.assert(not result @> '[{"account":{"id":"hidden.example"}}]', 'blocked paper publisher absent');
 
+  perform sciscape_private.record_revocation(t.revocation('unpublished-key'), t.sig('unpublished-key'));
+  perform sciscape_private.record_account_check_failure(t.key_x('pending-key'), 'github', 'pending');
+  perform sciscape_private.block('source', 'https://exact.example/a.json', 'test', 'op');
+  perform sciscape_private.block('requester', '203.0.113.0/24', 'test', 'op');
+  perform t.assert(not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot like 'contributors%'),
+    'unrelated claim, revocation and block records do not invalidate the directory');
+  perform t.eq(sciscape_worker_v1.catalog_contributors(), result, 'unrelated records leave the directory available');
+  perform sciscape_private.clear_block('publication', hidden.id, 'test', 'op');
+  perform t.eq(sciscape_worker_v1.catalog_contributors(), result, 'a clear keeps the old visible subset until refresh');
+  perform sciscape_private.block('publication', hidden.id, 'test', 'op');
+  perform t.assert(sciscape_private.refresh_catalog_contributors(), 'refresh after restoring the block');
+
   named_claim := convert_to((convert_from(t.claim('first-key', 'github', 'researcher'), 'UTF8')::jsonb || '{"name":"Ada"}'::jsonb)::text, 'UTF8');
   perform sciscape_private.record_provider_claim(named_claim, t.sig('named'), now());
   select id into claim_id from sciscape_private.account_claims where claim = named_claim;
@@ -65,6 +77,11 @@ select pg_sleep_until((select next_expiry from sciscape_private.catalog_contribu
 update sciscape_private.catalog_contributors_cache set updated_at = clock_timestamp() - interval '6 minutes';
 select t.assert(sciscape_private.refresh_catalog_contributors(), 'expiry refreshes a clean snapshot');
 select t.assert(not (sciscape_worker_v1.catalog_contributors() @> '[{"account":{"id":"short-lived"}}]'), 'expired current-only account is removed');
+select sciscape_private.record_revocation(t.revocation('expiry-key'), t.sig('expiry-key-revocation'));
+select t.assert(sciscape_worker_v1.catalog_contributors() is null, 'a contributor revocation withdraws the current snapshot');
+select t.assert(sciscape_private.refresh_catalog_contributors(), 'refreshes a contributor revocation');
+select sciscape_private.record_revocation(t.revocation('expiry-key'), t.sig('expiry-key-revocation'));
+select t.assert(sciscape_worker_v1.catalog_contributors() is not null, 'a duplicate revocation leaves the refreshed directory available');
 select t.assert(t.denied('anon', 'select sciscape_private.refresh_catalog_contributors()'), 'public callers cannot refresh the directory');
 select t.assert(t.denied('service_role', 'select sciscape_private.compute_catalog_contributors()'), 'API service role cannot aggregate the directory');
 

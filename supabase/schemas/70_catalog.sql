@@ -430,6 +430,17 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Per-key claim and revocation events can affect contributors only when
+  -- the key already has an admitted publication. The key index bounds this read.
+  if tg_argv[1] = 'published_key' then
+    if not exists (
+      select 1 from sciscape_private.publications p
+       where p.key_x = new.key_x and p.accepted_at is not null
+    ) then
+      return null;
+    end if;
+  end if;
+
   insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
   values (coalesce(tg_argv[0], 'contributors'), pg_current_xact_id())
   on conflict do nothing;
@@ -459,7 +470,7 @@ create trigger contributors_removed
 
 create trigger contributors_changed
   after insert or update of checked_at, invalidated_at, expires_at on sciscape_private.account_claims
-  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors', 'published_key');
 create trigger contributors_removed
   after delete or truncate or update of key_x, account_type, account_id, claim on sciscape_private.account_claims
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
@@ -467,18 +478,29 @@ create trigger contributors_removed
 create trigger contributors_blocked_claim_inserted
   after insert on sciscape_private.account_claims
   for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
-  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
 create trigger contributors_claim_invalidated
   after update of invalidated_at, expires_at on sciscape_private.account_claims
   for each row when ((new.invalidated_at is not null and new.invalidated_at is distinct from old.invalidated_at)
                       or new.expires_at < old.expires_at)
-  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
 
+create trigger contributors_blocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'block' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_unblocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'clear' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_catalog_contributors();
 create trigger contributors_removed
-  after insert or truncate on sciscape_private.block_events
+  after truncate on sciscape_private.block_events
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
-create trigger contributors_removed
-  after insert or update or delete or truncate on sciscape_private.revocations
+create trigger contributors_revoked
+  after insert on sciscape_private.revocations
+  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
+create trigger contributors_changed
+  after update or delete or truncate on sciscape_private.revocations
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
 
 -- Cache validation: change markers the Worker compares before serving cached
@@ -645,7 +667,7 @@ begin
   if v_cache.updated_at is not null
      and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility')
      and (v_cache.updated_at > v_started - interval '5 minutes'
-          or ((v_cache.next_expiry is null or v_cache.next_expiry > v_started)
+          or ((v_cache.next_expiry is null or v_cache.next_expiry > now())
               and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors'))) then
     return false;
   end if;

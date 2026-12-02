@@ -594,13 +594,13 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 .vote-reason a{color:inherit}
 
 /* Compact journal card for the catalog. */
-.landscape-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;min-height:76px;padding:10px 14px;border-radius:6px;background:#f3e5c9;color:#2e3a2f;text-decoration:none}
-.landscape-banner:hover{text-decoration:none}
-.landscape-banner>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:.35}
-.landscape-banner-copy{position:relative;display:flex;flex-direction:column}
-.landscape-banner-label{font:550 11px/1.4 system-ui,sans-serif}
-.landscape-banner-name{font:italic 30px/1.1 "Instrument Serif",Georgia,serif}
-.landscape-banner-arrow{position:relative;font-size:24px}
+.landscape-card-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;min-height:76px;padding:10px 14px;border-radius:6px;background:#f3e5c9;color:#2e3a2f;text-decoration:none}
+.landscape-card-banner:hover{text-decoration:none}
+.landscape-card-banner>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:.35}
+.landscape-card-banner-copy{position:relative;display:flex;flex-direction:column}
+.landscape-card-banner-label{font:550 11px/1.4 system-ui,sans-serif}
+.landscape-card-banner-name{font:italic 30px/1.1 "Instrument Serif",Georgia,serif}
+.landscape-card-banner-arrow{position:relative;font-size:24px}
 
 @media(max-width:760px){
   .pub-byline{row-gap:0}
@@ -684,7 +684,7 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 @media(max-width:760px){
   .campaign-mobile{display:block}
   .campaign-mobile .field-activity{margin:0;padding-block:var(--mobile-divider-gap)}
-  .campaign-mobile .landscape-banner{margin:var(--mobile-divider-gap) 0 18px}
+  .campaign-mobile .landscape-card-banner{margin:var(--mobile-divider-gap) 0 18px}
 }
 
 /* Campaign navigation and subquestions. */

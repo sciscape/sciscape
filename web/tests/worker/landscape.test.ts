@@ -170,7 +170,7 @@ describe('Landscape sidebar card', () => {
     expect(gaia?.textContent).toContain('Gaia DR4 predictions!');
     expect(doc.querySelector('.about-sidebar .field-activity > .dr4-banner:last-child')).not.toBeNull();
     expect(doc.querySelector('.about-sidebar .field-activity + .landscape-card')).not.toBeNull();
-    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-banner');
+    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
     expect(banner?.querySelector('img')).not.toBeNull();
@@ -181,9 +181,9 @@ describe('Landscape sidebar card', () => {
     if (!entry) throw new Error('no issue');
     const card = parse(landscapeCard().value);
     const art = issueAsset(entry, entry.module.metadata.banner);
-    expect(card.querySelector(`a.landscape-banner[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
-    expect(card.querySelector('a.landscape-banner')?.textContent).toContain('Landscape');
-    expect(card.querySelector('.landscape-banner-label')?.textContent).toBe(entry.module.metadata.title);
+    expect(card.querySelector(`a.landscape-card-banner[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
+    expect(card.querySelector('a.landscape-card-banner')?.textContent).toContain('Landscape');
+    expect(card.querySelector('.landscape-card-banner-label')?.textContent).toBe(entry.module.metadata.title);
     expect(card.querySelectorAll('a')).toHaveLength(1);
     expect(card.querySelector('p')).toBeNull();
     expect(localCopy(entry.slug, entry.module.metadata.banner)).not.toBeNull();

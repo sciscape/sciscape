@@ -41,10 +41,10 @@ export function landscapeCard(mobile = false): SafeHtml {
   const entry = ISSUES[0];
   if (!entry) return html``;
   const { metadata } = entry.module;
-  const banner = html`<a class="landscape-banner" href="/landscape">
+  const banner = html`<a class="landscape-card-banner" href="/landscape">
 <img src="${issueAsset(entry, metadata.banner)}" alt="" width="1440" height="480">
-<span class="landscape-banner-copy"><span class="landscape-banner-label">${mobile ? 'AI-curated journal' : metadata.title}</span><span class="landscape-banner-name">Landscape</span></span>
-<span class="landscape-banner-arrow" aria-hidden="true">→</span>
+<span class="landscape-card-banner-copy"><span class="landscape-card-banner-label">${mobile ? 'AI-curated journal' : metadata.title}</span><span class="landscape-card-banner-name">Landscape</span></span>
+<span class="landscape-card-banner-arrow" aria-hidden="true">→</span>
 </a>`;
   return mobile
     ? banner
