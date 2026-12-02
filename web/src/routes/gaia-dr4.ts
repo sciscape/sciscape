@@ -98,6 +98,17 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
     ],
   },
   {
+    title: 'Stars passing the Sun',
+    intro:
+      'Over millions of years, other stars pass close to the Sun. A pass within about 1 parsec (3.3 light-years) can disturb the Oort cloud of comets at the edge of the Solar System. Predicting these flybys needs each star’s position, its motion across the sky, its speed toward or away from us, and a model of the Milky Way’s gravity. DR4 improves the first three and adds speeds for stars that had none.',
+    items: [
+      {
+        id: 'e8769c54d62b4da515c75e8f9b68e4be9094f3692066059db9b3e0eb5716bfd4',
+        why: 'Gliese 710 is the closest known future flyby, in about 1.3 million years. The paper finds a small coordinate error in earlier flyby lists; fixing it puts the closest approach at 0.052 pc (about 10,700 AU, inside the Oort cloud). It gives a 1.5% chance that DR4 reveals any star passing closer. It also predicts that DR4, combined with a modern model of the Milky Way’s gravity, leaves only about 13 of the 29 DR3 candidates passing within 1 pc.',
+      },
+    ],
+  },
+  {
     title: 'Cosmology',
     intro:
       'The Solar System moves at about 370 km/s relative to the cosmic microwave background, so distant sources should appear slightly more numerous in the direction of motion. Several quasar surveys find this dipole about twice the expected size. If that holds, it conflicts with the standard assumption that the universe is statistically the same in every direction.',
@@ -247,6 +258,7 @@ const SHORT_GROUP_NAMES: Record<string, string> = {
   'Dormant black holes': 'Black holes',
   'Planets and brown dwarfs': 'Planets',
   'Binary stars': 'Binary stars',
+  'Stars passing the Sun': 'Flybys',
   Cosmology: 'Cosmology',
 };
 
