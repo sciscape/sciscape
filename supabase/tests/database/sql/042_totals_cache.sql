@@ -11,7 +11,7 @@ begin
     '{"citations":[{"target":"doi:10.1/x"},{"target":"doi:10.1/x"}]}',
     p_target_keys => array['doi:10.1/x', 'doi:10.1/x']);
   perform t.eq((select publications from sciscape_catalog_v1.totals), 0::bigint, 'admissions keep prior snapshot');
-  perform t.eq((select count(*) from sciscape_private.catalog_snapshot_dirty), 2::bigint,
+  perform t.eq((select count(*) from sciscape_private.catalog_snapshot_dirty), 3::bigint,
     'one transaction leaves only one marker for each snapshot');
   perform t.assert(not sciscape_private.refresh_catalog_totals(), 'dirty snapshot still obeys five-minute limit');
   perform t.assert(t.refresh_totals(), 'aged dirty snapshot refreshes');
@@ -48,10 +48,15 @@ begin
   -- Claim insertion can change visibility through an existing account block.
   perform sciscape_private.block('account', 'domain:blocked.example', 'test', 'op');
   perform t.refresh_totals();
+  perform t.assert(sciscape_private.refresh_catalog_contributors(), 'publish the directory after the account block');
+  perform t.assert(sciscape_worker_v1.catalog_contributors() @> '[{"account":{"id":"lab.example"}}]', 'unassociated block leaves the original contributor visible');
   -- Simulate importing retained history (normal admission rejects new blocked claims).
   insert into sciscape_private.account_claims (key_x, account_type, account_id, claim, signature, expires_at)
   values (source.key_x, 'domain', 'blocked.example',
     t.claim('k-cached-source', 'domain', 'blocked.example'), t.sig('imported-claim'), now() + interval '1 day');
+  perform t.assert(sciscape_worker_v1.catalog_contributors() is null, 'a retained association with a blocked account withdraws the directory');
+  perform t.assert(sciscape_private.refresh_catalog_contributors(), 'refreshes after import of the blocked association');
+  perform t.assert(not (sciscape_worker_v1.catalog_contributors() @> '[{"account":{"id":"lab.example"}}]'), 'blocked signing key contributes no accounts');
   perform t.assert(exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'catalog'), 'new retained association invalidates totals');
   perform t.refresh_totals();
   perform t.eq((select publications from sciscape_catalog_v1.totals), 1::bigint, 'retained blocked association excluded');

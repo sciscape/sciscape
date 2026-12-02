@@ -62,6 +62,11 @@ create trigger contributors_changed
 create trigger contributors_removed
   after delete or truncate or update of key_x, account_type, account_id, claim on sciscape_private.account_claims
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+-- A raw history import can attach an account that is already blocked.
+create trigger contributors_blocked_claim_inserted
+  after insert on sciscape_private.account_claims
+  for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
 create trigger contributors_claim_invalidated
   after update of invalidated_at, expires_at on sciscape_private.account_claims
   for each row when ((new.invalidated_at is not null and new.invalidated_at is distinct from old.invalidated_at)
