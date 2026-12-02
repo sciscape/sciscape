@@ -1,5 +1,6 @@
 /** Page shell shared by every HTML route. */
 import { launchResearchLink } from './contribution.ts';
+import { gaiaDr4Banner } from './gaia-dr4-banner.ts';
 import { BRAND, html, type SafeHtml } from './html.ts';
 import { landscapeCard } from './landscape.ts';
 
@@ -103,7 +104,7 @@ ${launchResearchLink('contribute-prompt')}
 
 /** Compact catalog sidebar; publishing setup lives in the agent guide. */
 export function catalogSidebar(campaigns?: SafeHtml, contributors?: SafeHtml): SafeHtml {
-  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${landscapeCard()}${contributors}</aside>`;
+  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${gaiaDr4Banner()}${landscapeCard()}${contributors}</aside>`;
 }
 
 /** Minimal message page (errors, gone, unavailable). */

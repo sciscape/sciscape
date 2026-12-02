@@ -15,6 +15,7 @@ import {
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
+import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
 import { landscapeMobileBanner } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
@@ -354,7 +355,7 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
+<div class="campaign-mobile">${campaignPanel}${gaiaDr4Banner()}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query, scopeLabel)}
