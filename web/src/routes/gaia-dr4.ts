@@ -72,6 +72,10 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
           credit: 'Left panel of the paper’s period figure, cropped. CC BY 4.0.',
         },
       },
+      {
+        id: 'd685d25cb233aed6fb7b6da78d5d84fca41e481e439e978e169386114df52877',
+        why: 'Nine predictions, each held at 40% to 70% confidence, with a frozen test for each. The boldest disagrees with the paper above: two equal stars blend into a centre of light that barely moves, so DR4 will again give brown-dwarf masses to most known twin-star impostors. Of the 216 DR3 candidates below 40 Jupiter masses, it expects at least 100 to stay substellar in DR4; the paper above expects 58.',
+      },
     ],
   },
   {
