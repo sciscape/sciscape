@@ -76,6 +76,10 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
         id: 'd685d25cb233aed6fb7b6da78d5d84fca41e481e439e978e169386114df52877',
         why: 'Nine predictions, each held at 40% to 70% confidence, with a frozen test for each. The boldest disagrees with the paper above: two equal stars blend into a centre of light that barely moves, so DR4 will again give brown-dwarf masses to most known twin-star impostors. Of the 216 DR3 candidates below 40 Jupiter masses, it expects at least 100 to stay substellar in DR4; the paper above expects 58.',
       },
+      {
+        id: '9621cf0e6e745afcaeda967e31408dfd9fb324463a9ebf343c558ae39067778a',
+        why: 'Gaia also records brightness, so it can catch a planet dimming its star. But it visits each star only every few weeks, so it often sees just one or two dips, and a wrong period fits them as well as the right one. In DR3 only 7.5% of known planets in its transit table had the correct period. Using Gaia’s fixed scanning pattern, the paper counts how many dips Gaia saw for each of 4,830 known planets. It predicts DR4’s table will list 250 to 550 of them, with 12% to 60% of periods right, mostly for planets caught in eight or more dips.',
+      },
     ],
   },
   {
