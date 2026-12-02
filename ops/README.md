@@ -76,6 +76,7 @@ failed job. Failed refreshes retry on the next minute tick.
 Check `sciscape_catalog_v1.totals.updated_at` and the cron run history if counts
 stop updating. The snapshot is excluded from backups and rebuilt after restore.
 The contributor directory has a separate minute job on the same schedule. It refreshes dirty or expiring lists, with the same five-minute interval for ordinary changes. A moderation or claim invalidation hides the affected snapshot and makes it eligible for immediate refresh on the next tick. Restore rebuilds the contributor snapshot from source records.
+The homepage campaign activity job runs on its own minute tick and refreshes the rolling 24-hour snapshot at five-minute intervals. Visibility changes make it due on the next tick. Check `sciscape_private.campaign_field_activity_cache.updated_at` and the cron run history if the sidebar is unavailable. The first tick initializes the snapshot after deployment, and restore rebuilds it from source records.
 Apply the `cron` target (also included in `all`) to update existing schedules.
 
 ## Back up

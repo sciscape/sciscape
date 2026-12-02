@@ -37,9 +37,9 @@ declare
   after_jobs jsonb;
   calls bigint;
 begin
-  if (select count(*) from cron.job) <> 7
+  if (select count(*) from cron.job) <> 8
      or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
-    raise exception 'expected seven schedules, including hourly maintenance';
+    raise exception 'expected eight schedules, including hourly maintenance';
   end if;
 
   select j.command into strict command from cron.job j
@@ -76,6 +76,13 @@ begin
   if exists (select 1 from sciscape_private.campaign_field_totals_cache
              where updated_at is null) or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields') then
     raise exception 'field totals cron did not refresh a dirty snapshot';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-campaign-field-activity' and j.schedule = '* * * * *';
+  execute command;
+  if sciscape_worker_v1.campaign_field_activity(5) is distinct from '{"hours":24,"fields":[]}'::jsonb then
+    raise exception 'field activity cron did not initialize the rolling snapshot';
   end if;
 
   select j.command into strict command from cron.job j where j.jobname = 'sciscape-search-vector-backfill';

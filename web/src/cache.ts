@@ -10,12 +10,16 @@ import type { Deps, ExecutionContextLike } from './env.ts';
 import type { Supabase } from './supabase.ts';
 import { UpstreamError } from './supabase.ts';
 
-export async function cacheTag(sb: Supabase, { contributors = false } = {}): Promise<string> {
+async function readCacheVersions(sb: Supabase): Promise<Record<string, unknown>> {
   const v = await sb.rpc('cache_versions');
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new UpstreamError('invalid cache_versions');
   const o = v as Record<string, unknown>;
   if (typeof o.moderation_event_id !== 'number') throw new UpstreamError('invalid cache_versions');
-  const versions = [
+  return o;
+}
+
+function catalogVersions(o: Record<string, unknown>): unknown[] {
+  return [
     o.moderation_event_id,
     o.latest_admission_at ?? null,
     o.latest_revocation_at ?? null,
@@ -27,9 +31,32 @@ export async function cacheTag(sb: Supabase, { contributors = false } = {}): Pro
     o.latest_campaign_event_id ?? 0,
     o.latest_campaign_field_at ?? null,
   ];
-  if (contributors) versions.push(o.contributors_snapshot_at ?? null, o.contributors_snapshot_available ?? null);
+}
+
+async function hashTag(versions: unknown[]): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(versions))));
   return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function cacheTag(sb: Supabase): Promise<string> {
+  return hashTag(catalogVersions(await readCacheVersions(sb)));
+}
+
+export async function homeCacheTags(sb: Supabase): Promise<{ page: string; catalog: string; activity: string | null }> {
+  const o = await readCacheVersions(sb);
+  const activityAt = o.campaign_activity_snapshot_at;
+  const activityAvailable = o.campaign_activity_snapshot_available;
+  const catalog = await hashTag([...catalogVersions(o), o.contributors_snapshot_at ?? null, o.contributors_snapshot_available ?? null]);
+  // Use the snapshot generation across page variants and catalog updates.
+  // An older database omits both fields and still needs the catalog version.
+  const activity =
+    activityAvailable === false
+      ? null
+      : activityAvailable === true && typeof activityAt === 'string'
+        ? `campaign-${encodeURIComponent(activityAt)}`
+        : catalog;
+  const page = activity === catalog ? catalog : `${catalog}-${activity ?? 'campaign-unavailable'}`;
+  return { page, catalog, activity };
 }
 
 export function cacheKey(origin: string, tag: string, name: string): Request {

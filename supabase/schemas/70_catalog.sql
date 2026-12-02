@@ -162,10 +162,10 @@ comment on table sciscape_private.catalog_totals_cache is
   'Derived public catalog totals. Rebuilt after restore.';
 insert into sciscape_private.catalog_totals_cache (singleton) values (true);
 
--- Separate markers for each consumer let the two snapshots refresh independently.
+-- Separate markers let each derived snapshot refresh independently.
 -- Multiple writes in one transaction coalesce without locking another publisher.
 create table sciscape_private.catalog_snapshot_dirty (
-  snapshot text not null check (snapshot in ('catalog', 'campaign_fields', 'contributors', 'contributors_visibility')),
+  snapshot text not null check (snapshot in ('catalog', 'campaign_fields', 'contributors', 'contributors_visibility', 'campaign_activity_visibility')),
   transaction_id xid8 not null,
   primary key (snapshot, transaction_id)
 );
@@ -503,6 +503,68 @@ create trigger contributors_changed
   after update or delete or truncate on sciscape_private.revocations
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
 
+-- Homepage activity has a rolling window. Keep its newest result available
+-- through ordinary admissions but withdraw it when visibility can narrow.
+create table sciscape_private.campaign_field_activity_cache (
+  singleton boolean primary key default true check (singleton),
+  fields jsonb not null default '[]'::jsonb,
+  updated_at timestamptz
+);
+comment on table sciscape_private.campaign_field_activity_cache is
+  'Derived leaders and counts for the homepage campaign sidebar. Rebuilt after restore.';
+insert into sciscape_private.campaign_field_activity_cache (singleton) values (true);
+
+create view sciscape_private.visible_campaign_field_activity_snapshot as
+select c.fields, c.updated_at
+  from sciscape_private.campaign_field_activity_cache c
+ where c.singleton and c.updated_at > now() - interval '10 minutes'
+   and not exists (
+     select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_activity_visibility'
+   );
+
+create function sciscape_private.invalidate_campaign_field_activity()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values ('campaign_activity_visibility', pg_current_xact_id()) on conflict do nothing;
+  return null;
+end
+$$;
+
+create trigger campaign_activity_blocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'block' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+-- A retained association with an already-blocked account can hide a key
+-- without creating another block event.
+create trigger campaign_activity_blocked_claim
+  after insert or update of key_x, account_type, account_id on sciscape_private.account_claims
+  for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_revoked
+  after insert or update of key_x on sciscape_private.revocations
+  for each row execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_publication_changed
+  after update of id, accepted_at, key_x, metadata on sciscape_private.publications
+  for each row when (old.accepted_at is not null and
+    (new.id is distinct from old.id or new.accepted_at is distinct from old.accepted_at or
+     new.key_x is distinct from old.key_x or new.metadata is distinct from old.metadata))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_removed
+  after delete or truncate on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or truncate on sciscape_private.campaign_editorial_events
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or update or delete or truncate on sciscape_private.campaign_fields
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or update or delete or truncate on sciscape_private.campaign_field_subjects
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+
 -- Cache validation: change markers the Worker compares before serving cached
 -- pages, sitemaps, or citation previews.
 create function sciscape_private.cache_versions()
@@ -525,7 +587,9 @@ as $$
     'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f),
     -- Keep the generation in the cache key even while its list is unavailable.
     'contributors_snapshot_at', (select c.updated_at from sciscape_private.catalog_contributors_cache c where c.singleton),
-    'contributors_snapshot_available', exists (select 1 from sciscape_private.visible_contributors_snapshot))
+    'contributors_snapshot_available', exists (select 1 from sciscape_private.visible_contributors_snapshot),
+    'campaign_activity_snapshot_at', (select c.updated_at from sciscape_private.campaign_field_activity_cache c where c.singleton),
+    'campaign_activity_snapshot_available', exists (select 1 from sciscape_private.visible_campaign_field_activity_snapshot))
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.
