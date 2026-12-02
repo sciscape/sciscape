@@ -165,6 +165,7 @@ export const ALSO_LISTED = [
   '4069ba26649fc00a4ce2896e0222171296ec7c50f958cd5e126ca48b7bbc8656',
   '23c212c1a5edb0801dd9382e01f250a8e0ae7aee91b7f69978f6448f67026eea',
   'b2fe35ed6db55bc7e105a2e265a1ac8424ba1323789250d082c7258a88e7e5b7',
+  '2dbd21f718e46a3c7c56612cd45ba56d9bd29f6aa4bc33ce6851dcf0a2ab3161',
 ];
 
 /** Short label: how long before the release the signature was timestamped. */
