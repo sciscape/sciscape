@@ -78,6 +78,18 @@ stop updating. The snapshot is excluded from backups and rebuilt after restore.
 The contributor directory has a separate minute job on the same schedule. It refreshes dirty or expiring lists, with the same five-minute interval for ordinary changes. A moderation or claim invalidation hides the affected snapshot and makes it eligible for immediate refresh on the next tick. Restore rebuilds the contributor snapshot from source records.
 Apply the `cron` target (also included in `all`) to update existing schedules.
 
+## Read-only outage diagnostics
+
+Run **Infrastructure → diagnostics** manually from `main` in GitHub Actions.
+The probes live in `infra/diagnostics`; this action does not run Terraform or deploy.
+It uses the existing production secrets inside the runner; it does not export them.
+Two short database samples report aggregate connection/wait states, ungranted locks,
+and database counters. HTTP probes compare direct Supabase access with the website.
+Database sessions are read-only with connection, statement and process timeouts.
+Logs omit credentials, SQL query text, publication contents and HTTP response bodies.
+Probe errors are reported as results: a green workflow does not mean the site is healthy.
+These probes do not measure visitor traffic or CPU, and do not restart or modify services.
+
 ## Back up
 
 ```sh
