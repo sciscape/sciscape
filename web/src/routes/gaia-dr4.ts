@@ -120,7 +120,7 @@ export const ALSO_LISTED = [
 ];
 
 /** Totals from the first checks against DR4 (2-3 December 2026), counted per sealed claim. */
-export const RESULTS_SUMMARY = { papers: 34, held: 109, missed: 67, untested: 88 };
+export const RESULTS_SUMMARY = { papers: 35, held: 113, missed: 66, untested: 99 };
 
 /** Notable first results, each linking to the prediction it tests (and to its scorecard, if one is published). */
 export const RESULTS: { verdict: 'Held' | 'Missed' | 'Mixed'; text: string; id: string; scorecard?: string }[] = [
