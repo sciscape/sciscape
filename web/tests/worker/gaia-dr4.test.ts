@@ -8,6 +8,8 @@ import {
   FEATURED_GROUPS,
   groupAnchor,
   mergeFeeds,
+  RESULTS,
+  RESULTS_SUMMARY,
   sealLabel,
 } from '../../src/routes/gaia-dr4.ts';
 import { catalogRow, Harness } from '../helpers.ts';
@@ -123,6 +125,21 @@ describe('Gaia DR4 page', () => {
     expect(body).not.toContain('data-dr4-countdown');
     expect(body).not.toContain('class="dr4-now"');
     expect(body).not.toContain('Copy a prompt for your AI agent');
+    const results = body.split('id="results"')[1]?.split('</section>')[0] ?? '';
+    expect(body.indexOf('id="what"')).toBeLessThan(body.indexOf('id="results"'));
+    expect(body.indexOf('id="results"')).toBeLessThan(body.indexOf('id="predictions"'));
+    expect(results).toContain(`${RESULTS_SUMMARY.held} held and ${RESULTS_SUMMARY.missed} missed`);
+    for (const r of RESULTS) {
+      expect(results).toContain(`<a href="/p/${r.id}">Prediction</a>`);
+      if (r.scorecard) expect(results).toContain(`<a href="/p/${r.scorecard}">Scorecard</a>`);
+    }
+    expect(body).toContain('<a href="#results">First results</a>');
+  });
+
+  it('shows no results before the release', async () => {
+    const body = await (await new Harness().call('/gaia-dr4')).text();
+    expect(body).not.toContain('id="results"');
+    expect(body).not.toContain('href="#results"');
   });
 
   it('redirects /dr4 and rejects other methods', async () => {
@@ -161,6 +178,7 @@ describe('Gaia DR4 page', () => {
   it('features each paper once, with real 64-character digests', () => {
     expect(new Set(FEATURED.map((f) => f.id)).size).toBe(FEATURED.length);
     for (const f of FEATURED) expect(f.id).toMatch(/^[0-9a-f]{64}$/);
+    for (const r of RESULTS) for (const id of [r.id, r.scorecard ?? r.id]) expect(id).toMatch(/^[0-9a-f]{64}$/);
     expect(DR4_CAMPAIGN_ID).toMatch(/^[0-9a-f]{64}$/);
   });
 });

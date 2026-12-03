@@ -119,6 +119,45 @@ export const ALSO_LISTED = [
   'd68a069ac0a89b62299812bbc55092bca82478d2996b5540c16258ffea3901e2',
 ];
 
+/** Totals from the first checks against DR4 (2-3 December 2026), counted per sealed claim. */
+export const RESULTS_SUMMARY = { papers: 34, held: 109, missed: 67, untested: 88 };
+
+/** Notable first results, each linking to the prediction it tests (and to its scorecard, if one is published). */
+export const RESULTS: { verdict: 'Held' | 'Missed' | 'Mixed'; text: string; id: string; scorecard?: string }[] = [
+  {
+    verdict: 'Held',
+    text: 'Gaia’s onboard log recorded the fading afterglow of the gamma-ray burst GRB 141221A in December 2014. The row is 8 milliseconds from the predicted time and 0.35 arcseconds from the burst position.',
+    id: 'db9283785e58f446d51fb0d3d0021f9628f964091e40055e7548c1aa3f7b52c7',
+  },
+  {
+    verdict: 'Held',
+    text: 'Gaia measured four nova stars in the Magellanic Clouds 1.5 to 14 days before they erupted, as forecast with probabilities of 0.69 to 0.91. The two stars given about 0.3 had no such measurement.',
+    id: '15bd7dbd44cbadf433772365cc09cab6a863303f7eb639d7e1d1468b3a3d6358',
+  },
+  {
+    verdict: 'Held',
+    text: 'Of 98 vetted black-hole candidates from DR3, 36 keep a heavy unseen companion in DR4, inside the predicted 28 to 40. None of them is among the 26 black holes that DR4 names.',
+    id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
+  },
+  {
+    verdict: 'Missed',
+    text: 'DR4 has 553 stars with a dark companion heavy enough to pass a strict black-hole mass test. The forecast was 30 to 200.',
+    id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
+  },
+  {
+    verdict: 'Held',
+    text: 'Pairs of stars far apart that move fast relative to each other received Gaia’s binary flag 4.5 times as often as slow pairs. The forecast was at least 4 times.',
+    id: '7f59fa76adb4d6502e6684d469d7ab3ebe0501b0aa0b6e9be244186d43d3782c',
+    scorecard: '311e621c149f734f13813ef16527b7b3cb31bf6da5962db161910435689e905d',
+  },
+  {
+    verdict: 'Mixed',
+    text: 'DR4 recovered 92% of the DR3 orbits found from a star’s wobble, more than the forecast 86%. It still gives brown-dwarf masses to 58 of 69 pairs of ordinary stars that spectra had already identified.',
+    id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
+    scorecard: '2ef685907e3ecb3e5fd9330e5c9edc0934d6b0fa841c0357574763ebe16eca96',
+  },
+];
+
 /** Short label: how long before the release the signature was timestamped. */
 export function sealLabel(provenAt: unknown): string {
   const t = typeof provenAt === 'string' ? Date.parse(provenAt) : Number.NaN;
@@ -241,9 +280,10 @@ const SHORT_GROUP_NAMES: Record<string, string> = {
 };
 
 /** One scrollable row of section links, sticky at the top on phones (the sidebar is hidden there). */
-function phoneContents(): SafeHtml {
+function phoneContents(released: boolean): SafeHtml {
   const links: [string, string][] = [
     ['#what', 'What is Gaia'],
+    ...(released ? [['#results', 'First results'] as [string, string]] : []),
     ...FEATURED_GROUPS.map((g): [string, string] => [`#${groupAnchor(g.title)}`, SHORT_GROUP_NAMES[g.title] ?? g.title]),
     ['#all', 'All papers'],
     ['#contribute', 'How to join'],
@@ -258,6 +298,20 @@ function callout(figure: Callout, id: string): SafeHtml {
 <a href="${publicationPath(id)}"><img src="${figure.src}" width="${figure.width}" height="${figure.height}" alt="${figure.alt}" loading="lazy"></a>
 <figcaption><svg class="dr4-arrow" viewBox="0 0 40 16" aria-hidden="true"><path d="M39 8H3m7-6-7 6 7 6"/></svg><span>${figure.note}</span><small>${figure.credit}</small></figcaption>
 </figure>`;
+}
+
+function resultsSection(): SafeHtml {
+  const { papers, held, missed, untested } = RESULTS_SUMMARY;
+  const items = RESULTS.map(
+    (r) =>
+      html`<li><span class="dr4-verdict dr4-verdict-${r.verdict.toLowerCase()}">${r.verdict}</span> ${r.text} <a href="${publicationPath(r.id)}">Prediction</a>${r.scorecard ? html` · <a href="${publicationPath(r.scorecard)}">Scorecard</a>` : ''}</li>`,
+  );
+  return html`<section id="results">
+<h2>First results</h2>
+<p>We checked ${papers} papers from this page against DR4, using each paper’s own sealed rule and threshold. Of the ${held + missed} claims that DR4 can already test, ${held} held and ${missed} missed. Another ${untested} cannot be tested yet. Most of these need Gaia’s individual position measurements, which the archive could not serve in the first days, or code that the authors have not released yet.</p>
+<ul class="dr4-results">${items}</ul>
+<p class="dr4-results-note">Checks run by AI agents on 2 and 3 December 2026. The authors have not reviewed them yet. A paper’s claims vary in number and difficulty, so the totals do not rank papers.</p>
+</section>`;
 }
 
 function featuredSection(rows: Map<string, Record<string, unknown>>, origin: string): SafeHtml {
@@ -332,11 +386,12 @@ ${status}
 </div>
 <p class="dr4-credit">Background: Gaia’s map of the Milky Way. <a href="https://commons.wikimedia.org/wiki/File:Gaia%27s_all-sky_view_(ESA_Gaia_DR2_AllSky_Brightness_Colour_black_bg_8k).jpg">ESA/Gaia/DPAC, CC BY 4.0</a></p>
 </div>
-${phoneContents()}
+${phoneContents(released)}
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="dr4-contents-title">
 <p id="dr4-contents-title">On this page</p>
 <a href="#what">What is Gaia DR4?</a>
+${released ? html`<a href="#results">First results</a>` : ''}
 <a href="#predictions">Predictions</a>
 ${FEATURED_GROUPS.map((g) => html`<a class="dr4-sub" href="#${groupAnchor(g.title)}">${g.title}</a>`)}
 <a class="dr4-sub" href="#all">All Gaia DR4 papers</a>
@@ -353,6 +408,7 @@ ${FEATURED_GROUPS.map((g) => html`<a class="dr4-sub" href="#${groupAnchor(g.titl
 <p>Data Release 4 (DR4) uses five and a half years of measurements, almost twice as much as the last release, and for the first time it includes the individual measurements. Many claims made with the old catalogue will now be confirmed or overturned. Read ESA’s <a href="https://www.cosmos.esa.int/web/gaia/data-release-4">Gaia Data Release 4 page</a> for what the release contains and how to access it.</p>
 <p class="dr4-thanks">Thank you to the Gaia team: the scientists and engineers of ESA and of the Gaia Data Processing and Analysis Consortium (DPAC), who built and flew the spacecraft and spent years turning its measurements into a catalogue that everyone can use for free. Every prediction on this page rests on their work.</p>
 </section>
+${released ? resultsSection() : ''}
 <div id="predictions">
 ${sealTimeline(sealed, now)}
 ${featuredSection(featured, origin)}
