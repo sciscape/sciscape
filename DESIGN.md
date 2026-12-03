@@ -301,7 +301,10 @@ admission first and without duplicates. Each listed paper shows how long before 
 signature was timestamped, or that it was signed after DR4 opened. A contribution section and a
 copyable agent prompt cover new predictions and predictions that already exist elsewhere: publish them
 unchanged, cite the earlier public location, and give the file's SHA-256. After the release the page
-says that predictions are being checked and hides the prompt buttons. If a catalog lookup fails, the
+says that predictions are being checked and hides the prompt buttons, and a "First results" section
+after the Gaia explanation gives the claim totals from the first checks against DR4 and a short list of
+notable results, each tagged Held, Missed or Mixed and linked to its prediction and, if published, its
+scorecard. If a catalog lookup fails, the
 explanatory text still renders and the affected list says it is unavailable. The page is cached for one
 minute.
 

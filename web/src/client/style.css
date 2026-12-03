@@ -1079,3 +1079,10 @@ body[data-page=gaia-dr4] main{max-width:1440px}
 .contributors-mobile>summary::after{content:"";position:absolute;inset-inline-end:3px;inset-block-start:50%;width:8px;height:8px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg)}
 .contributors-mobile[open]>summary::after{transform:translateY(-30%) rotate(225deg)}
 .contributors summary:focus-visible{outline:2px solid var(--link);outline-offset:4px}
+.dr4-results{list-style:none;padding:0!important;margin:18px 0}
+.dr4-results li{padding:12px 0;border-top:1px solid var(--border);font-size:16px;line-height:1.6}
+.dr4-verdict{display:inline-block;min-width:58px;margin-right:6px;padding:1px 8px;border-radius:999px;font-size:13px;font-weight:600;text-align:center}
+.dr4-verdict-held{background:#e3f1e6;color:#21582e}
+.dr4-verdict-missed{background:#f8e3df;color:#8a2a1c}
+.dr4-verdict-mixed{background:#f4ecd9;color:#6b4e12}
+.dr4-results-note{color:var(--muted);font-size:14px}
