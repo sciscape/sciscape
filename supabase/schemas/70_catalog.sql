@@ -307,6 +307,7 @@ set search_path = ''
 as $$
 declare
   v sciscape_private.publication_visibility%rowtype;
+  v_alphaxiv_id text;
 begin
   if p_id is null or p_id !~ '^[0-9a-f]{64}$' then
     raise exception using errcode = '22023', message = 'invalid publication id';
@@ -320,9 +321,40 @@ begin
   elsif v.blocked_by is not null then
     return jsonb_build_object('id', p_id, 'state', 'blocked');
   elsif v.accepted_at is not null then
-    return jsonb_build_object('id', p_id, 'state', 'catalog', 'accepted_at', v.accepted_at);
+    select a.paper_id into v_alphaxiv_id
+      from sciscape_private.alphaxiv_publications a where a.publication_id = p_id;
+    return jsonb_build_object('id', p_id, 'state', 'catalog', 'accepted_at', v.accepted_at)
+      || case when v_alphaxiv_id is null then '{}'::jsonb
+              else jsonb_build_object('alphaxiv_id', v_alphaxiv_id) end;
   end if;
   return jsonb_build_object('id', p_id, 'state', 'lookup_only');
+end
+$$;
+
+-- A null paper ID checks ownership and reads the current link before any download.
+create function sciscape_private.alphaxiv_link(p_id text, p_key_x text, p_paper_id text, p_pdf_sha256 text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  link sciscape_private.alphaxiv_publications;
+begin
+  if not exists (
+    select 1 from sciscape_private.publications p
+    where p.id = p_id and p.key_x = p_key_x and p.accepted_at is not null
+      and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+  ) or sciscape_private.publication_page_state(p_id)->>'state' <> 'catalog' then
+    return null;
+  end if;
+  if p_paper_id is not null then
+    insert into sciscape_private.alphaxiv_publications (publication_id, paper_id, pdf_sha256)
+    values (p_id, p_paper_id, p_pdf_sha256)
+    on conflict do nothing;
+  end if;
+  select * into link from sciscape_private.alphaxiv_publications a where a.publication_id = p_id;
+  return jsonb_build_object('paper_id', link.paper_id, 'pdf_sha256', link.pdf_sha256);
 end
 $$;
 

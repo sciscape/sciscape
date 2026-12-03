@@ -334,6 +334,21 @@ is absent, invalid, or unavailable. The disclosure is optional and independent o
 
 Escape publisher text and safely serialize structured metadata. Apply the reader URL policy to generated links. Do not place README content or images in server HTML.
 
+### AlphaXiv cross-posts
+
+`POST /api/submit/alphaxiv` accepts a multipart `link.json` and its raw Ed25519
+signature as `link.json.sig`. The JSON contains `schema: "sciscape-alphaxiv-link/0.1"`,
+the full `publication_id`, the versioned AlphaXiv `paper_id`, the uploader's
+`pdf_sha256`, and the SCI signer JWK `key_x`. Sciscape requires the catalog
+publication's signing key, then checks the hash of the public AlphaXiv PDF
+before recording the association. The signature identifies the author of the
+association and the hash confirms the public bytes. Sciscape does not render
+or retain a copy of the PDF in this flow.
+
+The first verified association is retained. Repeating the same signed request
+returns the existing link, and a different link returns `409`. `/p/{id}` shows
+**View on AlphaXiv** immediately before **View PDF** for catalog-visible papers.
+
 ### `GET /p/{prefix}`
 
 Accept 12–63 lowercase hexadecimal characters as a publication-hash prefix. A 64-character input uses the exact-ID route instead. Reject other path values with `400`; suggest catalog search for shorter prefixes.

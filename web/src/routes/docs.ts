@@ -91,6 +91,15 @@ Content-Type: application/json
     },
     {
       method: 'POST',
+      path: '/api/submit/alphaxiv',
+      summary: 'Register a versioned AlphaXiv link for a catalog publication.',
+      details: html`<p>Multipart parts <code>link.json</code> and its raw Ed25519 signature <code>link.json.sig</code>. Sign with the key that signed the publication.</p>
+<pre><code>{"schema":"sciscape-alphaxiv-link/0.1","publication_id":"${id}",
+ "paper_id":"2611.sci-examplev1","pdf_sha256":"&lt;64 lowercase hex characters&gt;","key_x":"&lt;SCI public key x&gt;"}</code></pre>
+<p>Sciscape checks the public version's PDF hash and returns <code>200</code> with <code>id</code> and <code>url</code>. A conflicting link returns <code>409</code>.</p>`,
+    },
+    {
+      method: 'POST',
       path: '/api/submit/report',
       summary: 'Mirror-failure or content report (JSON).',
       details: html`<div id="reporting"><pre><code>{"id":"${id}","kind":"mirror_failure","descriptor":"https://archive.example/.well-known/sci/archive.json","reason":"fetch_failed"}

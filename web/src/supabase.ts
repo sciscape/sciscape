@@ -27,6 +27,7 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
   timestamp: 'submit-timestamp',
   report: 'submit-report',
   vote: 'submit-vote',
+  alphaxiv: 'submit-alphaxiv',
 };
 
 /** Largest request body forwarded to an Edge Function. */

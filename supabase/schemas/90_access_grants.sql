@@ -164,3 +164,9 @@ create policy operator_read on sciscape_private.campaign_field_subjects for sele
 
 alter table sciscape_private.campaign_editorial_events enable row level security;
 create policy operator_read on sciscape_private.campaign_editorial_events for select to sciscape_operator using (true);
+
+grant select, insert, update, delete on sciscape_private.alphaxiv_publications to sciscape_operator;
+alter table sciscape_private.alphaxiv_publications enable row level security;
+create policy operator_manage on sciscape_private.alphaxiv_publications to sciscape_operator using (true) with check (true);
+
+grant execute on function sciscape_private.alphaxiv_link(text, text, text, text) to service_role;

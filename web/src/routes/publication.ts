@@ -52,11 +52,22 @@ function message(config: Config, status: number, title: string, body: SafeHtml, 
   return htmlResponse(doc, { status, noindex: true, cacheControl });
 }
 
-export async function pageState(sb: Supabase, id: string): Promise<PageState> {
+async function publicationPageState(sb: Supabase, id: string): Promise<{ state: PageState; alphaxivId?: string }> {
   const result = await sb.rpc('publication_page_state', { id });
-  const state = (result as { state?: unknown } | null)?.state;
-  if (state === 'catalog' || state === 'lookup_only' || state === 'unknown' || state === 'blocked') return state;
+  const data = result as { state?: unknown; alphaxiv_id?: unknown } | null;
+  const state = data?.state;
+  if (state === 'catalog') {
+    const paper = data?.alphaxiv_id;
+    const alphaxivId =
+      typeof paper === 'string' && /^[0-9]{4}[.][A-Za-z0-9][A-Za-z0-9._-]{0,149}v[1-9][0-9]{0,5}$/.test(paper) ? paper : undefined;
+    return { state, alphaxivId };
+  }
+  if (state === 'lookup_only' || state === 'unknown' || state === 'blocked') return { state };
   throw new UpstreamError('invalid publication_page_state');
+}
+
+export async function pageState(sb: Supabase, id: string): Promise<PageState> {
+  return (await publicationPageState(sb, id)).state;
 }
 
 export async function publicationRoute(
@@ -106,10 +117,11 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
   const sb = new Supabase(config, deps);
   let tag: string;
   let state: PageState;
+  let alphaxivId: string | undefined;
   try {
     // Moderation state first: a cached page is only valid under the current cache versions.
     tag = await cacheTag(sb);
-    state = await pageState(sb, id);
+    ({ state, alphaxivId } = await publicationPageState(sb, id));
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config, 'This publication');
     throw error;
@@ -131,10 +143,10 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
     case 'catalog':
       break;
   }
-  const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}`;
+  const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}&alphaxiv=${alphaxivId ?? ''}`;
   return cached(deps, ctx, cacheKey(config.origin, tag, name), config.htmlTtl, 'no-cache', async () => {
     try {
-      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter, 'publication', paperAfter);
+      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter, 'publication', paperAfter, alphaxivId);
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config, 'This publication');
       throw error;
@@ -214,6 +226,7 @@ export async function renderCatalogPage(
   votesAfter: string | null,
   mode: 'publication' | 'reader' = 'publication',
   paperAfter: Position | null = null,
+  alphaxivId?: string,
 ): Promise<Response> {
   const incomingParams: [string, string][] = [
     ['select', 'source_id,position,relations,reason'],
@@ -326,6 +339,7 @@ export async function renderCatalogPage(
       ? campaignActivity(incoming, id, keyX(row.public_key), INCOMING_PAGE, !!paperAfter, config.origin, branch.info?.canonical_id ?? id)
       : undefined,
     branch,
+    alphaxivId,
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
@@ -347,6 +361,7 @@ function renderPublication(
   mode: 'reader' | 'publication',
   activity?: SafeHtml,
   branch?: CampaignPageContext | null,
+  alphaxivId?: string,
 ): string {
   const info = branch?.info;
   const workflows = branch?.workflows ?? [];
@@ -437,7 +452,7 @@ function renderPublication(
 <section class="citations-section" id="references"><div class="section-heading"><h2>References</h2><span class="muted">${outgoing.length.toLocaleString('en-US')}</span></div>
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets, parentIds))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>`;
-  const access = html`${!activity && html`<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>`}
+  const access = html`${!activity && html`<section class="paper-access"><h2>Access paper</h2>${alphaxivId ? html`<a href="https://www.alphaxiv.org/abs/${alphaxivId}" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3h6v6m0-6-8 8m6 0v6H3V5h6"/></svg>View on AlphaXiv</a>` : ''}<a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>`}
 <div data-reader-sidebar></div>
 <section class="publication-sources"><h2>Sources</h2>
 ${
