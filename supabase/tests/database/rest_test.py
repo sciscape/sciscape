@@ -82,7 +82,8 @@ check("field activity with and without a limit",
 home = get("/rpc/cache_versions?p_homepage=true", WORKER)
 home_rows = get(f"/rpc/homepage_feed?{urllib.parse.urlencode({'p_updated_at': home['homepage_feed_snapshot_at']})}", WORKER)
 check("default homepage reads the visible snapshot",
-      home["homepage_feed_snapshot_available"] and {r["id"] for r in home_rows} == {target, neural, other})
+      home["homepage_feed_snapshot_available"] and {r["id"] for r in home_rows} == {neural, other},
+      "the homepage shows research papers and excludes the campaign charter")
 
 # --- Reads -----------------------------------------------------------------
 rows = get("/publications?select=id&order=accepted_at.desc,id.desc")
