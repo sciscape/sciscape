@@ -51,6 +51,7 @@ psql_q e2e -f "${db_dir}/helpers.sql" >/dev/null
 psql_q e2e -f "${db_dir}/rest_seed.sql" >/dev/null
 seed() { psql_q e2e -At -c "select value from t.seed where name = '$1'"; }
 target="$(seed target)"; lookup="$(seed lookup)"; blocked="$(seed blocked)"; other_x="$(seed other_key_x)"
+neural="$(seed neural)"
 pass "seeded (target ${target:0:12}…)"
 
 rest_port="$(free_port)"; proxy_port="$(free_port)"; worker_port="$(free_port)"
@@ -73,6 +74,7 @@ echo "== wrangler dev"
 origin="http://localhost:${worker_port}"
 (cd "${web}" && WRANGLER_SEND_METRICS=false exec ./node_modules/.bin/wrangler dev --port "${worker_port}" --ip 127.0.0.1 \
   --var "SUPABASE_URL:http://127.0.0.1:${proxy_port}" --var "PUBLIC_ORIGIN:${origin}" \
+  --var "SCISCAPE_ENVIRONMENT:test" \
   --var "SUPABASE_ANON_KEY:e2e-anon" --var "SCISCAPE_GATEWAY_SECRET:e2e-secret" \
   >"${work}/wrangler.log" 2>&1) & pids+=($!)
 if ! wait_http "http://127.0.0.1:${worker_port}/robots.txt"; then
@@ -90,7 +92,8 @@ echo "== routes"
 check "descriptor 200" "$(status "${base}/.well-known/sci/index.json")" 200
 contains "descriptor origin" "$(curl -s "${base}/.well-known/sci/index.json")" "${origin}/api/publications/{id}/sources"
 home="$(curl -s "${base}/")"
-contains "home lists target" "${home}" "Neural decoding of spikes"
+contains "homepage snapshot lists a research paper" "${home}" "Spike sorting"
+if grep -q "data-id=\"${target}\"" <<<"${home}"; then fail "homepage lists a campaign charter"; else pass "homepage lists research papers only"; fi
 contains "home totals" "${home}" "3 Publications"
 if grep -q "Blocked neural decoding paper" <<<"${home}"; then fail "home hides blocked"; else pass "home hides blocked"; fi
 check "home redirects old domain links" "$(header Location "${base}/?domain=other.example")" "/?account=domain%3Aother.example"
@@ -128,6 +131,17 @@ contains "submit forwards secret" "${submit}" '"gateway_secret":"e2e-secret"'
 contains "submit drops X-Forwarded-For" "${submit}" '"forwarded_for":null'
 contains "submit client IP from CF-Connecting-IP" "${submit}" '"client_ip":"'
 if grep -q '"client_ip":"10.9.9.9"' <<<"${submit}"; then fail "spoofed client IP used"; else pass "spoofed client IP ignored"; fi
+
+echo "== homepage snapshot visibility"
+psql_q e2e -c "select sciscape_private.block('publication', '${neural}', 'End-to-end homepage withdrawal', 'test')" >/dev/null
+check "homepage stays navigable while the snapshot is withdrawn" "$(status "${base}/")" 200
+withdrawn="$(curl -s "${base}/")"
+contains "homepage explains the withdrawn feed" "${withdrawn}" "Latest publications are temporarily unavailable"
+if grep -q "data-id=\"${neural}\"" <<<"${withdrawn}"; then fail "withdrawn homepage exposes the blocked paper"; else pass "homepage withdraws the previous snapshot immediately"; fi
+psql_q e2e -c "select sciscape_private.refresh_homepage_feed()" >/dev/null
+check "homepage serves the refreshed snapshot" "$(status "${base}/")" 200
+home="$(curl -s "${base}/")"
+if grep -q "data-id=\"${neural}\"" <<<"${home}"; then fail "refreshed homepage lists the blocked paper"; else pass "refreshed homepage hides the blocked paper"; fi
 
 echo
 if [[ "${failures}" -eq 0 ]]; then echo "e2e: all passed"; else echo "e2e: ${failures} failure(s)"; tail -20 "${work}/wrangler.log"; exit 1; fi

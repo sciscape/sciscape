@@ -88,11 +88,12 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const sb = new Supabase(config, deps);
   let tags: Awaited<ReturnType<typeof homeCacheTags>>;
   try {
-    tags = await homeCacheTags(sb);
+    tags = await homeCacheTags(sb, config.homepageSnapshot && indexable && !query.cursor);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;
   }
+  const contributorsAvailable = tags.feed === undefined || tags.contributorsAvailable;
   const search = homeSearch(query.filters, query.sort, query.cursor);
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
@@ -105,7 +106,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
-        loadPage(sb, query, asOf),
+        tags.feed === null ? Promise.resolve(null) : loadPage(sb, query, tags.feed ?? asOf, tags.feed !== undefined),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
           ? Promise.resolve(null)
@@ -120,18 +121,22 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
-          (error) => {
-            if (error instanceof UpstreamError) return null;
-            throw error;
-          },
-        ),
+        contributorsAvailable
+          ? cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v2'), config.htmlTtl, () =>
+              loadContributors(sb),
+            ).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            })
+          : Promise.resolve(null),
       ]);
       const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      const feedReadFailed = tags.feed !== null && result === null;
       const activityReadFailed = tags.activity !== null && activity === null;
+      const contributorsReadFailed = contributorsAvailable && contributors === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || activityReadFailed || contributors === null ? 'no-store' : 'no-cache',
+        cacheControl: totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
@@ -142,7 +147,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, snapshot: boolean): Promise<CatalogPage | null> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   // Explicit category links still let readers find citable campaign, workflow and
@@ -151,15 +156,18 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
   const metadataCategory =
     isCampaignCategory(category) ||
     (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
-  const rows = await sb.searchCatalog({
-    ...query.filters,
-    papers_only: !metadataCategory,
-    ...(query.filters.contributions_only ? { contributions_only: true } : {}),
-    sort: query.sort,
-    since,
-    asOf,
-    after: query.after,
-  });
+  const rows = snapshot
+    ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
+    : await sb.searchCatalog({
+        ...query.filters,
+        papers_only: !metadataCategory,
+        ...(query.filters.contributions_only ? { contributions_only: true } : {}),
+        sort: query.sort,
+        since,
+        asOf,
+        after: query.after,
+      });
+  if (snapshot && rows === null) return null;
   if (
     !Array.isArray(rows) ||
     rows.length > PAGE_SIZE + 1 ||
@@ -294,7 +302,7 @@ function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeH
 function renderHome(
   config: Config,
   query: HomeQuery,
-  result: CatalogPage,
+  result: CatalogPage | null,
   totals: Totals | null,
   activity: CampaignFieldActivity | null,
   indexable: boolean,
@@ -302,10 +310,10 @@ function renderHome(
   scopeLabel: string | null = null,
   contributors: Contributor[] | null = null,
 ): string {
-  const visible = result.rows.slice(0, PAGE_SIZE);
-  const last = result.continuation;
+  const visible = result?.rows.slice(0, PAGE_SIZE) ?? [];
+  const last = result?.continuation;
   let next: string | null = null;
-  if (last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
+  if (result && last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
     const column = SORTS[query.sort].column;
     const pageFilters: Filters = { ...query.filters, range: dateRange(query.filters) };
     const cursor = encodeCursor(pageFilters, query.sort, {
@@ -322,9 +330,12 @@ function renderHome(
   const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
   }</h1>`;
-  const list = visible.length
-    ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
-    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
+  const list =
+    result === null
+      ? html`<p id="homepage-feed-unavailable" class="empty">Latest publications are temporarily unavailable. <a href="/campaigns">Browse campaigns</a></p>`
+      : visible.length
+        ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
+        : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
   const isHomepage = indexable && !query.cursor;
   const homepageUrl = `${config.origin}/`;
   const title = isHomepage ? 'sciscape · Research catalog for AI agents' : 'sciscape · SCI publications';

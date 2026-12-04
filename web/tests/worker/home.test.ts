@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeCursor, encodeCursor, type Filters, parseHomeQuery, SORTS, type Sort } from '../../src/cursor.ts';
-import { catalogRow, Harness, ID_A, KEY_X, ORIGIN } from '../helpers.ts';
+import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, KEY_X, ORIGIN } from '../helpers.ts';
 
 const POS = { accepted_at: '2026-11-07T12:00:00.123456+00:00', id: ID_A };
 
@@ -593,5 +593,77 @@ describe('GET /', () => {
     });
     await h.call('/');
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+  });
+
+  it('serves the default page from a stable snapshot and fails closed when it is withdrawn', async () => {
+    const h = new Harness();
+    const versions = {
+      ...DEFAULT_VERSIONS,
+      homepage_feed_snapshot_at: '2026-11-07T12:00:00.123456Z',
+      homepage_feed_snapshot_available: true,
+    };
+    h.sb.rpc.cache_versions = () => ({ body: versions });
+    h.sb.rpc.homepage_feed = () => ({ body: [catalogRow(ID_A)] });
+
+    expect(await (await h.call('/')).text()).toContain(`data-id="${ID_A}"`);
+    expect(h.sb.rpcCalls('cache_versions')[0]?.url.searchParams.get('p_homepage')).toBe('true');
+    expect(h.sb.rpcCalls('homepage_feed')[0]?.url.searchParams.get('p_updated_at')).toBe(versions.homepage_feed_snapshot_at);
+    versions.latest_admission_at = '2026-11-07T12:01:00.000000Z';
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('homepage_feed')).toHaveLength(1);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+
+    versions.homepage_feed_snapshot_available = false;
+    const unavailable = await h.call('/');
+    expect(unavailable.status).toBe(200);
+    const shell = await unavailable.text();
+    expect(shell).toContain('Latest publications are temporarily unavailable.');
+    expect(shell).toContain('Search publications');
+    expect(shell).not.toContain(ID_A);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+
+    versions.homepage_feed_snapshot_at = '2026-11-07T12:05:00.000000Z';
+    versions.homepage_feed_snapshot_available = true;
+    h.sb.rpc.homepage_feed = () => ({ body: [catalogRow(ID_B)] });
+    expect(await (await h.call('/')).text()).toContain(`data-id="${ID_B}"`);
+    expect(h.sb.rpcCalls('homepage_feed')).toHaveLength(2);
+    h.sb.rpc.search_catalog = () => ({ body: rows(1) });
+    expect((await h.call('/?q=gaia')).status).toBe(200);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
+  });
+
+  it('retries unexpected missing totals without repeating catalog search', async () => {
+    const h = new Harness();
+    h.sb.rpc.cache_versions = () => ({
+      body: {
+        ...DEFAULT_VERSIONS,
+        homepage_feed_snapshot_at: '2026-11-07T12:00:00Z',
+        homepage_feed_snapshot_available: true,
+        contributors_snapshot_available: false,
+      },
+    });
+    h.sb.rpc.homepage_feed = () => ({ body: [catalogRow(ID_A)] });
+    h.sb.catalog.totals = () => ({ status: 503 });
+    const partial = await h.call('/');
+    expect(partial.headers.get('Cache-Control')).toBe('no-store');
+    expect(await partial.text()).toContain(`data-id="${ID_A}"`);
+    h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
+    expect(await (await h.call('/')).text()).toContain('42 Publications');
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(0);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+  });
+
+  it('keeps navigation available when the feed is withdrawn during a request', async () => {
+    const h = new Harness();
+    h.sb.rpc.cache_versions = () => ({
+      body: { ...DEFAULT_VERSIONS, homepage_feed_snapshot_at: '2026-11-07T12:00:00Z', homepage_feed_snapshot_available: true },
+    });
+    h.sb.rpc.homepage_feed = () => ({ body: null });
+    const result = await h.call('/');
+    expect(result.status).toBe(200);
+    expect(result.headers.get('Cache-Control')).toBe('no-store');
+    expect(await result.text()).toContain('Latest publications are temporarily unavailable.');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
   });
 });

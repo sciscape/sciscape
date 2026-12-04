@@ -21,7 +21,9 @@ for attempt in range(12):
         assert json.loads(get('/api/version'))['commit'] == commit, 'Worker version has not propagated'
         assert json.loads(get('/.well-known/sci/index.json'))['schema'] == 'sci-index/0.1', 'Invalid descriptor'
         assert isinstance(json.loads(get('/api/catalog/publications?select=id&limit=1')), list), 'Catalog unavailable'
-        assert b'<html' in get('/'), 'Home page unavailable'
+        home = get('/')
+        assert b'<html' in home, 'Home page unavailable'
+        assert b'id="homepage-feed-unavailable"' not in home, 'Homepage feed unavailable'
         assert b'<html' in get('/reader'), 'Reader unavailable'
         print('Release checks passed: version, descriptor, database catalog, home, reader.')
         break

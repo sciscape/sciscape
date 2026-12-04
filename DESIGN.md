@@ -423,6 +423,8 @@ record types still lists it. Campaign discovery, direct publication URLs, citati
 the all-publication catalog/search APIs retain these signed records. Global header totals
 remain labeled Publications and Citations and count the whole catalog. The HTML worker
 sends `papers_only` to search; apply the supporting database migration before deploying it.
+Build the unfiltered first page of the all-time newest publication feed in the background about every five minutes. Cache its rendered HTML by snapshot generation, and check current visibility before serving it. A visibility withdrawal prevents serving old cards until the next build. A snapshot expires after ten minutes. If a feed is withdrawn or expires, render the homepage with a status message, navigation, and the search form. Filtered pages and archive pagination use the live catalog.
+
 The date selector also offers the past 24 hours and seven days. A new text query defaults to all dates and
 Relevance. Users can override both. If the recent feed is empty, link to all dates.
 Publisher searches match a verified display name or domain substring. Select up to five exact keywords
