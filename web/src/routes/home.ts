@@ -88,11 +88,12 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const sb = new Supabase(config, deps);
   let tags: Awaited<ReturnType<typeof homeCacheTags>>;
   try {
-    tags = await homeCacheTags(sb);
+    tags = await homeCacheTags(sb, config.homepageSnapshot && indexable && !query.cursor);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;
   }
+  if (tags.feed === null) return unavailable(config, 'The homepage publication feed');
   const search = homeSearch(query.filters, query.sort, query.cursor);
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
@@ -105,7 +106,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
-        loadPage(sb, query, asOf),
+        loadPage(sb, query, tags.feed ?? asOf, tags.feed !== undefined),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
           ? Promise.resolve(null)
@@ -131,7 +132,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
       const activityReadFailed = tags.activity !== null && activity === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || activityReadFailed || contributors === null ? 'no-store' : 'no-cache',
+        cacheControl: tags.feed === undefined && (totals === null || activityReadFailed || contributors === null) ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
@@ -142,7 +143,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, snapshot: boolean): Promise<CatalogPage> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   // Explicit category links still let readers find citable campaign, workflow and
@@ -151,15 +152,17 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
   const metadataCategory =
     isCampaignCategory(category) ||
     (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
-  const rows = await sb.searchCatalog({
-    ...query.filters,
-    papers_only: !metadataCategory,
-    ...(query.filters.contributions_only ? { contributions_only: true } : {}),
-    sort: query.sort,
-    since,
-    asOf,
-    after: query.after,
-  });
+  const rows = snapshot
+    ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
+    : await sb.searchCatalog({
+        ...query.filters,
+        papers_only: !metadataCategory,
+        ...(query.filters.contributions_only ? { contributions_only: true } : {}),
+        sort: query.sort,
+        since,
+        asOf,
+        after: query.after,
+      });
   if (
     !Array.isArray(rows) ||
     rows.length > PAGE_SIZE + 1 ||

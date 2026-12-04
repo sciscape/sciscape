@@ -46,6 +46,7 @@ export interface Config {
   anonKey: string;
   gatewaySecret: string;
   htmlTtl: number;
+  homepageSnapshot: boolean;
   sitemapPageSize: number;
   assetVersion: string;
 }
@@ -90,6 +91,7 @@ export function loadConfig(env: Env): Config {
     anonKey,
     gatewaySecret: env.SCISCAPE_GATEWAY_SECRET ?? '',
     htmlTtl: positiveInt(env.HTML_CACHE_TTL, 300, 3600),
+    homepageSnapshot: env.SCISCAPE_ENVIRONMENT !== 'development',
     sitemapPageSize: positiveInt(env.SITEMAP_PAGE_SIZE, 1000, 50000),
     assetVersion: (env.SCISCAPE_COMMIT ?? 'dev').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40) || 'dev',
   };

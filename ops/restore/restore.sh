@@ -74,7 +74,7 @@ load="${work}/load.sql"
   # Refuse non-empty targets (settings rows come from migrations and are replaced).
   echo "do \$\$ declare n bigint; begin"
   for table in "${RECORD_TABLES[@]}" "${TRANSIENT_TABLES[@]}"; do
-    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" || "${table}" == "catalog_contributors_cache" || "${table}" == "campaign_field_totals_cache" || "${table}" == "campaign_field_activity_cache" || "${table}" == "catalog_snapshot_dirty" || "${table}" == "campaign_fields" || "${table}" == "campaign_field_subjects" ]] && continue
+    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" || "${table}" == "catalog_contributors_cache" || "${table}" == "campaign_field_totals_cache" || "${table}" == "campaign_field_activity_cache" || "${table}" == "homepage_feed_cache" || "${table}" == "catalog_snapshot_dirty" || "${table}" == "campaign_fields" || "${table}" == "campaign_field_subjects" ]] && continue
     echo "  select count(*) into n from sciscape_private.${table}; if n > 0 then raise exception 'target table sciscape_private.${table} is not empty'; end if;"
   done
   echo "end \$\$;"
@@ -116,6 +116,8 @@ fi
   echo "select sciscape_private.refresh_campaign_field_totals();"
   echo "update sciscape_private.campaign_field_activity_cache set updated_at = null;"
   echo "select sciscape_private.refresh_campaign_field_activity();"
+  echo "update sciscape_private.homepage_feed_cache set updated_at = null;"
+  echo "select sciscape_private.refresh_homepage_feed();"
   # Verify counts inside the transaction; any mismatch aborts the restore.
   echo "do \$\$ declare n bigint; begin"
   while read -r table rows; do

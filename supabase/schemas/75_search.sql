@@ -628,3 +628,33 @@ begin
   return sciscape_private.search_catalog_unscoped(p);
 end
 $$;
+
+create function sciscape_private.refresh_homepage_feed()
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_started timestamptz;
+  v_rows jsonb;
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('sciscape:homepage_feed', 0)) then
+    return false;
+  end if;
+  v_started := clock_timestamp();
+  if exists (select 1 from sciscape_private.visible_homepage_feed_snapshot
+             where updated_at > v_started - interval '5 minutes') then
+    return false;
+  end if;
+
+  -- A visibility change committed during the build leaves its marker behind.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
+  )
+  select sciscape_private.search_catalog_unscoped(jsonb_build_object(
+    'sort', 'latest', 'papers_only', true, 'asOf', v_started
+  )) into v_rows;
+
+  update sciscape_private.homepage_feed_cache set rows = v_rows, updated_at = v_started where singleton;
+  return true;
+end
+$$;

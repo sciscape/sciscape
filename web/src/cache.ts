@@ -10,8 +10,8 @@ import type { Deps, ExecutionContextLike } from './env.ts';
 import type { Supabase } from './supabase.ts';
 import { UpstreamError } from './supabase.ts';
 
-async function readCacheVersions(sb: Supabase): Promise<Record<string, unknown>> {
-  const v = await sb.rpc('cache_versions');
+async function readCacheVersions(sb: Supabase, homepage = false): Promise<Record<string, unknown>> {
+  const v = await sb.rpc('cache_versions', homepage ? { p_homepage: 'true' } : undefined);
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new UpstreamError('invalid cache_versions');
   const o = v as Record<string, unknown>;
   if (typeof o.moderation_event_id !== 'number') throw new UpstreamError('invalid cache_versions');
@@ -42,11 +42,21 @@ export async function cacheTag(sb: Supabase): Promise<string> {
   return hashTag(catalogVersions(await readCacheVersions(sb)));
 }
 
-export async function homeCacheTags(sb: Supabase): Promise<{ page: string; catalog: string; activity: string | null }> {
-  const o = await readCacheVersions(sb);
+export async function homeCacheTags(sb: Supabase, homepage: boolean) {
+  const o = await readCacheVersions(sb, homepage);
   const activityAt = o.campaign_activity_snapshot_at;
   const activityAvailable = o.campaign_activity_snapshot_available;
-  const catalog = await hashTag([...catalogVersions(o), o.contributors_snapshot_at ?? null, o.contributors_snapshot_available ?? null]);
+  const feed =
+    homepage && typeof o.homepage_feed_snapshot_available === 'boolean'
+      ? o.homepage_feed_snapshot_available && typeof o.homepage_feed_snapshot_at === 'string'
+        ? o.homepage_feed_snapshot_at
+        : null
+      : undefined;
+  const catalog = await hashTag([
+    ...(feed === undefined ? catalogVersions(o) : [o.moderation_event_id, feed]),
+    o.contributors_snapshot_at ?? null,
+    o.contributors_snapshot_available ?? null,
+  ]);
   // Use the snapshot generation across page variants and catalog updates.
   // An older database omits both fields and still needs the catalog version.
   const activity =
@@ -56,7 +66,7 @@ export async function homeCacheTags(sb: Supabase): Promise<{ page: string; catal
         ? `campaign-${encodeURIComponent(activityAt)}`
         : catalog;
   const page = activity === catalog ? catalog : `${catalog}-${activity ?? 'campaign-unavailable'}`;
-  return { page, catalog, activity };
+  return { page, catalog, activity, feed };
 }
 
 export function cacheKey(origin: string, tag: string, name: string): Request {

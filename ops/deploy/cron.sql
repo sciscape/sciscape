@@ -112,6 +112,11 @@ select cron.schedule('sciscape-campaign-field-activity', '* * * * *', $job$
   select sciscape_private.refresh_campaign_field_activity();
 $job$);
 
+select cron.schedule('sciscape-homepage-feed', '* * * * *', $job$
+  set local transaction_timeout = '30s';
+  select sciscape_private.refresh_homepage_feed();
+$job$);
+
 -- Existing publications retain exact search results while ranking vectors are filled.
 -- New publications are filled at admission. Retire this job after the last key range.
 select cron.schedule('sciscape-search-vector-backfill', '* * * * *', $job$
