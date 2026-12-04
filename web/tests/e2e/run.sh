@@ -134,7 +134,10 @@ if grep -q '"client_ip":"10.9.9.9"' <<<"${submit}"; then fail "spoofed client IP
 
 echo "== homepage snapshot visibility"
 psql_q e2e -c "select sciscape_private.block('publication', '${neural}', 'End-to-end homepage withdrawal', 'test')" >/dev/null
-check "homepage withdraws the previous snapshot immediately" "$(status "${base}/")" 503
+check "homepage stays navigable while the snapshot is withdrawn" "$(status "${base}/")" 200
+withdrawn="$(curl -s "${base}/")"
+contains "homepage explains the withdrawn feed" "${withdrawn}" "Latest publications are temporarily unavailable"
+if grep -q "data-id=\"${neural}\"" <<<"${withdrawn}"; then fail "withdrawn homepage exposes the blocked paper"; else pass "homepage withdraws the previous snapshot immediately"; fi
 psql_q e2e -c "select sciscape_private.refresh_homepage_feed()" >/dev/null
 check "homepage serves the refreshed snapshot" "$(status "${base}/")" 200
 home="$(curl -s "${base}/")"

@@ -158,6 +158,8 @@ create policy operator_read on sciscape_private.campaign_field_activity_cache fo
 
 alter table sciscape_private.homepage_feed_cache enable row level security;
 create policy operator_read on sciscape_private.homepage_feed_cache for select to sciscape_operator using (true);
+alter table sciscape_private.homepage_byline_dirty enable row level security;
+create policy operator_read on sciscape_private.homepage_byline_dirty for select to sciscape_operator using (true);
 
 alter table sciscape_private.campaign_fields enable row level security;
 create policy operator_read on sciscape_private.campaign_fields for select to sciscape_operator using (true);

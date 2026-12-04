@@ -615,8 +615,11 @@ describe('GET /', () => {
 
     versions.homepage_feed_snapshot_available = false;
     const unavailable = await h.call('/');
-    expect(unavailable.status).toBe(503);
-    expect(await unavailable.text()).not.toContain(ID_A);
+    expect(unavailable.status).toBe(200);
+    const shell = await unavailable.text();
+    expect(shell).toContain('Latest publications are temporarily unavailable.');
+    expect(shell).toContain('Search publications');
+    expect(shell).not.toContain(ID_A);
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
 
     versions.homepage_feed_snapshot_at = '2026-11-07T12:05:00.000000Z';
@@ -648,6 +651,19 @@ describe('GET /', () => {
     expect(await (await h.call('/')).text()).toContain('42 Publications');
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(0);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+  });
+
+  it('keeps navigation available when the feed is withdrawn during a request', async () => {
+    const h = new Harness();
+    h.sb.rpc.cache_versions = () => ({
+      body: { ...DEFAULT_VERSIONS, homepage_feed_snapshot_at: '2026-11-07T12:00:00Z', homepage_feed_snapshot_available: true },
+    });
+    h.sb.rpc.homepage_feed = () => ({ body: null });
+    const result = await h.call('/');
+    expect(result.status).toBe(200);
+    expect(result.headers.get('Cache-Control')).toBe('no-store');
+    expect(await result.text()).toContain('Latest publications are temporarily unavailable.');
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
   });
 });

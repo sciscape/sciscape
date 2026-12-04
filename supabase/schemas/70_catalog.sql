@@ -423,9 +423,17 @@ select c.contributors, c.updated_at
  where c.singleton and c.updated_at is not null
    and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility');
 
+-- A pending byline change applies only to snapshots containing that publisher.
+create table sciscape_private.homepage_byline_dirty (
+  key_x text collate "C" not null,
+  transaction_id xid8 not null,
+  primary key (key_x, transaction_id)
+);
+
 create table sciscape_private.homepage_feed_cache (
   singleton boolean primary key default true check (singleton),
   rows jsonb not null default '[]'::jsonb,
+  publisher_keys text[] not null default '{}',
   updated_at timestamptz
 );
 comment on table sciscape_private.homepage_feed_cache is
@@ -438,6 +446,9 @@ select c.rows, c.updated_at
  where c.singleton and c.updated_at > now() - interval '10 minutes'
    and not exists (
      select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
+   )
+   and not exists (
+     select 1 from sciscape_private.homepage_byline_dirty d where d.key_x = any(c.publisher_keys)
    );
 
 create function sciscape_private.invalidate_catalog_contributors()
@@ -446,8 +457,6 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_homepage_cutoff timestamptz;
 begin
   -- Per-key claim and revocation events can affect contributors only when
   -- the key already has an admitted publication. The key index bounds this read.
@@ -465,24 +474,12 @@ begin
   on conflict do nothing;
   if tg_argv[0] = 'contributors_visibility' then
     if tg_argv[2] = 'homepage_byline' then
-      -- Include papers that can enter the next snapshot as well as current
-      -- cards. A short or already withdrawn page has no reliable cutoff.
-      select (s.rows #>> '{20,accepted_at}')::timestamptz into v_homepage_cutoff
-        from sciscape_private.visible_homepage_feed_snapshot s;
-      if not exists (
-        select 1 from sciscape_private.publications p
-         where p.key_x = new.key_x
-           and p.accepted_at >= coalesce(v_homepage_cutoff, '-infinity'::timestamptz)
-           and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
-           and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
-           and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
-           and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
-      ) then
-        return null;
-      end if;
+      insert into sciscape_private.homepage_byline_dirty (key_x, transaction_id)
+      values (new.key_x, pg_current_xact_id()) on conflict do nothing;
+    else
+      insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+      values ('homepage_visibility', pg_current_xact_id()) on conflict do nothing;
     end if;
-    insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
-    values ('homepage_visibility', pg_current_xact_id()) on conflict do nothing;
   end if;
   return null;
 end

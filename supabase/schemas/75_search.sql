@@ -649,12 +649,18 @@ begin
   -- A visibility change committed during the build leaves its marker behind.
   with consumed as (
     delete from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
+  ), consumed_bylines as (
+    delete from sciscape_private.homepage_byline_dirty
   )
   select sciscape_private.search_catalog_unscoped(jsonb_build_object(
     'sort', 'latest', 'papers_only', true, 'asOf', v_started
   )) into v_rows;
 
-  update sciscape_private.homepage_feed_cache set rows = v_rows, updated_at = v_started where singleton;
+  update sciscape_private.homepage_feed_cache
+     set rows = v_rows,
+         publisher_keys = array(select distinct card #>> '{public_key,x}' from jsonb_array_elements(v_rows) card),
+         updated_at = v_started
+   where singleton;
   return true;
 end
 $$;

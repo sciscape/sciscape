@@ -53,6 +53,14 @@ begin
   perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is not null, 'older publisher changes leave the homepage available');
   perform t.assert(not sciscape_private.refresh_homepage_feed(), 'older publisher changes respect the refresh cadence');
 
+  -- A refresh that did not see the change can publish a different set of keys.
+  -- The pending marker must guard that new generation as well.
+  update sciscape_private.homepage_feed_cache
+     set publisher_keys = array_append(publisher_keys, old_paper.key_x);
+  perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is null, 'a marker guards a new generation containing the changed publisher');
+  perform t.assert(sciscape_private.refresh_homepage_feed(), 'refresh clears the older publisher marker');
+  select updated_at into strict snapshot_at from sciscape_private.homepage_feed_cache;
+
   perform sciscape_private.record_account_check_failure(newest.key_x, 'domain', 'lab.example');
   perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is null, 'a current card byline change immediately withdraws the snapshot');
   perform t.assert(sciscape_private.refresh_homepage_feed(), 'refresh the current byline');
