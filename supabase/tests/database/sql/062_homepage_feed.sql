@@ -30,3 +30,33 @@ begin
   select updated_at into strict snapshot_at from sciscape_private.homepage_feed_cache;
   perform t.eq(sciscape_worker_v1.homepage_feed(snapshot_at) #> '{0,descriptors}', '[]'::jsonb, 'blocked locations are absent from the card');
 end $$;
+
+do $$
+declare
+  old_paper t.pub;
+  newest t.pub;
+  snapshot_at timestamptz;
+begin
+  perform sciscape_private.clear_block('source_host', 'archive.example', 'Prepare homepage range fixture', 'test');
+  old_paper := t.admit('homepage-off-page', 'homepage-off-page-owner');
+  perform t.backdate(old_paper.id, now() - interval '7 days');
+  for n in 1..21 loop
+    newest := t.admit('homepage-window-' || n, 'homepage-current-owner');
+  end loop;
+  update sciscape_private.homepage_feed_cache set updated_at = now() - interval '6 minutes';
+  perform t.assert(sciscape_private.refresh_homepage_feed(), 'refresh a full homepage feed');
+  select updated_at into strict snapshot_at from sciscape_private.homepage_feed_cache;
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.homepage_feed(snapshot_at)), 21, 'homepage has a full candidate window');
+
+  perform sciscape_private.record_account_check_failure(old_paper.key_x, 'domain', 'lab.example');
+  perform sciscape_private.record_revocation(t.revocation('homepage-off-page-owner'), t.sig('homepage-off-page-revoke'));
+  perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is not null, 'older publisher changes leave the homepage available');
+  perform t.assert(not sciscape_private.refresh_homepage_feed(), 'older publisher changes respect the refresh cadence');
+
+  perform sciscape_private.record_account_check_failure(newest.key_x, 'domain', 'lab.example');
+  perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is null, 'a current card byline change immediately withdraws the snapshot');
+  perform t.assert(sciscape_private.refresh_homepage_feed(), 'refresh the current byline');
+  select updated_at into strict snapshot_at from sciscape_private.homepage_feed_cache;
+  perform sciscape_private.record_revocation(t.revocation('homepage-current-owner'), t.sig('homepage-current-revoke'));
+  perform t.assert(sciscape_worker_v1.homepage_feed(snapshot_at) is null, 'current publisher revocation immediately withdraws the snapshot');
+end $$;

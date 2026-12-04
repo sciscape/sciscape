@@ -46,6 +46,7 @@ export async function homeCacheTags(sb: Supabase, homepage: boolean) {
   const o = await readCacheVersions(sb, homepage);
   const activityAt = o.campaign_activity_snapshot_at;
   const activityAvailable = o.campaign_activity_snapshot_available;
+  const contributorsAvailable = o.contributors_snapshot_available !== false;
   const feed =
     homepage && typeof o.homepage_feed_snapshot_available === 'boolean'
       ? o.homepage_feed_snapshot_available && typeof o.homepage_feed_snapshot_at === 'string'
@@ -66,7 +67,7 @@ export async function homeCacheTags(sb: Supabase, homepage: boolean) {
         ? `campaign-${encodeURIComponent(activityAt)}`
         : catalog;
   const page = activity === catalog ? catalog : `${catalog}-${activity ?? 'campaign-unavailable'}`;
-  return { page, catalog, activity, feed };
+  return { page, catalog, activity, feed, contributorsAvailable };
 }
 
 export function cacheKey(origin: string, tag: string, name: string): Request {

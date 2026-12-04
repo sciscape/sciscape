@@ -628,4 +628,26 @@ describe('GET /', () => {
     expect((await h.call('/?q=gaia')).status).toBe(200);
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
   });
+
+  it('retries unexpected missing totals without repeating catalog search', async () => {
+    const h = new Harness();
+    h.sb.rpc.cache_versions = () => ({
+      body: {
+        ...DEFAULT_VERSIONS,
+        homepage_feed_snapshot_at: '2026-11-07T12:00:00Z',
+        homepage_feed_snapshot_available: true,
+        contributors_snapshot_available: false,
+      },
+    });
+    h.sb.rpc.homepage_feed = () => ({ body: [catalogRow(ID_A)] });
+    h.sb.catalog.totals = () => ({ status: 503 });
+    const partial = await h.call('/');
+    expect(partial.headers.get('Cache-Control')).toBe('no-store');
+    expect(await partial.text()).toContain(`data-id="${ID_A}"`);
+    h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
+    expect(await (await h.call('/')).text()).toContain('42 Publications');
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(0);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+  });
 });

@@ -99,6 +99,7 @@ begin
 
   select j.command into strict command from cron.job j
     where j.jobname = 'sciscape-homepage-feed' and j.schedule = '* * * * *';
+  update sciscape_private.homepage_feed_cache set updated_at = null;
   execute command;
   if (select sciscape_worker_v1.homepage_feed(updated_at) from sciscape_private.homepage_feed_cache)
      is distinct from '[]'::jsonb then

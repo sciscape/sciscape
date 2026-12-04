@@ -94,6 +94,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
     throw error;
   }
   if (tags.feed === null) return unavailable(config, 'The homepage publication feed');
+  const contributorsAvailable = tags.feed === undefined || tags.contributorsAvailable;
   const search = homeSearch(query.filters, query.sort, query.cursor);
   const now = deps.now().getTime();
   const rolling = dateRange(query.filters) !== 'all';
@@ -121,18 +122,21 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
-          (error) => {
-            if (error instanceof UpstreamError) return null;
-            throw error;
-          },
-        ),
+        contributorsAvailable
+          ? cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v2'), config.htmlTtl, () =>
+              loadContributors(sb),
+            ).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            })
+          : Promise.resolve(null),
       ]);
       const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
       const activityReadFailed = tags.activity !== null && activity === null;
+      const contributorsReadFailed = contributorsAvailable && contributors === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: tags.feed === undefined && (totals === null || activityReadFailed || contributors === null) ? 'no-store' : 'no-cache',
+        cacheControl: totals === null || activityReadFailed || contributorsReadFailed ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);

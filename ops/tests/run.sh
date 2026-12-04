@@ -82,6 +82,11 @@ if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.campaign_field_activi
 else
   fail "restored campaign activity snapshot unavailable or stale"
 fi
+if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.homepage_feed(updated_at) is not null from sciscape_private.homepage_feed_cache")" == t ]]; then
+  pass "restored homepage feed rebuilt from records"
+else
+  fail "restored homepage feed unavailable"
+fi
 if [[ "$(psql_q restored -At -c "select state from sciscape_private.publication_visibility v join sciscape_private.account_claims c on c.key_x = v.key_x, lateral (select coalesce(v.blocked_by, 'visible') as state) s where c.account_id = 'evil.example'")" == "key" ]]; then
   pass "account block preserved through restore"
 else
@@ -162,6 +167,12 @@ PY
 prepare_database cron_extensions
 psql_q cron_extensions -v extensions_file="${work}/extensions.sql" -f "${here}/cron_extensions_test.sql"
 pass "extension bootstrap installs once and skips repeat DDL hooks"
+psql_q cron_guard -f "${ops}/deploy/homepage-feed-warm.sql"
+if [[ "$(psql_q cron_guard -At -c "select exists (select 1 from sciscape_private.visible_homepage_feed_snapshot)")" == t ]]; then
+  pass "release warms the homepage feed before deploying the Worker"
+else
+  fail "release warmup left the homepage unavailable"
+fi
 psql_q cron_guard -v schedules_file="${work}/schedules.sql" -f "${here}/cron_test.sql"
 pass "cron only invokes workers for due work or expired leases"
 

@@ -186,8 +186,10 @@ deploy_cron() {
   local url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1"
   if [[ "${dry_run}" -eq 1 ]]; then
     printf '+ psql DATABASE_URL -v functions_url=%s -v cron_secret=*** -f %s\n' "${url}" "${OPS_DIR}/deploy/cron.sql"
+    printf '+ psql DATABASE_URL -f %s\n' "${OPS_DIR}/deploy/homepage-feed-warm.sql"
   else
     psql_url "${DATABASE_URL}" -v functions_url="${url}" -v cron_secret="${SCISCAPE_CRON_SECRET}" -f "${OPS_DIR}/deploy/cron.sql"
+    psql_url "${DATABASE_URL}" -f "${OPS_DIR}/deploy/homepage-feed-warm.sql"
   fi
 }
 

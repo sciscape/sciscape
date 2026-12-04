@@ -170,6 +170,8 @@ The Worker uses the Supabase anon (publishable) key only.
   | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers, alphabetized by display name or account ID, or `null` pending a visibility refresh | homepage contributor list |
   | `campaign_field_activity(p_limit)` | `{hours:24, fields:[…]}` from the rolling activity snapshot, or `null` when unavailable; up to five rows, three when the limit is omitted | homepage campaign sidebar |
   | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
+  | `cache_versions(p_homepage=true)` | Moderation version and snapshot timestamps and availability for the default homepage | cache validation for the default homepage |
+  | `homepage_feed(p_updated_at)` | Up to 21 latest paper cards from that visible snapshot generation, or `null` if it is unavailable | default homepage and pagination lookahead |
 
   The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
 

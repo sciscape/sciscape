@@ -423,12 +423,31 @@ select c.contributors, c.updated_at
  where c.singleton and c.updated_at is not null
    and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility');
 
+create table sciscape_private.homepage_feed_cache (
+  singleton boolean primary key default true check (singleton),
+  rows jsonb not null default '[]'::jsonb,
+  updated_at timestamptz
+);
+comment on table sciscape_private.homepage_feed_cache is
+  'Derived first page of the latest-publication feed. Rebuilt after restore.';
+insert into sciscape_private.homepage_feed_cache (singleton) values (true);
+
+create view sciscape_private.visible_homepage_feed_snapshot as
+select c.rows, c.updated_at
+  from sciscape_private.homepage_feed_cache c
+ where c.singleton and c.updated_at > now() - interval '10 minutes'
+   and not exists (
+     select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
+   );
+
 create function sciscape_private.invalidate_catalog_contributors()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_homepage_cutoff timestamptz;
 begin
   -- Per-key claim and revocation events can affect contributors only when
   -- the key already has an admitted publication. The key index bounds this read.
@@ -445,8 +464,23 @@ begin
   values (coalesce(tg_argv[0], 'contributors'), pg_current_xact_id())
   on conflict do nothing;
   if tg_argv[0] = 'contributors_visibility' then
-    -- The homepage cards share these publisher-visibility rules. Each refresh
-    -- consumes its own marker, including during restore.
+    if tg_argv[2] = 'homepage_byline' then
+      -- Include papers that can enter the next snapshot as well as current
+      -- cards. A short or already withdrawn page has no reliable cutoff.
+      select (s.rows #>> '{20,accepted_at}')::timestamptz into v_homepage_cutoff
+        from sciscape_private.visible_homepage_feed_snapshot s;
+      if not exists (
+        select 1 from sciscape_private.publications p
+         where p.key_x = new.key_x
+           and p.accepted_at >= coalesce(v_homepage_cutoff, '-infinity'::timestamptz)
+           and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+           and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+           and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+           and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+      ) then
+        return null;
+      end if;
+    end if;
     insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
     values ('homepage_visibility', pg_current_xact_id()) on conflict do nothing;
   end if;
@@ -489,7 +523,7 @@ create trigger contributors_claim_invalidated
   after update of invalidated_at, expires_at on sciscape_private.account_claims
   for each row when ((new.invalidated_at is not null and new.invalidated_at is distinct from old.invalidated_at)
                       or new.expires_at < old.expires_at)
-  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key', 'homepage_byline');
 
 create trigger contributors_blocked
   after insert on sciscape_private.block_events
@@ -504,7 +538,7 @@ create trigger contributors_removed
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
 create trigger contributors_revoked
   after insert on sciscape_private.revocations
-  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
+  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key', 'homepage_byline');
 create trigger contributors_changed
   after update or delete or truncate on sciscape_private.revocations
   for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
@@ -586,23 +620,6 @@ create trigger campaign_activity_edited
 create trigger campaign_activity_edited
   after insert or update or delete or truncate on sciscape_private.campaign_field_subjects
   for each statement execute function sciscape_private.invalidate_campaign_field_activity();
-
-create table sciscape_private.homepage_feed_cache (
-  singleton boolean primary key default true check (singleton),
-  rows jsonb not null default '[]'::jsonb,
-  updated_at timestamptz
-);
-comment on table sciscape_private.homepage_feed_cache is
-  'Derived first page of the latest-publication feed. Rebuilt after restore.';
-insert into sciscape_private.homepage_feed_cache (singleton) values (true);
-
-create view sciscape_private.visible_homepage_feed_snapshot as
-select c.rows, c.updated_at
-  from sciscape_private.homepage_feed_cache c
- where c.singleton and c.updated_at > now() - interval '10 minutes'
-   and not exists (
-     select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
-   );
 
 create function sciscape_private.invalidate_homepage_feed()
 returns trigger
