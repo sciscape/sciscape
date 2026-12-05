@@ -18,21 +18,21 @@ cleanup() { cluster_stop; rm -rf "${work}"; }
 trap cleanup EXIT
 mkdir "${work}/source"
 
-dump="$(python3 "${here}/prepare.py" extract "${work}/source" "$@")"
+dump="$(python3 -B "${here}/prepare.py" extract "${work}/source" "$@")"
 cluster_start "${work}/source/cluster"
 prepare_database search_seed
 apply_migrations search_seed >"${work}/source/migrations.log"
 "${root}/ops/restore/restore.sh" --db-url "postgresql://postgres@${PGHOST}:${PGPORT}/search_seed" --dump "${dump}"
 count="$(psql_q search_seed -At -c 'select count(*) from sciscape_private.visible_catalog')"
 psql_q search_seed -At -f "${here}/public-cards.sql" >"${work}/public-cards.ndjson"
-python3 "${here}/prepare.py" sql "${work}/public-cards.ndjson" "${work}/search-seed.sql" "${count}"
+python3 -B "${here}/prepare.py" sql "${work}/public-cards.ndjson" "${work}/search-seed.sql" "${count}"
 cluster_stop
 rm -rf "${work}/source"
 printf 'Built a D1 SQL seed with %s public cards\n' "${count}"
 
 cd "${root}/web"
 export WRANGLER_SEND_METRICS=false
-read -r name id < <(python3 - "${mode}" "${work}/wrangler.json" <<'PY'
+python3 - "${mode}" "${work}/wrangler.json" >"${work}/d1-target" <<'PY'
 import json
 import os
 from pathlib import Path
@@ -69,7 +69,7 @@ Path(config).write_text(json.dumps({
 }))
 print(name, identifier)
 PY
-)
+read -r name id <"${work}/d1-target"
 flags=("${mode}" --config "${work}/wrangler.json")
 if [[ "${mode}" == --local ]]; then flags+=(--persist-to "${work}/d1"); fi
 npx --no-install wrangler d1 migrations apply SEARCH_INDEX "${flags[@]}"
