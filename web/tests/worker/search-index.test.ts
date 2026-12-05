@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../src/env.ts';
@@ -9,8 +9,11 @@ import { catalogRow, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
 
 function database() {
   const sqlite = new DatabaseSync(':memory:');
-  for (const migration of ['0001_search.sql', '0002_edge_search.sql']) {
-    sqlite.exec(readFileSync(new URL(`../../d1/search/${migration}`, import.meta.url), 'utf8'));
+  const migrations = new URL('../../d1/search/', import.meta.url);
+  for (const migration of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    sqlite.exec(readFileSync(new URL(migration, migrations), 'utf8'));
   }
   const prepare = (sql: string): SearchStatement => {
     const query = sqlite.prepare(sql);
@@ -232,7 +235,10 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
         cited: 1,
         rated: 5,
         targets: [],
-        subjects: [{ field: 'neuroscience', scheme: 'arxiv', code: 'q-bio.NC' }],
+        subjects: [
+          { field: 'neuroscience', scheme: 'arxiv', code: 'q-bio.NC' },
+          { field: 'neuroscience', scheme: 'arxiv', code: 'cs.NE' },
+        ],
       },
     },
   ];
@@ -267,6 +273,11 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     admission_accounts: 'cs.[{"type":"domain","id":"lab.example"}]',
   });
   try {
+    sqlite
+      .prepare(`INSERT INTO search_documents
+      (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)
+      VALUES (?, ?, 'Previous index row', '', '', ?, 1, '[]', '[]', '[]')`)
+      .run(ID_B, base.accepted_at, KEY_X);
     await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(sqlite.prepare('SELECT count(*) AS n FROM search_documents WHERE card IS NOT NULL').get()?.n).toBe(2);
@@ -274,6 +285,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     graphUnavailable = false;
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(sqlite.prepare('SELECT count(*) AS n FROM search_graph_campaigns').get()?.n).toBe(1102);
+    expect(sqlite.prepare("SELECT count(*) AS n FROM search_matches WHERE publication_id = ? AND kind = 'field'").get(ID_B)?.n).toBe(1);
     h.sb.requests.length = 0;
     expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search('sort=rated&limit=1')).toMatchObject({ results: [{ id: ID_B }] });
@@ -289,7 +301,18 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
       results: [{ id: ID_A, match_reasons: { campaigns: [{ cited_id: child }] } }],
     });
     expect(await search('campaign=neuroscience')).toMatchObject({
-      results: [{ id: ID_B, match_reasons: { subjects: [{ scheme: 'arxiv', code: 'q-bio.NC' }] } }, { id: ID_A }],
+      results: [
+        {
+          id: ID_B,
+          match_reasons: {
+            subjects: [
+              { scheme: 'arxiv', code: 'q-bio.NC' },
+              { scheme: 'arxiv', code: 'cs.NE' },
+            ],
+          },
+        },
+        { id: ID_A },
+      ],
     });
     expect(await search('campaign=neuroscience&contributions_only=1')).toMatchObject({ results: [{ id: ID_A }] });
     expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
