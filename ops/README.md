@@ -212,3 +212,21 @@ previous search is still serving and picks up any changes made during rollback.
 ```sql
 UPDATE search_edge_state SET projection_ready = 0, projection_started = 0 WHERE singleton = 1;
 ```
+
+### Stage a D1 search seed from R2
+
+Run **Stage D1 search from R2** on `main`. It verifies the latest hourly archive
+against its R2 receipt and restores it into a disposable PostgreSQL cluster.
+It exports the existing public search projection and bulk-imports those cards
+into a new D1 database with read replication. The workflow checks the imported
+card count and the full-text index and prints the staged database ID.
+
+The production Worker keeps its current binding. Before promoting a staged
+database, reconcile any catalog changes after the archive and refresh campaign
+data and moderation from the current primary. Require a fresh moderation
+snapshot and verify search results before switching the binding. The import
+leaves `projection_ready` at zero until promotion is validated.
+
+Use an archive made with the current database migrations. To test a verified
+archive in local Workerd, run `bash ops/search-seed/stage.sh --local --archive
+FILE --receipt FILE` with PostgreSQL 17 and the installed `web` dependencies.
