@@ -25,6 +25,8 @@ export interface Env {
   SCISCAPE_COMMIT?: string;
   /** Seconds a rendered page may be served from the edge cache (default 300). */
   HTML_CACHE_TTL?: string;
+  /** Seconds `cache_versions()` may be reused at the edge (default 0; e.g. 5 in production). */
+  CACHE_VERSIONS_TTL?: string;
   /** Rows per sitemap RPC page; must not exceed PostgREST max_rows (default 1000). */
   SITEMAP_PAGE_SIZE?: string;
   ASSETS?: AssetsBinding;
@@ -49,6 +51,7 @@ export interface Config {
   anonKey: string;
   gatewaySecret: string;
   htmlTtl: number;
+  cacheVersionsTtl: number;
   homepageSnapshot: boolean;
   searchIndex?: SearchDatabase;
   sitemapPageSize: number;
@@ -81,6 +84,12 @@ function positiveInt(value: string | undefined, fallback: number, max: number): 
   return Number.isInteger(n) && n > 0 ? Math.min(n, max) : fallback;
 }
 
+function nonNegativeInt(value: string | undefined, fallback: number, max: number): number {
+  if (value === undefined || value === '') return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? Math.min(n, max) : fallback;
+}
+
 /** Public origin only (for routes that need no Supabase access). */
 export function publicOrigin(env: Env): string {
   return parseOrigin(env.PUBLIC_ORIGIN, 'PUBLIC_ORIGIN');
@@ -95,6 +104,7 @@ export function loadConfig(env: Env): Config {
     anonKey,
     gatewaySecret: env.SCISCAPE_GATEWAY_SECRET ?? '',
     htmlTtl: positiveInt(env.HTML_CACHE_TTL, 300, 3600),
+    cacheVersionsTtl: nonNegativeInt(env.CACHE_VERSIONS_TTL, 0, 60),
     homepageSnapshot: env.SCISCAPE_ENVIRONMENT !== 'development',
     searchIndex: env.SEARCH_INDEX,
     sitemapPageSize: positiveInt(env.SITEMAP_PAGE_SIZE, 1000, 50000),

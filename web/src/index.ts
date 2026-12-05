@@ -42,10 +42,12 @@ import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts
 import { syncSearchModeration } from './search-control.ts';
 import { syncSearchIndex } from './search-sync.ts';
 
+const defaultFetch: Deps['fetch'] = (input, init) => fetch(input, init);
+
 function defaultDeps(): Deps {
   const cacheStorage = (globalThis as { caches?: { default?: Deps['cache'] } }).caches;
   return {
-    fetch: (input, init) => fetch(input, init),
+    fetch: defaultFetch,
     cache: cacheStorage?.default ?? null,
     now: () => new Date(),
   };
@@ -121,19 +123,19 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps);
     if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps);
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
-    if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
+    if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps, ctx);
     const campaignDetail = /^\/api\/campaigns\/([^/]+)$/.exec(path);
     if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);
-    if (catalog) return catalogRoute(request, url, catalog[1] ?? '', config, deps);
+    if (catalog) return catalogRoute(request, url, catalog[1] ?? '', config, deps, ctx);
     const shortLink = /^\/api\/publications\/([^/]+)\/short-link$/.exec(path);
     if (shortLink) return shortLinkRoute(request, shortLink[1] ?? '', config, deps);
     const sources = /^\/api\/publications\/([^/]+)\/sources$/.exec(path);
-    if (sources) return sourcesRoute(request, sources[1] ?? '', config, deps);
+    if (sources) return sourcesRoute(request, sources[1] ?? '', config, deps, ctx);
     const timestamps = /^\/api\/publications\/([^/]+)\/timestamps$/.exec(path);
-    if (timestamps) return timestampsRoute(request, timestamps[1] ?? '', config, deps);
+    if (timestamps) return timestampsRoute(request, timestamps[1] ?? '', config, deps, ctx);
     const revocation = /^\/api\/keys\/([^/]+)\/revocation\/([^/]+)$/.exec(path);
     if (revocation) return revocationRoute(request, revocation[1] ?? '', revocation[2] ?? '', config, deps);
     return jsonError(404, 'not_found', 'Unknown API route');
