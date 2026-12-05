@@ -65,7 +65,13 @@ export async function syncSearchModeration(db: SearchDatabase, config: Config, f
   ]);
 }
 
-export async function syncSearchGraph(db: SearchDatabase, config: Config, fetcher: typeof fetch, lease: string): Promise<void> {
+export async function syncSearchGraph(
+  db: SearchDatabase,
+  config: Config,
+  fetcher: typeof fetch,
+  lease: string,
+  started: number,
+): Promise<void> {
   const data = await fetchSearchFeed(config, fetcher, new URLSearchParams({ graph: '1' }));
   if (
     !data ||
@@ -84,7 +90,7 @@ export async function syncSearchGraph(db: SearchDatabase, config: Config, fetche
     throw new Error('Invalid search campaign graph');
   }
   await db
-    .prepare('UPDATE search_edge_state SET graph = ? WHERE (SELECT lease FROM search_sync WHERE singleton = 1) = ?')
-    .bind(JSON.stringify(data), lease)
+    .prepare('UPDATE search_edge_state SET graph = ?, graph_refreshed_at = ? WHERE (SELECT lease FROM search_sync WHERE singleton = 1) = ?')
+    .bind(JSON.stringify(data), started, lease)
     .first();
 }

@@ -140,7 +140,8 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     const subjectScope = scope?.canonical_id === null && filters.contributions_only !== '1' ? filters.campaign : undefined;
     const constraints = [
       'd.card IS NOT NULL',
-      "NOT EXISTS (SELECT 1 FROM search_blocks b WHERE (b.kind, b.value) IN (('publication',d.id),('key',d.key_x)))",
+      "NOT EXISTS (SELECT 1 FROM search_blocks WHERE kind = 'publication' AND value = d.id)",
+      "NOT EXISTS (SELECT 1 FROM search_blocks WHERE kind = 'key' AND value = d.key_x)",
     ];
     const values: Bind[] = [];
     const filter = (clause: string, ...params: Bind[]) => {
@@ -153,7 +154,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     if (query.asOf) filter('d.accepted_at <= ?', searchTimestamp(query.asOf));
     if (query.since) filter('d.accepted_at >= ?', searchTimestamp(query.since));
     if (query.papersOnly) filter('d.papers_only = 1');
-    if (filters.prefix) filter('d.id GLOB ?', `${filters.prefix}*`);
+    if (filters.prefix) filter('d.id >= ? AND d.id < ?', filters.prefix, `${filters.prefix}g`);
     if (filters.key) filter('d.key_x = ?', filters.key);
     if (filters.scheme && filters.code) facet('category', `${filters.scheme}:${filters.code}`);
     for (const tag of filters.tags ?? []) facet('tag', tag);
@@ -189,12 +190,18 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     }
     let score = sort === 'cited' ? 'd.cited' : sort === 'rated' ? 'd.rated' : '0';
     if (sort === 'relevance' && match) {
-      score = `4 * (d.rowid IN (SELECT rowid FROM search_terms WHERE search_terms MATCH ?)) +
-        2 * (d.rowid IN (SELECT rowid FROM search_terms WHERE search_terms MATCH ?)) + 1`;
-      values.unshift(`title : (${match})`, `keywords : (${match})`);
+      // FTS5 marks hits during the same MATCH. Score each document independently
+      // so adding unrelated documents cannot change an existing cursor's rank.
+      score = `4 * (length(CAST(highlight(search_terms, 0, '[', ']') AS BLOB)) > length(CAST(d.title AS BLOB))) +
+        2 * (length(CAST(highlight(search_terms, 1, '[', ']') AS BLOB)) > length(CAST(d.keywords AS BLOB))) + 1`;
     }
-    const boundary = after ? 'WHERE (sort_value, accepted_at, id) < (?, ?, ?)' : '';
-    if (after) values.push(after.count ?? 0, searchTimestamp(after.accepted_at), after.id);
+    const ranked = score !== '0';
+    const order = ranked ? 'sort_value DESC, accepted_at DESC, id DESC' : 'accepted_at DESC, id DESC';
+    const boundary = after ? `WHERE (${ranked ? 'sort_value, ' : ''}accepted_at, id) < (${ranked ? '?, ' : ''}?, ?)` : '';
+    if (after) {
+      if (ranked) values.push(after.count ?? 0);
+      values.push(searchTimestamp(after.accepted_at), after.id);
+    }
     const { results } = await session
       .prepare(`
       WITH candidates AS (
@@ -202,7 +209,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
         ${match ? 'JOIN search_terms ON search_terms.rowid = d.rowid' : ''}
         WHERE ${constraints.join(' AND ')}
       ), page AS MATERIALIZED (
-        SELECT * FROM candidates ${boundary} ORDER BY sort_value DESC, accepted_at DESC, id DESC LIMIT ?
+        SELECT * FROM candidates ${boundary} ORDER BY ${order} LIMIT ?
       )
       SELECT page.*, d.card, d.key_x, d.targets, d.subjects FROM page
       JOIN search_documents d ON d.id = page.id ORDER BY page.sort_value DESC, page.accepted_at DESC, page.id DESC`)
@@ -237,7 +244,6 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
       }
       return card;
     });
-    if (!policyIsFresh(state.policy_observed_at)) throw new UpstreamError('Search visibility snapshot expired during retrieval');
     let sidebarData: EdgeSearchPage['sidebar'];
     if (sidebar) {
       const blockedIds = rulesByKind(rules, 'publication');
@@ -256,6 +262,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
         contributors: state.contributors === null ? null : parseContributors(JSON.parse(state.contributors)),
       };
     }
+    if (!policyIsFresh(state.policy_observed_at)) throw new UpstreamError('Search visibility snapshot expired during retrieval');
     return { rows, scope: scope && { label: scope.label, canonical_id: scope.canonical_id }, sidebar: sidebarData };
   } catch (error) {
     if (error instanceof ScopeError || error instanceof UpstreamError) throw error;

@@ -106,7 +106,7 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
   if (query.asOf) filter('d.accepted_at <= ?', searchTimestamp(query.asOf));
   if (query.since) filter('d.accepted_at >= ?', searchTimestamp(query.since));
   if (query.papersOnly) filter('d.papers_only = 1');
-  if (filters.prefix) filter('d.id GLOB ?', `${filters.prefix}*`);
+  if (filters.prefix) filter('d.id >= ? AND d.id < ?', filters.prefix, `${filters.prefix}g`);
   if (filters.key) filter('d.key_x = ?', filters.key);
   if (filters.scheme && filters.code) {
     filter(

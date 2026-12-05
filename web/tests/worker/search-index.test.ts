@@ -280,6 +280,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     h.sb.requests.length = 0;
     expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search('sort=rated&limit=1')).toMatchObject({ results: [{ id: ID_B }] });
+    expect(await search(`prefix=${ID_A.slice(0, 55)}`)).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search('account=domain%3Alab.example')).toMatchObject({ results: [{ id: ID_B }, { id: ID_A }] });
     expect(await search(`campaign=${root}&q=neural`)).toMatchObject({
       scope: { canonical_id: root },

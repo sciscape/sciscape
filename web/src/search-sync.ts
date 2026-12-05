@@ -14,12 +14,14 @@ interface State {
   cursor: string;
   sweep_after: number;
   policy_version: string;
+  graph_refreshed_at: number;
 }
 
 const BATCH_SIZE = 150;
 const MAX_D1_PAYLOAD = 192 * 1024;
 const encoded = new TextEncoder();
 const LEASE_MS = 4 * 60_000;
+const GRAPH_MIN_INTERVAL_MS = 4 * 60_000;
 const SWEEP_INTERVAL_MS = 2 * 60 * 60_000;
 
 // D1 commits these writes, the checkpoint, and lease verification together.
@@ -54,7 +56,8 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   const started = Date.now();
   const state = await db
     .prepare(
-      'UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ? RETURNING cursor, sweep_after, policy_version',
+      `UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ?
+       RETURNING cursor, sweep_after, policy_version, (SELECT graph_refreshed_at FROM search_edge_state WHERE singleton = 1) AS graph_refreshed_at`,
     )
     .bind(lease, started + LEASE_MS, started)
     .first<State>();
@@ -175,7 +178,7 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       state.cursor = '';
       state.sweep_after = 0;
     }
-    await syncSearchGraph(db, config, fetcher, lease);
+    if (started - state.graph_refreshed_at >= GRAPH_MIN_INTERVAL_MS) await syncSearchGraph(db, config, fetcher, lease, started);
     // Keep up with new submissions even while a fresh database is being seeded.
     for (let i = 0; i < 8 && Date.now() - started < budgetMs; i++) {
       const { rows, policy_version } = await getBatch('changes');

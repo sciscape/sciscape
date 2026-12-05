@@ -29,16 +29,17 @@ CREATE TABLE search_edge_state (
   contributors TEXT,
   projection_started INTEGER NOT NULL DEFAULT 0,
   projection_ready INTEGER NOT NULL DEFAULT 0,
+  graph_refreshed_at INTEGER NOT NULL DEFAULT 0,
   graph TEXT
 );
 INSERT INTO search_edge_state (singleton) VALUES (1);
 
 CREATE VIEW search_document_matches AS
-  SELECT d.id AS publication_id, 'account' AS kind, (a.value ->> '$.type') || ':' || (a.value ->> '$.id') AS value
-  FROM search_documents d, json_each(d.card, '$.admission_accounts') a
-  UNION ALL
-  SELECT d.id, 'current_account', (a.value ->> '$.type') || ':' || (a.value ->> '$.id')
-  FROM search_documents d, json_each(d.card, '$.current_accounts') a
+  SELECT d.id AS publication_id, accounts.key AS kind, (a.value ->> '$.type') || ':' || (a.value ->> '$.id') AS value
+  FROM search_documents d,
+    json_each(json_object('account', d.card -> '$.admission_accounts', 'current_account', d.card -> '$.current_accounts')) accounts,
+    json_each(accounts.value) a
+  WHERE a.type = 'object'
   UNION ALL
   SELECT d.id, 'category', (c.value ->> '$.scheme') || ':' || (c.value ->> '$.code')
   FROM search_documents d, json_each(d.categories) c
