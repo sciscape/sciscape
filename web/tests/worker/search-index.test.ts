@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../src/env.ts';
+import { syncSearchModeration } from '../../src/search-control.ts';
 import type { SearchDatabase, SearchStatement } from '../../src/search-index.ts';
 import { syncSearchIndex } from '../../src/search-sync.ts';
 import { catalogRow, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
 
 function database() {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../../d1/search/0001_search.sql', import.meta.url), 'utf8'));
+  for (const migration of ['0001_search.sql', '0002_edge_search.sql']) {
+    sqlite.exec(readFileSync(new URL(`../../d1/search/${migration}`, import.meta.url), 'utf8'));
+  }
   const prepare = (sql: string): SearchStatement => {
     const query = sqlite.prepare(sql);
     let values: (string | number | null)[] = [];
@@ -58,13 +61,14 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     document: {
       accepted_at: acceptedAt,
       key_x: KEY_X,
-      title,
-      abstract,
       papers_only: true,
-      keywords: [],
-      categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }],
       tags: [],
-      domains: ['lab.example'],
+      card: catalogRow(id, { accepted_at: acceptedAt, title, abstract, categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }] }),
+      cited: 2,
+      rated: 0,
+      is_campaign: false,
+      targets: [],
+      subjects: [],
     },
   }));
   let pending: { id: string; revision: string; document: (typeof sweep)[number]['document'] | null }[] = sweep
@@ -73,8 +77,10 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
   let acked: unknown;
   let blocked: string | null = null;
   let policyVersion = '0';
+  const graph = { max_charters: 500, campaigns: [], children: [], fields: [], placements: [] };
   h.sb.functions['search-index-sync'] = ({ url, body, headers }) => {
     expect(headers.get('x-sciscape-gateway-secret')).toBe(h.env.SCISCAPE_GATEWAY_SECRET);
+    if (url.searchParams.has('graph')) return { body: graph };
     if (url.searchParams.has('ack')) {
       acked = JSON.parse(body);
       pending = [];
@@ -90,6 +96,7 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
   try {
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(acked).toEqual([{ id: ID_A, revision: '1' }]);
+    sqlite.prepare('UPDATE search_edge_state SET projection_ready = 0').run();
 
     const page = await h.call('/api/search?q=gaia&limit=1');
     expect(page.status).toBe(200);
@@ -133,9 +140,15 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     // Simulate a broad policy change and a row no longer present upstream.
     policyVersion = '1';
     sweep.splice(0, 1);
-    sqlite.prepare('UPDATE search_documents SET id = ? WHERE id = ?').run('f'.repeat(64), ID_A);
+    sqlite
+      .prepare(`INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x,
+        papers_only,categories,tags,domains)
+      SELECT ?, accepted_at,title,keywords,abstract,key_x,papers_only,categories,tags,domains
+      FROM search_documents WHERE id = ?`)
+      .run('f'.repeat(64), ID_A);
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(sqlite.prepare('SELECT id FROM search_documents ORDER BY id').all()).toEqual([{ id: ID_B }]);
+    sqlite.prepare('UPDATE search_edge_state SET projection_ready = 0').run();
     sqlite.prepare('UPDATE search_sync SET last_synced_at = 0').run();
     expect((await h.call('/api/search?q=gaia')).status).toBe(503);
     const unavailable = await h.call(`/api/catalog/publications?${sci}`);
@@ -156,22 +169,161 @@ it('commits a dense seed page in byte-bounded writes before declaring it ready',
     document: {
       accepted_at: '2026-11-07T08:00:00.123456Z',
       key_x: KEY_X,
-      title: 'Dense metadata',
-      abstract: '📚'.repeat(2500),
+      card: catalogRow(i.toString(16).padStart(64, '0'), { title: 'Dense metadata', abstract: '📚'.repeat(2500) }),
+      cited: 0,
+      rated: 0,
+      is_campaign: false,
+      targets: [],
+      subjects: [],
       papers_only: true,
-      keywords: [],
-      categories: [],
       tags: [],
-      domains: [],
     },
   }));
   h.sb.functions['search-index-sync'] = ({ url }) => ({
-    body: { rows: url.searchParams.has('after') ? dense : [], policy_version: '0' },
+    body: url.searchParams.has('graph')
+      ? { max_charters: 500, campaigns: [], children: [], fields: [], placements: [] }
+      : {
+          rows: url.searchParams.has('after') ? dense.filter(({ id }) => id > (url.searchParams.get('after') ?? '')).slice(0, 75) : [],
+          policy_version: '0',
+        },
   });
   try {
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(sqlite.prepare('SELECT count(*) AS n FROM search_documents').get()?.n).toBe(100);
     expect(sqlite.prepare('SELECT ready FROM search_sync').get()?.ready).toBe(1);
+  } finally {
+    sqlite.close();
+  }
+});
+
+it('serves agent and SCI search without a request to Postgres and enforces the visibility deadline', async () => {
+  const h = new Harness();
+  const { db, sqlite } = database();
+  h.env.SEARCH_INDEX = db;
+  const root = 'a0'.repeat(32);
+  const child = 'c0'.repeat(32);
+  const childKey = 'child-key';
+  const base = {
+    accepted_at: '2026-11-07T08:00:00.123456Z',
+    key_x: KEY_X,
+    papers_only: true,
+    tags: ['neural'],
+    is_campaign: false,
+    subjects: [] as { field: string; scheme: string; code: string }[],
+  };
+  const documents = [
+    {
+      id: ID_A,
+      revision: null,
+      document: {
+        ...base,
+        card: catalogRow(ID_A, { abstract: 'Decoding model', keywords: ['neural'] }),
+        cited: 20,
+        rated: 1,
+        targets: [child],
+      },
+    },
+    {
+      id: ID_B,
+      revision: null,
+      document: {
+        ...base,
+        card: catalogRow(ID_B, { abstract: 'Decoding model', keywords: ['neural'] }),
+        cited: 1,
+        rated: 5,
+        targets: [],
+        subjects: [{ field: 'neuroscience', scheme: 'arxiv', code: 'q-bio.NC' }],
+      },
+    },
+  ];
+  let rules: string[][] = [];
+  let observedAt = Date.now() - 10;
+  let graphUnavailable = true;
+  const extraCampaigns = Array.from({ length: 1100 }, (_, index) => {
+    const id = `d${index.toString(16).padStart(63, '0')}`;
+    return [id, id, KEY_X, 'Large graph title '.repeat(12)];
+  });
+  h.sb.functions['search-index-sync'] = ({ url }) => {
+    if (url.searchParams.has('moderation')) return { body: { observed_at: observedAt, rules } };
+    if (url.searchParams.has('graph')) {
+      if (graphUnavailable) return { status: 503, body: {} };
+      return {
+        body: {
+          max_charters: 500,
+          campaigns: [[root, root, KEY_X, 'Root charter'], [child, child, childKey, 'Child charter'], ...extraCampaigns],
+          children: [[root, child]],
+          fields: [['neuroscience', 'Neuroscience']],
+          placements: [['neuroscience', child]],
+        },
+      };
+    }
+    return { body: { rows: url.searchParams.has('after') ? documents : [], policy_version: '0' } };
+  };
+  const search = async (query: string) => (await h.call(`/api/search?${query}`)).json();
+  const cli = new URLSearchParams({
+    select: 'id,title,abstract,public_key,accepted_at',
+    order: 'accepted_at.desc,id.desc',
+    limit: '2',
+    admission_accounts: 'cs.[{"type":"domain","id":"lab.example"}]',
+  });
+  try {
+    await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM search_documents WHERE card IS NOT NULL').get()?.n).toBe(2);
+    expect(sqlite.prepare('SELECT projection_ready FROM search_edge_state').get()?.projection_ready).toBe(0);
+    graphUnavailable = false;
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM search_graph_campaigns').get()?.n).toBe(1102);
+    h.sb.requests.length = 0;
+    expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await search('sort=rated&limit=1')).toMatchObject({ results: [{ id: ID_B }] });
+    const { next_cursor } = await search('limit=1');
+    const cursor = JSON.parse(Buffer.from(next_cursor, 'base64url').toString());
+    delete cursor.b;
+    const legacyCursor = Buffer.from(JSON.stringify(cursor)).toString('base64url');
+    expect(await search(`limit=1&cursor=${legacyCursor}`)).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await search(`prefix=${ID_A.slice(0, 55)}`)).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await search('account=domain%3Alab.example')).toMatchObject({ results: [{ id: ID_B }, { id: ID_A }] });
+    expect(await search(`campaign=${root}&q=neural`)).toMatchObject({
+      scope: { canonical_id: root },
+      results: [{ id: ID_A, match_reasons: { campaigns: [{ cited_id: child }] } }],
+    });
+    expect(await search('campaign=neuroscience')).toMatchObject({
+      results: [{ id: ID_B, match_reasons: { subjects: [{ scheme: 'arxiv', code: 'q-bio.NC' }] } }, { id: ID_A }],
+    });
+    expect(await search('campaign=neuroscience&contributions_only=1')).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    cli.delete('admission_accounts');
+    expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    expect(await (await h.call('/api/search?campaign=unknown-field')).json()).toMatchObject({ error: { code: 'not_found' } });
+    const browser = await h.call('/?q=neural');
+    expect(browser.status).toBe(200);
+    expect(await browser.text()).toContain('Title bbbb');
+    expect(h.sb.requests).toEqual([]);
+    const snapshot = () => sqlite.prepare('SELECT policy_token, policy_observed_at FROM search_edge_state').get();
+    const first = snapshot();
+    observedAt += 1;
+    await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    expect(snapshot()).toEqual({ policy_token: first?.policy_token, policy_observed_at: observedAt });
+
+    rules = [
+      ['publication', ID_B],
+      ['revoked', childKey],
+      ['source_host', 'archive.example'],
+    ];
+    observedAt += 2;
+    await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    rules = [];
+    observedAt -= 1;
+    await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    h.sb.requests.length = 0;
+    expect(await search('')).toMatchObject({ results: [{ id: ID_A, descriptors: [] }] });
+    expect(await search(`campaign=${root}&q=neural`)).toMatchObject({ results: [] });
+    expect(h.sb.requests).toEqual([]);
+    sqlite.prepare('UPDATE search_edge_state SET policy_observed_at = ?').run(Date.now() - 300_000);
+    expect((await h.call('/api/search?q=neural')).status).toBe(503);
+    expect((await h.call(`/api/catalog/publications?${cli}`)).status).toBe(503);
+    expect(h.sb.requests).toEqual([]);
   } finally {
     sqlite.close();
   }

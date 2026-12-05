@@ -11,12 +11,12 @@ export interface SearchStatement {
   first<T = Record<string, unknown>>(): Promise<T | null>;
 }
 
-interface SearchSession {
+export interface SearchSession {
   prepare(sql: string): SearchStatement;
 }
 
 export interface SearchDatabase extends SearchSession {
-  withSession(): SearchSession;
+  withSession(constraint?: 'first-unconstrained'): SearchSession;
   batch(statements: SearchStatement[]): Promise<{ results: Record<string, unknown>[] }[]>;
 }
 
@@ -26,9 +26,9 @@ interface Candidate {
   sort_value: number;
 }
 
-export type SearchRow = Record<string, unknown> & { search_backend?: 'd1' };
+export type SearchRow = Record<string, unknown> & { search_backend?: 'd1' | 'edge' };
 
-interface SearchQuery {
+export interface SearchQuery {
   filters: Filters;
   sort: Sort;
   after: Position | null;
@@ -48,7 +48,7 @@ export function searchTimestamp(value: string): string {
   return `${utc.slice(0, -1)}${value.match(/\.\d{3}(\d{1,3})/)?.[1]?.padEnd(3, '0') ?? '000'}Z`;
 }
 
-function matchExpression(q: string, plain: boolean): string | null {
+export function matchExpression(q: string, plain: boolean): string | null {
   const words = (text: string) => text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
   const all = words(q);
   if (!all.length || all.length > 32) return null;
@@ -106,7 +106,7 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
   if (query.asOf) filter('d.accepted_at <= ?', searchTimestamp(query.asOf));
   if (query.since) filter('d.accepted_at >= ?', searchTimestamp(query.since));
   if (query.papersOnly) filter('d.papers_only = 1');
-  if (filters.prefix) filter('d.id GLOB ?', `${filters.prefix}*`);
+  if (filters.prefix) filter('d.id >= ? AND d.id < ?', filters.prefix, `${filters.prefix}g`);
   if (filters.key) filter('d.key_x = ?', filters.key);
   if (filters.scheme && filters.code) {
     filter(

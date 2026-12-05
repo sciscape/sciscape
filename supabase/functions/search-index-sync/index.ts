@@ -8,6 +8,12 @@ const deps = productionDeps();
 Deno.serve(serveJson(async (request) => {
   await requireSecret(request, GATEWAY_SECRET_HEADER, deps.config.gatewaySecret);
   const url = new URL(request.url);
+  if (url.searchParams.has("moderation")) {
+    return jsonResponse(200, await deps.db.call("search_index_moderation", []));
+  }
+  if (url.searchParams.has("graph")) {
+    return jsonResponse(200, await deps.db.call("search_index_graph", []));
+  }
   if (url.searchParams.get("ack") === "1") {
     const raw = new TextDecoder().decode(await readBody(request, 16000));
     let entries: unknown;
@@ -33,7 +39,10 @@ Deno.serve(serveJson(async (request) => {
     throw new ApiError(400, "invalid_cursor", "Invalid search index cursor");
   }
   const [rows, policyVersion] = await Promise.all([
-    deps.db.call("search_index_batch", [sqlArg.text(after)]),
+    deps.db.call("search_index_batch", [
+      sqlArg.text(after),
+      sqlArg.boolean(url.searchParams.get("projection") === "1"),
+    ]),
     after === null ? deps.db.call("search_index_policy_version", []) : undefined,
   ]);
   return jsonResponse(200, { rows, policy_version: policyVersion });

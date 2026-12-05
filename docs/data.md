@@ -271,3 +271,25 @@ publication changes every five minutes. It acknowledges a revision only after
 D1 commits the batch, and a bounded reconciliation pass updates the index for
 moderation changes. A current PostgreSQL visibility check applies to every
 result page, including between syncs.
+
+### Edge search cards and visibility
+
+The Worker builds complete public search cards and indexed account, category,
+tag, campaign citation, and field facets in D1. Campaign labels, aliases, and
+branch edges are projected separately. Once the new projection is complete,
+ordinary browser search, the public search API, and the released SCI CLI request
+shape read D1 directly. Existing cursors retain their backend. The default
+homepage snapshot and broader PostgREST catalog interface have their own read paths.
+
+A one-minute Worker trigger samples all active publication, signing-key and
+source blocks in one PostgreSQL statement. Signing keys include keys blocked
+through account and domain rules. D1 replaces the policy atomically, in order
+by the source timestamp. Every search checks the policy's age and applies it to
+candidate IDs, campaign metadata, and descriptors. When policy reaches five
+minutes old, search returns a retryable error until it refreshes. Cards,
+ranking counts, and campaign membership can lag independently.
+
+During rollout the five-minute document trigger advances the card backfill in
+bounded, fenced runs. The existing search continues serving until the first full
+pass completes and fresh moderation is available. The same trigger handles
+publication deltas and periodic reconciliation of derived display metadata.

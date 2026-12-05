@@ -16,7 +16,7 @@
     "test": "npm run build && vitest run",
     "dev": "npm run build && wrangler dev",
     "e2e": "bash tests/e2e/run.sh",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run typecheck && npm run lint && node scripts/check-search-migrations.mjs && npm test",
     "format": "biome check --write"
   },
   "devDependencies": {

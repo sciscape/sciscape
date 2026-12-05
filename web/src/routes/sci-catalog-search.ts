@@ -1,5 +1,6 @@
 /** Match the installed SCI CLI's PostgREST request shape. Other catalog queries keep their normal semantics. */
 import type { Filters, Position } from '../cursor.ts';
+import { edgeSearch } from '../edge-search.ts';
 import { jsonResponse } from '../http.ts';
 import { indexedSearch, type SearchDatabase } from '../search-index.ts';
 import { isKeyX } from '../shared/ids.ts';
@@ -31,8 +32,9 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
   const text = params.get('search_text');
   const limitValue = params.get('limit') ?? '';
   const limit = Number(limitValue);
-  if (!text?.startsWith('plfts(simple).') || !/^[1-9][0-9]{0,2}$/.test(limitValue) || limit > 101 || text.length > 314) return null;
-  const filters: Filters = { q: text.slice(14) };
+  if (!/^[1-9][0-9]{0,2}$/.test(limitValue) || limit > 101) return null;
+  if (text !== null && (!text.startsWith('plfts(simple).') || text.length > 314)) return null;
+  const filters: Filters = text === null ? {} : { q: text.slice(14) };
   const category = params.get('categories');
   if (category !== null) {
     const row = contained(category);
@@ -63,7 +65,9 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
     if (!parsed?.[1] || !parsed[2] || !Number.isFinite(Date.parse(parsed[1]))) return null;
     after = { accepted_at: parsed[1], id: parsed[2] };
   }
-  const rows = await indexedSearch(db, sb, { filters, sort: 'latest', after, limit, cli: { admissionDomain } });
+  const query = { filters, sort: 'latest' as const, after, limit, cli: { admissionDomain } };
+  const edge = await edgeSearch(db, query);
+  const rows = edge?.rows ?? (await indexedSearch(db, sb, query));
   if (rows === null) return null;
   return jsonResponse(
     rows.map(({ id, title, abstract, public_key, accepted_at }) => ({ id, title, abstract, public_key, accepted_at })),

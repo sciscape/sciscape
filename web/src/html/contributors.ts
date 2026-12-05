@@ -11,7 +11,10 @@ export interface Contributor {
 const VISIBLE_CONTRIBUTORS = 8;
 
 export async function loadContributors(sb: Supabase): Promise<Contributor[]> {
-  const rows = await sb.rpc('catalog_contributors');
+  return parseContributors(await sb.rpc('catalog_contributors'));
+}
+
+export function parseContributors(rows: unknown): Contributor[] {
   if (rows === null) throw new UpstreamError('Contributors snapshot is temporarily unavailable');
   if (!Array.isArray(rows)) throw new UpstreamError('Invalid contributors response');
   return rows.map((row) => {
