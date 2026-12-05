@@ -16,6 +16,8 @@ interface State {
 }
 
 const BATCH_SIZE = 150;
+const MAX_D1_PAYLOAD = 192 * 1024;
+const encoded = new TextEncoder();
 const LEASE_MS = 4 * 60_000;
 const SWEEP_INTERVAL_MS = 86_400_000;
 
@@ -63,6 +65,7 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       },
       body: entries && JSON.stringify(entries.map(({ id, revision }) => ({ id, revision }))),
       signal: AbortSignal.timeout(12_000),
+      redirect: 'manual',
     });
     if (!response.ok) {
       await response.body?.cancel();
@@ -90,27 +93,52 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   };
 
   const apply = async (rows: Change[], sweep: boolean): Promise<void> => {
-    const raw = JSON.stringify(rows);
+    // Bind each document once. Advance the checkpoint only after every fenced
+    // write succeeds. A retry can safely replay a partially applied batch.
+    let documents: string[] = [];
+    let bytes = 2;
+    const flush = async () => {
+      if (documents.length)
+        await db
+          .prepare(APPLY_DOCUMENTS)
+          .bind(`[${documents.join(',')}]`, lease)
+          .all();
+      documents = [];
+      bytes = 2;
+    };
+    for (const row of rows) {
+      if (row.document === null) continue;
+      const entry = JSON.stringify(row);
+      const size = encoded.encode(entry).byteLength + 1;
+      if (size + 2 > MAX_D1_PAYLOAD) throw new Error('Oversized search index document');
+      if (bytes + size > MAX_D1_PAYLOAD) await flush();
+      documents.push(entry);
+      bytes += size;
+    }
+    await flush();
     const next = sweep ? (rows.at(-1)?.id ?? '') : state.cursor;
     const done = sweep && rows.length < BATCH_SIZE;
-    const statements = [
-      db.prepare(APPLY_DOCUMENTS).bind(raw, lease),
-      db
-        .prepare(`DELETE FROM search_documents WHERE id IN
-        (SELECT value ->> '$.id' FROM json_each(?) WHERE value ->> '$.document' IS NULL)
+    const statements = [];
+    const removed = rows.filter((row) => row.document === null).map((row) => row.id);
+    if (removed.length) {
+      statements.push(
+        db
+          .prepare(`DELETE FROM search_documents WHERE id IN
+        (SELECT value FROM json_each(?))
         AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
-        .bind(raw, lease),
-    ];
+          .bind(JSON.stringify(removed), lease),
+      );
+    }
     if (sweep) {
       statements.push(
         db
           .prepare(`DELETE FROM search_documents WHERE id IN (
         SELECT id FROM search_documents
         WHERE id > ? AND (? OR id <= ?)
-        AND id NOT IN (SELECT value ->> '$.id' FROM json_each(?))
+        AND id NOT IN (SELECT value FROM json_each(?))
         ORDER BY id LIMIT 150
       ) AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
-          .bind(state.cursor, +done, next, raw, lease),
+          .bind(state.cursor, +done, next, JSON.stringify(rows.map((row) => row.id)), lease),
       );
     }
     statements.push(
@@ -152,6 +180,10 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       if (rows.length < BATCH_SIZE) break;
     }
   } finally {
-    await db.prepare("UPDATE search_sync SET lease = '', lease_until = 0 WHERE singleton = 1 AND lease = ?").bind(lease).first();
+    try {
+      await db.prepare("UPDATE search_sync SET lease = '', lease_until = 0 WHERE singleton = 1 AND lease = ?").bind(lease).first();
+    } catch {
+      console.error('Could not release the search sync lease. It will expire automatically.');
+    }
   }
 }

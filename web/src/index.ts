@@ -192,7 +192,7 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
 
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    if (env.SEARCH_INDEX) await syncSearchIndex(env.SEARCH_INDEX, loadConfig(env), fetch);
+    if (env.SEARCH_INDEX) await syncSearchIndex(env.SEARCH_INDEX, loadConfig(env), (input, init) => fetch(input, init));
   },
   fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
     return handle(request, env, ctx);

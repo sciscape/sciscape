@@ -171,11 +171,11 @@ lease recovery, and one invocation per tick even with multiple due jobs.
 ### Cloudflare D1 search
 
 Provision a D1 database named `sciscape-search` in the production Cloudflare
-account and enable read replication. The test environment uses a separate
-`sciscape-test-search` database. Deploy discovers the database by name using the
-existing Cloudflare token. Its account-level **D1 Write** permission allows D1
-migrations. The sync uses the existing Supabase anon key and gateway secret.
-For a local release, set `SCISCAPE_D1_SEARCH_ID` to override name discovery.
+account and enable read replication. Pin the non-secret UUID in
+`web/d1/search/bindings.json` under `production`. The test environment uses its
+own `sciscape-test-search` UUID. The existing Cloudflare deployment token
+requires account-level **D1 Write** to apply migrations. The sync uses the
+existing Supabase anon key and gateway secret.
 
 Run **Deploy** with target `all` after configuring the binding. It applies the
 Supabase feed migration and deploys its Edge Function before applying D1
@@ -186,9 +186,9 @@ Search switches after the first complete backfill. A search index with no
 successful change drain in 30 minutes returns a retryable error.
 Verify `/api/search?q=gaia&limit=1` and
 `sci search Gaia --in https://sciscape.io --limit 2`. The Worker logs scheduled
-sync failures. A release without a discoverable D1 database uses the existing
-search path, with a deployment log entry indicating the missing binding.
+sync failures. A `null` UUID uses the existing search path. A release with a
+pinned UUID stops before deploying the Worker if applying D1 migrations fails.
 
 D1 is derived storage. After restoring Supabase to an earlier checkpoint, provision
-a fresh D1 index under the release's expected name so the first backfill builds
-from the restored catalog. Do not reattach an older D1 database to a restored primary.
+a fresh D1 index and update its pinned UUID so the first backfill builds from
+the restored catalog.

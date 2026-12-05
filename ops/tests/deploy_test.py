@@ -20,6 +20,9 @@ class DeploymentTests(unittest.TestCase):
         shutil.copytree(OPS, self.repo / 'ops', ignore=shutil.ignore_patterns('__pycache__'))
         (self.repo / 'web').mkdir()
         (self.repo / 'web/wrangler.jsonc').write_text('{}')
+        self.search_bindings = self.repo / 'web/d1/search/bindings.json'
+        self.search_bindings.parent.mkdir(parents=True)
+        self.search_bindings.write_text('{"test":null,"production":null}')
         self.git('init', '-q')
         self.git('config', 'user.email', 'test@example.invalid')
         self.git('config', 'user.name', 'Test')
@@ -33,9 +36,6 @@ class DeploymentTests(unittest.TestCase):
                         TEST_LOG=str(self.work / 'call.json'))
         self.fake('npx', '''import json, os, pathlib, stat, sys
 args = sys.argv[1:]
-if args == ['--no-install', 'wrangler', 'd1', 'list', '--json']:
-    print('[]')
-    sys.exit(0)
 p = pathlib.Path(args[args.index('--secrets-file') + 1])
 assert stat.S_IMODE(p.stat().st_mode) == 0o600
 assert stat.S_IMODE(p.parent.stat().st_mode) == 0o700
@@ -73,7 +73,9 @@ sys.exit(int(os.environ.get('TEST_EXIT', '0')))
             self.assertNotIn('gateway-test-secret', result.stdout + result.stderr)
             self.assertNotIn('anon-test-key', result.stdout + result.stderr)
 
-    def test_d1_migrations_run_before_the_worker_with_the_discovered_database(self):
+    def test_d1_migrations_run_before_the_worker_with_the_pinned_database(self):
+        self.search_bindings.write_text('{"test":"9cb9ae0b-197a-496b-88e7-117150c2da71"}')
+        self.commit()
         self.fake('node', """import os, pathlib, sys
 _, source, target, environment, database = sys.argv[1:]
 assert source == 'wrangler.jsonc' and environment == 'test'
@@ -83,14 +85,13 @@ pathlib.Path(os.environ['TEST_LOG']).write_text(target)
 """)
         self.fake('npx', r"""import json, os, pathlib, sys
 args = sys.argv[1:]
-if args[2:] == ['d1', 'list', '--json']:
-    print(json.dumps([{'name': 'sciscape-test-search', 'uuid': '9cb9ae0b-197a-496b-88e7-117150c2da71'}]))
-    sys.exit(0)
 log = pathlib.Path(os.environ['TEST_LOG'])
 cfg = pathlib.Path(log.read_text().splitlines()[0])
 assert args[args.index('--config') + 1] == str(cfg) and cfg.read_text() == 'generated'
 if args[2:5] == ['d1', 'migrations', 'apply']:
     assert 'SEARCH_INDEX' in args and '--remote' in args
+    if os.environ.get('D1_FAILURE'):
+        sys.exit(3)
     with log.open('a') as out: out.write('\nD1 migrated')
 else:
     assert args[2] == 'deploy' and log.read_text().endswith('D1 migrated')
@@ -99,6 +100,9 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         config_file = (self.work / 'call.json').read_text().splitlines()[0]
         self.assertFalse(Path(config_file).exists())
+        self.env['D1_FAILURE'] = '1'
+        self.assertEqual(self.deploy('worker').returncode, 3)
+        self.assertFalse(Path((self.work / 'call.json').read_text()).exists())
 
     def test_worker_only_does_not_require_database_credentials(self):
         self.env['SUPABASE_DB_HOST'] = 'aws-0-us-east-1.pooler.supabase.com'

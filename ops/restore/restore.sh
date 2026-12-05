@@ -105,6 +105,8 @@ fi
     echo "select setval(pg_get_serial_sequence('sciscape_private.${table}', 'id'), coalesce((select max(id) from sciscape_private.${table}), 0) + 1, false);"
   done
   echo "select sciscape_private.rebuild_derived();"
+  # Restores start with a fresh D1 index and seed it from the restored catalog.
+  echo "truncate sciscape_private.search_index_pending;"
   # Derived citation edges: rebuild from the restored records and blocks.
   echo "select sciscape_private.refresh_citation_edges(null);"
   # Discard the empty target's seeded snapshot and rebuild from restored records.

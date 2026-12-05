@@ -11,7 +11,7 @@ import {
   setCors,
 } from '../http.ts';
 import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
-import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
+import { CATALOG_VIEWS, type CatalogView, catalogFailure, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
 import { policyPage } from './policy.ts';
 import { protocolPage } from './protocol.ts';
 import { cliCatalogSearch } from './sci-catalog-search.ts';
@@ -84,7 +84,9 @@ export async function catalogRoute(request: Request, url: URL, view: string, con
       const response = await cliCatalogSearch(request, url, cfg.searchIndex, sb);
       if (response) return response;
     } catch (error) {
-      if (error instanceof UpstreamError) return serviceUnavailable('Search temporarily unavailable');
+      if (error instanceof UpstreamError) {
+        return catalogFailure(request, 503, { code: 'PGRST000', message: 'Search temporarily unavailable', hint: null });
+      }
       throw error;
     }
   }

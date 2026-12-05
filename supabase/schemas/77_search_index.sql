@@ -83,7 +83,7 @@ as $$
           or sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
         ),
         'domains', coalesce((
-          select jsonb_agg(distinct account.account_id)
+          select jsonb_agg(distinct account.account_id order by account.account_id)
             from sciscape_private.admission_claims a join sciscape_private.account_claims account on account.id = a.claim_id
            where a.publication_id = p.id and account.account_type = 'domain'
         ), '[]'::jsonb)

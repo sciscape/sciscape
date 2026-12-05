@@ -376,7 +376,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
       } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range' | 'contributions_only'>] = v;
     }
   }
-  if (!filtersEqual(decoded, filters)) return null;
+  if (!filtersEqual(decoded, filters) || (o.b === 'd1' && !decoded.q)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
   if (typeof o.t === 'string') position.asOf = o.t;
   if (o.b === 'd1') position.backend = o.b;

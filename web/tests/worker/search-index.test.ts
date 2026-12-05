@@ -14,6 +14,9 @@ function database() {
     let values: (string | number | null)[] = [];
     const stmt: SearchStatement = {
       bind: (...args) => {
+        if (args.some((arg) => typeof arg === 'string' && Buffer.byteLength(arg) > 192 * 1024)) {
+          throw new Error('D1 test binding limit exceeded');
+        }
         values = args;
         return stmt;
       },
@@ -95,7 +98,7 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     const stale = sqlite.prepare(`INSERT INTO search_documents
       (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)
       VALUES (?, '2026-11-07T11:00:00.000000Z', 'Gaia stale result', '', '', ?, 1, '[]', '[]', '[]')`);
-    for (let i = 0; i < 7; i++) stale.run(String(i).repeat(64), KEY_X);
+    for (let i = 0; i < 13; i++) stale.run(`ee${i.toString(16).padStart(62, '0')}`, KEY_X);
     const afterStaleHits = await h.call('/api/search?q=gaia&limit=1');
     expect(await afterStaleHits.json()).toMatchObject({ results: [{ id: ID_A }], next_cursor: first.next_cursor });
     sqlite.prepare("DELETE FROM search_documents WHERE title = 'Gaia stale result'").run();
@@ -135,7 +138,40 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     expect(sqlite.prepare('SELECT id FROM search_documents ORDER BY id').all()).toEqual([{ id: ID_B }]);
     sqlite.prepare('UPDATE search_sync SET last_synced_at = 0').run();
     expect((await h.call('/api/search?q=gaia')).status).toBe(503);
+    const unavailable = await h.call(`/api/catalog/publications?${sci}`);
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toMatchObject({ code: 'PGRST000', message: 'Search temporarily unavailable' });
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+  } finally {
+    sqlite.close();
+  }
+});
+
+it('commits a dense seed page in byte-bounded writes before declaring it ready', async () => {
+  const h = new Harness();
+  const { db, sqlite } = database();
+  const dense = Array.from({ length: 100 }, (_, i) => ({
+    id: i.toString(16).padStart(64, '0'),
+    revision: null,
+    document: {
+      accepted_at: '2026-11-07T08:00:00.123456Z',
+      key_x: KEY_X,
+      title: 'Dense metadata',
+      abstract: '📚'.repeat(2500),
+      papers_only: true,
+      keywords: [],
+      categories: [],
+      tags: [],
+      domains: [],
+    },
+  }));
+  h.sb.functions['search-index-sync'] = ({ url }) => ({
+    body: { rows: url.searchParams.has('after') ? dense : [], policy_version: '0' },
+  });
+  try {
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM search_documents').get()?.n).toBe(100);
+    expect(sqlite.prepare('SELECT ready FROM search_sync').get()?.ready).toBe(1);
   } finally {
     sqlite.close();
   }

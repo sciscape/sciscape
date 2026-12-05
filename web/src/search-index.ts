@@ -49,7 +49,7 @@ export function searchTimestamp(value: string): string {
 }
 
 function matchExpression(q: string, plain: boolean): string | null {
-  const words = (text: string) => text.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const words = (text: string) => text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
   const all = words(q);
   if (!all.length || all.length > 32) return null;
   if (plain) return all.map((word) => `"${word}"`).join(' AND ');
@@ -126,7 +126,7 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
         '2 * (d.rowid IN (SELECT rowid FROM search_terms WHERE search_terms MATCH ?)) + 1)'
       : '0';
   if (sort === 'relevance') values.unshift(`title : (${match})`, `keywords : (${match})`);
-  const batchSize = Math.min(100, query.limit + 4);
+  const batchSize = Math.min(50, Math.max(12, query.limit + 4));
   const sql = `
     WITH candidates AS MATERIALIZED (
       SELECT d.id, d.accepted_at, ${score} AS sort_value

@@ -160,7 +160,7 @@ deploy_worker() {
   log "worker -> $(worker_env)"
   local supabase_url="https://${SUPABASE_PROJECT_REF}.supabase.co"
   if [[ "${dry_run}" -eq 1 ]]; then
-    printf '+ (cd web && npx wrangler d1 list --json; apply D1 migrations when configured)\n'
+    printf '+ (cd web && apply D1 migrations when the environment has a pinned database)\n'
     printf '+ (cd web && npx wrangler deploy --env %s --var SCISCAPE_COMMIT:%s --var SUPABASE_URL:%s --secrets-file PRIVATE_FILE)\n' "$(worker_env)" "${commit}" "${supabase_url}"
   else
     release_tmp="$(mktemp -d)"
@@ -177,17 +177,8 @@ PYSECRETS
       if [[ "${env_name}" == production ]]; then
         export LANDSCAPE_CATALOG_PROJECT_REF="${SUPABASE_PROJECT_REF}"
       fi
-      local config_file=wrangler.jsonc database_id="${SCISCAPE_D1_SEARCH_ID:-}" database_name database_info
-      if [[ -z "${database_id}" ]]; then
-        database_name="sciscape-search"
-        [[ "${env_name}" == production ]] || database_name="sciscape-test-search"
-        if database_info="$(npx --no-install wrangler d1 list --json 2>"${release_tmp}/d1-discovery.log")"; then
-          database_id="$(python3 -c 'import json, sys; print(next((d["uuid"] for d in json.load(sys.stdin) if d["name"] == sys.argv[1]), ""))' "${database_name}" <<<"${database_info}")"
-          [[ -n "${database_id}" ]] || log "D1 search database ${database_name} has not been provisioned"
-        else
-          log "D1 search database not found or not readable with the Cloudflare deployment token"
-        fi
-      fi
+      local config_file=wrangler.jsonc database_id
+      database_id="$(python3 -c 'import json, sys; print(json.load(open("d1/search/bindings.json"))[sys.argv[1]] or "")' "$(worker_env)")"
       if [[ -n "${database_id}" ]]; then
         node scripts/search-config.mjs wrangler.jsonc "${worker_config}" "$(worker_env)" "${database_id}"
         config_file="${worker_config}"
