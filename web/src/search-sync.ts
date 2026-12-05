@@ -1,6 +1,6 @@
 /** Refresh the derived D1 index with bounded, resumable batches from Supabase. */
 import type { Config } from './env.ts';
-import { CLOCK_TOLERANCE_MS, fetchSearchFeed, MODERATION_MAX_AGE_MS, syncSearchGraph } from './search-control.ts';
+import { CLOCK_TOLERANCE_MS, fetchSearchFeed, MODERATION_MAX_AGE_MS, packSearchRows, syncSearchGraph } from './search-control.ts';
 import type { SearchDatabase } from './search-index.ts';
 import { DIGEST_RE } from './shared/ids.ts';
 
@@ -16,27 +16,27 @@ interface State {
   policy_version: string;
 }
 
-const BATCH_SIZE = 150;
-const MAX_D1_PAYLOAD = 192 * 1024;
-const encoded = new TextEncoder();
+const BATCH_SIZE = 75;
 const LEASE_MS = 4 * 60_000;
 const SWEEP_INTERVAL_MS = 2 * 60 * 60_000;
 
 // D1 commits these writes, the checkpoint, and lease verification together.
 const APPLY_DOCUMENTS = `
   INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains, card, cited, rated, is_campaign, targets, subjects)
-  SELECT value ->> '$.id',
-    value ->> '$.document.accepted_at',
-    value ->> '$.document.title',
-    coalesce((SELECT group_concat(k.value, ' ') FROM json_each(value -> '$.document.keywords') k), ''),
-    value ->> '$.document.abstract',
-    value ->> '$.document.key_x',
-    value ->> '$.document.papers_only',
-    value -> '$.document.categories', value -> '$.document.tags', value -> '$.document.domains',
-    value -> '$.document.card', value ->> '$.document.cited', value ->> '$.document.rated',
-    value ->> '$.document.is_campaign', value -> '$.document.targets', value -> '$.document.subjects'
-  FROM json_each(?)
-  WHERE value ->> '$.document' IS NOT NULL AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?
+  SELECT entry.value ->> '$.id',
+    entry.value ->> '$.document.accepted_at',
+    entry.value ->> '$.document.card.title',
+    coalesce((SELECT group_concat(k.value, ' ') FROM json_each(entry.value -> '$.document.card.keywords') k), ''),
+    entry.value ->> '$.document.card.abstract',
+    entry.value ->> '$.document.key_x',
+    entry.value ->> '$.document.papers_only',
+    entry.value -> '$.document.card.categories', entry.value -> '$.document.tags',
+    (SELECT json_group_array(a.value ->> '$.id') FROM json_each(entry.value -> '$.document.card.admission_accounts') a
+      WHERE a.value ->> '$.type' = 'domain'),
+    entry.value -> '$.document.card', entry.value ->> '$.document.cited', entry.value ->> '$.document.rated',
+    entry.value ->> '$.document.is_campaign', entry.value -> '$.document.targets', entry.value -> '$.document.subjects'
+  FROM json_each(?) entry
+  WHERE entry.value ->> '$.document' IS NOT NULL AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?
   ON CONFLICT (id) DO UPDATE SET
     accepted_at = excluded.accepted_at, title = excluded.title, keywords = excluded.keywords,
     abstract = excluded.abstract, key_x = excluded.key_x, papers_only = excluded.papers_only,
@@ -94,27 +94,9 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   const apply = async (rows: Change[], sweep: boolean): Promise<void> => {
     // Bind each document once. Advance the checkpoint only after every fenced
     // write succeeds. A retry can safely replay a partially applied batch.
-    let documents: string[] = [];
-    let bytes = 2;
-    const flush = async () => {
-      if (documents.length)
-        await db
-          .prepare(APPLY_DOCUMENTS)
-          .bind(`[${documents.join(',')}]`, lease)
-          .all();
-      documents = [];
-      bytes = 2;
-    };
-    for (const row of rows) {
-      if (row.document === null) continue;
-      const entry = JSON.stringify(row);
-      const size = encoded.encode(entry).byteLength + 1;
-      if (size + 2 > MAX_D1_PAYLOAD) throw new Error('Oversized search index document');
-      if (bytes + size > MAX_D1_PAYLOAD) await flush();
-      documents.push(entry);
-      bytes += size;
+    for (const chunk of packSearchRows(rows.filter((row) => row.document !== null))) {
+      await db.prepare(APPLY_DOCUMENTS).bind(chunk, lease).all();
     }
-    await flush();
     const next = sweep ? (rows.at(-1)?.id ?? '') : state.cursor;
     const done = sweep && rows.length < BATCH_SIZE;
     const statements = [];
@@ -203,7 +185,7 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     if (state.sweep_after > started) {
       await db
         .prepare(`UPDATE search_edge_state SET projection_ready = 1
-          WHERE singleton = 1 AND projection_ready = 0 AND graph IS NOT NULL AND policy_observed_at > ?
+          WHERE singleton = 1 AND projection_ready = 0 AND graph_refreshed_at > 0 AND policy_observed_at > ?
             AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
         .bind(Date.now() - MODERATION_MAX_AGE_MS + CLOCK_TOLERANCE_MS, lease)
         .first();

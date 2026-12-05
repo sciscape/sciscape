@@ -61,14 +61,9 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     document: {
       accepted_at: acceptedAt,
       key_x: KEY_X,
-      title,
-      abstract,
       papers_only: true,
-      keywords: [],
-      categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }],
       tags: [],
-      domains: ['lab.example'],
-      card: catalogRow(id, { accepted_at: acceptedAt, title, abstract }),
+      card: catalogRow(id, { accepted_at: acceptedAt, title, abstract, categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }] }),
       cited: 2,
       rated: 0,
       is_campaign: false,
@@ -174,25 +169,23 @@ it('commits a dense seed page in byte-bounded writes before declaring it ready',
     document: {
       accepted_at: '2026-11-07T08:00:00.123456Z',
       key_x: KEY_X,
-      title: 'Dense metadata',
-      abstract: '📚'.repeat(2500),
-      card: { id: i.toString(16).padStart(64, '0') },
+      card: catalogRow(i.toString(16).padStart(64, '0'), { title: 'Dense metadata', abstract: '📚'.repeat(2500) }),
       cited: 0,
       rated: 0,
       is_campaign: false,
       targets: [],
       subjects: [],
       papers_only: true,
-      keywords: [],
-      categories: [],
       tags: [],
-      domains: [],
     },
   }));
   h.sb.functions['search-index-sync'] = ({ url }) => ({
     body: url.searchParams.has('graph')
       ? { max_charters: 500, campaigns: [], children: [], fields: [], placements: [] }
-      : { rows: url.searchParams.has('after') ? dense : [], policy_version: '0' },
+      : {
+          rows: url.searchParams.has('after') ? dense.filter(({ id }) => id > (url.searchParams.get('after') ?? '')).slice(0, 75) : [],
+          policy_version: '0',
+        },
   });
   try {
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
@@ -213,13 +206,8 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
   const base = {
     accepted_at: '2026-11-07T08:00:00.123456Z',
     key_x: KEY_X,
-    title: 'Neural decoding',
-    abstract: 'Decoding model',
     papers_only: true,
-    keywords: ['neural'],
     tags: ['neural'],
-    categories: [],
-    domains: ['lab.example'],
     is_campaign: false,
     subjects: [] as { field: string; scheme: string; code: string }[],
   };
@@ -229,7 +217,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
       revision: null,
       document: {
         ...base,
-        card: catalogRow(ID_A),
+        card: catalogRow(ID_A, { abstract: 'Decoding model', keywords: ['neural'] }),
         cited: 20,
         rated: 1,
         targets: [child],
@@ -240,7 +228,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
       revision: null,
       document: {
         ...base,
-        card: catalogRow(ID_B),
+        card: catalogRow(ID_B, { abstract: 'Decoding model', keywords: ['neural'] }),
         cited: 1,
         rated: 5,
         targets: [],
@@ -251,6 +239,10 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
   let rules: string[][] = [];
   let observedAt = Date.now() - 10;
   let graphUnavailable = true;
+  const extraCampaigns = Array.from({ length: 1100 }, (_, index) => {
+    const id = `d${index.toString(16).padStart(63, '0')}`;
+    return [id, id, KEY_X, 'Large graph title '.repeat(12)];
+  });
   h.sb.functions['search-index-sync'] = ({ url }) => {
     if (url.searchParams.has('moderation')) return { body: { observed_at: observedAt, rules } };
     if (url.searchParams.has('graph')) {
@@ -258,10 +250,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
       return {
         body: {
           max_charters: 500,
-          campaigns: [
-            [root, root, KEY_X, 'Root charter'],
-            [child, child, childKey, 'Child charter'],
-          ],
+          campaigns: [[root, root, KEY_X, 'Root charter'], [child, child, childKey, 'Child charter'], ...extraCampaigns],
           children: [[root, child]],
           fields: [['neuroscience', 'Neuroscience']],
           placements: [['neuroscience', child]],
@@ -284,9 +273,15 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(sqlite.prepare('SELECT projection_ready FROM search_edge_state').get()?.projection_ready).toBe(0);
     graphUnavailable = false;
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM search_graph_campaigns').get()?.n).toBe(1102);
     h.sb.requests.length = 0;
     expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search('sort=rated&limit=1')).toMatchObject({ results: [{ id: ID_B }] });
+    const { next_cursor } = await search('limit=1');
+    const cursor = JSON.parse(Buffer.from(next_cursor, 'base64url').toString());
+    delete cursor.b;
+    const legacyCursor = Buffer.from(JSON.stringify(cursor)).toString('base64url');
+    expect(await search(`limit=1&cursor=${legacyCursor}`)).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search(`prefix=${ID_A.slice(0, 55)}`)).toMatchObject({ results: [{ id: ID_A }] });
     expect(await search('account=domain%3Alab.example')).toMatchObject({ results: [{ id: ID_B }, { id: ID_A }] });
     expect(await search(`campaign=${root}&q=neural`)).toMatchObject({
@@ -297,6 +292,8 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
       results: [{ id: ID_B, match_reasons: { subjects: [{ scheme: 'arxiv', code: 'q-bio.NC' }] } }, { id: ID_A }],
     });
     expect(await search('campaign=neuroscience&contributions_only=1')).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    cli.delete('admission_accounts');
     expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
     expect(await (await h.call('/api/search?campaign=unknown-field')).json()).toMatchObject({ error: { code: 'not_found' } });
     const browser = await h.call('/?q=neural');

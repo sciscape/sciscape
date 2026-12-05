@@ -65,7 +65,6 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
     if (!parsed?.[1] || !parsed[2] || !Number.isFinite(Date.parse(parsed[1]))) return null;
     after = { accepted_at: parsed[1], id: parsed[2] };
   }
-  if (!filters.q && !filters.key && !filters.scheme && !admissionDomain) return null;
   const query = { filters, sort: 'latest' as const, after, limit, cli: { admissionDomain } };
   const edge = await edgeSearch(db, query);
   const rows = edge?.rows ?? (await indexedSearch(db, sb, query));

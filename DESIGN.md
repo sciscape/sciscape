@@ -601,7 +601,7 @@ Custom writes complete synchronously, except report review and timestamp jobs. R
 
 Validate outbound addresses and redirects; block private, loopback, link-local, and metadata-service destinations, including DNS rebinding. Never forward service credentials to external hosts.
 
-Invalidate affected HTML, API responses, redirects, citation previews, and sitemaps after admission, association changes, revocation, or moderation. After a moderation change, do not serve cached results that expose blocked publications. Return `503` if current moderation state is unavailable.
+Invalidate affected HTML, API responses, redirects, citation previews, and sitemaps after admission, association changes, revocation, or moderation. Search served by the Cloudflare D1 index applies a separate moderation snapshot refreshed every minute. It may reflect moderation changes up to five minutes late and returns retryable `503` when moderation exceeds that age. Publication cards, campaign membership, and ranking counts can refresh independently. Other public reads apply PostgreSQL visibility rules. Return `503` if required moderation state is unavailable.
 
 ## Backend storage and recovery
 

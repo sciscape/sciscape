@@ -8,48 +8,52 @@ as $$
     (select q.publication_id as id, q.revision
        from sciscape_private.search_index_pending q
       where p_after is null
-      order by q.publication_id limit 150)
+      order by q.publication_id limit (case when p_edge then 75 else 150 end))
     union all
     (select p.id, null::bigint
        from sciscape_private.publications p
       where p_after is not null and p.id > p_after and p.accepted_at is not null
-      order by p.id limit 150)
+      order by p.id limit (case when p_edge then 75 else 150 end))
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'revision', c.revision::text, 'document', d.doc)
                              order by c.id), '[]'::jsonb)
     from candidates c
     left join lateral (
       select jsonb_build_object(
-        'title', p.metadata ->> 'title', 'abstract', p.metadata ->> 'abstract',
         'key_x', p.key_x, 'accepted_at', to_char(p.accepted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-        'keywords', coalesce(p.metadata -> 'keywords', '[]'::jsonb),
         'tags', to_jsonb(sciscape_private.keyword_tags(p.metadata -> 'keywords')),
-        'categories', coalesce(p.metadata -> 'categories', '[]'::jsonb),
         'papers_only', not (
           sciscape_private.is_campaign_categories(p.metadata -> 'categories')
           or sciscape_private.is_workflow_categories(p.metadata -> 'categories')
           or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
           or sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
-        ),
-        'domains', coalesce((
-          select jsonb_agg(distinct account.account_id order by account.account_id)
-            from sciscape_private.admission_claims a join sciscape_private.account_claims account on account.id = a.claim_id
-           where a.publication_id = p.id and account.account_type = 'domain'
-        ), '[]'::jsonb)
+        )
       ) || case when p_edge then jsonb_build_object(
         'card', card.card,
         'cited', card.cited, 'rated', card.rated,
         'is_campaign', sciscape_private.is_campaign_categories(p.metadata -> 'categories'),
         'targets', coalesce((
           select jsonb_agg(e.target_id order by e.target_id)
-          from sciscape_private.citation_edges e where e.source_id = p.id and not e.source_is_campaign
+          from sciscape_private.citation_edges e
+          join sciscape_private.publications target on target.id = e.target_id
+          where e.source_id = p.id and not e.source_is_campaign
+            and sciscape_private.is_campaign_categories(target.metadata -> 'categories')
         ), '[]'::jsonb),
         'subjects', coalesce((
           select jsonb_agg(jsonb_build_object('field', m.field_slug, 'scheme', m.scheme, 'code', m.code)
                            order by m.field_slug, m.scheme, m.code)
           from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') m
         ), '[]'::jsonb)
-      ) else '{}'::jsonb end as doc
+      ) else jsonb_build_object(
+        'title', p.metadata ->> 'title', 'abstract', p.metadata ->> 'abstract',
+        'keywords', coalesce(p.metadata -> 'keywords', '[]'::jsonb),
+        'categories', coalesce(p.metadata -> 'categories', '[]'::jsonb),
+        'domains', coalesce((
+          select jsonb_agg(distinct account.account_id order by account.account_id)
+            from sciscape_private.admission_claims a join sciscape_private.account_claims account on account.id = a.claim_id
+           where a.publication_id = p.id and account.account_type = 'domain'
+        ), '[]'::jsonb)
+      ) end as doc
       from sciscape_private.publications p
       join sciscape_private.visible_catalog v on v.id = p.id
       left join lateral (
@@ -107,7 +111,7 @@ as $$
     'contributors', sciscape_worker_v1.catalog_contributors(),
     'totals', (select jsonb_build_object('publications', t.publications, 'citations', t.citations)
       from sciscape_catalog_v1.totals t limit 1),
-    'activity', sciscape_worker_v1.campaign_field_activity(),
+    'activity', sciscape_worker_v1.campaign_field_activity(5),
     'max_charters', greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500)),
     'campaigns', coalesce((
       select jsonb_agg(jsonb_build_array(c.id, c.canonical_id, c.key_x, c.metadata ->> 'title') order by c.id)

@@ -1,6 +1,6 @@
 /** Full D1 search projections. Visibility has a separate, bounded freshness window. */
 import { type Contributor, parseContributors } from './html/contributors.ts';
-import { CLOCK_TOLERANCE_MS, MODERATION_MAX_AGE_MS } from './search-control.ts';
+import { CLOCK_TOLERANCE_MS, MODERATION_MAX_AGE_MS, packSearchRows } from './search-control.ts';
 import {
   matchExpression,
   type SearchDatabase,
@@ -17,10 +17,8 @@ type Bind = string | number | null;
 type Rule = { kind: string; value: string };
 type Campaign = [id: string, canonical: string, key: string, title: string];
 type Subject = { field: string; scheme: string; code: string };
+type Totals = { publications: number; citations: number };
 interface Graph {
-  totals?: { publications: number; citations: number } | null;
-  activity?: CampaignFieldActivity | null;
-  contributors?: unknown;
   max_charters: number;
   campaigns: Campaign[];
   children: [parent: string, child: string][];
@@ -36,7 +34,10 @@ interface EdgeState {
   projection_ready: number;
   policy_observed_at: number;
   graph_refreshed_at: number;
-  graph: string | null;
+  max_charters: number;
+  totals: string | null;
+  activity: string | null;
+  contributors_available: number;
 }
 interface EdgeRow {
   id: string;
@@ -50,34 +51,48 @@ interface EdgeRow {
 export interface EdgeSearchPage {
   rows: SearchRow[];
   scope?: Pick<Scope, 'label' | 'canonical_id'>;
-  sidebar?: { totals: Graph['totals']; activity: CampaignFieldActivity | null; contributors: Contributor[] | null };
+  sidebar?: { totals: Totals | null; activity: CampaignFieldActivity | null; contributors: Contributor[] | null };
 }
+
+const VISIBLE_CAMPAIGN = `NOT EXISTS (SELECT 1 FROM search_blocks WHERE kind = 'publication' AND value = c.id)
+  AND NOT EXISTS (SELECT 1 FROM search_blocks WHERE kind IN ('key','revoked') AND value = c.key_x)`;
 
 function rulesByKind(rules: Rule[], kind: string): Set<string> {
   return new Set(rules.filter((row) => row.kind === kind).map((row) => row.value));
 }
 
 async function matchingRules(session: SearchSession, targets: Record<string, Iterable<string>>): Promise<Rule[]> {
-  const candidates = Object.fromEntries(Object.entries(targets).map(([kind, values]) => [kind, [...new Set(values)]]));
-  if (Object.values(candidates).every((values) => values.length === 0)) return [];
-  const { results } = await session
-    .prepare(`SELECT b.kind, b.value FROM json_each(?) kinds
-      CROSS JOIN json_each(kinds.value) targets
-      CROSS JOIN search_blocks b ON b.kind = kinds.key AND b.value = targets.value`)
-    .bind(JSON.stringify(candidates))
-    .all<Rule>();
-  return results;
+  const candidates = Object.entries(targets).flatMap(([kind, values]) => [...new Set(values)].map((value) => [kind, value]));
+  const rules: Rule[] = [];
+  for (const chunk of packSearchRows(candidates)) {
+    const { results } = await session
+      .prepare(`SELECT b.kind, b.value FROM json_each(?) target
+        CROSS JOIN search_blocks b ON b.kind = (target.value ->> '$[0]') AND b.value = (target.value ->> '$[1]')`)
+      .bind(chunk)
+      .all<Rule>();
+    rules.push(...results);
+  }
+  return rules;
 }
 
-function resolveScope(graph: Graph, scope: string, rules: Rule[]): Scope {
-  const blocked = rulesByKind(rules, 'publication');
-  const keys = rulesByKind(rules, 'key');
-  const revoked = rulesByKind(rules, 'revoked');
-  const visible = new Map(
-    graph.campaigns
-      .filter(([id, , key]) => !blocked.has(id) && !keys.has(key) && !revoked.has(key))
-      .map((campaign) => [campaign[0], campaign]),
-  );
+async function loadGraph(session: SearchSession, max: number): Promise<Graph> {
+  const { results } = await session
+    .prepare(`SELECT 'campaign' AS kind, json_array(json_array(c.id, c.canonical_id, c.key_x, c.title)) AS body
+      FROM search_graph_campaigns c WHERE ${VISIBLE_CAMPAIGN}
+      UNION ALL SELECT kind, body FROM search_graph_parts WHERE kind IN ('children','fields','placements')`)
+    .all<{ kind: string; body: string }>();
+  const part = <T>(kind: string) => results.filter((row) => row.kind === kind).flatMap((row) => JSON.parse(row.body) as T[]);
+  return {
+    max_charters: max,
+    campaigns: part('campaign'),
+    fields: part('fields'),
+    children: part('children'),
+    placements: part('placements'),
+  };
+}
+
+function resolveScope(graph: Graph, scope: string): Scope {
+  const visible = new Map(graph.campaigns.map((campaign) => [campaign[0], campaign]));
   const field = graph.fields.find(([slug]) => slug === scope);
   const requested = visible.get(scope);
   const canonical = requested && visible.get(requested[1]);
@@ -134,30 +149,24 @@ function descriptorHosts(value: string): string[] {
 export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQuery, sidebar = false): Promise<EdgeSearchPage | null> {
   const { filters, sort, after, cli } = query;
   const match = filters.q ? matchExpression(filters.q, !!cli) : null;
-  if (!db || (filters.q && !match) || query.limit > 101 || (after && after.backend !== 'edge' && !cli)) {
+  if (!db || (filters.q && !match) || query.limit > 101 || (after && after.backend !== 'edge' && sort !== 'latest')) {
     if (after?.backend === 'edge') throw new UpstreamError('Edge search is unavailable for this cursor');
     return null;
   }
   try {
     const session = db.withSession('first-unconstrained');
     const state = await session
-      .prepare(`SELECT projection_ready, policy_observed_at, graph_refreshed_at,
-        CASE WHEN ? THEN graph END AS graph
+      .prepare(`SELECT projection_ready, policy_observed_at, graph_refreshed_at, max_charters, contributors_available,
+        CASE WHEN ? THEN totals END AS totals, CASE WHEN ? THEN activity END AS activity
         FROM search_edge_state WHERE singleton = 1`)
-      .bind(+(sidebar || !!filters.campaign))
+      .bind(+sidebar, +sidebar)
       .first<EdgeState>();
     if (!state?.projection_ready) {
       if (after?.backend === 'edge') throw new UpstreamError('Edge search is unavailable for this cursor');
       return null;
     }
     if (!policyIsFresh(state.policy_observed_at)) throw new UpstreamError('Search visibility snapshot is overdue');
-    const graph = state.graph ? (JSON.parse(state.graph) as Graph) : null;
-    const keys = graph?.campaigns.map((campaign) => campaign[2]) ?? [];
-    const rules = graph
-      ? await matchingRules(session, { publication: graph.campaigns.map((campaign) => campaign[0]), key: keys, revoked: keys })
-      : [];
-    const scope = filters.campaign && graph ? resolveScope(graph, filters.campaign, rules) : undefined;
-    if (filters.campaign && !scope) throw new UpstreamError('Search campaign graph is unavailable');
+    const scope = filters.campaign ? resolveScope(await loadGraph(session, state.max_charters), filters.campaign) : undefined;
     const subjectScope = scope?.canonical_id === null && filters.contributions_only !== '1' ? filters.campaign : undefined;
     const constraints = [
       'd.card IS NOT NULL',
@@ -285,28 +294,30 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     });
     let sidebarData: EdgeSearchPage['sidebar'];
     if (sidebar) {
-      const blockedIds = rulesByKind(rules, 'publication');
-      const deniedKeys = rulesByKind(rules, 'key');
-      const revoked = rulesByKind(rules, 'revoked');
-      const campaignKeys = new Map(graph?.campaigns.map((entry) => [entry[0], entry[2]]));
-      const activity = graph?.activity && {
-        ...graph.activity,
-        fields: graph.activity.fields.filter(({ campaign_id }) => {
-          const key = campaignKeys.get(campaign_id);
-          return key && !revoked.has(key) && !deniedKeys.has(key) && !blockedIds.has(campaign_id);
-        }),
-      };
+      const activity = state.activity ? (JSON.parse(state.activity) as CampaignFieldActivity) : null;
+      if (activity?.fields.length) {
+        const visible = await session
+          .prepare(`SELECT c.id FROM search_graph_campaigns c
+            WHERE c.id IN (SELECT value FROM json_each(?)) AND ${VISIBLE_CAMPAIGN}`)
+          .bind(JSON.stringify(activity.fields.map(({ campaign_id }) => campaign_id)))
+          .all<{ id: string }>();
+        const ids = new Set(visible.results.map(({ id }) => id));
+        activity.fields = activity.fields.filter(({ campaign_id }) => ids.has(campaign_id));
+      }
       let contributors: Contributor[] | null = null;
-      if (Array.isArray(graph?.contributors) && policyIsFresh(state.graph_refreshed_at)) {
+      if (state.contributors_available && policyIsFresh(state.graph_refreshed_at)) {
         try {
-          contributors = parseContributors(graph.contributors);
+          const parts = await session
+            .prepare("SELECT body FROM search_graph_parts WHERE kind = 'contributors' ORDER BY ordinal")
+            .all<{ body: string }>();
+          contributors = parseContributors(parts.results.flatMap(({ body }) => JSON.parse(body)));
         } catch (error) {
           if (!(error instanceof UpstreamError)) throw error;
         }
       }
       sidebarData = {
-        totals: graph?.totals,
-        activity: activity ?? null,
+        totals: state.totals ? (JSON.parse(state.totals) as Totals) : null,
+        activity,
         contributors,
       };
     }

@@ -30,9 +30,27 @@ CREATE TABLE search_edge_state (
   projection_started INTEGER NOT NULL DEFAULT 0,
   projection_ready INTEGER NOT NULL DEFAULT 0,
   graph_refreshed_at INTEGER NOT NULL DEFAULT 0,
-  graph TEXT
+  graph_digest TEXT NOT NULL DEFAULT '',
+  max_charters INTEGER NOT NULL DEFAULT 500,
+  totals TEXT,
+  activity TEXT,
+  contributors_available INTEGER NOT NULL DEFAULT 0
 );
 INSERT INTO search_edge_state (singleton) VALUES (1);
+
+CREATE TABLE search_graph_campaigns (
+  id TEXT PRIMARY KEY,
+  canonical_id TEXT NOT NULL,
+  key_x TEXT NOT NULL,
+  title TEXT NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE search_graph_parts (
+  kind TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  PRIMARY KEY (kind, ordinal)
+) WITHOUT ROWID;
 
 CREATE VIEW search_document_matches AS
   SELECT d.id AS publication_id, accounts.key AS kind, (a.value ->> '$.type') || ':' || (a.value ->> '$.id') AS value
