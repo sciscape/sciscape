@@ -2,7 +2,7 @@
 """Complete an existing D1 warmup with verified public cards from a staged seed."""
 
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 import json
 import os
 from pathlib import Path
@@ -36,6 +36,7 @@ WHERE singleton = 1 AND projection_ready = 0 AND projection_started = 1 AND grap
   AND EXISTS (SELECT 1 FROM search_documents)
   AND NOT EXISTS (SELECT 1 FROM search_documents WHERE card IS NULL)"""
 MAX_PAYLOAD = 192 * 1024
+MAX_ROWS = 75
 
 
 def pages(path):
@@ -44,10 +45,12 @@ def pages(path):
     with path.open(encoding="utf-8") as documents:
         for line in documents:
             row = line.strip()
+            if not row:
+                continue
             length = len(row.encode("utf-8")) + 1
             if length + 2 > MAX_PAYLOAD:
                 raise SystemExit("A public card exceeds the live index sync limit")
-            if size + length > MAX_PAYLOAD:
+            if size + length > MAX_PAYLOAD or len(rows) == MAX_ROWS:
                 yield "[" + ",".join(rows) + "]"
                 rows = []
                 size = 2
@@ -58,15 +61,29 @@ def pages(path):
 
 
 def query(connection, endpoint, headers, sql, *params):
-    connection.request("POST", endpoint, json.dumps({"sql": sql, "params": params}), headers)
-    response = connection.getresponse()
-    body = response.read()
-    if response.status != 200:
-        raise SystemExit(f"Cloudflare D1 query returned HTTP {response.status}")
-    result = json.loads(body)
-    if not result.get("success") or not result["result"][0].get("success"):
-        raise SystemExit("Cloudflare reported an unsuccessful live D1 query")
-    return result["result"][0].get("results", [])
+    payload = json.dumps({"sql": sql, "params": params})
+    for attempt in range(4):
+        try:
+            connection.request("POST", endpoint, payload, headers)
+            response = connection.getresponse()
+            body = response.read()
+        except (HTTPException, OSError):
+            problem = "Cloudflare D1 connection interrupted"
+        else:
+            if response.status == 200:
+                result = json.loads(body)
+                statements = result.get("result") or []
+                if not result.get("success") or not statements or not statements[0].get("success"):
+                    raise SystemExit("Cloudflare reported an unsuccessful live D1 query")
+                return statements[0].get("results", [])
+            problem = f"Cloudflare D1 query returned HTTP {response.status}"
+            if response.status != 429 and response.status < 500:
+                raise SystemExit(problem)
+        connection.close()
+        if attempt == 3:
+            raise SystemExit(problem)
+        # Replaying any of these statements preserves newer cards and the cutover gate.
+        time.sleep(2 ** attempt)
 
 
 def complete(cards_path, bindings_path, archive_started, policy_version):
@@ -86,8 +103,9 @@ def complete(cards_path, bindings_path, archive_started, policy_version):
         if state["projection_ready"]:
             print("Production search has already switched to D1")
             return
-        for page in pages(cards_path):
-            query(connection, endpoint, headers, FILL, page)
+        if state["missing"]:
+            for page in pages(cards_path):
+                query(connection, endpoint, headers, FILL, page)
         for attempt in range(12):
             query(connection, endpoint, headers, PROMOTE, policy_version)
             state = query(connection, endpoint, headers, STATE)[0]
@@ -98,6 +116,7 @@ def complete(cards_path, bindings_path, archive_started, policy_version):
                 print(f"Production D1 has {state['missing']} rows still missing a card. The normal sync will continue.")
                 return
             if attempt < 11:
+                connection.close()
                 time.sleep(10)
         print("Every production D1 row has a card. The normal sync will check readiness again.")
     finally:

@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 import sqlite3
+from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import Mock, patch
 
-from live import FILL, PROMOTE, STATE
+from live import FILL, PROMOTE, STATE, pages, query
 
 
 def card(number, title="Original", abstract="Searchable abstract"):
@@ -26,6 +28,21 @@ def card(number, title="Original", abstract="Searchable abstract"):
 
 
 class LiveSeedTest(unittest.TestCase):
+    def test_batch_caps_and_retries(self):
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "cards.ndjson"
+            source.write_text("\n".join(json.dumps(card(i)) for i in range(76)) + "\n\n")
+            self.assertEqual([len(json.loads(page)) for page in pages(source)], [75, 1])
+
+        connection = Mock()
+        connection.getresponse.side_effect = [OSError("test disconnect"), Mock(status=503, **{"read.return_value": b""}),
+            Mock(status=200, **{"read.return_value": b'{"success":true,"result":[{"success":true}]}'})]
+        with patch("live.time.sleep") as sleep:
+            self.assertEqual(query(connection, "/query", {}, FILL, "[]"), [])
+        self.assertEqual(connection.close.call_count, 2)
+        self.assertEqual(connection.request.call_count, 3)
+        self.assertEqual([call.args for call in sleep.call_args_list], [(1,), (2,)])
+
     def test_fills_only_matching_missing_rows_and_checks_readiness(self):
         database = sqlite3.connect(":memory:")
         self.addCleanup(database.close)
