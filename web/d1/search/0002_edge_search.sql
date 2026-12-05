@@ -26,7 +26,7 @@ CREATE TABLE search_edge_state (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   policy_observed_at INTEGER NOT NULL DEFAULT 0,
   policy_token TEXT NOT NULL DEFAULT '',
-  contributors TEXT,
+  policy_digest TEXT NOT NULL DEFAULT '',
   projection_started INTEGER NOT NULL DEFAULT 0,
   projection_ready INTEGER NOT NULL DEFAULT 0,
   graph_refreshed_at INTEGER NOT NULL DEFAULT 0,

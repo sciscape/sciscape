@@ -1,6 +1,6 @@
 /** Refresh the derived D1 index with bounded, resumable batches from Supabase. */
 import type { Config } from './env.ts';
-import { fetchSearchFeed, syncSearchGraph } from './search-control.ts';
+import { CLOCK_TOLERANCE_MS, fetchSearchFeed, MODERATION_MAX_AGE_MS, syncSearchGraph } from './search-control.ts';
 import type { SearchDatabase } from './search-index.ts';
 import { DIGEST_RE } from './shared/ids.ts';
 
@@ -14,14 +14,12 @@ interface State {
   cursor: string;
   sweep_after: number;
   policy_version: string;
-  graph_refreshed_at: number;
 }
 
 const BATCH_SIZE = 150;
 const MAX_D1_PAYLOAD = 192 * 1024;
 const encoded = new TextEncoder();
 const LEASE_MS = 4 * 60_000;
-const GRAPH_MIN_INTERVAL_MS = 4 * 60_000;
 const SWEEP_INTERVAL_MS = 2 * 60 * 60_000;
 
 // D1 commits these writes, the checkpoint, and lease verification together.
@@ -51,13 +49,14 @@ const APPLY_DOCUMENTS = `
          excluded.papers_only, excluded.categories, excluded.tags, excluded.domains,
          excluded.card, excluded.cited, excluded.rated, excluded.is_campaign, excluded.targets, excluded.subjects)`;
 
-export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch, budgetMs = 90_000): Promise<void> {
+export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch): Promise<void> {
   const lease = crypto.randomUUID();
   const started = Date.now();
+  const budgetMs = 90_000;
   const state = await db
     .prepare(
       `UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ?
-       RETURNING cursor, sweep_after, policy_version, (SELECT graph_refreshed_at FROM search_edge_state WHERE singleton = 1) AS graph_refreshed_at`,
+       RETURNING cursor, sweep_after, policy_version`,
     )
     .bind(lease, started + LEASE_MS, started)
     .first<State>();
@@ -147,17 +146,9 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       ready = CASE WHEN ? THEN 1 ELSE ready END WHERE singleton = 1 AND lease = ? RETURNING singleton`)
         .bind(done ? '' : next, +done, started + SWEEP_INTERVAL_MS, +done, lease),
     );
-    if (done) {
-      statements.push(
-        db
-          .prepare(`UPDATE search_edge_state SET projection_ready = 1
-        WHERE singleton = 1 AND graph IS NOT NULL
-          AND (SELECT lease FROM search_sync WHERE singleton = 1) = ? RETURNING singleton`)
-          .bind(lease),
-      );
-    }
     const writes = await db.batch(statements);
     if (writes.at(-1)?.results.length !== 1) throw new Error('Search index lease lost');
+    if (done) state.sweep_after = started + SWEEP_INTERVAL_MS;
     if (sweep) state.cursor = done ? '' : next;
     else if (rows.length) await request('ack', rows);
   };
@@ -178,7 +169,11 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       state.cursor = '';
       state.sweep_after = 0;
     }
-    if (started - state.graph_refreshed_at >= GRAPH_MIN_INTERVAL_MS) await syncSearchGraph(db, config, fetcher, lease, started);
+    try {
+      await syncSearchGraph(db, config, fetcher, lease, started);
+    } catch (error) {
+      console.warn('Search campaign graph refresh failed', error instanceof Error ? error.message : typeof error);
+    }
     // Keep up with new submissions even while a fresh database is being seeded.
     for (let i = 0; i < 8 && Date.now() - started < budgetMs; i++) {
       const { rows, policy_version } = await getBatch('changes');
@@ -197,12 +192,21 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
         break;
       }
     }
-    if (state.sweep_after > started) return;
-    // Reconcile visibility changes and populate a new index in bounded ID order.
-    for (let i = 0; i < 40 && Date.now() - started < budgetMs; i++) {
-      const { rows } = await getBatch(`after:${state.cursor}`);
-      await apply(rows, true);
-      if (rows.length < BATCH_SIZE) break;
+    if (state.sweep_after <= started) {
+      // Reconcile visibility changes and populate a new index in bounded ID order.
+      for (let i = 0; i < 40 && Date.now() - started < budgetMs; i++) {
+        const { rows } = await getBatch(`after:${state.cursor}`);
+        await apply(rows, true);
+        if (rows.length < BATCH_SIZE) break;
+      }
+    }
+    if (state.sweep_after > started) {
+      await db
+        .prepare(`UPDATE search_edge_state SET projection_ready = 1
+          WHERE singleton = 1 AND projection_ready = 0 AND graph IS NOT NULL AND policy_observed_at > ?
+            AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
+        .bind(Date.now() - MODERATION_MAX_AGE_MS + CLOCK_TOLERANCE_MS, lease)
+        .first();
     }
   } finally {
     try {

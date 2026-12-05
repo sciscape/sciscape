@@ -289,7 +289,7 @@ candidate IDs, campaign metadata, and descriptors. When policy reaches five
 minutes old, search returns a retryable error until it refreshes. Cards,
 ranking counts, and campaign membership can lag independently.
 
-During rollout the minute trigger also advances the initial card backfill in
-short, fenced runs. The existing search continues serving until the first full
-pass completes. Once ready, the ordinary five-minute document sync handles
-publication deltas, and a bounded sweep refreshes derived display metadata.
+During rollout the five-minute document trigger advances the card backfill in
+bounded, fenced runs. The existing search continues serving until the first full
+pass completes and fresh moderation is available. The same trigger handles
+publication deltas and periodic reconciliation of derived display metadata.

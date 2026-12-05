@@ -1,7 +1,14 @@
 /** Full D1 search projections. Visibility has a separate, bounded freshness window. */
 import { type Contributor, parseContributors } from './html/contributors.ts';
-import { MODERATION_MAX_AGE_MS } from './search-control.ts';
-import { matchExpression, type SearchDatabase, type SearchQuery, type SearchRow, searchTimestamp } from './search-index.ts';
+import { CLOCK_TOLERANCE_MS, MODERATION_MAX_AGE_MS } from './search-control.ts';
+import {
+  matchExpression,
+  type SearchDatabase,
+  type SearchQuery,
+  type SearchRow,
+  type SearchSession,
+  searchTimestamp,
+} from './search-index.ts';
 import type { CampaignFieldActivity } from './shared/campaign-scope.ts';
 import { DIGEST_RE } from './shared/ids.ts';
 import { ScopeError, UpstreamError } from './supabase.ts';
@@ -13,6 +20,7 @@ type Subject = { field: string; scheme: string; code: string };
 interface Graph {
   totals?: { publications: number; citations: number } | null;
   activity?: CampaignFieldActivity | null;
+  contributors?: unknown;
   max_charters: number;
   campaigns: Campaign[];
   children: [parent: string, child: string][];
@@ -27,15 +35,15 @@ interface Scope {
 interface EdgeState {
   projection_ready: number;
   policy_observed_at: number;
+  graph_refreshed_at: number;
   graph: string | null;
-  contributors: string | null;
 }
 interface EdgeRow {
   id: string;
   card: string;
   accepted_at: string;
   sort_value: number;
-  key_x: string;
+  signer_revoked: number;
   targets: string;
   subjects: string;
 }
@@ -47,6 +55,18 @@ export interface EdgeSearchPage {
 
 function rulesByKind(rules: Rule[], kind: string): Set<string> {
   return new Set(rules.filter((row) => row.kind === kind).map((row) => row.value));
+}
+
+async function matchingRules(session: SearchSession, targets: Record<string, Iterable<string>>): Promise<Rule[]> {
+  const candidates = Object.fromEntries(Object.entries(targets).map(([kind, values]) => [kind, [...new Set(values)]]));
+  if (Object.values(candidates).every((values) => values.length === 0)) return [];
+  const { results } = await session
+    .prepare(`SELECT b.kind, b.value FROM json_each(?) kinds
+      CROSS JOIN json_each(kinds.value) targets
+      CROSS JOIN search_blocks b ON b.kind = kinds.key AND b.value = targets.value`)
+    .bind(JSON.stringify(candidates))
+    .all<Rule>();
+  return results;
 }
 
 function resolveScope(graph: Graph, scope: string, rules: Rule[]): Scope {
@@ -96,20 +116,18 @@ function resolveScope(graph: Graph, scope: string, rules: Rule[]): Scope {
 
 function policyIsFresh(at: number): boolean {
   const now = Date.now();
-  return Number.isSafeInteger(at) && at > 0 && at <= now + 1000 && now - at < MODERATION_MAX_AGE_MS;
+  return Number.isSafeInteger(at) && at > 0 && at <= now + CLOCK_TOLERANCE_MS && now - at < MODERATION_MAX_AGE_MS - CLOCK_TOLERANCE_MS;
 }
 
-function descriptorAllowed(value: unknown, sources: Set<string>, hosts: Set<string>): value is string {
-  if (typeof value !== 'string' || sources.has(value)) return false;
+function descriptorHosts(value: string): string[] {
   try {
     const host = new URL(value).hostname.toLowerCase();
-    if (hosts.has(host)) return false;
-    for (let dot = host.indexOf('.'); dot >= 0; dot = host.indexOf('.', dot + 1)) {
-      if (hosts.has(`*${host.slice(dot)}`)) return false;
-    }
-    return true;
+    if (!host) return [];
+    const keys = [host];
+    for (let dot = host.indexOf('.'); dot >= 0; dot = host.indexOf('.', dot + 1)) keys.push(`*${host.slice(dot)}`);
+    return keys;
   } catch {
-    return false;
+    return [];
   }
 }
 
@@ -121,20 +139,23 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     return null;
   }
   try {
-    const session = db.withSession();
+    const session = db.withSession('first-unconstrained');
     const state = await session
-      .prepare(`SELECT projection_ready, policy_observed_at,
-        CASE WHEN ? THEN graph END AS graph, CASE WHEN ? THEN contributors END AS contributors
+      .prepare(`SELECT projection_ready, policy_observed_at, graph_refreshed_at,
+        CASE WHEN ? THEN graph END AS graph
         FROM search_edge_state WHERE singleton = 1`)
-      .bind(+(sidebar || !!filters.campaign), +sidebar)
+      .bind(+(sidebar || !!filters.campaign))
       .first<EdgeState>();
     if (!state?.projection_ready) {
       if (after?.backend === 'edge') throw new UpstreamError('Edge search is unavailable for this cursor');
       return null;
     }
     if (!policyIsFresh(state.policy_observed_at)) throw new UpstreamError('Search visibility snapshot is overdue');
-    const { results: rules } = await session.prepare('SELECT kind, value FROM search_blocks').all<Rule>();
     const graph = state.graph ? (JSON.parse(state.graph) as Graph) : null;
+    const keys = graph?.campaigns.map((campaign) => campaign[2]) ?? [];
+    const rules = graph
+      ? await matchingRules(session, { publication: graph.campaigns.map((campaign) => campaign[0]), key: keys, revoked: keys })
+      : [];
     const scope = filters.campaign && graph ? resolveScope(graph, filters.campaign, rules) : undefined;
     if (filters.campaign && !scope) throw new UpstreamError('Search campaign graph is unavailable');
     const subjectScope = scope?.canonical_id === null && filters.contributions_only !== '1' ? filters.campaign : undefined;
@@ -149,7 +170,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
       values.push(...params);
     };
     const facet = (kind: string, value: string) =>
-      filter('EXISTS (SELECT 1 FROM search_matches m WHERE m.kind = ? AND m.value = ? AND m.publication_id = d.id)', kind, value);
+      filter('d.id IN (SELECT publication_id FROM search_matches WHERE kind = ? AND value = ?)', kind, value);
     if (match) filter('search_terms MATCH ?', match);
     if (query.asOf) filter('d.accepted_at <= ?', searchTimestamp(query.asOf));
     if (query.since) filter('d.accepted_at >= ?', searchTimestamp(query.since));
@@ -161,9 +182,10 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     if (cli?.admissionDomain) facet('account', `domain:${cli.admissionDomain}`);
     if (filters.account) {
       filter(
-        `EXISTS (SELECT 1 FROM search_matches m WHERE m.publication_id = d.id AND m.value = ?
-        AND (m.kind = 'account' OR (m.kind = 'current_account' AND NOT EXISTS
-          (SELECT 1 FROM search_blocks WHERE kind = 'revoked' AND value = d.key_x))))`,
+        `d.id IN (SELECT publication_id FROM search_matches WHERE kind IN ('account','current_account') AND value = ?)
+        AND (NOT EXISTS (SELECT 1 FROM search_blocks WHERE kind = 'revoked' AND value = d.key_x)
+          OR EXISTS (SELECT 1 FROM search_matches WHERE kind = 'account' AND value = ? AND publication_id = d.id))`,
+        filters.account,
         filters.account,
       );
     }
@@ -181,9 +203,9 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     if (scope) {
       filter('d.is_campaign = 0');
       filter(
-        `(EXISTS (SELECT 1 FROM search_matches m
-         WHERE m.kind = 'charter' AND m.publication_id = d.id AND m.value IN (SELECT value FROM json_each(?)))
-        OR EXISTS (SELECT 1 FROM search_matches m WHERE m.kind = 'field' AND m.publication_id = d.id AND m.value = ?))`,
+        `d.id IN (SELECT publication_id FROM search_matches
+          WHERE kind = 'charter' AND value IN (SELECT value FROM json_each(?))
+          UNION SELECT publication_id FROM search_matches WHERE kind = 'field' AND value = ?)`,
         JSON.stringify([...scope.charters.keys()]),
         subjectScope ?? '',
       );
@@ -211,21 +233,38 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
       ), page AS MATERIALIZED (
         SELECT * FROM candidates ${boundary} ORDER BY ${order} LIMIT ?
       )
-      SELECT page.*, d.card, d.key_x, d.targets, d.subjects FROM page
+      SELECT page.*, d.card, d.targets, d.subjects,
+        EXISTS (SELECT 1 FROM search_blocks WHERE kind = 'revoked' AND value = d.key_x) AS signer_revoked
+      FROM page
       JOIN search_documents d ON d.id = page.id ORDER BY page.sort_value DESC, page.accepted_at DESC, page.id DESC`)
       .bind(...values, query.limit)
       .all<EdgeRow>();
-    const sources = rulesByKind(rules, 'source');
-    const hosts = rulesByKind(rules, 'source_host');
-    const revoked = rulesByKind(rules, 'revoked');
-    const rows = results.map((row): SearchRow => {
+    const descriptors = new Map<string, string[]>();
+    const cards = results.map((row) => {
       const card = JSON.parse(row.card) as Record<string, unknown>;
       if (card.id !== row.id || !DIGEST_RE.test(row.id)) throw new UpstreamError('Invalid edge search card');
+      if (Array.isArray(card.descriptors)) {
+        for (const descriptor of card.descriptors) {
+          if (typeof descriptor === 'string' && !descriptors.has(descriptor)) descriptors.set(descriptor, descriptorHosts(descriptor));
+        }
+      }
+      return { row, card };
+    });
+    const sourceRules = await matchingRules(session, { source: descriptors.keys(), source_host: [...descriptors.values()].flat() });
+    const sources = rulesByKind(sourceRules, 'source');
+    const hosts = rulesByKind(sourceRules, 'source_host');
+    const rows = cards.map(({ row, card }): SearchRow => {
       card.accepted_at = row.accepted_at;
       card.sort_value = row.sort_value;
       card.search_backend = 'edge';
-      if (Array.isArray(card.descriptors)) card.descriptors = card.descriptors.filter((value) => descriptorAllowed(value, sources, hosts));
-      if (revoked.has(row.key_x)) {
+      if (Array.isArray(card.descriptors)) {
+        card.descriptors = card.descriptors.filter((value) => {
+          if (typeof value !== 'string') return false;
+          const candidates = descriptors.get(value);
+          return candidates?.length && !sources.has(value) && !candidates.some((host) => hosts.has(host));
+        });
+      }
+      if (row.signer_revoked) {
         card.revoked = true;
         card.current_accounts = [];
         card.publisher_names = [];
@@ -248,6 +287,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     if (sidebar) {
       const blockedIds = rulesByKind(rules, 'publication');
       const deniedKeys = rulesByKind(rules, 'key');
+      const revoked = rulesByKind(rules, 'revoked');
       const campaignKeys = new Map(graph?.campaigns.map((entry) => [entry[0], entry[2]]));
       const activity = graph?.activity && {
         ...graph.activity,
@@ -256,10 +296,18 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
           return key && !revoked.has(key) && !deniedKeys.has(key) && !blockedIds.has(campaign_id);
         }),
       };
+      let contributors: Contributor[] | null = null;
+      if (Array.isArray(graph?.contributors) && policyIsFresh(state.graph_refreshed_at)) {
+        try {
+          contributors = parseContributors(graph.contributors);
+        } catch (error) {
+          if (!(error instanceof UpstreamError)) throw error;
+        }
+      }
       sidebarData = {
         totals: graph?.totals,
         activity: activity ?? null,
-        contributors: state.contributors === null ? null : parseContributors(JSON.parse(state.contributors)),
+        contributors,
       };
     }
     if (!policyIsFresh(state.policy_observed_at)) throw new UpstreamError('Search visibility snapshot expired during retrieval');

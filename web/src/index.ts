@@ -197,15 +197,8 @@ export default {
     if (!db) return;
     const config = loadConfig(env);
     const get = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init);
-    await syncSearchModeration(db, config, get);
-    if (event.cron !== '* * * * *') {
-      await syncSearchIndex(db, config, get);
-    } else {
-      const state = await db
-        .prepare('SELECT projection_ready FROM search_edge_state WHERE singleton = 1')
-        .first<{ projection_ready: number }>();
-      if (!state?.projection_ready) await syncSearchIndex(db, config, get, 45_000);
-    }
+    if (event.cron === '* * * * *') await syncSearchModeration(db, config, get);
+    else await syncSearchIndex(db, config, get);
   },
   fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
     return handle(request, env, ctx);

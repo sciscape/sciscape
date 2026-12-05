@@ -132,6 +132,9 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
     );
   } catch (error) {
     if (error instanceof ScopeError) {
+      if (error.httpStatus === 404 && filters.campaign) {
+        return jsonError(404, 'not_found', DIGEST_RE.test(filters.campaign) ? 'Unknown campaign scope.' : 'Unknown campaign field scope.');
+      }
       return jsonError(error.httpStatus, error.code, error.message);
     }
     if (error instanceof UpstreamError) {

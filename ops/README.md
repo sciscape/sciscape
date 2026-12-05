@@ -179,11 +179,11 @@ existing Supabase anon key and gateway secret.
 
 Run **Deploy** with target `all` after configuring the binding. It applies the
 Supabase feed migration and deploys its Edge Function before applying D1
-migrations and publishing the Worker. The Worker syncs every five minutes, first
-using an ID-ordered backfill and then draining publication changes. It also
-reconciles visibility after broad moderation changes and at least daily.
-Search switches after the first complete backfill. A search index with no
-successful change drain in 30 minutes returns a retryable error.
+migrations and publishing the Worker. The Worker syncs documents every five
+minutes, with an ID-ordered backfill and a publication change queue. It reconciles
+derived data after broad moderation changes and on a two-hour sweep. During
+backfill, the previous D1 keyword path remains available and uses the existing
+30-minute sync threshold.
 Verify `/api/search?q=gaia&limit=1` and
 `sci search Gaia --in https://sciscape.io --limit 2`. The Worker logs scheduled
 sync failures. A `null` UUID uses the existing search path. A release with a
@@ -193,12 +193,22 @@ D1 is derived storage. After restoring Supabase to an earlier checkpoint, provis
 a fresh D1 index and update its pinned UUID so the first backfill builds from
 the restored catalog.
 
-The edge search projection adds a one-minute moderation schedule. Verify the
-production Worker has both schedules and read `search_edge_state` in the D1
-console. `projection_ready = 1` marks the end of the card backfill.
+The edge search projection syncs moderation independently every minute. Verify
+the production Worker has both schedules and read `search_edge_state` in the D1
+console. `projection_ready = 1` means the card backfill is complete and moderation
+was fresh when search cut over. Edge search rejects moderation older than five
+minutes, while older document snapshots can still serve eligible cards.
 `policy_observed_at` is the PostgreSQL snapshot time in Unix milliseconds.
 Verify that the current `/api/search` cursor uses backend `edge`, then check a
 campaign query and the released SCI CLI against production. No resize is needed
 to deploy this change. Base any compute reduction on peak submission latency,
 database CPU, I/O balance, queue age, and the remaining catalog traffic after
 the projection has served real workloads.
+
+If the Worker is rolled back to the first-generation index, run the following in
+D1 before redeploying edge search. This warms a fresh card projection while the
+previous search is still serving and picks up any changes made during rollback.
+
+```sql
+UPDATE search_edge_state SET projection_ready = 0, projection_started = 0 WHERE singleton = 1;
+```

@@ -250,9 +250,11 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
   ];
   let rules: string[][] = [];
   let observedAt = Date.now() - 10;
+  let graphUnavailable = true;
   h.sb.functions['search-index-sync'] = ({ url }) => {
     if (url.searchParams.has('moderation')) return { body: { observed_at: observedAt, rules } };
-    if (url.searchParams.has('graph'))
+    if (url.searchParams.has('graph')) {
+      if (graphUnavailable) return { status: 503, body: {} };
       return {
         body: {
           max_charters: 500,
@@ -265,6 +267,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
           placements: [['neuroscience', child]],
         },
       };
+    }
     return { body: { rows: url.searchParams.has('after') ? documents : [], policy_version: '0' } };
   };
   const search = async (query: string) => (await h.call(`/api/search?${query}`)).json();
@@ -276,6 +279,10 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
   });
   try {
     await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM search_documents WHERE card IS NOT NULL').get()?.n).toBe(2);
+    expect(sqlite.prepare('SELECT projection_ready FROM search_edge_state').get()?.projection_ready).toBe(0);
+    graphUnavailable = false;
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     h.sb.requests.length = 0;
     expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
@@ -291,10 +298,16 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     });
     expect(await search('campaign=neuroscience&contributions_only=1')).toMatchObject({ results: [{ id: ID_A }] });
     expect(await (await h.call(`/api/catalog/publications?${cli}`)).json()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    expect(await (await h.call('/api/search?campaign=unknown-field')).json()).toMatchObject({ error: { code: 'not_found' } });
     const browser = await h.call('/?q=neural');
     expect(browser.status).toBe(200);
     expect(await browser.text()).toContain('Title bbbb');
     expect(h.sb.requests).toEqual([]);
+    const snapshot = () => sqlite.prepare('SELECT policy_token, policy_observed_at FROM search_edge_state').get();
+    const first = snapshot();
+    observedAt += 1;
+    await syncSearchModeration(db, loadConfig(h.env), h.sb.fetch);
+    expect(snapshot()).toEqual({ policy_token: first?.policy_token, policy_observed_at: observedAt });
 
     rules = [
       ['publication', ID_B],
@@ -312,6 +325,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(h.sb.requests).toEqual([]);
     sqlite.prepare('UPDATE search_edge_state SET policy_observed_at = ?').run(Date.now() - 300_000);
     expect((await h.call('/api/search?q=neural')).status).toBe(503);
+    expect((await h.call(`/api/catalog/publications?${cli}`)).status).toBe(503);
     expect(h.sb.requests).toEqual([]);
   } finally {
     sqlite.close();

@@ -82,7 +82,6 @@ language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object(
     'observed_at', floor(extract(epoch from statement_timestamp()) * 1000)::bigint,
-    'contributors', sciscape_worker_v1.catalog_contributors(),
     'rules', coalesce((
       select jsonb_agg(jsonb_build_array(kind, value) order by kind, value)
       from (
@@ -105,6 +104,7 @@ returns jsonb
 language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object(
+    'contributors', sciscape_worker_v1.catalog_contributors(),
     'totals', (select jsonb_build_object('publications', t.publications, 'citations', t.citations)
       from sciscape_catalog_v1.totals t limit 1),
     'activity', sciscape_worker_v1.campaign_field_activity(),

@@ -3,6 +3,7 @@ import type { Config } from './env.ts';
 import type { SearchDatabase } from './search-index.ts';
 
 export const MODERATION_MAX_AGE_MS = 5 * 60_000;
+export const CLOCK_TOLERANCE_MS = 1000;
 const POLICY_KINDS = ['publication', 'key', 'revoked', 'source', 'source_host'];
 
 export async function fetchSearchFeed(config: Config, fetcher: typeof fetch, query: URLSearchParams, body?: string): Promise<unknown> {
@@ -29,7 +30,6 @@ export async function fetchSearchFeed(config: Config, fetcher: typeof fetch, que
 export async function syncSearchModeration(db: SearchDatabase, config: Config, fetcher: typeof fetch): Promise<void> {
   const data = (await fetchSearchFeed(config, fetcher, new URLSearchParams({ moderation: '1' }))) as {
     observed_at?: number;
-    contributors?: unknown;
     rules?: [string, string][];
   } | null;
   if (
@@ -37,7 +37,7 @@ export async function syncSearchModeration(db: SearchDatabase, config: Config, f
     typeof data.observed_at !== 'number' ||
     !Number.isSafeInteger(data.observed_at) ||
     data.observed_at <= 0 ||
-    data.observed_at > Date.now() + 1000 ||
+    data.observed_at > Date.now() + CLOCK_TOLERANCE_MS ||
     !Array.isArray(data.rules) ||
     data.rules.some(
       (rule) => !Array.isArray(rule) || rule.length !== 2 || !POLICY_KINDS.includes(rule[0]) || typeof rule[1] !== 'string' || !rule[1],
@@ -45,6 +45,15 @@ export async function syncSearchModeration(db: SearchDatabase, config: Config, f
   ) {
     throw new Error('Invalid search moderation snapshot');
   }
+  // The feed orders (kind, value). A matching digest needs only a heartbeat.
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(data.rules))));
+  const digest = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const heartbeat = await db
+    .prepare(`UPDATE search_edge_state SET policy_observed_at = ?
+      WHERE singleton = 1 AND policy_observed_at < ? AND policy_digest = ? RETURNING singleton`)
+    .bind(data.observed_at, data.observed_at, digest)
+    .first();
+  if (heartbeat) return;
   const token = crypto.randomUUID();
   const chunks: string[] = [];
   for (let offset = 0; offset < data.rules.length; offset += 50) {
@@ -52,8 +61,9 @@ export async function syncSearchModeration(db: SearchDatabase, config: Config, f
   }
   await db.batch([
     db
-      .prepare('UPDATE search_edge_state SET policy_observed_at = ?, policy_token = ?, contributors = ? WHERE policy_observed_at < ?')
-      .bind(data.observed_at, token, data.contributors == null ? null : JSON.stringify(data.contributors), data.observed_at),
+      .prepare(`UPDATE search_edge_state SET policy_observed_at = ?, policy_token = ?, policy_digest = ?
+        WHERE singleton = 1 AND policy_observed_at < ?`)
+      .bind(data.observed_at, token, digest, data.observed_at),
     db.prepare('DELETE FROM search_blocks WHERE (SELECT policy_token FROM search_edge_state WHERE singleton = 1) = ?').bind(token),
     ...chunks.map((chunk) =>
       db

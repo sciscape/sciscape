@@ -16,7 +16,7 @@ export interface SearchSession {
 }
 
 export interface SearchDatabase extends SearchSession {
-  withSession(): SearchSession;
+  withSession(constraint?: 'first-unconstrained'): SearchSession;
   batch(statements: SearchStatement[]): Promise<{ results: Record<string, unknown>[] }[]>;
 }
 
