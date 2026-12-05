@@ -92,6 +92,13 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     expect(page.status).toBe(200);
     const first = (await page.json()) as { results: { id: string }[]; next_cursor: string };
     expect(first.results.map(({ id }) => id)).toEqual([ID_A]);
+    const stale = sqlite.prepare(`INSERT INTO search_documents
+      (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)
+      VALUES (?, '2026-11-07T11:00:00.000000Z', 'Gaia stale result', '', '', ?, 1, '[]', '[]', '[]')`);
+    for (let i = 0; i < 7; i++) stale.run(String(i).repeat(64), KEY_X);
+    const afterStaleHits = await h.call('/api/search?q=gaia&limit=1');
+    expect(await afterStaleHits.json()).toMatchObject({ results: [{ id: ID_A }], next_cursor: first.next_cursor });
+    sqlite.prepare("DELETE FROM search_documents WHERE title = 'Gaia stale result'").run();
     const next = await h.call(`/api/search?q=gaia&limit=1&cursor=${first.next_cursor}`);
     expect(await next.json()).toMatchObject({ results: [{ id: ID_B }], next_cursor: null });
     expect(await (await h.call('/?q=gaia')).text()).toContain('Gaia observations');
