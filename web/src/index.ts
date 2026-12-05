@@ -77,6 +77,20 @@ async function notFound(request: Request, env: Env): Promise<Response> {
   return htmlResponse(body, { status: 404, noindex: true, cacheControl: 'no-store' });
 }
 
+function isStaticAssetPath(path: string): boolean {
+  return (
+    path.startsWith('/assets/') ||
+    path.startsWith('/fonts/') ||
+    path.startsWith('/icons/') ||
+    path.startsWith('/images/') ||
+    path === '/favicon.svg' ||
+    path === '/favicon-alt.svg' ||
+    path === '/favicon-32.png' ||
+    path === '/apple-touch-icon.png' ||
+    path === '/paper-worker.js'
+  );
+}
+
 async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
   // Canonicalize the production alias before routing or contacting the backend.
@@ -87,6 +101,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     return redirect(url.href, 308);
   }
   const path = url.pathname;
+  // Short-circuit static assets immediately instead of falling through all dynamic routes.
+  if (env.ASSETS && isStaticAssetPath(path)) {
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status !== 404) return asset;
+    await asset.body?.cancel();
+  }
   let configCache: Config | null = null;
   const config = (): Config => {
     configCache ??= loadConfig(env);
@@ -117,13 +137,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       setCors(r.headers);
       return r;
     }
-    if (path === '/api/search') return searchApiRoute(request, url, config, deps);
-    if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps);
-    if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps);
+    if (path === '/api/search') return searchApiRoute(request, url, config, deps, ctx);
+    if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps, ctx);
+    if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps, ctx);
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
     if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
     const campaignDetail = /^\/api\/campaigns\/([^/]+)$/.exec(path);
-    if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps);
+    if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps, ctx);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);

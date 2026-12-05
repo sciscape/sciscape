@@ -95,6 +95,7 @@ comment on column sciscape_private.locations.verified_at is 'Time of the last su
 comment on column sciscape_private.locations.browser_report_at is 'Latest browser mirror_failure report; separate from server availability in status.';
 
 create index locations_host on sciscape_private.locations (host);
+create index locations_last_checked_at on sciscape_private.locations (last_checked_at);
 
 create table sciscape_private.citations (
   source_id text collate "C" not null references sciscape_private.publications (id),

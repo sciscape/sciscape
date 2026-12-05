@@ -30,7 +30,7 @@ export function verificationLease(
     if (stopped || controller.signal.aborted) return;
     timer = setTimeout(() => {
       void renew();
-    }, Math.min(1000, ttlMs / 3));
+    }, Math.min(10_000, ttlMs / 3));
   };
   const renew = async () => {
     // Start the watchdog at dispatch, not response time: DB/network delay must

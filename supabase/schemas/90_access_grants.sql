@@ -77,6 +77,7 @@ grant execute on function
   sciscape_private.rate_limit_prune(interval),
   sciscape_private.lookup_sources(text),
   sciscape_private.publication_page_state(text),
+  sciscape_private.publication_page_states(text[]),
   sciscape_private.prefix_lookup(text),
   sciscape_private.cache_versions()
 to service_role;
@@ -94,6 +95,7 @@ grant execute on function
   sciscape_private.campaign_subject_matches(jsonb),
   sciscape_private.rebuild_derived(),
   sciscape_private.publication_page_state(text),
+  sciscape_private.publication_page_states(text[]),
   sciscape_private.lookup_sources(text)
 to sciscape_operator;
 grant select on all tables in schema sciscape_private to sciscape_operator;
