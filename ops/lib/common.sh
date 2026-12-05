@@ -27,7 +27,7 @@ RECORD_TABLES=(
   campaign_field_subjects
   campaign_editorial_events
 )
-TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache catalog_contributors_cache citation_edges campaign_field_totals_cache campaign_field_activity_cache homepage_feed_cache homepage_byline_dirty catalog_snapshot_dirty catalog_search_vectors)
+TRANSIENT_TABLES=(verification_locks rate_limits catalog_totals_cache catalog_contributors_cache citation_edges campaign_field_totals_cache campaign_field_activity_cache homepage_feed_cache homepage_byline_dirty catalog_snapshot_dirty catalog_search_vectors search_index_pending)
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

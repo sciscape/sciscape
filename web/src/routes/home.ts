@@ -20,6 +20,7 @@ import { landscapeCard } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
+import { indexedSearch, type SearchRow } from '../search-index.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
@@ -31,7 +32,7 @@ import { fieldActivitySidebar } from './campaigns.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
-  continuation: Record<string, unknown> | null;
+  continuation: SearchRow | null;
   asOf: string;
 }
 
@@ -103,10 +104,11 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
     tags.page,
     `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
-  return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
+  const skipHtmlCache = !!config.searchIndex && !!query.filters.q;
+  return cached(skipHtmlCache ? { ...deps, cache: null } : deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
-        tags.feed === null ? Promise.resolve(null) : loadPage(sb, query, tags.feed ?? asOf, tags.feed !== undefined),
+        tags.feed === null ? Promise.resolve(null) : loadPage(sb, config, query, tags.feed ?? asOf, tags.feed !== undefined),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
           ? Promise.resolve(null)
@@ -136,7 +138,8 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
       const contributorsReadFailed = contributorsAvailable && contributors === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed ? 'no-store' : 'no-cache',
+        cacheControl:
+          skipHtmlCache || totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed ? 'no-store' : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
@@ -147,7 +150,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
 }
 
 /** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, snapshot: boolean): Promise<CatalogPage | null> {
+async function loadPage(sb: Supabase, config: Config, query: HomeQuery, asOf: string, snapshot: boolean): Promise<CatalogPage | null> {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   // Explicit category links still let readers find citable campaign, workflow and
@@ -158,7 +161,16 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, snapshot: 
     (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
   const rows = snapshot
     ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
-    : await sb.searchCatalog({
+    : ((await indexedSearch(config.searchIndex, sb, {
+        filters: query.filters,
+        sort: query.sort,
+        after: query.after,
+        since,
+        asOf,
+        limit: PAGE_SIZE + 1,
+        papersOnly: !metadataCategory,
+      })) ??
+      (await sb.searchCatalog({
         ...query.filters,
         papers_only: !metadataCategory,
         ...(query.filters.contributions_only ? { contributions_only: true } : {}),
@@ -166,7 +178,7 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string, snapshot: 
         since,
         asOf,
         after: query.after,
-      });
+      })));
   if (snapshot && rows === null) return null;
   if (
     !Array.isArray(rows) ||
@@ -323,6 +335,7 @@ function renderHome(
       // Immutable admission-time keysets bound the public archive without a render-time
       // snapshot. Keep its crawlable URLs stable; other feeds retain their time pin.
       ...(indexable ? {} : { asOf: result.asOf }),
+      backend: last.search_backend,
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }

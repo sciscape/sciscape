@@ -1,7 +1,9 @@
 /** `GET /api/search`: JSON catalog search with optional campaign/field scoping and match reasons. */
+
 import { dateRange, encodeCursor, type Filters, PAGE_SIZE, parseApiSearchQuery, SORTS } from '../cursor.ts';
 import type { Config, Deps } from '../env.ts';
 import { jsonError, jsonResponse, methodNotAllowed, optionsResponse, serviceUnavailable } from '../http.ts';
+import { indexedSearch, type SearchRow } from '../search-index.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { asMatchReasons } from '../shared/campaign-scope.ts';
 import { DIGEST_RE } from '../shared/ids.ts';
@@ -48,14 +50,16 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
       };
     }
 
-    const raw = await sb.searchCatalog({
-      ...filters,
-      contributions_only: filters.contributions_only === '1',
-      sort,
-      since,
-      asOf,
-      after,
-    });
+    const raw =
+      (await indexedSearch(cfg.searchIndex, sb, { filters, sort, after, asOf, since, limit: pageSize + 1 })) ??
+      (await sb.searchCatalog({
+        ...filters,
+        contributions_only: filters.contributions_only === '1',
+        sort,
+        since,
+        asOf,
+        after,
+      }));
     if (
       !Array.isArray(raw) ||
       raw.length > PAGE_SIZE + 1 ||
@@ -65,7 +69,7 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
     }
 
     const visible = raw.slice(0, pageSize) as Record<string, unknown>[];
-    const continuation = raw.length > pageSize ? (raw[pageSize - 1] as Record<string, unknown>) : null;
+    const continuation = raw.length > pageSize ? (raw[pageSize - 1] as SearchRow) : null;
     let nextCursor: string | null = null;
     if (continuation && typeof continuation.id === 'string' && typeof continuation.accepted_at === 'string') {
       const column = SORTS[sort].column;
@@ -75,6 +79,7 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
         id: continuation.id,
         ...(column ? { count: Number(continuation.sort_value) || 0 } : {}),
         asOf,
+        backend: continuation.search_backend,
       });
     }
 

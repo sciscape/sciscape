@@ -1,0 +1,122 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { expect, it } from 'vitest';
+import { loadConfig } from '../../src/env.ts';
+import type { SearchDatabase, SearchStatement } from '../../src/search-index.ts';
+import { syncSearchIndex } from '../../src/search-sync.ts';
+import { catalogRow, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
+
+function database() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../../d1/search/0001_search.sql', import.meta.url), 'utf8'));
+  const prepare = (sql: string): SearchStatement => {
+    const query = sqlite.prepare(sql);
+    let values: (string | number | null)[] = [];
+    const stmt: SearchStatement = {
+      bind: (...args) => {
+        values = args;
+        return stmt;
+      },
+      all: async <T>() => ({ results: query.all(...values) as T[] }),
+      first: async <T>() => (query.get(...values) as T | undefined) ?? null,
+    };
+    return stmt;
+  };
+  const db: SearchDatabase = {
+    prepare,
+    withSession: () => ({ prepare }),
+    batch: async (statements) => {
+      sqlite.exec('BEGIN');
+      try {
+        const result = [];
+        for (const item of statements) result.push(await item.all());
+        sqlite.exec('COMMIT');
+        return result;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return { db, sqlite };
+}
+
+it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shape with live moderation', async () => {
+  const h = new Harness();
+  const { db, sqlite } = database();
+  h.env.SEARCH_INDEX = db;
+  const fixture = [
+    { id: ID_A, acceptedAt: '2026-11-07T08:00:00.123456Z', title: 'Gaia observations', abstract: 'One result' },
+    { id: ID_B, acceptedAt: '2026-11-07T10:00:00.000001Z', title: 'Another catalog', abstract: 'Includes Gaia' },
+  ];
+  const sweep = fixture.map(({ id, acceptedAt, title, abstract }) => ({
+    id,
+    revision: null,
+    document: {
+      accepted_at: acceptedAt,
+      key_x: KEY_X,
+      title,
+      abstract,
+      papers_only: true,
+      keywords: [],
+      categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }],
+      tags: [],
+      domains: ['lab.example'],
+    },
+  }));
+  let pending: { id: string; revision: string; document: (typeof sweep)[number]['document'] | null }[] = sweep
+    .slice(0, 1)
+    .map(({ id, document }) => ({ id, document, revision: '1' }));
+  let acked: unknown;
+  let blocked: string | null = null;
+  h.sb.functions['search-index-sync'] = ({ url, body, headers }) => {
+    expect(headers.get('x-sciscape-gateway-secret')).toBe(h.env.SCISCAPE_GATEWAY_SECRET);
+    if (url.searchParams.has('ack')) {
+      acked = JSON.parse(body);
+      pending = [];
+      return { body: { ok: true } };
+    }
+    return { body: { rows: url.searchParams.has('after') ? sweep : pending } };
+  };
+  h.sb.catalog.publications = (params) => ({
+    body: fixture
+      .filter(({ id }) => id !== blocked && params.get('id')?.includes(id))
+      .map(({ id, title, abstract, acceptedAt }) => catalogRow(id, { title, abstract, accepted_at: acceptedAt })),
+  });
+  try {
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(acked).toEqual([{ id: ID_A, revision: '1' }]);
+
+    const page = await h.call('/api/search?q=gaia&limit=1');
+    expect(page.status).toBe(200);
+    const first = (await page.json()) as { results: { id: string }[]; next_cursor: string };
+    expect(first.results.map(({ id }) => id)).toEqual([ID_A]);
+    const next = await h.call(`/api/search?q=gaia&limit=1&cursor=${first.next_cursor}`);
+    expect(await next.json()).toMatchObject({ results: [{ id: ID_B }], next_cursor: null });
+    expect(await (await h.call('/?q=gaia')).text()).toContain('Gaia observations');
+
+    const sci = new URLSearchParams({
+      select: 'id,title,abstract,public_key,accepted_at',
+      search_text: 'plfts(simple).Gaia',
+      order: 'accepted_at.desc,id.desc',
+      limit: '2',
+      categories: 'cs.[{"scheme":"arxiv","code":"astro-ph.GA"}]',
+      admission_accounts: 'cs.[{"type":"domain","id":"lab.example"}]',
+      'public_key->>x': `eq.${KEY_X}`,
+    });
+    const cli = async () => (await h.call(`/api/catalog/publications?${sci}`)).json();
+    expect(await cli()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    sci.set('or', `(accepted_at.lt.${fixture[1]?.acceptedAt},and(accepted_at.eq.${fixture[1]?.acceptedAt},id.lt.${ID_B}))`);
+    expect(await cli()).toMatchObject([{ id: ID_A }]);
+    blocked = ID_A;
+    expect(await cli()).toEqual([]);
+    expect(await (await h.call('/?q=gaia')).text()).not.toContain('Gaia observations');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+
+    pending = [{ id: ID_A, revision: '2', document: null }];
+    await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
+    expect(sqlite.prepare('SELECT id FROM search_documents ORDER BY id').all()).toEqual([{ id: ID_B }]);
+  } finally {
+    sqlite.close();
+  }
+});

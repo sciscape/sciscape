@@ -167,3 +167,26 @@ fingerprints of every record table and the public views, and checks the
 restore and deploy guards. It also executes the production cron commands against
 real job rows with a recording HTTP stub, checking idle queues, retry timing,
 lease recovery, and one invocation per tick even with multiple due jobs.
+
+### Cloudflare D1 search
+
+Provision a D1 database named `sciscape-search` in the production Cloudflare
+account and enable read replication. The test environment uses a separate
+`sciscape-test-search` database. Deploy discovers the database by name using the
+existing Cloudflare token. Its account-level **D1 Write** permission allows D1
+migrations. The sync uses the existing Supabase anon key and gateway secret.
+For a local release, set `SCISCAPE_D1_SEARCH_ID` to override name discovery.
+
+Run **Deploy** with target `all` after configuring the binding. It applies the
+Supabase feed migration and deploys its Edge Function before applying D1
+migrations and publishing the Worker. The Worker syncs every five minutes, first
+using an ID-ordered backfill and then draining publication changes. It also
+reconciles visibility daily. Search switches after the first complete backfill.
+Verify `/api/search?q=gaia&limit=1` and
+`sci search Gaia --in https://sciscape.io --limit 2`. The Worker logs scheduled
+sync failures. A release without a discoverable D1 database uses the existing
+search path, with a deployment log entry indicating the missing binding.
+
+D1 is derived storage. After restoring Supabase to an earlier checkpoint, provision
+a fresh D1 index under the release's expected name so the first backfill builds
+from the restored catalog. Do not reattach an older D1 database to a restored primary.

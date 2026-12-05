@@ -93,7 +93,11 @@ for target in "${targets[@]}"; do
   esac
 done
 release_tmp=""
-cleanup() { [[ -z "${release_tmp}" ]] || rm -rf "${release_tmp}"; }
+worker_config=""
+cleanup() {
+  [[ -z "${release_tmp}" ]] || rm -rf "${release_tmp}"
+  [[ -z "${worker_config}" ]] || rm -f "${worker_config}"
+}
 trap cleanup EXIT
 [[ "${SCISCAPE_ENVIRONMENT:-}" == "${env_name}" ]] || die "SCISCAPE_ENVIRONMENT must be ${env_name}"
 
@@ -156,6 +160,7 @@ deploy_worker() {
   log "worker -> $(worker_env)"
   local supabase_url="https://${SUPABASE_PROJECT_REF}.supabase.co"
   if [[ "${dry_run}" -eq 1 ]]; then
+    printf '+ (cd web && npx wrangler d1 info <search-db-name> --json; apply D1 migrations when configured)\n'
     printf '+ (cd web && npx wrangler deploy --env %s --var SCISCAPE_COMMIT:%s --var SUPABASE_URL:%s --secrets-file PRIVATE_FILE)\n' "$(worker_env)" "${commit}" "${supabase_url}"
   else
     release_tmp="$(mktemp -d)"
@@ -166,12 +171,28 @@ with open(sys.argv[1], "w") as out:
     json.dump({name: os.environ[name] for name in ["SCISCAPE_GATEWAY_SECRET", "SUPABASE_ANON_KEY"]}, out)
 PYSECRETS
     )
+    worker_config="${root}/web/.wrangler-search.$$.json"
     (
       cd "${root}/web"
       if [[ "${env_name}" == production ]]; then
         export LANDSCAPE_CATALOG_PROJECT_REF="${SUPABASE_PROJECT_REF}"
       fi
-      npx --no-install wrangler deploy --env "$(worker_env)" \
+      local config_options=() database_id="${SCISCAPE_D1_SEARCH_ID:-}" database_name database_info
+      if [[ -z "${database_id}" ]]; then
+        database_name="sciscape-search"
+        [[ "${env_name}" == production ]] || database_name="sciscape-test-search"
+        if database_info="$(npx --no-install wrangler d1 info "${database_name}" --json 2>"${release_tmp}/d1-discovery.log")"; then
+          database_id="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["uuid"])' <<<"${database_info}")"
+        else
+          log "D1 search database not found or not readable with the Cloudflare deployment token"
+        fi
+      fi
+      if [[ -n "${database_id}" ]]; then
+        node scripts/search-config.mjs wrangler.jsonc "${worker_config}" "$(worker_env)" "${database_id}"
+        config_options=(--config "${worker_config}")
+        npx --no-install wrangler d1 migrations apply SEARCH_INDEX --remote --env "$(worker_env)" "${config_options[@]}"
+      fi
+      npx --no-install wrangler deploy --env "$(worker_env)" "${config_options[@]}" \
         --var "SCISCAPE_COMMIT:${commit}" --var "SUPABASE_URL:${supabase_url}" \
         --secrets-file "${release_tmp}/worker-secrets.json"
     )
