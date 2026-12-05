@@ -69,9 +69,10 @@ select p.id,
                    from sciscape_private.permitted_locations l
                   where l.publication_id = p.id), '[]'::jsonb) as source_status,
        p.search_text,
-       -- Citation columns are scalar subqueries over citation_edges, so a query
-       -- pays only for the ones it selects, filters, or orders by.
-       (select count(*) from sciscape_private.citation_edges e where e.target_id = p.id) as citing_publications,
+       -- Citation columns read precomputed totals from citation_counts_cache
+       -- (maintained incrementally from citation_edges) for all-time reads.
+       coalesce((select cc.citing_publications from sciscape_private.citation_counts_cache cc
+                  where cc.target_id = p.id), 0::bigint) as citing_publications,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_accepted_at >= now() - interval '24 hours') as citing_publications_24h,
        (select count(*) from sciscape_private.citation_edges e
@@ -96,8 +97,8 @@ select p.id,
        p.upvotes,
        p.downvotes,
        p.vote_score,
-       (select count(*) from sciscape_private.citation_edges e
-         where e.target_id = p.id and e.source_is_paper) as citing_papers,
+       coalesce((select cc.citing_papers from sciscape_private.citation_counts_cache cc
+                  where cc.target_id = p.id), 0::bigint) as citing_papers,
        -- Build the qualifying source set once. The explicit uncorrelated
        -- lookup avoids charging for the target search once per catalog row.
        p.id in (
@@ -113,8 +114,8 @@ select p.id,
                  or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
           ))
        ) as has_campaign_parent,
-       greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
-                                 where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
+       greatest(p.accepted_at, (select cc.latest_paper_accepted_at from sciscape_private.citation_counts_cache cc
+                                 where cc.target_id = p.id)) as campaign_activity_at
   from sciscape_catalog_v1.catalog_entries p;
 
 comment on view sciscape_catalog_v1.publications is

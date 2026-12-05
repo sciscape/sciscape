@@ -107,8 +107,12 @@ fi
   echo "select sciscape_private.rebuild_derived();"
   # Restores start with a fresh D1 index and seed it from the restored catalog.
   echo "truncate sciscape_private.search_index_pending;"
-  # Derived citation edges: rebuild from the restored records and blocks.
+  # Derived caches: rebuild from restored records and blocks in dependency order.
+  echo "select sciscape_private.refresh_active_blocks();"
   echo "select sciscape_private.refresh_citation_edges(null);"
+  echo "select sciscape_private.refresh_citation_counts(null);"
+  echo "select sciscape_private.refresh_vote_counts(null);"
+  echo "select sciscape_private.refresh_campaign_graph();"
   # Discard the empty target's seeded snapshot and rebuild from restored records.
   echo "update sciscape_private.catalog_totals_cache set updated_at = null;"
   echo "select sciscape_private.refresh_catalog_totals();"
