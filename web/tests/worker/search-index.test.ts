@@ -94,6 +94,9 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     const next = await h.call(`/api/search?q=gaia&limit=1&cursor=${first.next_cursor}`);
     expect(await next.json()).toMatchObject({ results: [{ id: ID_B }], next_cursor: null });
     expect(await (await h.call('/?q=gaia')).text()).toContain('Gaia observations');
+    expect(await (await h.call('/api/search?q=%22Gaia+observations%22+OR+catalog+-Includes')).json()).toMatchObject({
+      results: [{ id: ID_A }],
+    });
 
     const sci = new URLSearchParams({
       select: 'id,title,abstract,public_key,accepted_at',

@@ -33,6 +33,9 @@ class DeploymentTests(unittest.TestCase):
                         TEST_LOG=str(self.work / 'call.json'))
         self.fake('npx', '''import json, os, pathlib, stat, sys
 args = sys.argv[1:]
+if args == ['--no-install', 'wrangler', 'd1', 'list', '--json']:
+    print('[]')
+    sys.exit(0)
 p = pathlib.Path(args[args.index('--secrets-file') + 1])
 assert stat.S_IMODE(p.stat().st_mode) == 0o600
 assert stat.S_IMODE(p.parent.stat().st_mode) == 0o700
@@ -69,6 +72,33 @@ sys.exit(int(os.environ.get('TEST_EXIT', '0')))
             self.assertFalse(Path(call['secret_path']).parent.exists())
             self.assertNotIn('gateway-test-secret', result.stdout + result.stderr)
             self.assertNotIn('anon-test-key', result.stdout + result.stderr)
+
+    def test_d1_migrations_run_before_the_worker_with_the_discovered_database(self):
+        self.fake('node', """import os, pathlib, sys
+_, source, target, environment, database = sys.argv[1:]
+assert source == 'wrangler.jsonc' and environment == 'test'
+assert database == '9cb9ae0b-197a-496b-88e7-117150c2da71'
+pathlib.Path(target).write_text('generated')
+pathlib.Path(os.environ['TEST_LOG']).write_text(target)
+""")
+        self.fake('npx', r"""import json, os, pathlib, sys
+args = sys.argv[1:]
+if args[2:] == ['d1', 'list', '--json']:
+    print(json.dumps([{'name': 'sciscape-test-search', 'uuid': '9cb9ae0b-197a-496b-88e7-117150c2da71'}]))
+    sys.exit(0)
+log = pathlib.Path(os.environ['TEST_LOG'])
+cfg = pathlib.Path(log.read_text().splitlines()[0])
+assert args[args.index('--config') + 1] == str(cfg) and cfg.read_text() == 'generated'
+if args[2:5] == ['d1', 'migrations', 'apply']:
+    assert 'SEARCH_INDEX' in args and '--remote' in args
+    with log.open('a') as out: out.write('\nD1 migrated')
+else:
+    assert args[2] == 'deploy' and log.read_text().endswith('D1 migrated')
+""")
+        result = self.deploy('worker')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config_file = (self.work / 'call.json').read_text().splitlines()[0]
+        self.assertFalse(Path(config_file).exists())
 
     def test_worker_only_does_not_require_database_credentials(self):
         self.env['SUPABASE_DB_HOST'] = 'aws-0-us-east-1.pooler.supabase.com'

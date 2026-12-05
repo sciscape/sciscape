@@ -263,7 +263,7 @@ With a D1 binding, the Worker uses FTS5 to find ordinary keyword matches for
 `/`, `/api/search`, and the SCI CLI's existing catalog query. PostgreSQL still
 checks visibility and supplies canonical display data for the selected IDs.
 A D1 cursor retains its rank scale. Campaign scope, current-account and
-publisher filters, vote and citation sorts, and complex query syntax use the
+publisher filters, vote and citation sorts, and queries with no positive terms use the
 existing PostgreSQL path.
 
 The search index is a derived projection. A Worker Cron Trigger applies

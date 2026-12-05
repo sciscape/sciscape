@@ -49,9 +49,36 @@ export function searchTimestamp(value: string): string {
 }
 
 function matchExpression(q: string, plain: boolean): string | null {
-  if (!plain && /(?:\bOR\b|(?:^|\s)-|")/.test(q)) return null;
-  const terms = q.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-  return terms.length && terms.length <= 32 ? terms.map((word) => `"${word}"`).join(' AND ') : null;
+  const words = (text: string) => text.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const all = words(q);
+  if (!all.length || all.length > 32) return null;
+  if (plain) return all.map((word) => `"${word}"`).join(' AND ');
+  if ((q.match(/"/g)?.length ?? 0) % 2) return null;
+
+  const clauses: string[] = [];
+  let include: string[] = [];
+  let exclude: string[] = [];
+  const finish = () => {
+    if (!include.length) return false;
+    clauses.push(exclude.length ? `((${include.join(' AND ')}) NOT (${exclude.join(' OR ')}))` : `(${include.join(' AND ')})`);
+    include = [];
+    exclude = [];
+    return true;
+  };
+  for (const match of q.matchAll(/(-?)"([^"]*)"|([^\s"]+)/g)) {
+    const token = match[3];
+    if (token?.toLowerCase() === 'or') {
+      if (!finish()) return null;
+      continue;
+    }
+    const negative = token?.startsWith('-') || match[1] === '-';
+    const terms = words(token ?? match[2] ?? '');
+    if (!terms.length) continue;
+    const parts = token === undefined ? [`"${terms.join(' ')}"`] : terms.map((word) => `"${word}"`);
+    if (negative) exclude.push(parts.join(' AND '));
+    else include.push(...parts);
+  }
+  return finish() ? clauses.join(' OR ') : null;
 }
 
 /** null selects the existing backend for a legacy cursor, unsupported filters or initial backfill. */
@@ -98,49 +125,63 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
       ? '(4 * (instr(highlight(search_terms, 0, char(1), char(2)), char(1)) > 0) + ' +
         '2 * (instr(highlight(search_terms, 1, char(1), char(2)), char(1)) > 0) + 1)'
       : '0';
-  const boundary = after ? 'WHERE (sort_value, accepted_at, id) < (?, ?, ?)' : '';
-  if (after) values.push(after.count ?? 0, searchTimestamp(after.accepted_at), after.id);
-  // Reserve room for documents that were blocked since the last index sync.
-  values.push(Math.min(100, query.limit + 4));
+  const batchSize = Math.min(100, query.limit + 4);
   const sql = `
     WITH candidates AS MATERIALIZED (
       SELECT d.id, d.accepted_at, ${score} AS sort_value
       FROM search_terms JOIN search_documents d ON d.rowid = search_terms.rowid
       WHERE ${constraints.join(' AND ')}
     )
-    SELECT id, accepted_at, sort_value FROM candidates ${boundary}
+    SELECT id, accepted_at, sort_value FROM candidates
+    WHERE ? IS NULL OR (sort_value, accepted_at, id) < (?, ?, ?)
     ORDER BY sort_value DESC, accepted_at DESC, id DESC LIMIT ?`;
 
-  let candidates: Candidate[];
+  let session: SearchSession;
   try {
-    const session = db.withSession();
+    session = db.withSession();
     const state = await session.prepare('SELECT ready FROM search_sync WHERE singleton = 1').first<{ ready: number }>();
     if (!state?.ready) {
       if (after?.backend === 'd1') throw new Error('Search index cursor is unavailable');
       return null;
     }
-    ({ results: candidates } = await session
-      .prepare(sql)
-      .bind(...values)
-      .all<Candidate>());
   } catch {
     throw new UpstreamError('Search index temporarily unavailable');
   }
-  if (!candidates.length) return [];
-  if (candidates.some((row) => !DIGEST_RE.test(row.id))) throw new UpstreamError('Invalid search index result');
-  const rows = await sb.catalog(
-    'publications',
-    [
-      ['id', `in.(${candidates.map((row) => row.id).join(',')})`],
-      ['select', cli ? 'id,title,abstract,public_key,accepted_at' : DISPLAY_FIELDS],
-    ],
-    'search',
-  );
-  const visible = new Map(rows.map((row) => [row.id, row]));
-  return candidates
-    .flatMap((candidate) => {
+
+  let position: Candidate | undefined = after
+    ? { id: after.id, accepted_at: searchTimestamp(after.accepted_at), sort_value: after.count ?? 0 }
+    : undefined;
+  const result: SearchRow[] = [];
+  // Stale hits can be filtered by moderation. Bound both reads and hydration
+  // and distinguish an exhausted work budget from a genuine empty result.
+  for (let batch = 0; batch < 4; batch++) {
+    let candidates: Candidate[];
+    try {
+      ({ results: candidates } = await session
+        .prepare(sql)
+        .bind(...values, position?.id ?? null, position?.sort_value ?? 0, position?.accepted_at ?? '', position?.id ?? '', batchSize)
+        .all<Candidate>());
+    } catch {
+      throw new UpstreamError('Search index temporarily unavailable');
+    }
+    if (candidates.length === 0) return result;
+    if (candidates.some((row) => !DIGEST_RE.test(row.id))) throw new UpstreamError('Invalid search index result');
+    const rows = await sb.catalog(
+      'publications',
+      [
+        ['id', `in.(${candidates.map(({ id }) => id).join(',')})`],
+        ['select', cli ? 'id,title,abstract,public_key,accepted_at' : DISPLAY_FIELDS],
+      ],
+      'search',
+    );
+    const visible = new Map(rows.map((row) => [row.id, row]));
+    for (const candidate of candidates) {
       const row = visible.get(candidate.id);
-      return row ? [{ ...row, accepted_at: candidate.accepted_at, sort_value: candidate.sort_value, search_backend: 'd1' as const }] : [];
-    })
-    .slice(0, query.limit);
+      if (row) result.push({ ...row, accepted_at: candidate.accepted_at, sort_value: candidate.sort_value, search_backend: 'd1' });
+      if (result.length === query.limit) return result;
+    }
+    if (candidates.length < batchSize) return result;
+    position = candidates.at(-1);
+  }
+  throw new UpstreamError('Search index visibility filter needs to catch up');
 }

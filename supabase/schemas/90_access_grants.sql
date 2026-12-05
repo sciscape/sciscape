@@ -80,8 +80,6 @@ to service_role;
 -- Operator contract.
 grant execute on function
   sciscape_private.setting(text),
-  sciscape_private.search_index_batch(text),
-  sciscape_private.ack_search_index_batch(jsonb),
   sciscape_private.block(text, text, text, text),
   sciscape_private.clear_block(text, text, text, text),
   sciscape_private.set_block(text, text, text, text, text),
