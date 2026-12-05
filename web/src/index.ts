@@ -39,6 +39,7 @@ import { publicationRoute } from './routes/publication.ts';
 import { readerRoute } from './routes/reader.ts';
 import { searchApiRoute } from './routes/search-api.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
+import { syncSearchIndex } from './search-sync.ts';
 
 function defaultDeps(): Deps {
   const cacheStorage = (globalThis as { caches?: { default?: Deps['cache'] } }).caches;
@@ -190,6 +191,9 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
 }
 
 export default {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    if (env.SEARCH_INDEX) await syncSearchIndex(env.SEARCH_INDEX, loadConfig(env), (input, init) => fetch(input, init));
+  },
   fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
     return handle(request, env, ctx);
   },

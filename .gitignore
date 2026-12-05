@@ -2,6 +2,7 @@
 node_modules/
 dist/
 .wrangler/
+web/.wrangler-search.*.json
 .dev.vars
 .env
 .env.*

@@ -52,7 +52,7 @@ async function upstreamErrorCode(response: Response): Promise<string | null> {
 }
 
 /** PostgREST-shaped catalog error with `Retry-After`; never includes upstream details. */
-function catalogFailure(request: Request, status: number, error: { code: string; message: string; hint: string | null }): Response {
+export function catalogFailure(request: Request, status: number, error: { code: string; message: string; hint: string | null }): Response {
   const out = apiHeaders();
   out.set('Content-Type', 'application/json; charset=utf-8');
   out.set('Cache-Control', 'no-store');

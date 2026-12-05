@@ -39,6 +39,9 @@ grant execute on all functions in schema sciscape_worker_v1 to anon, authenticat
 grant usage on schema sciscape_private to service_role, sciscape_operator;
 grant execute on function
   sciscape_private.setting(text),
+  sciscape_private.search_index_batch(text),
+  sciscape_private.ack_search_index_batch(jsonb),
+  sciscape_private.search_index_policy_version(),
   sciscape_private.acquire_verification_lock(text, integer),
   sciscape_private.renew_verification_lock(text, uuid, integer),
   sciscape_private.record_verification_location_check(uuid, text, text, text, text, timestamptz),

@@ -1,3 +1,5 @@
+import type { SearchDatabase } from './search-index.ts';
+
 /** Worker bindings, configuration, and injectable dependencies. */
 
 export interface AssetsBinding {
@@ -26,6 +28,7 @@ export interface Env {
   /** Rows per sitemap RPC page; must not exceed PostgREST max_rows (default 1000). */
   SITEMAP_PAGE_SIZE?: string;
   ASSETS?: AssetsBinding;
+  SEARCH_INDEX?: SearchDatabase;
 }
 
 export interface ExecutionContextLike {
@@ -47,6 +50,7 @@ export interface Config {
   gatewaySecret: string;
   htmlTtl: number;
   homepageSnapshot: boolean;
+  searchIndex?: SearchDatabase;
   sitemapPageSize: number;
   assetVersion: string;
 }
@@ -92,6 +96,7 @@ export function loadConfig(env: Env): Config {
     gatewaySecret: env.SCISCAPE_GATEWAY_SECRET ?? '',
     htmlTtl: positiveInt(env.HTML_CACHE_TTL, 300, 3600),
     homepageSnapshot: env.SCISCAPE_ENVIRONMENT !== 'development',
+    searchIndex: env.SEARCH_INDEX,
     sitemapPageSize: positiveInt(env.SITEMAP_PAGE_SIZE, 1000, 50000),
     assetVersion: (env.SCISCAPE_COMMIT ?? 'dev').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40) || 'dev',
   };

@@ -256,3 +256,18 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+### Public keyword search index
+
+With a D1 binding, the Worker uses FTS5 to find ordinary keyword matches for
+`/`, `/api/search`, and the SCI CLI's existing catalog query. PostgreSQL still
+checks visibility and supplies canonical display data for the selected IDs.
+A D1 cursor retains its rank scale. Campaign scope, current-account and
+publisher filters, vote and citation sorts, and queries with no positive terms use the
+existing PostgreSQL path.
+
+The search index is a derived projection. A Worker Cron Trigger applies
+publication changes every five minutes. It acknowledges a revision only after
+D1 commits the batch, and a bounded reconciliation pass updates the index for
+moderation changes. A current PostgreSQL visibility check applies to every
+result page, including between syncs.

@@ -1,0 +1,189 @@
+/** Refresh the derived D1 index with bounded, resumable batches from Supabase. */
+import type { Config } from './env.ts';
+import type { SearchDatabase } from './search-index.ts';
+import { DIGEST_RE } from './shared/ids.ts';
+
+interface Change {
+  id: string;
+  revision: string | null;
+  document: object | null;
+}
+
+interface State {
+  cursor: string;
+  sweep_after: number;
+  policy_version: string;
+}
+
+const BATCH_SIZE = 150;
+const MAX_D1_PAYLOAD = 192 * 1024;
+const encoded = new TextEncoder();
+const LEASE_MS = 4 * 60_000;
+const SWEEP_INTERVAL_MS = 86_400_000;
+
+// D1 commits these writes, the checkpoint, and lease verification together.
+const APPLY_DOCUMENTS = `
+  INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)
+  SELECT value ->> '$.id',
+    value ->> '$.document.accepted_at',
+    value ->> '$.document.title',
+    coalesce((SELECT group_concat(k.value, ' ') FROM json_each(value -> '$.document.keywords') k), ''),
+    value ->> '$.document.abstract',
+    value ->> '$.document.key_x',
+    value ->> '$.document.papers_only',
+    value -> '$.document.categories', value -> '$.document.tags', value -> '$.document.domains'
+  FROM json_each(?)
+  WHERE value ->> '$.document' IS NOT NULL AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?
+  ON CONFLICT (id) DO UPDATE SET
+    accepted_at = excluded.accepted_at, title = excluded.title, keywords = excluded.keywords,
+    abstract = excluded.abstract, key_x = excluded.key_x, papers_only = excluded.papers_only,
+    categories = excluded.categories, tags = excluded.tags, domains = excluded.domains
+  WHERE (accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains) IS NOT
+        (excluded.accepted_at, excluded.title, excluded.keywords, excluded.abstract, excluded.key_x,
+         excluded.papers_only, excluded.categories, excluded.tags, excluded.domains)`;
+
+export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch): Promise<void> {
+  const lease = crypto.randomUUID();
+  const started = Date.now();
+  const state = await db
+    .prepare(
+      'UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ? RETURNING cursor, sweep_after, policy_version',
+    )
+    .bind(lease, started + LEASE_MS, started)
+    .first<State>();
+  if (!state) return;
+  const request = async (parameter: string, entries?: Change[]): Promise<unknown> => {
+    const url = new URL('/functions/v1/search-index-sync', config.supabaseUrl);
+    if (parameter === 'ack') url.searchParams.set('ack', '1');
+    if (parameter.startsWith('after:')) url.searchParams.set('after', parameter.slice(6));
+    const response = await fetcher(url, {
+      method: 'POST',
+      headers: {
+        apikey: config.anonKey,
+        'content-type': 'application/json',
+        'x-sciscape-gateway-secret': config.gatewaySecret,
+      },
+      body: entries && JSON.stringify(entries.map(({ id, revision }) => ({ id, revision }))),
+      signal: AbortSignal.timeout(12_000),
+      redirect: 'manual',
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Search index feed returned ${response.status}`);
+    }
+    return response.json();
+  };
+
+  const getBatch = async (parameter: string): Promise<{ rows: Change[]; policy_version: string }> => {
+    const value = (await request(parameter)) as { rows?: Change[]; policy_version?: string } | null;
+    if (
+      !Array.isArray(value?.rows) ||
+      value.rows.length > BATCH_SIZE ||
+      (parameter === 'changes' && !/^[0-9]+$/.test(value.policy_version ?? '')) ||
+      value.rows.some(
+        (row) =>
+          !row ||
+          !DIGEST_RE.test(row.id) ||
+          (parameter === 'changes' ? !/^[1-9][0-9]{0,17}$/.test(row.revision ?? '') : row.revision !== null),
+      )
+    ) {
+      throw new Error('Invalid search index feed');
+    }
+    return { rows: value.rows, policy_version: value.policy_version ?? '' };
+  };
+
+  const apply = async (rows: Change[], sweep: boolean): Promise<void> => {
+    // Bind each document once. Advance the checkpoint only after every fenced
+    // write succeeds. A retry can safely replay a partially applied batch.
+    let documents: string[] = [];
+    let bytes = 2;
+    const flush = async () => {
+      if (documents.length)
+        await db
+          .prepare(APPLY_DOCUMENTS)
+          .bind(`[${documents.join(',')}]`, lease)
+          .all();
+      documents = [];
+      bytes = 2;
+    };
+    for (const row of rows) {
+      if (row.document === null) continue;
+      const entry = JSON.stringify(row);
+      const size = encoded.encode(entry).byteLength + 1;
+      if (size + 2 > MAX_D1_PAYLOAD) throw new Error('Oversized search index document');
+      if (bytes + size > MAX_D1_PAYLOAD) await flush();
+      documents.push(entry);
+      bytes += size;
+    }
+    await flush();
+    const next = sweep ? (rows.at(-1)?.id ?? '') : state.cursor;
+    const done = sweep && rows.length < BATCH_SIZE;
+    const statements = [];
+    const removed = rows.filter((row) => row.document === null).map((row) => row.id);
+    if (removed.length) {
+      statements.push(
+        db
+          .prepare(`DELETE FROM search_documents WHERE id IN
+        (SELECT value FROM json_each(?))
+        AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
+          .bind(JSON.stringify(removed), lease),
+      );
+    }
+    if (sweep) {
+      statements.push(
+        db
+          .prepare(`DELETE FROM search_documents WHERE id IN (
+        SELECT id FROM search_documents
+        WHERE id > ? AND (? OR id <= ?)
+        AND id NOT IN (SELECT value FROM json_each(?))
+        ORDER BY id LIMIT 150
+      ) AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
+          .bind(state.cursor, +done, next, JSON.stringify(rows.map((row) => row.id)), lease),
+      );
+    }
+    statements.push(
+      db
+        .prepare(`UPDATE search_sync SET cursor = ?, sweep_after = CASE WHEN ? THEN ? ELSE sweep_after END,
+      ready = CASE WHEN ? THEN 1 ELSE ready END WHERE singleton = 1 AND lease = ? RETURNING singleton`)
+        .bind(done ? '' : next, +done, started + SWEEP_INTERVAL_MS, +done, lease),
+    );
+    const writes = await db.batch(statements);
+    if (writes.at(-1)?.results.length !== 1) throw new Error('Search index lease lost');
+    if (sweep) state.cursor = done ? '' : next;
+    else if (rows.length) await request('ack', rows);
+  };
+
+  try {
+    // Keep up with new submissions even while a fresh database is being seeded.
+    for (let i = 0; i < 8 && Date.now() - started < 90_000; i++) {
+      const { rows, policy_version } = await getBatch('changes');
+      if (policy_version !== state.policy_version) {
+        await db
+          .prepare("UPDATE search_sync SET cursor = '', sweep_after = 0, policy_version = ? WHERE lease = ?")
+          .bind(policy_version, lease)
+          .first();
+        state.policy_version = policy_version;
+        state.cursor = '';
+        state.sweep_after = 0;
+      }
+      if (rows.length) await apply(rows, false);
+      if (rows.length < BATCH_SIZE) {
+        await db.prepare('UPDATE search_sync SET last_synced_at = ? WHERE lease = ?').bind(Date.now(), lease).first();
+        break;
+      }
+    }
+    if (state.sweep_after > started) return;
+    // Reconcile visibility changes and populate a new index in bounded ID order.
+    for (let i = 0; i < 40 && Date.now() - started < 90_000; i++) {
+      const { rows } = await getBatch(`after:${state.cursor}`);
+      await apply(rows, true);
+      if (rows.length < BATCH_SIZE) break;
+    }
+  } finally {
+    try {
+      await db.prepare("UPDATE search_sync SET lease = '', lease_until = 0 WHERE singleton = 1 AND lease = ?").bind(lease).first();
+    } catch {
+      console.error('Could not release the search sync lease. It will expire automatically.');
+    }
+  }
+}
