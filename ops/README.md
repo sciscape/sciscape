@@ -221,11 +221,16 @@ It exports the existing public search projection and bulk-imports those cards
 into a new D1 database with read replication. The workflow checks the imported
 card count and the full-text index and prints the staged database ID.
 
-The production Worker keeps its current binding. Before promoting a staged
-database, reconcile any catalog changes after the archive and refresh campaign
-data and moderation from the current primary. Require a fresh moderation
-snapshot and verify search results before switching the binding. The import
-leaves `projection_ready` at zero until promotion is validated.
+To complete an in-progress upgrade of a populated production D1 index, enable
+**Complete the live warmup** in the workflow. It fills only existing
+first-generation rows with missing cards whose metadata matches the seed. It
+keeps newer cards and relies on the normal change sync for missed or changed
+records. The existing binding can serve the new search when every row has a
+card, the change sync is current, and campaign data and moderation are ready.
+Early cutover also requires an archive from the last two hours and a matching
+broad moderation version.
+The staged database stays isolated and can be kept as a seed or removed after
+verification. It has no live moderation and starts with `projection_ready = 0`.
 
 Use an archive made with the current database migrations. To test a verified
 archive in local Workerd, run `bash ops/search-seed/stage.sh --local --archive

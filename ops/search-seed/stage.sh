@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restore a verified archive offline and bulk-seed an isolated D1 database.
-# Usage: bash ops/search-seed/stage.sh --remote
+# Usage: bash ops/search-seed/stage.sh --remote [--complete-live]
 #        bash ops/search-seed/stage.sh --local --archive FILE --receipt FILE
 set -euo pipefail
 umask 077
@@ -8,6 +8,11 @@ case "${1:-}" in
   --remote|--local) mode="$1"; shift ;;
   *) printf '%s\n' 'Specify --remote or --local' >&2; exit 2 ;;
 esac
+complete_live=0
+if [[ "${mode}" == --remote && "${1:-}" == --complete-live ]]; then
+  complete_live=1
+  shift
+fi
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "${here}/../.." && pwd)"
@@ -22,8 +27,14 @@ dump="$(python3 -B "${here}/prepare.py" extract "${work}/source" "$@")"
 cluster_start "${work}/source/cluster"
 prepare_database search_seed
 apply_migrations search_seed >"${work}/source/migrations.log"
-"${root}/ops/restore/restore.sh" --db-url "postgresql://postgres@${PGHOST}:${PGPORT}/search_seed" --dump "${dump}"
+if ! "${root}/ops/restore/restore.sh" --db-url "postgresql://postgres@${PGHOST}:${PGPORT}/search_seed" \
+    --dump "${dump}" >"${work}/source/restore.log" 2>&1; then
+  printf '%s\n' 'The verified backup could not be restored. Check that the backup uses the current migrations.' >&2
+  exit 1
+fi
 count="$(psql_q search_seed -At -c 'select count(*) from sciscape_private.visible_catalog')"
+backup_started="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["started_at"])' "${dump%.dump}.json")"
+backup_policy="$(psql_q search_seed -At -c 'select sciscape_private.search_index_policy_version()')"
 psql_q search_seed -At -f "${here}/public-cards.sql" >"${work}/public-cards.ndjson"
 python3 -B "${here}/prepare.py" sql "${work}/public-cards.ndjson" "${work}/search-seed.sql" "${count}"
 cluster_stop
@@ -51,10 +62,11 @@ if mode == "--remote":
         raise SystemExit("Invalid Cloudflare account identifier")
     request = Request(
         f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database",
-        headers={"Authorization": f"Bearer {os.environ['CLOUDFLARE_API_TOKEN']}", "Content-Type": "application/json"},
+        headers={"Content-Type": "application/json"},
         data=json.dumps({"name": name, "read_replication": {"mode": "auto"}}).encode(),
         method="POST",
     )
+    request.add_unredirected_header("Authorization", f"Bearer {os.environ['CLOUDFLARE_API_TOKEN']}")
     try:
         with urlopen(request, timeout=30) as response:
             result = json.load(response)
@@ -94,6 +106,9 @@ PY
 printf 'Verified %s cards and FTS integrity in %s (%s). Promotion still requires current moderation and catalog reconciliation.\n' \
   "${count}" "${name}" "${id}"
 if [[ "${mode}" == --remote && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  printf 'Staged **%s** public cards in D1 `%s` (`%s`). FTS integrity passed. Production routing is unchanged.\n' \
+  printf 'Staged **%s** public cards in D1 `%s` (`%s`). FTS integrity passed.\n' \
     "${count}" "${name}" "${id}" >>"${GITHUB_STEP_SUMMARY}"
+fi
+if (( complete_live )); then
+  python3 -B "${here}/live.py" "${work}/public-cards.ndjson" "${root}/web/d1/search/bindings.json" "${backup_started}" "${backup_policy}"
 fi
