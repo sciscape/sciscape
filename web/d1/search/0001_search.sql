@@ -37,6 +37,8 @@ CREATE TABLE search_sync (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   cursor TEXT NOT NULL DEFAULT '',
   ready INTEGER NOT NULL DEFAULT 0,
+  last_synced_at INTEGER NOT NULL DEFAULT 0,
+  policy_version TEXT NOT NULL DEFAULT '0',
   sweep_after INTEGER NOT NULL DEFAULT 0,
   lease TEXT NOT NULL DEFAULT '',
   lease_until INTEGER NOT NULL DEFAULT 0

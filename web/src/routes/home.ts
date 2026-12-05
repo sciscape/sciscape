@@ -34,6 +34,7 @@ interface CatalogPage {
   rows: Record<string, unknown>[];
   continuation: SearchRow | null;
   asOf: string;
+  fromSearchIndex?: boolean;
 }
 
 interface Totals {
@@ -104,8 +105,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
     tags.page,
     `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
-  const skipHtmlCache = !!config.searchIndex && !!query.filters.q;
-  return cached(skipHtmlCache ? { ...deps, cache: null } : deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
+  return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
         tags.feed === null ? Promise.resolve(null) : loadPage(sb, config, query, tags.feed ?? asOf, tags.feed !== undefined),
@@ -139,7 +139,9 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
       return htmlResponse(body, {
         noindex: !indexable,
         cacheControl:
-          skipHtmlCache || totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed ? 'no-store' : 'no-cache',
+          result?.fromSearchIndex || totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed
+            ? 'no-store'
+            : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
@@ -159,9 +161,9 @@ async function loadPage(sb: Supabase, config: Config, query: HomeQuery, asOf: st
   const metadataCategory =
     isCampaignCategory(category) ||
     (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
-  const rows = snapshot
-    ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
-    : ((await indexedSearch(config.searchIndex, sb, {
+  const indexed = snapshot
+    ? null
+    : await indexedSearch(config.searchIndex, sb, {
         filters: query.filters,
         sort: query.sort,
         after: query.after,
@@ -169,7 +171,10 @@ async function loadPage(sb: Supabase, config: Config, query: HomeQuery, asOf: st
         asOf,
         limit: PAGE_SIZE + 1,
         papersOnly: !metadataCategory,
-      })) ??
+      });
+  const rows = snapshot
+    ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
+    : (indexed ??
       (await sb.searchCatalog({
         ...query.filters,
         papers_only: !metadataCategory,
@@ -188,7 +193,7 @@ async function loadPage(sb: Supabase, config: Config, query: HomeQuery, asOf: st
     console.error('sciscape invalid search results', { phase: 'search' });
     throw new UpstreamError('invalid catalog search results');
   }
-  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf };
+  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf, fromSearchIndex: indexed !== null };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {

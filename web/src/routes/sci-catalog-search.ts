@@ -31,10 +31,10 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
   const text = params.get('search_text');
   const limitValue = params.get('limit') ?? '';
   const limit = Number(limitValue);
-  if (!text?.startsWith('plfts(simple).') || !/^[1-9][0-9]{0,2}$/.test(limitValue) || limit > 100 || text.length > 314) return null;
+  if (!text?.startsWith('plfts(simple).') || !/^[1-9][0-9]{0,2}$/.test(limitValue) || limit > 101 || text.length > 314) return null;
   const filters: Filters = { q: text.slice(14) };
   const category = params.get('categories');
-  if (category) {
+  if (category !== null) {
     const row = contained(category);
     if (!row || Object.keys(row).length !== 2 || typeof row.scheme !== 'string' || typeof row.code !== 'string') return null;
     filters.scheme = row.scheme;
@@ -42,20 +42,20 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
   }
   const account = params.get('admission_accounts');
   let admissionDomain: string | undefined;
-  if (account) {
+  if (account !== null) {
     const row = contained(account);
     if (!row || Object.keys(row).length !== 2 || row.type !== 'domain' || typeof row.id !== 'string') return null;
     admissionDomain = row.id;
   }
   const key = params.get('public_key->>x');
-  if (key) {
+  if (key !== null) {
     if (!key.startsWith('eq.') || !isKeyX(key.slice(3))) return null;
     filters.key = key.slice(3);
   }
 
   let after: Position | null = null;
   const cursor = params.get('or');
-  if (cursor) {
+  if (cursor !== null) {
     const parsed =
       /^\(accepted_at\.lt\.(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})),and\(accepted_at\.eq\.\1,id\.lt\.([a-f0-9]{64})\)\)$/.exec(
         cursor,

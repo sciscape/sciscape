@@ -32,6 +32,9 @@ Deno.serve(serveJson(async (request) => {
   if (after !== null && after !== "" && !isDigest(after)) {
     throw new ApiError(400, "invalid_cursor", "Invalid search index cursor");
   }
-  const rows = await deps.db.call("search_index_batch", [sqlArg.text(after)]);
-  return jsonResponse(200, { rows });
+  const [rows, policyVersion] = await Promise.all([
+    deps.db.call("search_index_batch", [sqlArg.text(after)]),
+    after === null ? deps.db.call("search_index_policy_version", []) : undefined,
+  ]);
+  return jsonResponse(200, { rows, policy_version: policyVersion });
 }, deps.log));

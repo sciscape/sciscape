@@ -69,6 +69,7 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     .map(({ id, document }) => ({ id, document, revision: '1' }));
   let acked: unknown;
   let blocked: string | null = null;
+  let policyVersion = '0';
   h.sb.functions['search-index-sync'] = ({ url, body, headers }) => {
     expect(headers.get('x-sciscape-gateway-secret')).toBe(h.env.SCISCAPE_GATEWAY_SECRET);
     if (url.searchParams.has('ack')) {
@@ -76,7 +77,7 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
       pending = [];
       return { body: { ok: true } };
     }
-    return { body: { rows: url.searchParams.has('after') ? sweep : pending } };
+    return { body: { rows: url.searchParams.has('after') ? sweep : pending, policy_version: policyVersion } };
   };
   h.sb.catalog.publications = (params) => ({
     body: fixture
@@ -109,6 +110,8 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     });
     const cli = async () => (await h.call(`/api/catalog/publications?${sci}`)).json();
     expect(await cli()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
+    sci.set('limit', '101');
+    expect(await cli()).toMatchObject([{ id: ID_B }, { id: ID_A }]);
     sci.set('or', `(accepted_at.lt.${fixture[1]?.acceptedAt},and(accepted_at.eq.${fixture[1]?.acceptedAt},id.lt.${ID_B}))`);
     expect(await cli()).toMatchObject([{ id: ID_A }]);
     blocked = ID_A;
@@ -117,8 +120,15 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
     expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
 
     pending = [{ id: ID_A, revision: '2', document: null }];
+    // Simulate a broad policy change and a row no longer present upstream.
+    policyVersion = '1';
+    sweep.splice(0, 1);
+    sqlite.prepare('UPDATE search_documents SET id = ? WHERE id = ?').run('f'.repeat(64), ID_A);
     await syncSearchIndex(db, loadConfig(h.env), h.sb.fetch);
     expect(sqlite.prepare('SELECT id FROM search_documents ORDER BY id').all()).toEqual([{ id: ID_B }]);
+    sqlite.prepare('UPDATE search_sync SET last_synced_at = 0').run();
+    expect((await h.call('/api/search?q=gaia')).status).toBe(503);
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
   } finally {
     sqlite.close();
   }

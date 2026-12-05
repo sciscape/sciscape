@@ -181,7 +181,9 @@ Run **Deploy** with target `all` after configuring the binding. It applies the
 Supabase feed migration and deploys its Edge Function before applying D1
 migrations and publishing the Worker. The Worker syncs every five minutes, first
 using an ID-ordered backfill and then draining publication changes. It also
-reconciles visibility daily. Search switches after the first complete backfill.
+reconciles visibility after broad moderation changes and at least daily.
+Search switches after the first complete backfill. A search index with no
+successful change drain in 30 minutes returns a retryable error.
 Verify `/api/search?q=gaia&limit=1` and
 `sci search Gaia --in https://sciscape.io --limit 2`. The Worker logs scheduled
 sync failures. A release without a discoverable D1 database uses the existing

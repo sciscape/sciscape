@@ -12,6 +12,7 @@ interface Change {
 interface State {
   cursor: string;
   sweep_after: number;
+  policy_version: string;
 }
 
 const BATCH_SIZE = 150;
@@ -43,7 +44,9 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   const lease = crypto.randomUUID();
   const started = Date.now();
   const state = await db
-    .prepare('UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ? RETURNING cursor, sweep_after')
+    .prepare(
+      'UPDATE search_sync SET lease = ?, lease_until = ? WHERE singleton = 1 AND lease_until <= ? RETURNING cursor, sweep_after, policy_version',
+    )
     .bind(lease, started + LEASE_MS, started)
     .first<State>();
   if (!state) return;
@@ -68,11 +71,12 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     return response.json();
   };
 
-  const getRows = async (parameter: string): Promise<Change[]> => {
-    const value = (await request(parameter)) as { rows?: Change[] } | null;
+  const getBatch = async (parameter: string): Promise<{ rows: Change[]; policy_version: string }> => {
+    const value = (await request(parameter)) as { rows?: Change[]; policy_version?: string } | null;
     if (
       !Array.isArray(value?.rows) ||
       value.rows.length > BATCH_SIZE ||
+      (parameter === 'changes' && !/^[0-9]+$/.test(value.policy_version ?? '')) ||
       value.rows.some(
         (row) =>
           !row ||
@@ -82,25 +86,40 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     ) {
       throw new Error('Invalid search index feed');
     }
-    return value.rows;
+    return { rows: value.rows, policy_version: value.policy_version ?? '' };
   };
 
   const apply = async (rows: Change[], sweep: boolean): Promise<void> => {
     const raw = JSON.stringify(rows);
     const next = sweep ? (rows.at(-1)?.id ?? '') : state.cursor;
     const done = sweep && rows.length < BATCH_SIZE;
-    const writes = await db.batch([
+    const statements = [
       db.prepare(APPLY_DOCUMENTS).bind(raw, lease),
       db
         .prepare(`DELETE FROM search_documents WHERE id IN
         (SELECT value ->> '$.id' FROM json_each(?) WHERE value ->> '$.document' IS NULL)
         AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
         .bind(raw, lease),
+    ];
+    if (sweep) {
+      statements.push(
+        db
+          .prepare(`DELETE FROM search_documents WHERE id IN (
+        SELECT id FROM search_documents
+        WHERE id > ? AND (? OR id <= ?)
+        AND id NOT IN (SELECT value ->> '$.id' FROM json_each(?))
+        ORDER BY id LIMIT 150
+      ) AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
+          .bind(state.cursor, +done, next, raw, lease),
+      );
+    }
+    statements.push(
       db
         .prepare(`UPDATE search_sync SET cursor = ?, sweep_after = CASE WHEN ? THEN ? ELSE sweep_after END,
-        ready = CASE WHEN ? THEN 1 ELSE ready END WHERE singleton = 1 AND lease = ? RETURNING singleton`)
+      ready = CASE WHEN ? THEN 1 ELSE ready END WHERE singleton = 1 AND lease = ? RETURNING singleton`)
         .bind(done ? '' : next, +done, started + SWEEP_INTERVAL_MS, +done, lease),
-    ]);
+    );
+    const writes = await db.batch(statements);
     if (writes.at(-1)?.results.length !== 1) throw new Error('Search index lease lost');
     if (sweep) state.cursor = done ? '' : next;
     else if (rows.length) await request('ack', rows);
@@ -109,14 +128,26 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   try {
     // Keep up with new submissions even while a fresh database is being seeded.
     for (let i = 0; i < 8 && Date.now() - started < 90_000; i++) {
-      const rows = await getRows('changes');
+      const { rows, policy_version } = await getBatch('changes');
+      if (policy_version !== state.policy_version) {
+        await db
+          .prepare("UPDATE search_sync SET cursor = '', sweep_after = 0, policy_version = ? WHERE lease = ?")
+          .bind(policy_version, lease)
+          .first();
+        state.policy_version = policy_version;
+        state.cursor = '';
+        state.sweep_after = 0;
+      }
       if (rows.length) await apply(rows, false);
-      if (rows.length < BATCH_SIZE) break;
+      if (rows.length < BATCH_SIZE) {
+        await db.prepare('UPDATE search_sync SET last_synced_at = ? WHERE lease = ?').bind(Date.now(), lease).first();
+        break;
+      }
     }
     if (state.sweep_after > started) return;
     // Reconcile visibility changes and populate a new index in bounded ID order.
     for (let i = 0; i < 40 && Date.now() - started < 90_000; i++) {
-      const rows = await getRows(`after:${state.cursor}`);
+      const { rows } = await getBatch(`after:${state.cursor}`);
       await apply(rows, true);
       if (rows.length < BATCH_SIZE) break;
     }

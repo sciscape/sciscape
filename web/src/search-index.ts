@@ -91,7 +91,7 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
     !filters.account &&
     !filters.publisher &&
     (sort === 'latest' || sort === 'relevance') &&
-    query.limit <= 100;
+    query.limit <= 101;
   if (!db || !supported || (after && !after.backend && !cli)) {
     if (after?.backend === 'd1') throw new UpstreamError('Search index is unavailable for this cursor');
     return null;
@@ -122,9 +122,10 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
   // updates do not change existing documents' cursor positions.
   const score =
     sort === 'relevance'
-      ? '(4 * (instr(highlight(search_terms, 0, char(1), char(2)), char(1)) > 0) + ' +
-        '2 * (instr(highlight(search_terms, 1, char(1), char(2)), char(1)) > 0) + 1)'
+      ? '(4 * (d.rowid IN (SELECT rowid FROM search_terms WHERE search_terms MATCH ?)) + ' +
+        '2 * (d.rowid IN (SELECT rowid FROM search_terms WHERE search_terms MATCH ?)) + 1)'
       : '0';
+  if (sort === 'relevance') values.unshift(`title : (${match})`, `keywords : (${match})`);
   const batchSize = Math.min(100, query.limit + 4);
   const sql = `
     WITH candidates AS MATERIALIZED (
@@ -139,10 +140,15 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
   let session: SearchSession;
   try {
     session = db.withSession();
-    const state = await session.prepare('SELECT ready FROM search_sync WHERE singleton = 1').first<{ ready: number }>();
+    const state = await session
+      .prepare('SELECT ready, last_synced_at FROM search_sync WHERE singleton = 1')
+      .first<{ ready: number; last_synced_at: number }>();
     if (!state?.ready) {
       if (after?.backend === 'd1') throw new Error('Search index cursor is unavailable');
       return null;
+    }
+    if (Date.now() - state.last_synced_at > 30 * 60_000) {
+      throw new Error('Search index update is overdue');
     }
   } catch {
     throw new UpstreamError('Search index temporarily unavailable');

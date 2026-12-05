@@ -26,8 +26,14 @@ begin
   perform t.eq(sciscape_private.search_index_batch(null) #> '{0,document}', 'null'::jsonb,
     'blocked candidates carry no metadata');
   perform sciscape_private.ack_search_index_batch(jsonb_build_array(replacement - 'document'));
+  perform t.eq(jsonb_array_length(sciscape_private.search_index_batch(null)), 1,
+    'the moderation event remains pending when an older revision is acknowledged');
+  perform sciscape_private.ack_search_index_batch(sciscape_private.search_index_batch(null));
   perform t.eq(sciscape_private.search_index_batch(null), '[]'::jsonb, 'an applied revision can be acknowledged');
   perform t.eq(sciscape_private.search_index_batch('') #> '{0,document}', 'null'::jsonb,
     'reconciliation also removes blocked documents');
+  perform t.eq(sciscape_private.search_index_policy_version(), '0', 'one publication does not require a sweep');
+  perform sciscape_private.block('key', paper.key_x, 'Search broad visibility test', 'test');
+  perform t.eq(sciscape_private.search_index_policy_version(), '1', 'key moderation triggers a sweep');
 end
 $$;

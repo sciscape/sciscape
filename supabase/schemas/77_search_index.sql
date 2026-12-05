@@ -13,15 +13,19 @@ create function sciscape_private.queue_search_index_change()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_id text;
 begin
-  if tg_op = 'DELETE' then
-    if old.accepted_at is null then return null; end if;
-    insert into sciscape_private.search_index_pending (publication_id) values (old.id)
-      on conflict (publication_id) do update set revision = excluded.revision;
+  if tg_table_name = 'block_events' then
+    v_id := new.target_value;
+  elsif tg_op = 'DELETE' then
+    if old.accepted_at is not null then v_id := old.id; end if;
   elsif new.accepted_at is not null then
-    if tg_op = 'UPDATE' and old.accepted_at is not distinct from new.accepted_at
-       and old.metadata is not distinct from new.metadata then return null; end if;
-    insert into sciscape_private.search_index_pending (publication_id) values (new.id)
+    if tg_op = 'INSERT' or old.accepted_at is distinct from new.accepted_at
+       or old.metadata is distinct from new.metadata then v_id := new.id; end if;
+  end if;
+  if v_id is not null then
+    insert into sciscape_private.search_index_pending (publication_id) values (v_id)
       on conflict (publication_id) do update set revision = excluded.revision;
   end if;
   return null;
@@ -31,6 +35,21 @@ $$;
 create trigger search_index_publication_changed
   after insert or update of accepted_at, metadata or delete on sciscape_private.publications
   for each row execute function sciscape_private.queue_search_index_change();
+
+create trigger search_index_publication_moderated
+  after insert on sciscape_private.block_events
+  for each row when (new.target_type = 'publication')
+  execute function sciscape_private.queue_search_index_change();
+
+-- Append-only policy events can commit out of sequence. Counting them lets the
+-- sync notice any newly committed broad moderation event and sweep early.
+create function sciscape_private.search_index_policy_version()
+returns text
+language sql stable security definer set search_path = ''
+as $$
+  select count(*)::text from sciscape_private.block_events
+    where target_type in ('key', 'account', 'domain_pattern')
+$$;
 
 create function sciscape_private.search_index_batch(p_after text)
 returns jsonb
@@ -91,4 +110,4 @@ $$;
 revoke all on table sciscape_private.search_index_pending from public, anon, authenticated, service_role;
 revoke all on sequence sciscape_private.search_index_revision from public, anon, authenticated, service_role;
 revoke all on function sciscape_private.queue_search_index_change(), sciscape_private.search_index_batch(text),
-  sciscape_private.ack_search_index_batch(jsonb) from public, anon, authenticated, service_role;
+  sciscape_private.ack_search_index_batch(jsonb), sciscape_private.search_index_policy_version() from public, anon, authenticated, service_role;
