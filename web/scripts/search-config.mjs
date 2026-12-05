@@ -20,5 +20,5 @@ target.d1_databases = [
     migrations_dir: 'd1/search',
   },
 ];
-target.triggers = { ...target.triggers, crons: [...(target.triggers?.crons ?? []), '*/5 * * * *'] };
+target.triggers = { ...target.triggers, crons: [...(target.triggers?.crons ?? []), '*/5 * * * *', '* * * * *'] };
 writeFileSync(destination, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 });

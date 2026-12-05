@@ -11,7 +11,7 @@ export interface SearchStatement {
   first<T = Record<string, unknown>>(): Promise<T | null>;
 }
 
-interface SearchSession {
+export interface SearchSession {
   prepare(sql: string): SearchStatement;
 }
 
@@ -26,9 +26,9 @@ interface Candidate {
   sort_value: number;
 }
 
-export type SearchRow = Record<string, unknown> & { search_backend?: 'd1' };
+export type SearchRow = Record<string, unknown> & { search_backend?: 'd1' | 'edge' };
 
-interface SearchQuery {
+export interface SearchQuery {
   filters: Filters;
   sort: Sort;
   after: Position | null;
@@ -48,7 +48,7 @@ export function searchTimestamp(value: string): string {
   return `${utc.slice(0, -1)}${value.match(/\.\d{3}(\d{1,3})/)?.[1]?.padEnd(3, '0') ?? '000'}Z`;
 }
 
-function matchExpression(q: string, plain: boolean): string | null {
+export function matchExpression(q: string, plain: boolean): string | null {
   const words = (text: string) => text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
   const all = words(q);
   if (!all.length || all.length > 32) return null;

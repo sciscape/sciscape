@@ -1,0 +1,134 @@
+set local lock_timeout = '3s';
+
+create function sciscape_private.search_index_batch(p_after text, p_edge boolean)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with candidates as materialized (
+    (select q.publication_id as id, q.revision
+       from sciscape_private.search_index_pending q
+      where p_after is null
+      order by q.publication_id limit 150)
+    union all
+    (select p.id, null::bigint
+       from sciscape_private.publications p
+      where p_after is not null and p.id > p_after and p.accepted_at is not null
+      order by p.id limit 150)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'revision', c.revision::text, 'document', d.doc)
+                             order by c.id), '[]'::jsonb)
+    from candidates c
+    left join lateral (
+      select jsonb_build_object(
+        'title', p.metadata ->> 'title', 'abstract', p.metadata ->> 'abstract',
+        'key_x', p.key_x, 'accepted_at', to_char(p.accepted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+        'keywords', coalesce(p.metadata -> 'keywords', '[]'::jsonb),
+        'tags', to_jsonb(sciscape_private.keyword_tags(p.metadata -> 'keywords')),
+        'categories', coalesce(p.metadata -> 'categories', '[]'::jsonb),
+        'papers_only', not (
+          sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+          or sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+          or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+          or sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+        ),
+        'domains', coalesce((
+          select jsonb_agg(distinct account.account_id order by account.account_id)
+            from sciscape_private.admission_claims a join sciscape_private.account_claims account on account.id = a.claim_id
+           where a.publication_id = p.id and account.account_type = 'domain'
+        ), '[]'::jsonb)
+      ) || case when p_edge then jsonb_build_object(
+        'card', card.card,
+        'cited', card.cited, 'rated', card.rated,
+        'is_campaign', sciscape_private.is_campaign_categories(p.metadata -> 'categories'),
+        'targets', coalesce((
+          select jsonb_agg(e.target_id order by e.target_id)
+          from sciscape_private.citation_edges e where e.source_id = p.id and not e.source_is_campaign
+        ), '[]'::jsonb),
+        'subjects', coalesce((
+          select jsonb_agg(jsonb_build_object('field', m.field_slug, 'scheme', m.scheme, 'code', m.code)
+                           order by m.field_slug, m.scheme, m.code)
+          from sciscape_private.campaign_subject_matches(p.metadata -> 'categories') m
+        ), '[]'::jsonb)
+      ) else '{}'::jsonb end as doc
+      from sciscape_private.publications p
+      join sciscape_private.visible_catalog v on v.id = p.id
+      left join lateral (
+        select jsonb_build_object(
+          'id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
+          'categories', d.categories, 'keywords', d.keywords, 'display', d.display, 'accepted_at', d.accepted_at,
+          'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
+          'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
+          'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes
+        ) as card, d.citing_publications as cited, d.vote_score as rated
+        from sciscape_catalog_v1.publications d where p_edge and d.id = p.id offset 0
+      ) card on true
+      where p.id = c.id
+      offset 0
+    ) d on true
+$$;
+
+create or replace function sciscape_private.search_index_batch(p_after text)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select sciscape_private.search_index_batch(p_after, false)
+$$;
+
+-- The timestamp and the block rules share the same PostgreSQL statement snapshot.
+-- D1 serves a cached card only while this independently synced policy is fresh.
+create function sciscape_private.search_index_moderation()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'observed_at', floor(extract(epoch from statement_timestamp()) * 1000)::bigint,
+    'contributors', sciscape_worker_v1.catalog_contributors(),
+    'rules', coalesce((
+      select jsonb_agg(jsonb_build_array(kind, value) order by kind, value)
+      from (
+        select b.target_type as kind, b.target_value as value
+        from sciscape_private.active_blocks b
+        where b.target_type in ('publication', 'source', 'source_host')
+        union all
+        select 'key', k.key_x from sciscape_private.blocked_signing_keys k
+        union all
+        select 'revoked', r.key_x from sciscape_private.revocations r
+      ) rules
+    ), '[]'::jsonb)
+  )
+$$;
+
+-- This graph is much smaller than the publication catalog. The Worker can
+-- resolve each requested branch from the graph without querying PostgreSQL.
+create function sciscape_private.search_index_graph()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'totals', (select jsonb_build_object('publications', t.publications, 'citations', t.citations)
+      from sciscape_catalog_v1.totals t limit 1),
+    'activity', sciscape_worker_v1.campaign_field_activity(),
+    'max_charters', greatest(1, coalesce((sciscape_private.setting('campaign_scope') ->> 'max_charters')::integer, 500)),
+    'campaigns', coalesce((
+      select jsonb_agg(jsonb_build_array(c.id, c.canonical_id, c.key_x, c.metadata ->> 'title') order by c.id)
+      from sciscape_private.campaign_canonical c
+    ), '[]'::jsonb),
+    'children', coalesce((
+      select jsonb_agg(jsonb_build_array(p.parent_id, p.child_id) order by p.parent_id, p.child_id)
+      from sciscape_private.effective_campaign_parents p
+    ), '[]'::jsonb),
+    'fields', coalesce((
+      select jsonb_agg(jsonb_build_array(f.slug, f.name) order by f.slug)
+      from sciscape_private.campaign_fields f
+    ), '[]'::jsonb),
+    'placements', coalesce((
+      select jsonb_agg(jsonb_build_array(f.field_slug, f.campaign_id) order by f.field_slug, f.campaign_id)
+      from sciscape_private.effective_campaign_fields f
+    ), '[]'::jsonb)
+  )
+$$;
+
+revoke all on function sciscape_private.search_index_batch(text, boolean), sciscape_private.search_index_moderation(), sciscape_private.search_index_graph()
+  from public, anon, authenticated, service_role;
+
+grant execute on function sciscape_private.search_index_batch(text, boolean), sciscape_private.search_index_moderation(), sciscape_private.search_index_graph() to service_role;

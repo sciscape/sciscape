@@ -192,3 +192,13 @@ pinned UUID stops before deploying the Worker if applying D1 migrations fails.
 D1 is derived storage. After restoring Supabase to an earlier checkpoint, provision
 a fresh D1 index and update its pinned UUID so the first backfill builds from
 the restored catalog.
+
+The edge search projection adds a one-minute moderation schedule. Verify the
+production Worker has both schedules and read `search_edge_state` in the D1
+console. `projection_ready = 1` marks the end of the card backfill.
+`policy_observed_at` is the PostgreSQL snapshot time in Unix milliseconds.
+Verify that the current `/api/search` cursor uses backend `edge`, then check a
+campaign query and the released SCI CLI against production. No resize is needed
+to deploy this change. Base any compute reduction on peak submission latency,
+database CPU, I/O balance, queue age, and the remaining catalog traffic after
+the projection has served real workloads.

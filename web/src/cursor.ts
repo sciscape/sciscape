@@ -63,7 +63,7 @@ export interface Position {
   count?: number;
   asOf?: string;
   /** Retain the search backend and score scale that issued the cursor. */
-  backend?: 'd1';
+  backend?: 'd1' | 'edge';
 }
 
 export interface HomeQuery {
@@ -345,7 +345,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
   const expectedKeys = cited ? ['a', 'c', 'f', 'i', 's', 'v'] : ['a', 'f', 'i', 's', 'v'];
   if (o.t !== undefined) expectedKeys.push('t');
   if (o.b !== undefined) {
-    if (o.b !== 'd1' || (sort !== 'latest' && sort !== 'relevance')) return null;
+    if (o.b === 'd1' ? sort !== 'latest' && sort !== 'relevance' : o.b !== 'edge' || sort === 'campaign_activity') return null;
     expectedKeys.push('b');
   }
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
@@ -379,7 +379,7 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
   if (!filtersEqual(decoded, filters) || (o.b === 'd1' && !decoded.q)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
   if (typeof o.t === 'string') position.asOf = o.t;
-  if (o.b === 'd1') position.backend = o.b;
+  if (o.b === 'd1' || o.b === 'edge') position.backend = o.b;
   if (cited) position.count = o.c as number;
   return position;
 }

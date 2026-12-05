@@ -1,6 +1,7 @@
 /** `GET /api/search`: JSON catalog search with optional campaign/field scoping and match reasons. */
 
 import { dateRange, encodeCursor, type Filters, PAGE_SIZE, parseApiSearchQuery, SORTS } from '../cursor.ts';
+import { edgeSearch } from '../edge-search.ts';
 import type { Config, Deps } from '../env.ts';
 import { jsonError, jsonResponse, methodNotAllowed, optionsResponse, serviceUnavailable } from '../http.ts';
 import { indexedSearch, type SearchRow } from '../search-index.ts';
@@ -35,9 +36,10 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
 
   try {
+    const edge = await edgeSearch(cfg.searchIndex, { filters, sort, after, asOf, since, limit: pageSize + 1 });
     let scope: Record<string, unknown> = { type: 'catalog', campaign: null, label: 'All publications', contributions_only: false };
     if (filters.campaign) {
-      const info = await sb.campaignScope(filters.campaign);
+      const info = edge ? edge.scope : await sb.campaignScope(filters.campaign);
       if (!info) {
         return jsonError(404, 'not_found', DIGEST_RE.test(filters.campaign) ? 'Unknown campaign scope.' : 'Unknown campaign field scope.');
       }
@@ -51,6 +53,7 @@ export async function searchApiRoute(request: Request, url: URL, config: () => C
     }
 
     const raw =
+      edge?.rows ??
       (await indexedSearch(cfg.searchIndex, sb, { filters, sort, after, asOf, since, limit: pageSize + 1 })) ??
       (await sb.searchCatalog({
         ...filters,

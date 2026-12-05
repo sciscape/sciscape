@@ -1,5 +1,6 @@
 /** Refresh the derived D1 index with bounded, resumable batches from Supabase. */
 import type { Config } from './env.ts';
+import { fetchSearchFeed, syncSearchGraph } from './search-control.ts';
 import type { SearchDatabase } from './search-index.ts';
 import { DIGEST_RE } from './shared/ids.ts';
 
@@ -19,11 +20,11 @@ const BATCH_SIZE = 150;
 const MAX_D1_PAYLOAD = 192 * 1024;
 const encoded = new TextEncoder();
 const LEASE_MS = 4 * 60_000;
-const SWEEP_INTERVAL_MS = 86_400_000;
+const SWEEP_INTERVAL_MS = 2 * 60 * 60_000;
 
 // D1 commits these writes, the checkpoint, and lease verification together.
 const APPLY_DOCUMENTS = `
-  INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)
+  INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains, card, cited, rated, is_campaign, targets, subjects)
   SELECT value ->> '$.id',
     value ->> '$.document.accepted_at',
     value ->> '$.document.title',
@@ -31,18 +32,24 @@ const APPLY_DOCUMENTS = `
     value ->> '$.document.abstract',
     value ->> '$.document.key_x',
     value ->> '$.document.papers_only',
-    value -> '$.document.categories', value -> '$.document.tags', value -> '$.document.domains'
+    value -> '$.document.categories', value -> '$.document.tags', value -> '$.document.domains',
+    value -> '$.document.card', value ->> '$.document.cited', value ->> '$.document.rated',
+    value ->> '$.document.is_campaign', value -> '$.document.targets', value -> '$.document.subjects'
   FROM json_each(?)
   WHERE value ->> '$.document' IS NOT NULL AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?
   ON CONFLICT (id) DO UPDATE SET
     accepted_at = excluded.accepted_at, title = excluded.title, keywords = excluded.keywords,
     abstract = excluded.abstract, key_x = excluded.key_x, papers_only = excluded.papers_only,
-    categories = excluded.categories, tags = excluded.tags, domains = excluded.domains
-  WHERE (accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains) IS NOT
+    categories = excluded.categories, tags = excluded.tags, domains = excluded.domains,
+    card = excluded.card, cited = excluded.cited, rated = excluded.rated, is_campaign = excluded.is_campaign,
+    targets = excluded.targets, subjects = excluded.subjects
+  WHERE (accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains,
+         card, cited, rated, is_campaign, targets, subjects) IS NOT
         (excluded.accepted_at, excluded.title, excluded.keywords, excluded.abstract, excluded.key_x,
-         excluded.papers_only, excluded.categories, excluded.tags, excluded.domains)`;
+         excluded.papers_only, excluded.categories, excluded.tags, excluded.domains,
+         excluded.card, excluded.cited, excluded.rated, excluded.is_campaign, excluded.targets, excluded.subjects)`;
 
-export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch): Promise<void> {
+export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch, budgetMs = 90_000): Promise<void> {
   const lease = crypto.randomUUID();
   const started = Date.now();
   const state = await db
@@ -53,25 +60,10 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     .first<State>();
   if (!state) return;
   const request = async (parameter: string, entries?: Change[]): Promise<unknown> => {
-    const url = new URL('/functions/v1/search-index-sync', config.supabaseUrl);
-    if (parameter === 'ack') url.searchParams.set('ack', '1');
-    if (parameter.startsWith('after:')) url.searchParams.set('after', parameter.slice(6));
-    const response = await fetcher(url, {
-      method: 'POST',
-      headers: {
-        apikey: config.anonKey,
-        'content-type': 'application/json',
-        'x-sciscape-gateway-secret': config.gatewaySecret,
-      },
-      body: entries && JSON.stringify(entries.map(({ id, revision }) => ({ id, revision }))),
-      signal: AbortSignal.timeout(12_000),
-      redirect: 'manual',
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Search index feed returned ${response.status}`);
-    }
-    return response.json();
+    const params = new URLSearchParams({ projection: '1' });
+    if (parameter === 'ack') params.set('ack', '1');
+    if (parameter.startsWith('after:')) params.set('after', parameter.slice(6));
+    return fetchSearchFeed(config, fetcher, params, entries && JSON.stringify(entries.map(({ id, revision }) => ({ id, revision }))));
   };
 
   const getBatch = async (parameter: string): Promise<{ rows: Change[]; policy_version: string }> => {
@@ -84,6 +76,11 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
         (row) =>
           !row ||
           !DIGEST_RE.test(row.id) ||
+          (row.document !== null &&
+            (typeof row.document !== 'object' ||
+              !('card' in row.document) ||
+              !row.document.card ||
+              typeof row.document.card !== 'object')) ||
           (parameter === 'changes' ? !/^[1-9][0-9]{0,17}$/.test(row.revision ?? '') : row.revision !== null),
       )
     ) {
@@ -147,6 +144,15 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
       ready = CASE WHEN ? THEN 1 ELSE ready END WHERE singleton = 1 AND lease = ? RETURNING singleton`)
         .bind(done ? '' : next, +done, started + SWEEP_INTERVAL_MS, +done, lease),
     );
+    if (done) {
+      statements.push(
+        db
+          .prepare(`UPDATE search_edge_state SET projection_ready = 1
+        WHERE singleton = 1 AND graph IS NOT NULL
+          AND (SELECT lease FROM search_sync WHERE singleton = 1) = ? RETURNING singleton`)
+          .bind(lease),
+      );
+    }
     const writes = await db.batch(statements);
     if (writes.at(-1)?.results.length !== 1) throw new Error('Search index lease lost');
     if (sweep) state.cursor = done ? '' : next;
@@ -154,8 +160,24 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
   };
 
   try {
+    const [reset] = await db.batch([
+      db
+        .prepare(`UPDATE search_sync SET cursor = '', sweep_after = 0
+        WHERE singleton = 1 AND lease = ? AND (SELECT projection_started FROM search_edge_state WHERE singleton = 1) = 0
+        RETURNING singleton`)
+        .bind(lease),
+      db
+        .prepare(`UPDATE search_edge_state SET projection_started = 1 WHERE singleton = 1
+        AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
+        .bind(lease),
+    ]);
+    if (reset?.results.length) {
+      state.cursor = '';
+      state.sweep_after = 0;
+    }
+    await syncSearchGraph(db, config, fetcher, lease);
     // Keep up with new submissions even while a fresh database is being seeded.
-    for (let i = 0; i < 8 && Date.now() - started < 90_000; i++) {
+    for (let i = 0; i < 8 && Date.now() - started < budgetMs; i++) {
       const { rows, policy_version } = await getBatch('changes');
       if (policy_version !== state.policy_version) {
         await db
@@ -174,7 +196,7 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     }
     if (state.sweep_after > started) return;
     // Reconcile visibility changes and populate a new index in bounded ID order.
-    for (let i = 0; i < 40 && Date.now() - started < 90_000; i++) {
+    for (let i = 0; i < 40 && Date.now() - started < budgetMs; i++) {
       const { rows } = await getBatch(`after:${state.cursor}`);
       await apply(rows, true);
       if (rows.length < BATCH_SIZE) break;
