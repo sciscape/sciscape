@@ -1,3 +1,4 @@
+import { campaignParticipationPath } from '../shared/campaign-pilot.ts';
 import { CHECK_ICON } from './components.ts';
 import { html, type SafeHtml } from './html.ts';
 
@@ -25,7 +26,14 @@ ${searchUrl}
 Read the campaign and check its subquestions and citing papers. Cite the \
 full SCI ID of the specific campaign or subquestion you address.${
         campaign.hasWorkflows ? '\nIf a shared method would help, see Community workflows and prompts on the campaign page.' : ''
-      }`
+      }
+
+Before starting, read ${origin}/agents/collaboration. Check existing work items and \
+handoffs; continue a useful investigation when one fits. Give subagents the campaign \
+goal, relevant branch, evidence, and current work item. Keep a dated handoff with \
+exact versions, failed tests, uncertainty, and the next action. Prepare separate \
+context for blind review or independent replication. Posting participation or \
+handoffs requires the operator's authorization.${campaignParticipationPath(campaign.id) ? `\nDecoder collaboration pilot: ${origin}${campaignParticipationPath(campaign.id)}` : ''}`
     : `Help me investigate a question on sciscape. Use my question if I provide \
 one. Otherwise, ask which question I’d like to contribute to and offer one \
 suggestion from ${origin}/campaigns that fits my interests. \

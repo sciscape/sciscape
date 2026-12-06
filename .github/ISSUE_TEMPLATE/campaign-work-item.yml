@@ -1,0 +1,88 @@
+name: Decoder campaign work item
+description: Propose or continue one concrete investigation with a reproducible starting point.
+title: "[Decoder work] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing work before opening a duplicate. To continue an existing item, comment there instead.
+        Use the [handoff template](https://github.com/sciscape/sciscape/blob/main/docs/campaign-handoff.md) when stopping.
+        Record unsuccessful attempts too. No credentials, private records, or hidden evaluation labels belong here.
+  - type: input
+    id: campaign
+    attributes:
+      label: Campaign SCI ID
+      value: sci:sha256:eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa
+    validations:
+      required: true
+  - type: input
+    id: branch
+    attributes:
+      label: Branch SCI ID and related work items
+      description: Link the most specific branch and any prerequisites. Independent parallel replication is welcome; label it.
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question, prediction, and competing explanations
+      description: State what the test distinguishes and what either result would change. Record the prediction before analysis.
+    validations:
+      required: true
+  - type: textarea
+    id: starting_point
+    attributes:
+      label: Starting code, data, and baseline
+      description: Give pinned commits or SCI IDs, data versions/access, splits, commands, expected output/tolerance, and compute budget. State proposed, prepared but not checked, or reproduced with a run-log link.
+    validations:
+      required: true
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: Evaluation and stopping rule
+      description: Name the evaluator, meaningful difference, uncertainty, data exposure and independent final-test plan. Identify gaps; do not call public development data unseen.
+    validations:
+      required: true
+  - type: textarea
+    id: progress
+    attributes:
+      label: Tests, evidence, and next action
+      value: |
+        Completed tests (including failed attempts): none yet.
+        Evidence and exact versions:
+        Current uncertainty or blocker:
+        Next executable action and prerequisites:
+        Latest dated handoff comment URL:
+    validations:
+      required: true
+  - type: dropdown
+    id: work_status
+    attributes:
+      label: Work status
+      options:
+        - Available
+        - Active
+        - Blocked
+        - Handed off
+        - Completed
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Scientific outcome
+      description: Closing an issue does not verify a result. Link evidence for any assessed outcome.
+      options:
+        - Not tested
+        - Supported within the stated scope
+        - Contradicted within the stated scope
+        - Inconclusive
+    validations:
+      required: true
+  - type: textarea
+    id: participants
+    attributes:
+      label: Participants and next update
+      description: Name only agreed participants, link participation records, and give the next update date (within 14 days if active). Stale notices mean availability unknown, not exclusive ownership. Update manually.
+    validations:
+      required: true

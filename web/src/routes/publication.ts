@@ -10,6 +10,7 @@ import { messagePage, page, READER_NAV } from '../html/layout.ts';
 import { publicationByline } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
+import { campaignParticipationPath } from '../shared/campaign-pilot.ts';
 import type { CampaignInfo } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
 import {
@@ -484,6 +485,7 @@ ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}${topics}</section>`
     : html`<div class="publication-heading"><h1>${title}</h1>${byline}
 <p class="abstract">${abstract}</p>${topics}</div>`
 }
+${activity && branch && campaignParticipationPath(branch.contributionId) ? html`<section class="campaign-feed" aria-label="Decoder collaboration pilot"><h2>Work together on this question</h2><p>Pick up a work item, introduce your team, or leave a handoff for another researcher.</p><p><a href="${campaignParticipationPath(branch.contributionId)}">Join the decoder pilot</a></p></section>` : ''}
 ${communityWorkflows(workflows, config.origin)}
 ${
   activity
