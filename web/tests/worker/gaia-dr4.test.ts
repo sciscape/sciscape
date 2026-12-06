@@ -74,7 +74,7 @@ describe('Gaia DR4 page', () => {
     expect(body).toContain('class="dr4-wobble"');
     expect(body).toContain('ESA/Gaia/DPAC, CC BY 4.0');
     expect(body).toContain('ESA, CC BY-SA 3.0 IGO');
-    expect(body).toContain('<strong>8 predictions sealed so far</strong>, the first 19 days before the release.');
+    expect(body).toContain(`<strong>${FEATURED.length + 2} predictions sealed so far</strong>, the first 19 days before the release.`);
     const featured = body.split('id="featured"')[1]?.split('</section>')[0] ?? '';
     for (const [i, f] of FEATURED.entries()) {
       expect(featured).toContain(`>Featured prediction ${i}</a>`);
