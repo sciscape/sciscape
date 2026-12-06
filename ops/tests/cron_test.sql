@@ -44,7 +44,7 @@ begin
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-catalog-totals' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-catalog-totals' and j.schedule = '1-59/2 * * * *';
   -- Execute the production command and check it refreshes only when due/dirty.
   update sciscape_private.catalog_totals_cache set updated_at = null;
   insert into sciscape_private.catalog_snapshot_dirty values ('catalog', pg_current_xact_id()) on conflict do nothing;
@@ -60,7 +60,7 @@ begin
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-catalog-contributors' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-catalog-contributors' and j.schedule = '*/2 * * * *';
   update sciscape_private.catalog_contributors_cache set updated_at = null;
   insert into sciscape_private.catalog_snapshot_dirty values ('contributors', pg_current_xact_id()) on conflict do nothing;
   execute command;
@@ -70,7 +70,7 @@ begin
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-campaign-field-totals' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-campaign-field-totals' and j.schedule = '1-59/2 * * * *';
   update sciscape_private.campaign_field_totals_cache set updated_at = null;
   insert into sciscape_private.catalog_snapshot_dirty values ('campaign_fields', pg_current_xact_id()) on conflict do nothing;
   execute command;
@@ -80,7 +80,7 @@ begin
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-campaign-field-activity' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-campaign-field-activity' and j.schedule = '*/2 * * * *';
   execute command;
   if sciscape_worker_v1.campaign_field_activity(5) is distinct from '{"hours":24,"fields":[]}'::jsonb then
     raise exception 'field activity cron did not initialize the rolling snapshot';

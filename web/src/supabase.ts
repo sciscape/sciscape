@@ -158,6 +158,34 @@ export class Supabase {
     return this.getJson(`${this.config.supabaseUrl}/rest/v1/rpc/search_catalog`, WORKER_PROFILE, 'search', JSON.stringify({ p: query }));
   }
 
+  /** Batch `publication_page_states(ids)` lookup; returns null if an older DB does not expose it yet. */
+  async publicationPageStates(ids: string[]): Promise<Record<string, 'catalog' | 'lookup_only' | 'unknown' | 'blocked'> | null> {
+    if (ids.length === 0) return {};
+    try {
+      const result = await this.getJson(
+        `${this.config.supabaseUrl}/rest/v1/rpc/publication_page_states`,
+        WORKER_PROFILE,
+        undefined,
+        JSON.stringify({ ids }),
+      );
+      if (!result || typeof result !== 'object' || Array.isArray(result)) {
+        throw new UpstreamError('Invalid publication_page_states response');
+      }
+      const out: Record<string, 'catalog' | 'lookup_only' | 'unknown' | 'blocked'> = {};
+      for (const [id, state] of Object.entries(result as Record<string, unknown>)) {
+        if (state === 'catalog' || state === 'lookup_only' || state === 'unknown' || state === 'blocked') {
+          out[id] = state;
+        } else {
+          throw new UpstreamError('Invalid publication_page_states entry');
+        }
+      }
+      return out;
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
   async campaignCatalog(
     kind: 'roots' | 'featured' | 'branches' | 'papers' | 'workflows',
     limit: number,

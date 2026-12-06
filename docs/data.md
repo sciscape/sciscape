@@ -162,6 +162,7 @@ The Worker uses the Supabase anon (publishable) key only.
   | --- | --- | --- |
   | `lookup_sources(id)` | `{"descriptors":[…]}` (empty for unknown or blocked) | `/api/publications/{id}/sources` |
   | `publication_page_state(id)` | `{id, state: catalog|lookup_only|unknown|blocked, accepted_at?}` | `/p/{id}` (200/302/404/410), `/reader` block check |
+  | `publication_page_states(ids)` | `{<id>: catalog|lookup_only|unknown|blocked}` (up to 100 IDs) | `/p/{id}` batch citation target resolution |
   | `prefix_lookup(prefix)` | `{matches:[{id, state, title}], has_more}`; 12–63 hex, else `400` | `/p/{prefix}` |
   | `revocation_file(x, file)` | base64 text or `null` (404) | `/api/keys/{x}/revocation/{file}` |
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |

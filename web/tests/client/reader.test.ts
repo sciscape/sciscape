@@ -325,6 +325,16 @@ describe('online path', () => {
     expect(app.querySelector('.reader-inputs')?.textContent).toBe('');
   });
 
+  it('uses embedded server-rendered descriptors in publication mode without calling /sources', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Embedded sources', abstract: 'A' } });
+    const net = mockNet(bundle);
+    const { app, reader } = setup(net.fetch, 'publication');
+    app.dataset.sciDescriptors = JSON.stringify([DESCRIPTOR]);
+    await reader.openOnline(bundle.id, []);
+    expect(net.calls.some((call) => call.url.includes('/sources'))).toBe(false);
+    expect(app.querySelector('.file-tree')).not.toBeNull();
+  });
+
   it('CORS/network failure links to the reader; mirror reports carry only id, descriptor, and reason', async () => {
     const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Blocked by CORS', abstract: 'A' } });
     const net = mockNet(bundle, {

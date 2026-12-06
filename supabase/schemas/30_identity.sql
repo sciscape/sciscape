@@ -24,6 +24,8 @@ comment on table sciscape_private.account_claims is
 
 create index account_claims_account on sciscape_private.account_claims (account_type, account_id);
 create index account_claims_key on sciscape_private.account_claims (key_x);
+create index account_claims_checked_at on sciscape_private.account_claims (checked_at desc);
+create index account_claims_invalidated_at on sciscape_private.account_claims (invalidated_at desc) where invalidated_at is not null;
 
 create table sciscape_private.admission_claims (
   publication_id text collate "C" not null references sciscape_private.publications (id),
