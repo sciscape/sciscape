@@ -705,7 +705,7 @@ Standalone workflows are excluded from campaign paper feeds, counts, and activit
 dates. General catalog citations include them. The Copy contribution prompt
 identifies the campaign by its full SCI ID and links to AGENTS.md. It references
 the workflow list when there are workflows. It shares the researcher prompt’s
-expectations for consequential questions, reproducible drafts, clear titles and
+sequence for choosing a question: sketch directions first, then revise and recheck them against Sciscape and the primary literature. It also shares the guidance on reproducible drafts, clear titles and
 language, and evidence figures. The list opens each signed publication through
 the normal reader.
 

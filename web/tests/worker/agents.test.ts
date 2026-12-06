@@ -45,7 +45,7 @@ describe('agent guide', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const markdown = await response.text();
     expect(markdown).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
-    expect(markdown).toContain('Which research question would you like me to contribute to?');
+    expect(markdown).toContain('What would you like to contribute to?');
     expect(markdown).toContain('starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).');
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');

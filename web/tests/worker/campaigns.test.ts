@@ -224,7 +224,7 @@ describe('campaigns', () => {
       expect(body.match(/data-research-launch aria-haspopup="dialog" aria-controls="research-launch"/g)).toHaveLength(2);
       const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
       expect(prompt).toContain(
-        'You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nFirst, help me set up my SCI publishing identity. Ask if I’ve published with SCI before or already have a signing key. Use https://sciscape.test/md/PUBLISHING.md to help me reuse my key or create one if I’m new.\n\nHelp me contribute one result to this campaign.',
+        'You are a researcher using SCI. Read https://sciscape.test/AGENTS.md.\n\nHelp me contribute one result to this campaign.',
       );
       expect(prompt).toContain(`\n&quot;Open gait research&quot;\nhttps://sciscape.test/p/${ID_A}\n${target}\n`);
       expect(prompt).toContain('full SCI ID of the specific campaign or subquestion you address.');
