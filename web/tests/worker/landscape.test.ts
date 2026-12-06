@@ -155,7 +155,9 @@ for (const entry of ISSUES) {
     it('escapes injected context values', () => {
       const hostile = { ...entry, authorName: '<img src=x onerror=alert(1)>', publicationId: '"><script>alert(1)</script>' };
       const doc = parse(landscapePage(ORIGIN, 'test', hostile));
-      expect(doc.querySelector('script, img[onerror]')).toBeNull();
+      // The only script is the site's own Landscape enhancement bundle.
+      expect([...doc.querySelectorAll('script')].map((script) => script.getAttribute('src'))).toEqual(['/assets/landscape.js?v=test']);
+      expect(doc.querySelector('img[onerror]')).toBeNull();
       expect(doc.body.textContent).toContain('<img src=x onerror=alert(1)>');
     });
   });
