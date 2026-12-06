@@ -823,17 +823,28 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 .contribute-prompt.is-copied .prompt-copied{display:inline}
 .contribution-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0}
 .contribution-prompt-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.research-launch{width:fit-content;max-width:min(720px,calc(100% - 32px));padding:0}
+.research-launch{width:min(720px,calc(100% - 32px));max-width:none;padding:0}
 .research-launch-panel{padding:16px}
-.research-launch-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
-.research-launch-header h2{margin:0;font-size:15px;font-weight:600;line-height:1.35}
+.research-launch-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin-bottom:8px}
+.research-launch-header :is(h2,h3){margin:0;font-weight:600;line-height:1.35}
+.research-launch-header h2{font-size:16px}
+.research-launch-header h3{font-size:14px}
+.research-launch-header a{font-size:13px;white-space:nowrap}
+.research-launch-tabs{display:flex;gap:4px;margin-bottom:12px;padding:3px;border-radius:7px;background:#eef3f6}
+.research-launch-tabs button{flex:1;min-width:0;min-height:32px;padding:6px 8px;border-radius:5px;font-size:13px;font-weight:550}
+.research-launch-tabs button[aria-selected="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px #0002}
+.research-launch-tabs button:focus-visible{outline-offset:1px}
 .research-launch-actions{display:flex;align-items:center;gap:6px}
-.research-launch-actions button{display:inline-grid;place-items:center;width:32px;height:32px;padding:4px;border-radius:4px;vertical-align:middle}
+.research-launch-header :is(.copy-link,.research-launch-close){display:inline-grid;place-items:center;width:32px;height:32px;padding:4px;border-radius:4px;vertical-align:middle}
 .research-launch-actions .copy-link::after{content:none}
 .research-launch-close{color:var(--muted)}
 .research-launch-close:hover{background:#f2f5f6;color:var(--link)}
-.research-launch-box{margin:0;padding:12px 14px;max-height:calc(100dvh - 130px);overflow:auto;border:1px solid var(--border);border-radius:6px;background:#f8f9fa;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}
-.research-launch-box:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+.research-launch-box,.research-launch-commands{margin:0;padding:12px 14px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:#f8f9fa;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}
+.research-launch-box{min-height:120px;max-height:calc(100dvh - 240px)}
+:is(.research-launch-box,.research-launch-commands):focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+.research-launch-note{margin:6px 0 4px;color:var(--muted);font-size:13px}
+.plugin-install{display:inline-flex;align-items:center;padding:.4rem .8rem;border:1px solid var(--link);border-radius:5px;font-size:13px;font-weight:550}
+.plugin-install:hover{background:#eef3f6;text-decoration:none}
 .publication-campaign .publication-heading{padding-top:12px}
 .publication-campaign .publication-heading h1{line-height:1.22}
 /* Tree depth is colored; abstracts and evidence keep the site's normal type. */

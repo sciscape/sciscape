@@ -2,11 +2,32 @@ import { copyFeedback, wireCopyLinks } from './copy-link.ts';
 
 export function wireResearchLaunch(root: Document): void {
   const dialog = root.querySelector<HTMLDialogElement>('#research-launch');
-  const prompt = dialog?.querySelector('pre');
+  const prompt = dialog?.querySelector<HTMLElement>('.research-launch-box');
   const text = prompt?.textContent;
   const status = dialog?.querySelector('[role="status"]');
   const copyButton = dialog?.querySelector<HTMLButtonElement>('[data-research-copy]');
   if (!dialog || typeof dialog.showModal !== 'function' || !prompt || !text || !status || !copyButton) return;
+
+  const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const selectTab = (selected: HTMLButtonElement | undefined): void => {
+    if (!selected) return;
+    for (const tab of tabs) {
+      const on = tab === selected;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      const panel = dialog.querySelector<HTMLElement>(`#${tab.getAttribute('aria-controls')}`);
+      if (panel) panel.hidden = !on;
+    }
+  };
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      selectTab(next);
+      next?.focus();
+    });
+  }
 
   const feedback = copyFeedback(copyButton);
   let copying = false;
@@ -22,6 +43,7 @@ export function wireResearchLaunch(root: Document): void {
       feedback.reset();
       status.textContent = 'Copy the selected prompt.';
       if (dialog.open) {
+        selectTab(tabs.find((tab) => tab.getAttribute('aria-controls') === prompt.parentElement?.id));
         prompt.focus();
         root.getSelection()?.selectAllChildren(prompt);
       }
