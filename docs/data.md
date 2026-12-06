@@ -42,6 +42,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `verification_locks` | Publication ID | Transient. |
 | `rate_limits` | Bucket | Transient, unlogged (GCRA). |
 | `citation_edges` | (target digest, public source) | Derived from visible citing sources and includes targets awaiting admission. Source type and admission time support paper previews and citation counts. Statement triggers reconcile changed sources. The catalog reads campaign eligibility from the target at query time. Never exported; restore runs `refresh_citation_edges(null)`. |
+| `active_blocks_cache`, `vote_counts_cache`, `citation_counts_cache`, `effective_campaign_parents_cache`, `effective_campaign_fields_cache` | Derived visibility, vote, citation, and campaign-graph aggregates | Statement-trigger-maintained materialized caches backing `active_blocks`, `vote_counts`, `citation_counts`, `effective_campaign_parents`, and `effective_campaign_fields`. Never exported; restore rebuilds them via `refresh_active_blocks()`, `refresh_citation_counts(null)`, `refresh_vote_counts(null)`, and `refresh_campaign_graph()`. |
 
 Lookup-only publications keep only ID, key, descriptors, check times, policy
 version, and status. Catalog entries add the signed bytes and admission claims.

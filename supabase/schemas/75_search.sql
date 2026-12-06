@@ -128,7 +128,11 @@ as $$
            array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
            (p #>> '{after,accepted_at}')::timestamptz as after_date,
            p #>> '{after,id}' as after_id,
-           coalesce((p #>> '{after,count}')::bigint, 0) as after_count
+           coalesce((p #>> '{after,count}')::bigint, 0) as after_count,
+           not exists (
+             select 1 from sciscape_private.citation_edges e
+              where e.source_accepted_at > coalesce((p ->> 'asOf')::timestamptz, now())
+           ) as citations_live
   ), query as (
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
@@ -218,13 +222,16 @@ as $$
     select m.*, case a.sort
       when 'relevance' then m.relevance
       when 'rated' then coalesce(v.vote_score, 0)
-      else coalesce(c.n, 0)
+      when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
+      else 0::bigint
     end as sort_value
     from candidates m cross join query a
     left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
+    left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
+        and not a.citations_live
         and e.target_id = m.id
         and e.source_accepted_at <= a.as_of
     ) c on true
@@ -447,7 +454,11 @@ begin
            array(select jsonb_array_elements_text(coalesce(p -> 'tags', '[]'))) as tags,
            (p #>> '{after,accepted_at}')::timestamptz as after_date,
            p #>> '{after,id}' as after_id,
-           coalesce((p #>> '{after,count}')::bigint, 0) as after_count
+           coalesce((p #>> '{after,count}')::bigint, 0) as after_count,
+           not exists (
+             select 1 from sciscape_private.citation_edges e
+              where e.source_accepted_at > coalesce((p ->> 'asOf')::timestamptz, now())
+           ) as citations_live
   ), query as (
     select args.*, websearch_to_tsquery('simple', q) as exact_query,
            websearch_to_tsquery('english', q) as stemmed_query
@@ -553,14 +564,16 @@ begin
     select m.*, case a.sort
       when 'relevance' then m.relevance
       when 'rated' then coalesce(v.vote_score, 0)
-      when 'cited' then coalesce(c.n, 0)
+      when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
     left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
+    left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
+        and not a.citations_live
         and e.target_id = m.id
         and e.source_accepted_at <= a.as_of
     ) c on true
