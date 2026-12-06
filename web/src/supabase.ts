@@ -83,10 +83,20 @@ export class ScopeError extends Error {
 }
 
 export class Supabase {
+  private readonly versionsMemo = new Map<boolean, Record<string, unknown>>();
+
   constructor(
-    private readonly config: Config,
-    private readonly deps: Deps,
+    readonly config: Config,
+    readonly deps: Deps,
   ) {}
+
+  getMemoizedVersions(homepage: boolean): Record<string, unknown> | undefined {
+    return this.versionsMemo.get(homepage);
+  }
+
+  setMemoizedVersions(homepage: boolean, value: Record<string, unknown>): void {
+    this.versionsMemo.set(homepage, value);
+  }
 
   private restHeaders(profile: string): Headers {
     const headers = new Headers();
@@ -415,7 +425,7 @@ export class Supabase {
       const value = upstream.headers.get(name);
       if (value) out.set(name, value);
     }
-    out.set('Cache-Control', 'no-store');
+    out.set('Cache-Control', upstream.status === 200 ? 'public, max-age=15, s-maxage=30, stale-while-revalidate=60' : 'no-store');
     return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
   }
 

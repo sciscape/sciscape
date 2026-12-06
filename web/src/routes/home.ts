@@ -122,7 +122,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const sb = new Supabase(config, deps);
   let tags: Awaited<ReturnType<typeof homeCacheTags>>;
   try {
-    tags = await homeCacheTags(sb, homepage);
+    tags = await homeCacheTags(sb, homepage, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;

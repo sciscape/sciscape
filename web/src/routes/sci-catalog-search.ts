@@ -72,6 +72,6 @@ export async function cliCatalogSearch(request: Request, url: URL, db: SearchDat
   return jsonResponse(
     rows.map(({ id, title, abstract, public_key, accepted_at }) => ({ id, title, abstract, public_key, accepted_at })),
     200,
-    'no-store',
+    'public, max-age=15, s-maxage=30, stale-while-revalidate=60',
   );
 }
