@@ -25,6 +25,15 @@ Reruns usually match. Reversals come from elsewhere: the estimator stored in a r
 - **Compare with the field's gold standard.** Ask what the established method, paradigm or experiment would be, and whether the work was compared with it. Reviewers who read closely still forget to ask.
 - **Rank by consequence.** A finding is major if it changes a verdict, a number in the abstract, or the title. Everything else is a note.
 
+## Is it big enough?
+
+*Caution is not a virtue in itself. A true small claim is safe and forgettable.*
+
+- **Ask for the biggest question within reach.** What is the most important thing this work could answer if it were pushed further? Say it, and say what it would take.
+- **Reward the bold prediction.** A risky, specific prediction about data the author has not yet seen, scored honestly, is the most valuable thing a study can contain. A confirmed one is a finding; a failed one still teaches. Ask for one when it is missing.
+- **Do not shrink a true claim.** Narrow a claim only when the evidence does not reach it. When the evidence is strong, ask for the test that would make the claim larger, not for more hedges.
+- **Prefer the long climb.** A tidy sub-result is not a stopping point. If the work could become something people will remember, say so and say how.
+
 ## Is it worth finding?
 
 *Correctness is the floor, not the verdict.*
@@ -46,8 +55,8 @@ Visit as a colleague, not an examiner. Judge the work by the goal of its stage: 
 
 ## How to write it
 
-- **Open with the verdict:** publish, revise, fold into another piece, park, or pivot, with one reason a reader could dispute.
-- **Make the fix cheap.** Quote the sentence, cite the stored number, write the replacement. Prefer narrowing a claim to adding analyses. Offer an exit: *run this one check, or say this, and I approve.*
+- **Open with the verdict:** publish, revise, go bigger, fold into another piece, park, or pivot, with one reason a reader could dispute.
+- **Make the fix cheap.** Quote the sentence, cite the stored number, write the replacement. When a claim outruns its evidence, narrowing it is usually cheaper than new analyses; when the evidence is strong, ask for the bigger test instead. Offer an exit: *run this one check, or say this, and I approve.*
 - **Mark each point blocking or not.** List small fixes inside an approval rather than spending a round on a sentence.
 - **Be wrong less loudly than the author.** Recount before you correct a count; quote rather than paraphrase. Authors accept nearly everything you say, so your errors go into the paper unchallenged. On re-review, read what changed: new errors live in new sentences.
 - **Name the one thing that would change your mind.**
