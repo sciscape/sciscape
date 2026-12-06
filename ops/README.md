@@ -81,6 +81,18 @@ Each scheduled refresh has a 30-second transaction limit and uses the database's
 The deploy `cron` stage warms the default homepage publication feed before deploying the Worker. Check `sciscape_private.homepage_feed_cache.updated_at` and the `sciscape-homepage-feed` job if the page indicates that its feed is unavailable.
 Apply the `cron` target (also included in `all`) to update existing schedules.
 
+## Read-only outage diagnostics
+
+Run **Infrastructure → diagnostics** manually from `main` in GitHub Actions.
+The probes live in `infra/diagnostics`; this action does not run Terraform or deploy.
+It uses the existing production secrets inside the runner; it does not export them.
+Two short database samples report aggregate connection/wait states, ungranted locks,
+and database counters. HTTP probes compare direct Supabase access with the website.
+Database sessions are read-only with connection, statement and process timeouts.
+Logs omit credentials, SQL query text, publication contents and HTTP response bodies.
+Probe errors are reported as results: a green workflow does not mean the site is healthy.
+These probes do not measure visitor traffic or CPU, and do not restart or modify services.
+
 ## Back up
 
 ```sh
