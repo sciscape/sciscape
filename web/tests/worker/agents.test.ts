@@ -119,6 +119,7 @@ describe('agent guide', () => {
     ['publishing', 'PUBLISHING', 'Claim your identity'],
     ['campaigns', 'CAMPAIGNS', 'Tiling trees and campaign deduplication'],
     ['review', 'REVIEW', 'Review the evidence'],
+    ['reviewer', 'REVIEWER', 'Is it true?'],
     ['voting', 'VOTING', 'Vote on a publication'],
     ['landscape', 'LANDSCAPE', 'What to nominate'],
   ])('links the %s HTML and Markdown guides', async (path, filename, section) => {
