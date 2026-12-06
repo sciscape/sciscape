@@ -1,6 +1,5 @@
 /** Public onboarding guides, available as HTML and plain Markdown. */
 import source from '../../content/AGENTS.md';
-import callsSource from '../../content/CALLS.md';
 import campaignsSource from '../../content/CAMPAIGNS.md';
 import landscapeSource from '../../content/LANDSCAPE.md';
 import publishingSource from '../../content/PUBLISHING.md';
@@ -23,7 +22,6 @@ const guides = [
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
   { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting guide', source: votingSource },
   { path: '/agents/landscape', markdown: '/md/LANDSCAPE.md', title: 'Landscape submissions', source: landscapeSource },
-  { path: '/calls', markdown: '/md/CALLS.md', title: 'Calls for data and experiments', source: callsSource },
 ];
 
 function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: string, origin: string, assetVersion: string): string {

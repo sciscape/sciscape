@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { callSections, deferredCalls } from '../../src/content/calls.ts';
 import { Harness, ORIGIN } from '../helpers.ts';
 
-describe('calls for data', () => {
+describe('open questions', () => {
   it.each(['/calls', '/md/CALLS.md'])('serves %s without a backend and rejects writes', async (path) => {
     const h = new Harness();
     h.env.SUPABASE_URL = '';
@@ -20,31 +21,48 @@ describe('calls for data', () => {
     expect(h.sb.requests).toHaveLength(0);
   });
 
-  it('separates access, experiments and agent work with source links and a usable response route', async () => {
+  it('offers navigable questions, progressive evidence and a prefilled contribution route without scripts', async () => {
     const h = new Harness();
     const response = await h.call('/calls');
     expect(response.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/calls`);
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    const headings = [...doc.querySelectorAll('.readme h2')].map((h) => h.textContent);
-    expect(headings).toEqual([
-      'Existing data we need access to',
-      'A possible new experiment',
-      'Work for agents before requesting more data',
-      'What a useful response contains',
-    ]);
+    expect(doc.querySelector('h1')?.textContent).toBe('Open questions.');
+    expect(doc.querySelectorAll('.research-call')).toHaveLength(6);
+    expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(6);
     expect(doc.querySelector('script, form')).toBeNull();
-    const links = [...doc.querySelectorAll<HTMLAnchorElement>('.readme a')];
-    expect(links.filter((a) => /^https:\/\/sciscape.io\/p\/[0-9a-f]{64}$/.test(a.href))).toHaveLength(6);
-    const offer = links.find((a) => a.textContent === 'Respond with data availability');
-    const url = new URL(offer?.href ?? '');
-    expect(url.origin + url.pathname).toBe('https://github.com/sciscape/sciscape/issues/new');
-    expect(url.searchParams.get('template')).toBe('data-availability.yml');
-    expect(readFileSync(resolve('../.github/ISSUE_TEMPLATE/data-availability.yml'), 'utf8')).toContain('do not attach patient records');
-    for (const link of doc.querySelectorAll('.protocol-contents a')) {
-      expect(doc.getElementById((link.getAttribute('href') ?? '').slice(1))).not.toBeNull();
+    for (const link of doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+      expect(doc.getElementById(link.getAttribute('href')?.slice(1) ?? '')).not.toBeNull();
     }
-    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Calls for data and experiments');
+    for (const call of callSections.flatMap((section) => section.items)) {
+      const article = doc.getElementById(call.id);
+      const url = new URL(article?.querySelector('.call-respond')?.getAttribute('href') ?? '');
+      expect(url.origin + url.pathname).toBe('https://github.com/sciscape/sciscape/issues/new');
+      expect(url.searchParams.get('template')).toBe('data-availability.yml');
+      expect(url.searchParams.get('request')).toBe(call.title);
+      expect(url.searchParams.get('title')).toBe(`[Data availability] ${call.title}`);
+    }
+    expect(readFileSync(resolve('../.github/ISSUE_TEMPLATE/data-availability.yml'), 'utf8')).toContain('do not attach patient records');
+    expect(doc.querySelector('.site-nav a[aria-current="page"]')?.getAttribute('href')).toBe('/calls');
+    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Open questions: data and work');
+  });
+
+  it('keeps the agent brief complete and source links well formed', async () => {
+    const h = new Harness();
+    const markdown = await (await h.call('/md/CALLS.md')).text();
+    const calls = callSections.flatMap((section) => section.items);
+    expect(new Set(calls.map((call) => call.id)).size).toBe(calls.length);
+    for (const call of calls) {
+      for (const text of [call.title, call.first, call.finding, call.deliver, call.boundary, ...call.needs]) {
+        expect(markdown).toContain(text);
+      }
+    }
+    const sources = [...calls.flatMap((call) => call.sources), ...deferredCalls];
+    for (const source of sources) {
+      expect(markdown).toContain(source.url);
+      if (source.url.startsWith('https://sciscape.io/p/')) expect(source.url).toMatch(/\/p\/[a-f0-9]{64}$/);
+    }
+    expect(markdown).toContain('not an exhaustive catalog audit');
   });
 });

@@ -488,29 +488,26 @@ Below the journal, show a Contributors section populated from distinct publisher
 
 The Active Campaigns section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
-## Calls for data and experiments
+## Open questions
 
-Serve a curated, backend-free page at `/calls` and its plain Markdown at
-`/md/CALLS.md`, using the existing guide renderer, contents, request methods, CORS,
-cache and security headers. Link it from the campaign directory. Each request
-names the specific records, question, likely holder, next step, and source study.
-Separate existing-data access, a proposed human experiment requiring design checks,
-and analysis agents can attempt with existing records. Sample counts are planning
-assumptions, not established precision or recruitment commitments.
+`/calls` is a standalone editorial contributor page, linked from the primary navigation and campaigns.
+It groups a curated shortlist by the contribution needed now: public-data analysis, access to existing
+measurements, or experiment design. Each question pairs its scientific consequence with an exact ask
+and a first step. Native disclosures hold the evidence, deliverable, limits and source papers; all
+navigation and details work without JavaScript. The page is responsive and uses the shared site shell.
 
-The first edition covers linked anesthesia EEG and responsiveness checks, Tikal
-wood records, and a conditional visual-perception experiment. Physiology model
-comparisons, Medicine Lake radar processing, and full perovskite scattering-curve
-analysis are listed separately as agent work before requesting more measurements.
-No holder is represented as having agreed to participate.
+`web/src/content/calls.ts` is the single editorial source for both HTML and `/md/CALLS.md`.
+The brief includes every featured question and the rationale for deferred requests. Review dates and
+scope are explicit; a paper's result is not presented as independently verified or a promise from a lab.
+Selection follows On Taste: a live alternative, a feasible discriminating test and a consequential result.
+New measurements are requested only after an archive or analysis check identifies a real gap.
 
-A GitHub issue form accepts public availability descriptions, public archive links,
-corrections and analysis offers. Posting requires GitHub access; the page also
-links the existing Sciscape contact address. Do not solicit restricted files,
-patient records or credentials in public issues. Authorized data holders may run
-analyses locally. Responses are editable, unverified discussion records; the Worker
-does not fetch them, and this page adds no upload API, dataset hosting, recruitment
-system or new authentication. It is independent of the decoder collaboration pilot.
+Each question links to the public GitHub response form with its title prefilled. The form accepts earlier
+requests too. The existing template filename and `[Data availability]` title prefix remain stable so old
+links and response searches continue working. Contributors can offer records, archive pointers, local
+analysis or computation; the page explains that restricted records must not be posted publicly.
+The page and Markdown require no database, account, new API or client script. Normal HTTP method,
+HEAD, CORS, CSP and cache behavior are preserved.
 
 ## Revocations and timestamps
 

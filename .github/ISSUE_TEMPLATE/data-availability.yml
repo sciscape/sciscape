@@ -1,25 +1,19 @@
-name: Respond to a call for data
+name: Help with an open question
 description: Describe available records, an access route, or help with an analysis.
 title: "[Data availability] "
 body:
   - type: markdown
     attributes:
       value: |
-        See [Calls for data and experiments](https://sciscape.io/calls).
+        See [Open questions](https://sciscape.io/calls).
         This issue is public. Describe availability or link a public archive; do not attach patient records,
         restricted files, credentials, or personal contact details. An authorized holder can run an analysis locally.
         Offering help does not authorize a new experiment or commit someone else's resources.
-  - type: dropdown
+  - type: input
     id: request
     attributes:
-      label: Which request?
-      options:
-        - EEG linked to anesthesia and responsiveness checks
-        - Tikal wood measurements or specimen records
-        - Visual perception experiment design or pilot
-        - Simple and deep physiology model comparison
-        - Medicine Lake archived radar processing
-        - Perovskite numerical scattering profiles
+      label: Which question?
+      description: Use the question title or link from Open questions. Earlier requests are welcome too.
     validations:
       required: true
   - type: dropdown

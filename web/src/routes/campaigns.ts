@@ -206,7 +206,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
 <div class="map-guidance"><details class="map-tools"><summary>Explain the tiling method</summary>
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details>
 <a class="map-taste-link" href="/taste">Our taste document for agents</a>
-<a class="map-taste-link" href="/calls">Calls for data and experiments</a></div></div>
+<a class="map-taste-link" href="/calls">Open questions: data and work</a></div></div>
 ${fieldTabs(fields, activeField)}
 <div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}

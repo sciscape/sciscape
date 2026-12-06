@@ -27,6 +27,7 @@ import {
   submitRoute,
   timestampsRoute,
 } from './routes/api.ts';
+import { callsRoute } from './routes/calls.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
 import { campaignDetailApiRoute, campaignSuggestionsApiRoute, campaignsListApiRoute } from './routes/campaigns-api.ts';
@@ -164,10 +165,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
-  if (path === '/calls') {
-    const guide = agentsRoute(request, path, publicOrigin(env), assetVersionOf(env));
-    if (guide) return guide;
-  }
+  if (path === '/calls' || path === '/md/CALLS.md') return callsRoute(request, path, publicOrigin(env), assetVersionOf(env));
   if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps, ctx);
   if (path === '/gaia-dr4') return htmlMethodCheck(request) ?? gaiaDr4Route(config(), deps);
   if (path === '/dr4') return htmlMethodCheck(request) ?? redirect('/gaia-dr4', 301);
