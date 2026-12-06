@@ -114,7 +114,7 @@ describe('campaigns', () => {
       { slug: 'neuroscience', name: 'Neuroscience', papers: 10, campaign_id: ID_A, campaign_title: 'Campaign: open gait research' },
       { slug: 'linguistics', name: 'Linguistics', papers: 7, campaign_id: ID_B, campaign_title: 'Campaign: word order' },
       { slug: 'history', name: 'History', papers: 5, campaign_id: ID_C, campaign_title: 'Campaign: historical earthquakes' },
-      { slug: 'mathematics', name: 'Mathematics', papers: 3, campaign_id: 'd'.repeat(64), campaign_title: 'Campaign: sharp bounds' },
+      { slug: 'mathematics', name: 'Mathematics', papers: 1, campaign_id: 'd'.repeat(64), campaign_title: 'Campaign: sharp bounds' },
       { slug: 'biology', name: 'Biology', papers: 1, campaign_id: 'e'.repeat(64), campaign_title: 'Campaign: bird migration' },
     ];
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
@@ -123,14 +123,83 @@ describe('campaigns', () => {
     expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in this field in the last 24 hours">10 papers/day</span>');
-    expect(today).toContain('href="/campaigns?field=biology"');
+    expect(today).not.toContain('href="/campaigns?field=biology"');
     expect(today).toContain('title="1 paper in this field in the last 24 hours">1 paper/day</span>');
     const sidebar = today.match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
-    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(5);
+    expect(sidebar?.match(/<a class="field-activity-campaign"/g)).toHaveLength(4);
     expect(sidebar).toMatch(/Linguistics<\/a><\/h3>.*7 papers\/day<\/span><\/div>\s*<a class="field-activity-campaign"/);
     expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(2);
-    expect(sidebar).toContain(`href="/p/${'e'.repeat(64)}">Bird migration</a>`);
+    expect(sidebar).toContain(`href="/p/${'d'.repeat(64)}">Sharp bounds</a>`);
+    expect(sidebar).toContain('<a class="field-activity-more" href="/campaigns">More campaigns');
     expect(today).not.toContain('papers/h');
+
+    const noOverflow = new Harness();
+    noOverflow.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: fields.slice(0, 4) } });
+    expect(await (await noOverflow.call('/')).text()).not.toContain('class="field-activity-more"');
+  });
+
+  it('reuses the activity snapshot after an admission and withdraws cached campaign links immediately', async () => {
+    const h = new Harness();
+    const versions = {
+      ...DEFAULT_VERSIONS,
+      campaign_activity_snapshot_at: '2026-11-07T11:55:00Z',
+      campaign_activity_snapshot_available: true,
+    };
+    let field = { slug: 'neuroscience', name: 'Neuroscience', papers: 1, campaign_id: ID_A, campaign_title: 'Campaign: hidden leader' };
+    h.sb.rpc.cache_versions = () => ({ body: versions });
+    h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: [field] } });
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_C)] });
+
+    expect(await (await h.call('/')).text()).toContain('Hidden leader');
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    versions.latest_admission_at = '2026-11-07T12:01:00Z';
+    expect(await (await h.call('/')).text()).toContain('Hidden leader');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
+
+    versions.campaign_activity_snapshot_available = false;
+    const withdrawn = await h.call('/');
+    expect(withdrawn.status).toBe(200);
+    expect(withdrawn.headers.get('Cache-Control')).toBe('no-cache');
+    const html = await withdrawn.text();
+    expect(html).toContain('Field activity is temporarily unavailable.');
+    expect(html).toContain('Browse all campaigns');
+    expect(html).toContain(`data-id="${ID_C}"`);
+    expect(html).not.toContain('Hidden leader');
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
+    const cachedWithdrawal = await h.call('/');
+    expect(cachedWithdrawal.headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(await cachedWithdrawal.text()).not.toContain('Hidden leader');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(3);
+
+    versions.campaign_activity_snapshot_at = '2026-11-07T12:02:00Z';
+    versions.campaign_activity_snapshot_available = true;
+    field = { ...field, campaign_id: ID_B, campaign_title: 'Campaign: current leader' };
+    expect(await (await h.call('/')).text()).toContain('Current leader');
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(2);
+  });
+
+  it.each([true, false])('retries a null activity read with snapshot metadata present = %s', async (hasSnapshotMetadata) => {
+    const h = new Harness();
+    if (hasSnapshotMetadata) {
+      h.sb.rpc.cache_versions = () => ({
+        body: {
+          ...DEFAULT_VERSIONS,
+          campaign_activity_snapshot_at: '2026-11-07T11:55:00Z',
+          campaign_activity_snapshot_available: true,
+        },
+      });
+    }
+    h.sb.rpc.campaign_field_activity = () => ({ body: null });
+    const missed = await h.call('/');
+    expect(missed.headers.get('Cache-Control')).toBe('no-store');
+    expect(await missed.text()).toContain('Field activity is temporarily unavailable.');
+    expect([...h.cache.store.keys()].some((key) => key.endsWith('/campaign-field-daily-v3'))).toBe(false);
+
+    h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: [] } });
+    const recovered = await h.call('/');
+    expect(await recovered.text()).toContain('No campaign papers in the last 24 hours.');
+    expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(2);
   });
 
   it.each([categories, legacyCategories, [...categories, ...legacyCategories]].map((markers) => ({ markers })))(

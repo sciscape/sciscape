@@ -16,11 +16,13 @@ export async function cronRequest(req: Request, deps: Deps): Promise<void> {
 }
 
 /** Take one token or throw 429 with Retry-After. */
-export async function takeRateLimit(deps: Deps, bucket: string, intervalMs: number): Promise<void> {
-  const r = await deps.db.call<{ allowed: boolean; retry_after_ms: number }>("rate_limit_take", [
+export async function takeRateLimit(deps: Deps, bucket: string, intervalMs: number, burst = 1): Promise<void> {
+  const args = [
     sqlArg.text(bucket),
     sqlArg.integer(Math.max(1, Math.round(intervalMs))),
-  ]);
+    ...(burst > 1 ? [sqlArg.integer(Math.round(burst))] : []),
+  ];
+  const r = await deps.db.call<{ allowed: boolean; retry_after_ms: number }>("rate_limit_take", args);
   if (!r?.allowed) {
     throw new ApiError(429, "rate_limited", "Too many requests; retry later", true, {
       retryAfterSeconds: Math.ceil((r?.retry_after_ms ?? 1000) / 1000),
@@ -54,4 +56,20 @@ export async function settingInterval(deps: Deps, key: string, fallbackMs: numbe
   const s = await deps.settings.get<{ min_request_interval_ms?: number }>(key);
   const v = Number(s?.min_request_interval_ms);
   return Number.isFinite(v) && v >= 1 ? v : fallbackMs;
+}
+
+/** Rate-limit interval and optional burst from a settings object (`{"min_request_interval_ms": 1000, "burst": 5}`). */
+export async function settingRateLimit(
+  deps: Deps,
+  key: string,
+  fallbackMs: number,
+  fallbackBurst = 1,
+): Promise<{ intervalMs: number; burst: number }> {
+  const s = await deps.settings.get<{ min_request_interval_ms?: number; burst?: number }>(key);
+  const v = Number(s?.min_request_interval_ms);
+  const b = Number(s?.burst);
+  return {
+    intervalMs: Number.isFinite(v) && v >= 1 ? v : fallbackMs,
+    burst: Number.isInteger(b) && b >= 1 ? Math.min(b, 100) : fallbackBurst,
+  };
 }

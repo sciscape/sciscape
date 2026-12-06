@@ -62,7 +62,8 @@ export interface Position {
   /** Integer sort value, including the scaled relevance score. */
   count?: number;
   asOf?: string;
-  /** Keep keyword-only pagination stable when embedding inference falls back. */
+  /** Retain the search backend and score scale that issued the cursor. */
+  backend?: 'd1' | 'edge';
 }
 
 export interface HomeQuery {
@@ -322,6 +323,7 @@ export function encodeCursor(filters: Filters, sort: CursorSort, position: Posit
   if (filters.tags?.length) f.tags = filters.tags;
   const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
+  if (position.backend) body.b = position.backend;
   if (cursorUsesCount(sort)) body.c = position.count ?? 0;
   return b64urlEncode(JSON.stringify(body));
 }
@@ -342,6 +344,10 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
   const cited = cursorUsesCount(sort);
   const expectedKeys = cited ? ['a', 'c', 'f', 'i', 's', 'v'] : ['a', 'f', 'i', 's', 'v'];
   if (o.t !== undefined) expectedKeys.push('t');
+  if (o.b !== undefined) {
+    if (o.b === 'd1' ? sort !== 'latest' && sort !== 'relevance' : o.b !== 'edge' || sort === 'campaign_activity') return null;
+    expectedKeys.push('b');
+  }
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
   if (o.t !== undefined && (typeof o.t !== 'string' || !TIMESTAMP_RE.test(o.t) || Number.isNaN(Date.parse(o.t)))) return null;
   // Earlier relevance cursors stored result positions, not per-paper text scores.
@@ -370,9 +376,10 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
       } else decoded[name as Exclude<(typeof SCALAR_FILTERS)[number], 'range' | 'contributions_only'>] = v;
     }
   }
-  if (!filtersEqual(decoded, filters)) return null;
+  if (!filtersEqual(decoded, filters) || (o.b === 'd1' && !decoded.q)) return null;
   const position: Position = { accepted_at: o.a, id: o.i };
   if (typeof o.t === 'string') position.asOf = o.t;
+  if (o.b === 'd1' || o.b === 'edge') position.backend = o.b;
   if (cited) position.count = o.c as number;
   return position;
 }

@@ -165,8 +165,11 @@ describe('/p/{id} states', () => {
     withState(h, states);
     catalogFor(h, [catalogRow(ID_A, { title: 'Soon blocked' })]);
     expect(await (await h.call(`/p/${ID_A}`)).text()).toContain('Soon blocked');
+    expect(h.sb.rpcCalls('publication_page_state')).toHaveLength(1);
     const hit = await h.call(`/p/${ID_A}`);
     expect(hit.headers.get('X-Sciscape-Cache')).toBe('hit');
+    // Cache hits skip publication_page_state until cache_versions changes.
+    expect(h.sb.rpcCalls('publication_page_state')).toHaveLength(1);
     states[ID_A] = 'blocked';
     h.sb.rpc.cache_versions = () => ({
       body: { moderation_event_id: 2, latest_admission_at: null, latest_revocation_at: null, latest_claim_check_at: null },
@@ -174,6 +177,37 @@ describe('/p/{id} states', () => {
     const after = await h.call(`/p/${ID_A}`);
     expect(after.status).toBe(410);
     expect(await after.text()).not.toContain('Soon blocked');
+  });
+
+  it('batches non-catalog citation target state lookups and embeds descriptors for the reader', async () => {
+    const h = new Harness();
+    const blockedId = 'd'.repeat(64);
+    const unknownId = 'e'.repeat(64);
+    withState(h, { [ID_A]: 'catalog' });
+    h.sb.rpc.publication_page_states = (p) => {
+      const ids = JSON.parse(p.get('ids') ?? '[]') as string[];
+      expect(ids).toEqual([ID_C, blockedId, unknownId]);
+      return { body: { [ID_C]: 'lookup_only', [blockedId]: 'blocked', [unknownId]: 'unknown' } };
+    };
+    catalogFor(h, [catalogRow(ID_A, { descriptors: ['https://archive.example/.well-known/sci/archive.json'] })]);
+    h.sb.catalog.citations = (p) =>
+      p.get('source_id') === `eq.${ID_A}`
+        ? {
+            body: [
+              { position: 0, target: `sci:sha256:${ID_C}`, relations: null, reason: null },
+              { position: 1, target: `sci:sha256:${blockedId}`, relations: null, reason: null },
+              { position: 2, target: `sci:sha256:${unknownId}`, relations: null, reason: null },
+            ],
+          }
+        : { body: [] };
+    const res = await h.call(`/p/${ID_A}`);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain(`href="/reader?sha=${ID_C}"`);
+    expect(body).toContain('data-sci-descriptors="');
+    expect(h.sb.rpcCalls('publication_page_states')).toHaveLength(1);
+    // Only the page itself called single-ID publication_page_state; targets used the batch RPC.
+    expect(h.sb.rpcCalls('publication_page_state')).toHaveLength(1);
   });
 
   it('rejects malformed path values with 400', async () => {

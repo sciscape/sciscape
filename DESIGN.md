@@ -284,7 +284,29 @@ The homepage sidebar ranks fields with campaign activity by the number of distin
 in the past 24 hours that match their subject codes or cite their campaigns. Each row shows that
 field total and links to the campaign with the most citing papers in the field. If a campaign leads
 several fields, show it under the field with the most papers, then use field display order to break
-a tie. The sidebar shows up to five fields.
+a tie. The sidebar shows up to four fields and links to the campaign directory when more fields qualify.
+The homepage reads these results from a shared snapshot. A minute job refreshes the rolling counts
+at least five minutes apart during ordinary traffic. Moderation changes that can hide a paper or
+campaign withdraw the old result immediately, and the next successful tick rebuilds it.
+An unavailable or expired snapshot leaves the campaign directory link and paper feed accessible.
+
+### Gaia DR4 predictions page
+
+`/gaia-dr4` is a shareable landing page for predictions about Gaia Data Release 4 that are signed before
+the release (2 December 2026, 11:00 UTC; `/dr4` redirects to it). In plain language it explains Gaia and
+DR4, why a prediction must be signed before the data exist, and how the RFC 3161 timestamp shows that.
+It lists hand-picked featured predictions, each with a one-sentence reason to read it, then every other
+public paper that cites the Gaia DR4 campaign or carries the keyword "Gaia DR4 prediction", newest
+admission first and without duplicates. Each listed paper shows how long before the release its
+signature was timestamped, or that it was signed after DR4 opened. A contribution section and a
+copyable agent prompt cover new predictions and predictions that already exist elsewhere: publish them
+unchanged, cite the earlier public location, and give the file's SHA-256. After the release the page
+says that predictions are being checked and hides the prompt buttons, and a "First results" section
+after the Gaia explanation gives the claim totals from the first checks against DR4 and a short list of
+notable results, each tagged Held, Missed or Mixed and linked to its prediction and, if published, its
+scorecard. If a catalog lookup fails, the
+explanatory text still renders and the affected list says it is unavailable. The page is cached for one
+minute.
 
 ## Publication pages and reader
 
@@ -401,6 +423,8 @@ record types still lists it. Campaign discovery, direct publication URLs, citati
 the all-publication catalog/search APIs retain these signed records. Global header totals
 remain labeled Publications and Citations and count the whole catalog. The HTML worker
 sends `papers_only` to search; apply the supporting database migration before deploying it.
+Build the unfiltered first page of the all-time newest publication feed in the background about every five minutes. Cache its rendered HTML by snapshot generation, and check current visibility before serving it. A visibility withdrawal prevents serving old cards until the next build. A snapshot expires after ten minutes. If a feed is withdrawn or expires, render the homepage with a status message, navigation, and the search form. Filtered pages and archive pagination use the live catalog.
+
 The date selector also offers the past 24 hours and seven days. A new text query defaults to all dates and
 Relevance. Users can override both. If the recent feed is empty, link to all dates.
 Publisher searches match a verified display name or domain substring. Select up to five exact keywords
@@ -460,9 +484,9 @@ Sciscape owns the shell, navigation, security headers, canonical URL, routing, a
 
 Each issue covers every publication admitted since the previous issue (`metadata.covers`); tests check that windows chain. The bundled PDF is printed from the page with site links rewritten to https://sciscape.io; tests reject any PDF link that is not public https. Corrections are new publications that cite the original with `supersedes`; the registry selects the correction.
 
-Below the journal, show a Contributors section populated from distinct publisher accounts associated with public research papers, across the full catalog rather than the current feed page or filters. Use current and admission account associations, matching the account search semantics. Show a declared display name when available and the account's website, GitHub, or Hugging Face profile, plus a Publications link to that exact account's all-time paper feed. Accounts remain separate even when names match; names do not establish authorship. Prefer the most recently checked named current claim, falling back to a named admission claim, excluding invalidated or revoked claims from display names. Exclude blocked and lookup-only publications and campaign/workflow/prompt/Landscape-submission-only publishers. List publishers alphabetically, show the first five, and make the remainder expandable and scrollable. On mobile place the list in a collapsed Contributors disclosure after the journal. Cache the list independently with the catalog visibility version; a failed contributor lookup must leave papers available and prevent caching the incomplete page.
+Below the journal, show a Contributors section populated from distinct publisher accounts associated with public research papers across the full catalog. Use current and admission account associations, matching the account search semantics. Match the journal heading typography and introduce Contributors with a people icon. Show the total account count in muted text beside the heading. Use one tightly spaced row per account with a semibold name and parenthesized affiliation. Connect the rows with branch lines that echo the campaign links. Link the name to that exact account's all-time paper feed and the affiliation to the account's website, GitHub, or Hugging Face profile. For unnamed accounts, link the account identifier to the paper feed and show the profile icon beside it. Accounts remain separate even when names match; names do not establish authorship. Prefer the most recently checked named current claim, falling back to a named admission claim, excluding invalidated or revoked claims from display names. Exclude blocked and lookup-only publications and campaign/workflow/prompt/Landscape-submission-only publishers. List publishers alphabetically, show the first eight, and make the remainder expandable and scrollable. On mobile, place the collapsed Contributors disclosure after the journal with its chevron on the right and a divider below it before search. Read the list from a shared database snapshot. A minute job refreshes it when inputs change or a current claim expires, with at least five minutes between ordinary refreshes. Moderation and claim invalidation withdraw the old snapshot until the next refresh. The snapshot version invalidates cached homepage HTML and lists, and an unavailable directory leaves the paper feed available.
 
-The catalog sidebar introduces Landscape with an open-book icon before the “AI-curated journal” heading and previews the newest issue from its module metadata: portrait cover art and title linking to the issue page. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
+The Active Campaigns section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
 ## Calls for data and experiments
 
@@ -601,7 +625,7 @@ Custom writes complete synchronously, except report review and timestamp jobs. R
 
 Validate outbound addresses and redirects; block private, loopback, link-local, and metadata-service destinations, including DNS rebinding. Never forward service credentials to external hosts.
 
-Invalidate affected HTML, API responses, redirects, citation previews, and sitemaps after admission, association changes, revocation, or moderation. After a moderation change, do not serve cached results that expose blocked publications. Return `503` if current moderation state is unavailable.
+Invalidate affected HTML, API responses, redirects, citation previews, and sitemaps after admission, association changes, revocation, or moderation. Search served by the Cloudflare D1 index applies a separate moderation snapshot refreshed every minute. It may reflect moderation changes up to five minutes late and returns retryable `503` when moderation exceeds that age. Publication cards, campaign membership, and ranking counts can refresh independently. Other public reads apply PostgreSQL visibility rules. Return `503` if required moderation state is unavailable.
 
 ## Backend storage and recovery
 

@@ -93,7 +93,11 @@ for target in "${targets[@]}"; do
   esac
 done
 release_tmp=""
-cleanup() { [[ -z "${release_tmp}" ]] || rm -rf "${release_tmp}"; }
+worker_config=""
+cleanup() {
+  [[ -z "${release_tmp}" ]] || rm -rf "${release_tmp}"
+  [[ -z "${worker_config}" ]] || rm -f "${worker_config}"
+}
 trap cleanup EXIT
 [[ "${SCISCAPE_ENVIRONMENT:-}" == "${env_name}" ]] || die "SCISCAPE_ENVIRONMENT must be ${env_name}"
 
@@ -156,6 +160,7 @@ deploy_worker() {
   log "worker -> $(worker_env)"
   local supabase_url="https://${SUPABASE_PROJECT_REF}.supabase.co"
   if [[ "${dry_run}" -eq 1 ]]; then
+    printf '+ (cd web && apply D1 migrations when the environment has a pinned database)\n'
     printf '+ (cd web && npx wrangler deploy --env %s --var SCISCAPE_COMMIT:%s --var SUPABASE_URL:%s --secrets-file PRIVATE_FILE)\n' "$(worker_env)" "${commit}" "${supabase_url}"
   else
     release_tmp="$(mktemp -d)"
@@ -166,12 +171,20 @@ with open(sys.argv[1], "w") as out:
     json.dump({name: os.environ[name] for name in ["SCISCAPE_GATEWAY_SECRET", "SUPABASE_ANON_KEY"]}, out)
 PYSECRETS
     )
+    worker_config="${root}/web/.wrangler-search.$$.json"
     (
       cd "${root}/web"
       if [[ "${env_name}" == production ]]; then
         export LANDSCAPE_CATALOG_PROJECT_REF="${SUPABASE_PROJECT_REF}"
       fi
-      npx --no-install wrangler deploy --env "$(worker_env)" \
+      local config_file=wrangler.jsonc database_id
+      database_id="$(python3 -c 'import json, sys; print(json.load(open("d1/search/bindings.json"))[sys.argv[1]] or "")' "$(worker_env)")"
+      if [[ -n "${database_id}" ]]; then
+        node scripts/search-config.mjs wrangler.jsonc "${worker_config}" "$(worker_env)" "${database_id}"
+        config_file="${worker_config}"
+        npx --no-install wrangler d1 migrations apply SEARCH_INDEX --remote --env "$(worker_env)" --config "${config_file}"
+      fi
+      npx --no-install wrangler deploy --env "$(worker_env)" --config "${config_file}" \
         --var "SCISCAPE_COMMIT:${commit}" --var "SUPABASE_URL:${supabase_url}" \
         --secrets-file "${release_tmp}/worker-secrets.json"
     )
@@ -186,8 +199,10 @@ deploy_cron() {
   local url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1"
   if [[ "${dry_run}" -eq 1 ]]; then
     printf '+ psql DATABASE_URL -v functions_url=%s -v cron_secret=*** -f %s\n' "${url}" "${OPS_DIR}/deploy/cron.sql"
+    printf '+ psql DATABASE_URL -f %s\n' "${OPS_DIR}/deploy/homepage-feed-warm.sql"
   else
     psql_url "${DATABASE_URL}" -v functions_url="${url}" -v cron_secret="${SCISCAPE_CRON_SECRET}" -f "${OPS_DIR}/deploy/cron.sql"
+    psql_url "${DATABASE_URL}" -f "${OPS_DIR}/deploy/homepage-feed-warm.sql"
   fi
 }
 

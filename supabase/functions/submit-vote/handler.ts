@@ -2,7 +2,7 @@
 import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
-import { checkBlocks, gatewayRequest, settingInterval, takeRateLimit } from "../_shared/guards.ts";
+import { checkBlocks, gatewayRequest, settingRateLimit, takeRateLimit } from "../_shared/guards.ts";
 import { ApiError, jsonResponse, readBody, serveJson } from "../_shared/http.ts";
 import { parseMultipart } from "../_shared/multipart.ts";
 import { CLAIM_RECHECK_AFTER_MS, DEFAULT_SUBMIT_INTERVAL_MS } from "../_shared/policy.ts";
@@ -150,7 +150,8 @@ async function qualifyingClaims(deps: Deps, x: string, publicationId: string, hi
 
 export async function handleVote(req: Request, deps: Deps): Promise<Response> {
   const ip = await gatewayRequest(req, deps);
-  await takeRateLimit(deps, `vote:${ip}`, await settingInterval(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS));
+  const rl = await settingRateLimit(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS);
+  await takeRateLimit(deps, `vote:${ip}`, rl.intervalMs, rl.burst);
   await checkBlocks(deps, { ip });
   const parts = parseMultipart(await readBody(req, MAX_BYTES + 8192), req.headers.get("content-type"), RULES);
   const bytes = parts.get("vote.json")!;

@@ -12,6 +12,7 @@ comment on table sciscape_private.revocations is
   'One verified revocation record and signature per key. Permanent: kept even if the source removes the files.';
 
 create index revocations_signature_sha256 on sciscape_private.revocations (sha256(signature));
+create index revocations_verified_at on sciscape_private.revocations (verified_at desc);
 
 -- Contract: commit a revocation the edge function verified under SCI protocol 6.7.
 -- Idempotent; serialized with admissions through the signing_keys row lock.

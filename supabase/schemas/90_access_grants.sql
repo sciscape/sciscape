@@ -39,6 +39,12 @@ grant execute on all functions in schema sciscape_worker_v1 to anon, authenticat
 grant usage on schema sciscape_private to service_role, sciscape_operator;
 grant execute on function
   sciscape_private.setting(text),
+  sciscape_private.search_index_batch(text),
+  sciscape_private.search_index_batch(text, boolean),
+  sciscape_private.ack_search_index_batch(jsonb),
+  sciscape_private.search_index_policy_version(),
+  sciscape_private.search_index_moderation(),
+  sciscape_private.search_index_graph(),
   sciscape_private.acquire_verification_lock(text, integer),
   sciscape_private.renew_verification_lock(text, uuid, integer),
   sciscape_private.record_verification_location_check(uuid, text, text, text, text, timestamptz),
@@ -71,6 +77,7 @@ grant execute on function
   sciscape_private.rate_limit_prune(interval),
   sciscape_private.lookup_sources(text),
   sciscape_private.publication_page_state(text),
+  sciscape_private.publication_page_states(text[]),
   sciscape_private.prefix_lookup(text),
   sciscape_private.cache_versions()
 to service_role;
@@ -88,6 +95,7 @@ grant execute on function
   sciscape_private.campaign_subject_matches(jsonb),
   sciscape_private.rebuild_derived(),
   sciscape_private.publication_page_state(text),
+  sciscape_private.publication_page_states(text[]),
   sciscape_private.lookup_sources(text)
 to sciscape_operator;
 grant select on all tables in schema sciscape_private to sciscape_operator;
@@ -144,11 +152,22 @@ create policy operator_read on sciscape_private.catalog_search_vectors for selec
 alter table sciscape_private.catalog_totals_cache enable row level security;
 create policy operator_read on sciscape_private.catalog_totals_cache for select to sciscape_operator using (true);
 
+alter table sciscape_private.catalog_contributors_cache enable row level security;
+create policy operator_read on sciscape_private.catalog_contributors_cache for select to sciscape_operator using (true);
+
 alter table sciscape_private.citation_edges enable row level security;
 create policy operator_read on sciscape_private.citation_edges for select to sciscape_operator using (true);
 
 alter table sciscape_private.campaign_field_totals_cache enable row level security;
 create policy operator_read on sciscape_private.campaign_field_totals_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.campaign_field_activity_cache enable row level security;
+create policy operator_read on sciscape_private.campaign_field_activity_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.homepage_feed_cache enable row level security;
+create policy operator_read on sciscape_private.homepage_feed_cache for select to sciscape_operator using (true);
+alter table sciscape_private.homepage_byline_dirty enable row level security;
+create policy operator_read on sciscape_private.homepage_byline_dirty for select to sciscape_operator using (true);
 
 alter table sciscape_private.campaign_fields enable row level security;
 create policy operator_read on sciscape_private.campaign_fields for select to sciscape_operator using (true);
@@ -158,3 +177,18 @@ create policy operator_read on sciscape_private.campaign_field_subjects for sele
 
 alter table sciscape_private.campaign_editorial_events enable row level security;
 create policy operator_read on sciscape_private.campaign_editorial_events for select to sciscape_operator using (true);
+
+alter table sciscape_private.active_blocks_cache enable row level security;
+create policy operator_read on sciscape_private.active_blocks_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.vote_counts_cache enable row level security;
+create policy operator_read on sciscape_private.vote_counts_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.citation_counts_cache enable row level security;
+create policy operator_read on sciscape_private.citation_counts_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.effective_campaign_parents_cache enable row level security;
+create policy operator_read on sciscape_private.effective_campaign_parents_cache for select to sciscape_operator using (true);
+
+alter table sciscape_private.effective_campaign_fields_cache enable row level security;
+create policy operator_read on sciscape_private.effective_campaign_fields_cache for select to sciscape_operator using (true);

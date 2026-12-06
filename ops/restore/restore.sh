@@ -74,7 +74,7 @@ load="${work}/load.sql"
   # Refuse non-empty targets (settings rows come from migrations and are replaced).
   echo "do \$\$ declare n bigint; begin"
   for table in "${RECORD_TABLES[@]}" "${TRANSIENT_TABLES[@]}"; do
-    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" || "${table}" == "campaign_field_totals_cache" || "${table}" == "catalog_snapshot_dirty" || "${table}" == "campaign_fields" || "${table}" == "campaign_field_subjects" ]] && continue
+    [[ "${table}" == "settings" || "${table}" == "catalog_totals_cache" || "${table}" == "catalog_contributors_cache" || "${table}" == "campaign_field_totals_cache" || "${table}" == "campaign_field_activity_cache" || "${table}" == "homepage_feed_cache" || "${table}" == "homepage_byline_dirty" || "${table}" == "catalog_snapshot_dirty" || "${table}" == "campaign_fields" || "${table}" == "campaign_field_subjects" ]] && continue
     echo "  select count(*) into n from sciscape_private.${table}; if n > 0 then raise exception 'target table sciscape_private.${table} is not empty'; end if;"
   done
   echo "end \$\$;"
@@ -105,13 +105,25 @@ fi
     echo "select setval(pg_get_serial_sequence('sciscape_private.${table}', 'id'), coalesce((select max(id) from sciscape_private.${table}), 0) + 1, false);"
   done
   echo "select sciscape_private.rebuild_derived();"
-  # Derived citation edges: rebuild from the restored records and blocks.
+  # Restores start with a fresh D1 index and seed it from the restored catalog.
+  echo "truncate sciscape_private.search_index_pending;"
+  # Derived caches: rebuild from restored records and blocks in dependency order.
+  echo "select sciscape_private.refresh_active_blocks();"
   echo "select sciscape_private.refresh_citation_edges(null);"
+  echo "select sciscape_private.refresh_citation_counts(null);"
+  echo "select sciscape_private.refresh_vote_counts(null);"
+  echo "select sciscape_private.refresh_campaign_graph();"
   # Discard the empty target's seeded snapshot and rebuild from restored records.
   echo "update sciscape_private.catalog_totals_cache set updated_at = null;"
   echo "select sciscape_private.refresh_catalog_totals();"
+  echo "update sciscape_private.catalog_contributors_cache set updated_at = null;"
+  echo "select sciscape_private.refresh_catalog_contributors();"
   echo "update sciscape_private.campaign_field_totals_cache set updated_at = null;"
   echo "select sciscape_private.refresh_campaign_field_totals();"
+  echo "update sciscape_private.campaign_field_activity_cache set updated_at = null;"
+  echo "select sciscape_private.refresh_campaign_field_activity();"
+  echo "update sciscape_private.homepage_feed_cache set updated_at = null;"
+  echo "select sciscape_private.refresh_homepage_feed();"
   # Verify counts inside the transaction; any mismatch aborts the restore.
   echo "do \$\$ declare n bigint; begin"
   while read -r table rows; do

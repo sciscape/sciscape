@@ -42,6 +42,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `verification_locks` | Publication ID | Transient. |
 | `rate_limits` | Bucket | Transient, unlogged (GCRA). |
 | `citation_edges` | (target digest, public source) | Derived from visible citing sources and includes targets awaiting admission. Source type and admission time support paper previews and citation counts. Statement triggers reconcile changed sources. The catalog reads campaign eligibility from the target at query time. Never exported; restore runs `refresh_citation_edges(null)`. |
+| `active_blocks_cache`, `vote_counts_cache`, `citation_counts_cache`, `effective_campaign_parents_cache`, `effective_campaign_fields_cache` | Derived visibility, vote, citation, and campaign-graph aggregates | Statement-trigger-maintained materialized caches backing `active_blocks`, `vote_counts`, `citation_counts`, `effective_campaign_parents`, and `effective_campaign_fields`. Never exported; restore rebuilds them via `refresh_active_blocks()`, `refresh_citation_counts(null)`, `refresh_vote_counts(null)`, and `refresh_campaign_graph()`. |
 
 Lookup-only publications keep only ID, key, descriptors, check times, policy
 version, and status. Catalog entries add the signed bytes and admission claims.
@@ -162,13 +163,21 @@ The Worker uses the Supabase anon (publishable) key only.
   | --- | --- | --- |
   | `lookup_sources(id)` | `{"descriptors":[…]}` (empty for unknown or blocked) | `/api/publications/{id}/sources` |
   | `publication_page_state(id)` | `{id, state: catalog|lookup_only|unknown|blocked, accepted_at?}` | `/p/{id}` (200/302/404/410), `/reader` block check |
+  | `publication_page_states(ids)` | `{<id>: catalog|lookup_only|unknown|blocked}` (up to 100 IDs) | `/p/{id}` batch citation target resolution |
   | `prefix_lookup(prefix)` | `{matches:[{id, state, title}], has_more}`; 12–63 hex, else `400` | `/p/{prefix}` |
   | `revocation_file(x, file)` | base64 text or `null` (404) | `/api/keys/{x}/revocation/{file}` |
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
-  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID | homepage contributor list |
-  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
+  | `catalog_contributors()` | `[{account:{type,id}, name:string|null}]` across public research papers, alphabetized by display name or account ID, or `null` pending a visibility refresh | homepage contributor list |
+  | `campaign_field_activity(p_limit)` | `{hours:24, fields:[…]}` from the rolling activity snapshot, or `null` when unavailable; up to five rows, three when the limit is omitted | homepage campaign sidebar |
+  | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
+  | `cache_versions(p_homepage=true)` | Moderation version and snapshot timestamps and availability for the default homepage | cache validation for the default homepage |
+  | `homepage_feed(p_updated_at)` | Up to 21 latest paper cards from that visible snapshot generation, or `null` if it is unavailable | default homepage and pagination lookahead |
+
+  The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
+
+  The campaign activity job refreshes the 24-hour counts every five minutes, including when there are no admissions. Changes that can narrow visibility withdraw the result until refresh. A generation older than ten minutes expires. The Worker keys sidebar data by snapshot generation and includes its availability in the homepage cache key.
 
   Any database error → `503`.
 - Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).
@@ -249,3 +258,40 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+### Public keyword search index
+
+With a D1 binding, the Worker uses FTS5 to find ordinary keyword matches for
+`/`, `/api/search`, and the SCI CLI's existing catalog query. PostgreSQL still
+checks visibility and supplies canonical display data for the selected IDs.
+A D1 cursor retains its rank scale. Campaign scope, current-account and
+publisher filters, vote and citation sorts, and queries with no positive terms use the
+existing PostgreSQL path.
+
+The search index is a derived projection. A Worker Cron Trigger applies
+publication changes every five minutes. It acknowledges a revision only after
+D1 commits the batch, and a bounded reconciliation pass updates the index for
+moderation changes. A current PostgreSQL visibility check applies to every
+result page, including between syncs.
+
+### Edge search cards and visibility
+
+The Worker builds complete public search cards and indexed account, category,
+tag, campaign citation, and field facets in D1. Campaign labels, aliases, and
+branch edges are projected separately. Once the new projection is complete,
+ordinary browser search, the public search API, and the released SCI CLI request
+shape read D1 directly. Existing cursors retain their backend. The default
+homepage snapshot and broader PostgREST catalog interface have their own read paths.
+
+A one-minute Worker trigger samples all active publication, signing-key and
+source blocks in one PostgreSQL statement. Signing keys include keys blocked
+through account and domain rules. D1 replaces the policy atomically, in order
+by the source timestamp. Every search checks the policy's age and applies it to
+candidate IDs, campaign metadata, and descriptors. When policy reaches five
+minutes old, search returns a retryable error until it refreshes. Cards,
+ranking counts, and campaign membership can lag independently.
+
+During rollout the five-minute document trigger advances the card backfill in
+bounded, fenced runs. The existing search continues serving until the first full
+pass completes and fresh moderation is available. The same trigger handles
+publication deltas and periodic reconciliation of derived display metadata.

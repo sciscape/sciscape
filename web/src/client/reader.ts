@@ -45,6 +45,18 @@ const REASON_TEXT: Record<SourceFailure['reason'], string> = {
   incomplete: 'could not be checked',
 };
 
+function parseEmbeddedDescriptors(raw: string | undefined): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const urls = parsed.filter((d): d is string => typeof d === 'string' && /^https:\/\/[^/?#@\s]+(\/[^\s]*)?$/.test(d));
+    return urls.length > 0 ? urls : null;
+  } catch {
+    return null;
+  }
+}
+
 export class Reader {
   private readonly status: HTMLParagraphElement;
   private readonly output: HTMLDivElement;
@@ -159,8 +171,10 @@ export class Reader {
     this.feedback.replaceChildren();
 
     const explicit = archives.length > 0;
+    const embeddedDescriptors =
+      !explicit && this.ctx.mode === 'publication' ? parseEmbeddedDescriptors(this.ctx.app.dataset.sciDescriptors) : null;
     let descriptors: readonly string[];
-    this.setStatus(explicit ? 'Fetching from the supplied archive…' : 'Looking up sources…');
+    this.setStatus(explicit || embeddedDescriptors ? 'Fetching from the archive…' : 'Looking up sources…');
     try {
       descriptors = explicit
         ? archives.map((input) => {
@@ -168,7 +182,7 @@ export class Reader {
             if (descriptor === null) throw new Error('Enter an archive domain, repository, or HTTPS descriptor URL.');
             return descriptor;
           })
-        : await lookupSources(await this.getIndex(), id, this.ctx.fetch);
+        : (embeddedDescriptors ?? (await lookupSources(await this.getIndex(), id, this.ctx.fetch)));
     } catch (error) {
       this.setStatus(`Source lookup failed: ${errorMessage(error)}`, 'problem');
       this.showInputs(id, archives[0] ?? '');

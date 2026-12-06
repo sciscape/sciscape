@@ -38,6 +38,7 @@ export function landscapePage(origin: string, assetVersion: string, entry: Lands
     page: 'landscape',
     heading: html`<a class="header-title" href="/landscape">Landscape</a>`,
     assetVersion,
+    scripts: ['/assets/landscape.js'],
     body: html`${entry.module.renderIssue(landscapeContext(entry, selected ? section : ''))}
 ${
   others.length

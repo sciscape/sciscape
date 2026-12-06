@@ -52,7 +52,7 @@ async function upstreamErrorCode(response: Response): Promise<string | null> {
 }
 
 /** PostgREST-shaped catalog error with `Retry-After`; never includes upstream details. */
-function catalogFailure(request: Request, status: number, error: { code: string; message: string; hint: string | null }): Response {
+export function catalogFailure(request: Request, status: number, error: { code: string; message: string; hint: string | null }): Response {
   const out = apiHeaders();
   out.set('Content-Type', 'application/json; charset=utf-8');
   out.set('Cache-Control', 'no-store');
@@ -83,10 +83,20 @@ export class ScopeError extends Error {
 }
 
 export class Supabase {
+  private readonly versionsMemo = new Map<boolean, Record<string, unknown>>();
+
   constructor(
-    private readonly config: Config,
-    private readonly deps: Deps,
+    readonly config: Config,
+    readonly deps: Deps,
   ) {}
+
+  getMemoizedVersions(homepage: boolean): Record<string, unknown> | undefined {
+    return this.versionsMemo.get(homepage);
+  }
+
+  setMemoizedVersions(homepage: boolean, value: Record<string, unknown>): void {
+    this.versionsMemo.set(homepage, value);
+  }
 
   private restHeaders(profile: string): Headers {
     const headers = new Headers();
@@ -156,6 +166,34 @@ export class Supabase {
 
   searchCatalog(query: Record<string, unknown>): Promise<unknown> {
     return this.getJson(`${this.config.supabaseUrl}/rest/v1/rpc/search_catalog`, WORKER_PROFILE, 'search', JSON.stringify({ p: query }));
+  }
+
+  /** Batch `publication_page_states(ids)` lookup; returns null if an older DB does not expose it yet. */
+  async publicationPageStates(ids: string[]): Promise<Record<string, 'catalog' | 'lookup_only' | 'unknown' | 'blocked'> | null> {
+    if (ids.length === 0) return {};
+    try {
+      const result = await this.getJson(
+        `${this.config.supabaseUrl}/rest/v1/rpc/publication_page_states`,
+        WORKER_PROFILE,
+        undefined,
+        JSON.stringify({ ids }),
+      );
+      if (!result || typeof result !== 'object' || Array.isArray(result)) {
+        throw new UpstreamError('Invalid publication_page_states response');
+      }
+      const out: Record<string, 'catalog' | 'lookup_only' | 'unknown' | 'blocked'> = {};
+      for (const [id, state] of Object.entries(result as Record<string, unknown>)) {
+        if (state === 'catalog' || state === 'lookup_only' || state === 'unknown' || state === 'blocked') {
+          out[id] = state;
+        } else {
+          throw new UpstreamError('Invalid publication_page_states entry');
+        }
+      }
+      return out;
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status === 404) return null;
+      throw error;
+    }
   }
 
   async campaignCatalog(
@@ -272,10 +310,11 @@ export class Supabase {
     return result;
   }
 
-  async campaignFieldActivity(): Promise<CampaignFieldActivity> {
+  async campaignFieldActivity(): Promise<CampaignFieldActivity | null> {
     const result = (await this.rpc('campaign_field_activity', {
       p_limit: String(FIELD_ACTIVITY_LIMIT),
     })) as Partial<CampaignFieldActivity> | null;
+    if (result === null) return null;
     if (
       result?.hours !== 24 ||
       !Array.isArray(result.fields) ||
@@ -386,7 +425,7 @@ export class Supabase {
       const value = upstream.headers.get(name);
       if (value) out.set(name, value);
     }
-    out.set('Cache-Control', 'no-store');
+    out.set('Cache-Control', upstream.status === 200 ? 'public, max-age=15, s-maxage=30, stale-while-revalidate=60' : 'no-store');
     return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
   }
 
