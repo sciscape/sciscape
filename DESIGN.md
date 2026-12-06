@@ -493,8 +493,13 @@ The Active Campaigns section ends with a small “Gaia DR4 predictions!” banne
 `/calls` is a standalone editorial contributor page, linked from the primary navigation and campaigns.
 It groups a curated shortlist by the contribution needed now: public-data analysis, access to existing
 measurements, or experiment design. Each question pairs its scientific consequence with an exact ask
-and a first step. Native disclosures hold the evidence, deliverable, limits and source papers; all
-navigation and details work without JavaScript. The page is responsive and uses the shared site shell.
+and a next step. Reported findings and source links remain visible; native disclosures hold expected
+outputs and limitations. The compact two-column layout uses the site's sans-serif typography, modest
+headings and thin section rules. Prose addresses researchers across disciplines, defines abbreviations
+where needed, and separates reported evidence from proposed tests. An accessible masking-order diagram
+clarifies the fMRI comparison; its equivalent text is included in the Markdown brief. AI assistance is
+disclosed in the selection note. Navigation and details work without JavaScript. The page is responsive
+and uses the shared site shell.
 
 `web/src/content/calls.ts` is the single editorial source for both HTML and `/md/CALLS.md`.
 The brief includes every featured question and the rationale for deferred requests. Review dates and

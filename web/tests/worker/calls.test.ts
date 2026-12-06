@@ -28,7 +28,7 @@ describe('open questions', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/calls`);
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('h1')?.textContent).toBe('Open questions.');
+    expect(doc.querySelector('h1')?.textContent).toBe('Open questions');
     expect(doc.querySelectorAll('.research-call')).toHaveLength(6);
     expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(6);
     expect(doc.querySelector('script, form')).toBeNull();
@@ -37,6 +37,9 @@ describe('open questions', () => {
     }
     for (const call of callSections.flatMap((section) => section.items)) {
       const article = doc.getElementById(call.id);
+      expect(article?.querySelector('.call-finding')?.closest('details')).toBeNull();
+      expect(article?.querySelector('.call-sources')?.closest('details')).toBeNull();
+      expect(article?.querySelector('.call-finding')?.textContent).toContain(call.finding);
       const url = new URL(article?.querySelector('.call-respond')?.getAttribute('href') ?? '');
       expect(url.origin + url.pathname).toBe('https://github.com/sciscape/sciscape/issues/new');
       expect(url.searchParams.get('template')).toBe('data-availability.yml');
@@ -54,10 +57,13 @@ describe('open questions', () => {
     const calls = callSections.flatMap((section) => section.items);
     expect(new Set(calls.map((call) => call.id)).size).toBe(calls.length);
     for (const call of calls) {
-      for (const text of [call.title, call.first, call.finding, call.deliver, call.boundary, ...call.needs]) {
+      for (const text of [call.title, call.first, call.finding, call.rationale, call.deliver, call.boundary, ...call.needs]) {
         expect(markdown).toContain(text);
       }
     }
+    const comparison = calls.find((call) => call.id === 'mri-masking')?.comparison;
+    expect(comparison).toBeDefined();
+    for (const path of comparison?.paths ?? []) expect(markdown).toContain(path.steps.join(' → '));
     const sources = [...calls.flatMap((call) => call.sources), ...deferredCalls];
     for (const source of sources) {
       expect(markdown).toContain(source.url);
