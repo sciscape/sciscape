@@ -494,8 +494,11 @@ The Active Campaigns section ends with a small “Gaia DR4 predictions!” banne
 It groups a curated shortlist by the contribution needed now: public-data analysis, access to existing
 measurements, or experiment design. Each question pairs its scientific consequence with an exact ask
 and a next step. Reported findings and source links remain visible; native disclosures hold expected
-outputs and limitations. The compact two-column layout uses the site's sans-serif typography, modest
-headings and thin section rules. Prose addresses researchers across disciplines, defines abbreviations
+outputs and limitations. The compact two-column layout uses the site's sans-serif typography and modest
+headings. A pale blue introduction and numbered section navigation establish the page hierarchy.
+Subtle blue, teal and slate section accents distinguish contribution types, while bordered, lightly
+tinted panels separate requested work from the reported evidence. Color supplements section labels;
+it does not communicate scientific status. Prose addresses researchers across disciplines, defines abbreviations
 where needed, and separates reported evidence from proposed tests. An accessible masking-order diagram
 clarifies the fMRI comparison; its equivalent text is included in the Markdown brief. AI assistance is
 disclosed in the selection note. Navigation and details work without JavaScript. The page is responsive
