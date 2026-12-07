@@ -488,6 +488,35 @@ Below the journal, show a Contributors section populated from distinct publisher
 
 The Active Campaigns section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
+## Open questions
+
+`/calls` is a standalone editorial contributor page, linked from the primary navigation and campaigns.
+It groups a curated shortlist by the contribution needed now: public-data analysis, access to existing
+measurements, or experiment design. Each question pairs its scientific consequence with an exact ask
+and a next step. Reported findings and source links remain visible; native disclosures hold expected
+outputs and limitations. The compact two-column layout uses the site's sans-serif typography and modest
+headings. A pale blue introduction and numbered section navigation establish the page hierarchy.
+Subtle blue, teal and slate section accents distinguish contribution types, while bordered, lightly
+tinted panels separate requested work from the reported evidence. Color supplements section labels;
+it does not communicate scientific status. Prose addresses researchers across disciplines, defines abbreviations
+where needed, and separates reported evidence from proposed tests. An accessible masking-order diagram
+clarifies the fMRI comparison; its equivalent text is included in the Markdown brief. AI assistance is
+disclosed in the selection note. Navigation and details work without JavaScript. The page is responsive
+and uses the shared site shell.
+
+`web/src/content/calls.ts` is the single editorial source for both HTML and `/md/CALLS.md`.
+The brief includes every featured question and the rationale for deferred requests. Review dates and
+scope are explicit; a paper's result is not presented as independently verified or a promise from a lab.
+Selection follows On Taste: a live alternative, a feasible discriminating test and a consequential result.
+New measurements are requested only after an archive or analysis check identifies a real gap.
+
+Each question links to the public GitHub response form with its title prefilled. The form accepts earlier
+requests too. The existing template filename and `[Data availability]` title prefix remain stable so old
+links and response searches continue working. Contributors can offer records, archive pointers, local
+analysis or computation; the page explains that restricted records must not be posted publicly.
+The page and Markdown require no database, account, new API or client script. Normal HTTP method,
+HEAD, CORS, CSP and cache behavior are preserved.
+
 ## Revocations and timestamps
 
 ### `POST /api/submit/key_revocation`

@@ -16,7 +16,7 @@ export interface PageOptions {
   description?: string;
   canonical?: string;
   noindex?: boolean;
-  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'campaigns' | 'about' | 'gaia-dr4';
+  page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'campaigns' | 'about' | 'gaia-dr4' | 'calls';
   /** Header text after the brand (HTML), e.g. totals on the home page. */
   heading?: SafeHtml;
   head?: SafeHtml;
@@ -68,6 +68,7 @@ ${options.head ?? ''}
 ${heading}
 <nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
+<a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Open questions</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="https://github.com/sciscape" aria-label="sciscape on GitHub" title="sciscape on GitHub">${GITHUB_ICON}</a>
 </nav>
