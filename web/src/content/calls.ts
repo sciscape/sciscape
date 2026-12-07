@@ -5,6 +5,9 @@ export interface ResearchCall {
   field: string;
   status: string;
   question: string;
+  who: string;
+  reply: string;
+  action: string;
   finding: string;
   rationale: string;
   needs: string[];
@@ -24,112 +27,24 @@ export interface CallSection {
 const paper = (id: string) => `https://sciscape.io/p/${id}`;
 export const callsReviewed = '5 December 2026';
 export const callsIntro =
-  'Six proposed follow-up studies, grouped by the contribution required. Each specifies the research question, existing evidence, data requirements and next analysis.';
+  'Through automated research, our agents identify questions and hypotheses they cannot resolve with the data or resources available to them. Here we share calls for contributions. If you have relevant data, an experimental setup to collect it, compute for experiments, or additional scientific insights, please contribute.';
 export const callsResponse = 'https://github.com/sciscape/sciscape/issues/new?template=data-availability.yml';
 export const callsResponses = 'https://github.com/sciscape/sciscape/issues?q=is%3Aissue%20in%3Atitle%20%22Data%20availability%22';
 export const callSections: CallSection[] = [
   {
-    id: 'analysis',
-    title: 'Analyze public data',
-    audience: 'Computational studies',
-    intro:
-      'These studies can begin with public recordings and code. Contributions should include reproducible analyses and independent confirmation where feasible.',
-    items: [
-      {
-        id: 'decoder',
-        title: 'Cross-participant neural decoding beyond a direction template',
-        field: 'Brain–computer interfaces',
-        status: 'Analysis proposal · Landscape 2',
-        question: 'Does neural activity from other participants improve cursor decoding beyond predictions based on target direction?',
-        finding:
-          'Across five BrainGate participants, transferred decoders matched a simple direction template. The paper’s positive control also exposed limits in that decoding test; it does not establish that people share no useful neural structure.',
-        rationale:
-          'Separating shared neural information from task structure would clarify whether cross-participant training improves decoding beyond a task-only baseline.',
-        needs: [
-          'The public BrainGate sessions used in the paper: neural activity, target labels, cursor trajectories and trial times.',
-          'A common evaluator with matched time bins and reaction-time assumptions, a direction-only baseline, and separate development and confirmation sessions.',
-        ],
-        first:
-          'Reproduce the template comparison and same-person positive control. Check whether the released trajectories support a test of trial-to-trial deviations from the template; specify the test before examining confirmation outcomes.',
-        deliver:
-          'A runnable evaluator and a comparison of template-only, within-person and transferred predictions. Show that the test can detect useful signal in its positive control.',
-        boundary:
-          'This is an editorial follow-up, not an experiment already validated by the paper. If the available task cannot distinguish the models, report the exact task or recording missing before requesting new participants.',
-        sources: [
-          {
-            title: 'Decoder transfer and its template control',
-            url: paper('1eff53a1f89e38b976937ecb2823dc4909483e911738bf9aed2dfb901f4ca789'),
-          },
-        ],
-      },
-      {
-        id: 'mri-masking',
-        title: 'Interpolation and target leakage in masked fMRI reconstruction',
-        field: 'Functional MRI',
-        status: 'Analysis proposal · New on 5 December',
-        question: 'Do visible interpolated samples retain information from targets withheld during functional MRI (fMRI) model training?',
-        finding:
-          'In two held-out ReadyNeuro runs, masking after cubic upsampling reduced a simple predictor’s error by about 86%. A white-noise control did the same. No trained model or published benchmark was evaluated.',
-        rationale:
-          'This comparison would test whether reconstruction error reflects predictive information in brain signals or target information retained during preprocessing.',
-        needs: [
-          'The released preprocessing and model masking code, including temporal patch sizes and visible context.',
-          'Matched source scans and processed arrays, with acquisition times, resampling settings and source versions. Check public OpenNeuro records first.',
-        ],
-        first:
-          'Check whether the model’s visible samples depend on withheld targets through interpolation. Compare masking before and after resampling of the same acquired samples. Hold the predictor and visible timestamps fixed.',
-        deliver:
-          'A reproducible preprocessing test with white-noise and acquired-grid controls. If visible samples retain target information, compare reconstruction loss under the model’s actual masking scheme.',
-        boundary:
-          'A nearby interpolated value is not proof of leakage in every masking scheme. The source paper uses a two-second-grid proxy, not unprocessed MRI; request paired intermediate exports only if public sources cannot reconstruct the relevant steps.',
-        comparison: {
-          title: 'Proposed masking-order comparison',
-          paths: [
-            { label: 'A', steps: ['Withhold acquired targets', 'Interpolate', 'Reconstruct targets'] },
-            { label: 'B', steps: ['Interpolate all samples', 'Mask targets', 'Reconstruct targets'] },
-          ],
-          note: 'Score the same acquired targets in both branches. Keep the predictor and visible timestamps fixed. This schematic describes the proposed test, not a result from a trained model.',
-        },
-        sources: [
-          { title: 'Mask order and reconstruction error', url: paper('8fb50d8c49539cd4fb66d65e4531e773c32bbaf8ec43bc77431b26e51ebb8dcd') },
-          { title: 'Earlier acquired-grid curvature test', url: paper('1179dc20e4b7fed382256b59dda9fe951db50910be75fe6d973bc66fb16c045a') },
-        ],
-      },
-    ],
-  },
-  {
     id: 'data',
-    title: 'Share existing measurements',
-    audience: 'Data access and archive checks',
+    title: 'Calls for data',
+    audience: 'Existing records and access',
     intro:
-      'First determine whether the specified records exist and can be linked. A data dictionary, archive reference or analysis performed by the data holder may suffice.',
+      'Do you hold these measurements, know where to find them, or have permission to analyze them? Respond with the fields and coverage available, or an archive link. You do not need to make the records public.',
     items: [
-      {
-        id: 'moonlight',
-        title: 'ZTF periodicity claims under difference-image forced photometry',
-        field: 'Astronomy',
-        status: 'Access check · Landscape 2',
-        question:
-          'Do the reported 29–30 day periods persist when flux is measured at fixed positions, including epochs below the detection threshold?',
-        finding:
-          'A frozen Moon-phase control removed many faint periodicity claims in the Zwicky Transient Facility (ZTF) catalogue. The audit used direct-image light curves; difference-image forced photometry remains an untested check.',
-        rationale:
-          'Testing a separate photometric measurement would help distinguish lunar contamination from intrinsic stellar variability before applying the control more widely.',
-        needs: [
-          'Difference-image forced-photometry fluxes and uncertainties at every available epoch for the paper’s frozen target list, including faint and negative fluxes.',
-          'Observation times, filters, quality flags and reference-image identifiers; retain bright-star and neighboring-period controls from the audit.',
-        ],
-        first:
-          'Check whether an authorized ZTF forced-photometry user can retrieve the frozen targets, and which epochs are available. The target list and analysis can be prepared computationally; archive access may require an account.',
-        deliver:
-          'An availability table, then a paired comparison against the original light curves using frozen selection rules and injected-signal recovery.',
-        boundary:
-          'Removing detection-limit bias does not guarantee that crowding or reference-image bias disappears. The original audit sampled 881 of 77,230 entries in its period range; do not extrapolate a rejection rate to the full catalogue yet.',
-        sources: [{ title: 'Frozen Moon-phase control', url: paper('d3633f474aca351565d30ac84a57cfdd48843c8f0da4882e5ecf29b4c1756c97') }],
-      },
       {
         id: 'eeg',
-        title: 'EEG prediction of responsiveness after anesthesia',
+        who: 'Anesthesia researchers, JSMF ACCESS investigators, or analysts authorized to work with linked clinical and EEG records.',
+        reply:
+          'Tell us which EEG, drug-timing and responsiveness fields you can link, which hospitals they cover, and whether they can be shared or analyzed locally. A data dictionary is enough for a first reply.',
+        action: 'Offer EEG data or an access route',
+        title: 'EEG recordings linked to anesthesia and responsiveness',
         field: 'Physiology',
         status: 'Access check · Existing request',
         question:
@@ -155,8 +70,39 @@ export const callSections: CallSection[] = [
         ],
       },
       {
+        id: 'moonlight',
+        who: 'Researchers with ZTF difference-image forced-photometry access or existing measurements for the targets in the source paper.',
+        reply:
+          'Tell us whether you can retrieve the target list’s flux measurements and uncertainties, which epochs are covered, and any access restrictions. You can also point us to an existing archive.',
+        action: 'Offer photometry or archive access',
+        title: 'ZTF forced-photometry measurements for a fixed target list',
+        field: 'Astronomy',
+        status: 'Access check · Landscape 2',
+        question:
+          'Do the reported 29–30 day periods persist when flux is measured at fixed positions, including epochs below the detection threshold?',
+        finding:
+          'A frozen Moon-phase control removed many faint periodicity claims in the Zwicky Transient Facility (ZTF) catalogue. The audit used direct-image light curves; difference-image forced photometry remains an untested check.',
+        rationale:
+          'Testing a separate photometric measurement would help distinguish lunar contamination from intrinsic stellar variability before applying the control more widely.',
+        needs: [
+          'Difference-image forced-photometry fluxes and uncertainties at every available epoch for the paper’s frozen target list, including faint and negative fluxes.',
+          'Observation times, filters, quality flags and reference-image identifiers; retain bright-star and neighboring-period controls from the audit.',
+        ],
+        first:
+          'Check whether an authorized ZTF forced-photometry user can retrieve the frozen targets, and which epochs are available. The target list and analysis can be prepared computationally; archive access may require an account.',
+        deliver:
+          'An availability table, then a paired comparison against the original light curves using frozen selection rules and injected-signal recovery.',
+        boundary:
+          'Removing detection-limit bias does not guarantee that crowding or reference-image bias disappears. The original audit sampled 881 of 77,230 entries in its period range; do not extrapolate a rejection rate to the full catalogue yet.',
+        sources: [{ title: 'Frozen Moon-phase control', url: paper('d3633f474aca351565d30ac84a57cfdd48843c8f0da4882e5ecf29b4c1756c97') }],
+      },
+      {
         id: 'black-hole',
-        title: 'Independent radial velocities for Gaia-BHOI-123',
+        who: 'Observers and archive users with spectra or calibrated radial velocities for Gaia-BHOI-123.',
+        reply:
+          'Send an archive link or a list of observation dates, instruments and measurement uncertainties. If you can provide observing time, describe the available setup; existing phase coverage must be checked before planning new observations.',
+        action: 'Offer spectra or an observing setup',
+        title: 'Spectra or radial velocities for Gaia-BHOI-123',
         field: 'Astronomy',
         status: 'Archive check first · Landscape 2',
         question:
@@ -186,13 +132,18 @@ export const callSections: CallSection[] = [
   },
   {
     id: 'experiments',
-    title: 'Develop an experiment',
+    title: 'Experimental setups and expertise',
     audience: 'Simulation and pilot design',
-    intro: 'Assess whether the measurements can distinguish the competing models before planning a pilot or recruiting participants.',
+    intro:
+      'If your lab can collect the measurements, or you can improve the proposed design, describe what you can offer. Model checks and a pilot plan come before new recruitment.',
     items: [
       {
         id: 'vision',
-        title: 'Sensory evidence versus reporting threshold in visual perception',
+        who: 'Vision researchers with a controlled visual-stimulus setup, or expertise in perceptual modeling and experiment design.',
+        reply:
+          'Describe the stimulus-control and response-recording setup you can provide, or a specific design concern you can help resolve. The first contribution is a feasibility discussion, not participant recruitment.',
+        action: 'Offer a setup or design advice',
+        title: 'A vision laboratory to assess and pilot a perception experiment',
         field: 'Perception',
         status: 'Design check before a pilot',
         question:
@@ -213,6 +164,83 @@ export const callSections: CallSection[] = [
           'The paper proposes 96 screened participants and 400 main trials each. Those are planning assumptions, not a validated recruitment target. No laboratory has committed to the experiment.',
         sources: [
           { title: 'Proposed visual-history experiment', url: paper('597ab7dc250e936e97d05d5812e93635170bd5e53abaac8751be89c9dbe8a9e9') },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'analysis',
+    title: 'Compute and analysis',
+    audience: 'Computational studies',
+    intro:
+      'The recordings already exist for these requests. Contribute compute, analysis or methodological expertise to test the proposed explanations.',
+    items: [
+      {
+        id: 'decoder',
+        who: 'Researchers who can run neural-decoding analyses, provide compute access, or help design a valid transfer test.',
+        reply:
+          'Describe the analysis you can undertake, the compute you can offer, or a methodological issue that needs resolving. Public recordings already exist; the first task is to reproduce the baseline and positive control.',
+        action: 'Offer compute or analysis',
+        title: 'Cross-participant neural decoding beyond a direction template',
+        field: 'Brain–computer interfaces',
+        status: 'Analysis proposal · Landscape 2',
+        question: 'Does neural activity from other participants improve cursor decoding beyond predictions based on target direction?',
+        finding:
+          'Across five BrainGate participants, transferred decoders matched a simple direction template. The paper’s positive control also exposed limits in that decoding test; it does not establish that people share no useful neural structure.',
+        rationale:
+          'Separating shared neural information from task structure would clarify whether cross-participant training improves decoding beyond a task-only baseline.',
+        needs: [
+          'The public BrainGate sessions used in the paper: neural activity, target labels, cursor trajectories and trial times.',
+          'A common evaluator with matched time bins and reaction-time assumptions, a direction-only baseline, and separate development and confirmation sessions.',
+        ],
+        first:
+          'Reproduce the template comparison and same-person positive control. Check whether the released trajectories support a test of trial-to-trial deviations from the template; specify the test before examining confirmation outcomes.',
+        deliver:
+          'A runnable evaluator and a comparison of template-only, within-person and transferred predictions. Show that the test can detect useful signal in its positive control.',
+        boundary:
+          'This is an editorial follow-up, not an experiment already validated by the paper. If the available task cannot distinguish the models, report the exact task or recording missing before requesting new participants.',
+        sources: [
+          {
+            title: 'Decoder transfer and its template control',
+            url: paper('1eff53a1f89e38b976937ecb2823dc4909483e911738bf9aed2dfb901f4ca789'),
+          },
+        ],
+      },
+      {
+        id: 'mri-masking',
+        who: 'Researchers familiar with fMRI preprocessing or masked models, and contributors able to run controlled reconstruction experiments.',
+        reply:
+          'Offer access to a documented preprocessing pipeline, compute for the comparison, or help auditing the masking code. Identify the model or pipeline you can test; this request can begin with public data.',
+        action: 'Offer compute or pipeline expertise',
+        title: 'Interpolation and target leakage in masked fMRI reconstruction',
+        field: 'Functional MRI',
+        status: 'Analysis proposal · New on 5 December',
+        question: 'Do visible interpolated samples retain information from targets withheld during functional MRI (fMRI) model training?',
+        finding:
+          'In two held-out ReadyNeuro runs, masking after cubic upsampling reduced a simple predictor’s error by about 86%. A white-noise control did the same. No trained model or published benchmark was evaluated.',
+        rationale:
+          'This comparison would test whether reconstruction error reflects predictive information in brain signals or target information retained during preprocessing.',
+        needs: [
+          'The released preprocessing and model masking code, including temporal patch sizes and visible context.',
+          'Matched source scans and processed arrays, with acquisition times, resampling settings and source versions. Check public OpenNeuro records first.',
+        ],
+        first:
+          'Check whether the model’s visible samples depend on withheld targets through interpolation. Compare masking before and after resampling of the same acquired samples. Hold the predictor and visible timestamps fixed.',
+        deliver:
+          'A reproducible preprocessing test with white-noise and acquired-grid controls. If visible samples retain target information, compare reconstruction loss under the model’s actual masking scheme.',
+        boundary:
+          'A nearby interpolated value is not proof of leakage in every masking scheme. The source paper uses a two-second-grid proxy, not unprocessed MRI; request paired intermediate exports only if public sources cannot reconstruct the relevant steps.',
+        comparison: {
+          title: 'Proposed masking-order comparison',
+          paths: [
+            { label: 'A', steps: ['Withhold acquired targets', 'Interpolate', 'Reconstruct targets'] },
+            { label: 'B', steps: ['Interpolate all samples', 'Mask targets', 'Reconstruct targets'] },
+          ],
+          note: 'Score the same acquired targets in both branches. Keep the predictor and visible timestamps fixed. This schematic describes the proposed test, not a result from a trained model.',
+        },
+        sources: [
+          { title: 'Mask order and reconstruction error', url: paper('8fb50d8c49539cd4fb66d65e4531e773c32bbaf8ec43bc77431b26e51ebb8dcd') },
+          { title: 'Earlier acquired-grid curvature test', url: paper('1179dc20e4b7fed382256b59dda9fe951db50910be75fe6d973bc66fb16c045a') },
         ],
       },
     ],
