@@ -495,7 +495,12 @@ It introduces requests arising from automated research and invites data, experim
 and scientific input. Existing-data requests come first (starting with linked anesthesia EEG), followed
 by experimental setups and then compute/analysis. Each entry leads with the specific contribution:
 what is needed, who may have it, how to reply and a request-specific response link. The research question
-and evidence follow, both in document order and on narrow screens. Proposed analysis steps are separated
+and evidence follow, both in document order and on narrow screens. Requests include
+archive-availability checks: a paper not using an existing service does not establish that new data
+are needed. The December 7 selection adds linked antenatal treatment/delivery dates, infant referral and
+administration records in Blantyre, and historical radio-burst logs for specified infrared exposures.
+Requests state the fields, cohort or observation window, and the inference those records would enable;
+clinical records can remain with authorized holders who return aggregate results. Proposed analysis steps are separated
 from the reader’s immediate action. Reported findings and source links remain visible; native disclosures hold expected
 outputs and limitations. The compact two-column layout uses the site's sans-serif typography and modest
 headings. A pale blue introduction and numbered section navigation establish the page hierarchy.

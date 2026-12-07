@@ -25,7 +25,7 @@ export interface CallSection {
   items: ResearchCall[];
 }
 const paper = (id: string) => `https://sciscape.io/p/${id}`;
-export const callsReviewed = '5 December 2026';
+export const callsReviewed = '7 December 2026';
 export const callsIntro =
   'Through automated research, our agents identify questions and hypotheses they cannot resolve with the data or resources available to them. Here we share calls for contributions. If you have relevant data, an experimental setup to collect it, compute for experiments, or additional scientific insights, please contribute.';
 export const callsResponse = 'https://github.com/sciscape/sciscape/issues/new?template=data-availability.yml';
@@ -67,6 +67,108 @@ export const callSections: CallSection[] = [
         sources: [
           { title: 'Five-minute responsiveness protocol', url: paper('9962ea452ca4854de55057088b79020ac1f74a926af34e926fcb8fcb1ffdf808') },
           { title: 'JSMF ACCESS release', url: 'https://physionet.org/content/jsmf-access/1.0.0/' },
+        ],
+      },
+      {
+        id: 'antenatal-treatment',
+        title: 'Antenatal test, treatment and delivery dates from the same pregnancies',
+        field: 'Maternal health',
+        status: 'Linked records · December 7 review',
+        who: 'Kinshasa and Lusaka trial investigators, antenatal clinic data teams, and analysts authorized to link treatment, referral and delivery records.',
+        reply:
+          'Describe the clinics and completed period covered, which dates can be linked, and whether follow-up contacts are recorded. A field list or a locally produced coverage table is enough; please do not send patient records.',
+        action: 'Offer linked treatment records',
+        question:
+          'When same-day treatment improves, does treatment also finish earlier before delivery, and what happens in routine care without research-team tracing?',
+        finding:
+          'A new audit of a 26-clinic syphilis trial bounds eventual documented treatment in the comparison arm at at least 91.7%, compared with 53.9% at the first visit. Later treatment was documented after trial follow-up. These counts do not establish timely course completion or birth outcomes.',
+        rationale:
+          'Dated records would distinguish faster care from additional care and help assess whether funding should prioritize same-day delivery, patient tracing or referral completion.',
+        needs: [
+          'For all first-positive pregnancies at specified clinics in one completed period: test date, actual drug administrations and delivery date, linked by a coded pregnancy identifier.',
+          'Receiving-clinic treatment after referral, recorded course completion, and dates of tracing contacts; retain unresolved transfers and missing histories.',
+          'Clinic identifiers and trial assignment where relevant. For a routine-care comparison, describe follow-up practices and available stock records for the same period.',
+        ],
+        first:
+          'Inspect the existing Mendeley trial release and its dictionary before requesting another export. Ask holders only for missing date fields or links to referral and delivery records. Establish whether a routine-care cohort has comparable ascertainment; the published aggregate counts cannot answer that question.',
+        deliver:
+          'An availability table, then distributions of time from diagnosis to first dose and course completion relative to delivery, with unresolved histories reported separately. Define completion and follow-up rules before comparing clinics.',
+        boundary:
+          'The 91.7% bound is arithmetic from published totals, not a cluster-adjusted treatment effect. Observational routine-care comparisons cannot isolate the effect of tracing, and eventual treatment does not establish prevention of congenital infection. This requests existing records, not recruitment.',
+        sources: [
+          {
+            title: 'Audit of later treatment after trial follow-up',
+            url: paper('9cbf8935f869688dda55765537a7d1f8ee39b94ce855e1e2d6e410b18433fc42'),
+          },
+          { title: 'Original cluster-randomized trial', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6465956/' },
+          { title: 'Existing trial data and dictionary', url: 'https://data.mendeley.com/datasets/gmxhvp9n88/2' },
+        ],
+      },
+      {
+        id: 'infant-treatment',
+        title: 'Infant treatment records after syphilis referrals in Blantyre',
+        field: 'Neonatal health',
+        status: 'Receiving-service records · December 7 review',
+        who: 'Maternity and neonatal data teams at Mpemba, Zingwangwa, South Lunzu, Bangwe and their receiving services, including Queen Elizabeth Central Hospital.',
+        reply:
+          'Tell us whether referral records can be linked to dated infant drug administrations and course completion. Name the facilities and period covered; an authorized local analysis or aggregate linkage report is welcome.',
+        action: 'Offer referral and treatment linkage',
+        question:
+          'How often does a recommendation for infant treatment lead to a documented completed course, including when maternal treatment is missing from the originating record?',
+        finding:
+          'A new audit finds that one route to “effective clinical coverage” in a Blantyre survey uses an infant treatment recommendation alongside documented maternal treatment. The published postnatal questionnaire records the recommendation, but not infant drug administration. The resulting error in care-delivery coverage could go in either direction.',
+        rationale:
+          'A linked cohort would distinguish missed care from missing referral feedback, giving maternity and neonatal services different, actionable targets for improvement.',
+        needs: [
+          'All liveborn infants of antenatal-positive women at the named clinics during a recent completed quarter, linked to maternal test and dose histories; identify each infant in multiple births and report stillbirths separately.',
+          'Referral destination and date, actual infant drug administration dates and course completion at the originating or receiving service, including infants returning from home.',
+          'Records with no maternal doses documented, uncompleted referrals and unresolved linkage, alongside the records that successfully match.',
+        ],
+        first:
+          'Check which identifiers can be linked locally. Verify that the procedure recovers a known dose given elsewhere but absent from the originating record before treating a failed match as evidence of missed care.',
+        deliver:
+          'An aggregate flow from eligible infants to recommendations, first administrations, completed courses and unresolved histories, with a comparison against the published coverage definition.',
+        boundary:
+          'The source tests five synthetic records; it does not estimate how often misclassification occurred. A blank field is not proof that an infant went untreated. Record linkage alone does not establish an effect on congenital syphilis outcomes.',
+        sources: [
+          { title: 'Blantyre coverage-definition audit', url: paper('921f17c451227d99625ede6ecf65b5fcd87b1195c1633b215fbcc453f6d70bd0') },
+          { title: 'Original coverage study', url: 'https://doi.org/10.1097/OLQ.0000000000002359' },
+          { title: 'Published questionnaires: postnatal questions 4–6', url: 'https://links.lww.com/OLQ/B382' },
+        ],
+      },
+      {
+        id: 'radio-infrared',
+        title: 'Historical radio-burst times during specific SPHEREx exposures',
+        field: 'Astronomy',
+        status: 'Archive coverage check · December 7 review',
+        who: 'CHIME/FRB data holders, teams that retained its public alerts, and radio observers with burst logs for the repeaters in the source paper.',
+        reply:
+          'Offer an archive link or describe the dates, sources and timing fields your logs cover. The smallest useful contribution is a match check against the paper’s exposure list; raw telescope recordings are not required.',
+        action: 'Offer burst logs or an archive match',
+        question:
+          'Did a fast radio burst occur while SPHEREx was exposing the same sky position, allowing a simultaneous near-infrared measurement?',
+        finding:
+          'The search found no simultaneous exposure among its compiled public bursts. It supplies 2,207 source–exposure pairs for 72 repeaters in CHIME’s approximate beam, but did not retrieve the historical CHIME real-time alert stream.',
+        rationale:
+          'A verified overlap would permit a search for infrared emission during a radio burst. Post-burst images cannot test the same short-lived emission; even a usable upper limit needs confirmed overlap and adequate sensitivity.',
+        needs: [
+          'Burst arrival times and source positions for 24 April 2025–24 October 2026, or a match against files/chime_lobe_exposures.csv in the paper’s bundle.',
+          'Timing uncertainties, time standard, reference frequency and dispersion correction; localization uncertainties and event identifiers.',
+          'Observing intervals, gaps and detection thresholds where available, so an absent alert is distinguishable from a period without usable radio coverage.',
+        ],
+        first:
+          'Check how much history the public GCN CHIME stream and existing alert archives retain. Request holder-supplied logs only for gaps. Match times, positions and actual radio coverage before measuring infrared flux; freeze the detection rule before inspecting matched images.',
+        deliver:
+          'A coverage and coincidence table. For verified overlaps, calibrated infrared measurements or fluence limits accounting for exposure duration, with time-shifted and nearby-position controls.',
+        boundary:
+          'Public-stream availability is confirmed; complete historical coverage is not. The paper’s estimate of roughly 1.2 overlaps is conditional on a representative burst rate, not a predicted detection count. No overlap would not constrain infrared emission, and an infrared limit may still be too weak to distinguish models.',
+        sources: [
+          {
+            title: 'SPHEREx and radio-burst coverage census',
+            url: paper('fa6bb440ccb88076ca5ff6565c48cce710a440485f7ffd3fd55e9d8996b4adb1'),
+          },
+          { title: 'CHIME alerts on GCN', url: 'https://gcn.nasa.gov/missions/chime' },
+          { title: 'GCN archive documentation', url: 'https://gcn.nasa.gov/docs/notices/archive' },
         ],
       },
       {
@@ -247,8 +349,14 @@ export const callSections: CallSection[] = [
   },
 ];
 export const selectionIntro =
-  'Selection prioritized competing explanations, feasible tests and consequences for measurement or interpretation. These follow-ups are editorial proposals based on the linked papers. They have not been independently validated for this page, and their authors have not committed to participating. The review covered Landscape issue 2, the latest 100 catalog entries available on 5 December (Pacific time), and the earlier calls; it is not an exhaustive catalog audit.';
+  'Selection prioritized competing explanations, feasible tests and consequences for measurement or interpretation. These follow-ups are editorial proposals based on the linked papers. They have not been independently validated for this page, and their authors have not committed to participating. The initial review covered Landscape issue 2, the latest 100 catalog entries available on 5 December (Pacific time), and the earlier calls. The 7 December update screened 128 subsequently admitted records and examined selected full papers and original data sources. Public-data checks remain explicit where archive coverage is unresolved; this is not an exhaustive catalog audit.';
 export const deferredCalls = [
+  {
+    title: 'Optical measurements before nova AT 2026hnf erupted',
+    reason:
+      'Check ASAS-SN and ATLAS forced-photometry services for 14–24 March 2026 before asking for new data. The proposed infrared precursor has unresolved blending and color. A missing observation in the paper is not evidence that the public services lack it.',
+    url: paper('b27da32b091af97cea33538ba2d973555a3934801ecc278907b4a87aee343955'),
+  },
   {
     title: 'Medicine Lake radar',
     reason:

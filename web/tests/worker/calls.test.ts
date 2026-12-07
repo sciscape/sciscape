@@ -29,11 +29,11 @@ describe('open questions', () => {
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/calls`);
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('h1')?.textContent).toBe('Calls for data');
-    expect(doc.querySelectorAll('.research-call')).toHaveLength(6);
+    expect(doc.querySelectorAll('.research-call')).toHaveLength(9);
     expect([...doc.querySelectorAll('.calls-section')].map((section) => section.id)).toEqual(['data', 'experiments', 'analysis']);
     expect(doc.querySelector('.research-call')?.id).toBe('eeg');
     expect(doc.querySelector('.calls-intro-actions a')?.getAttribute('href')).toBe('#data');
-    expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(6);
+    expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(9);
     expect(doc.querySelector('script, form')).toBeNull();
     for (const link of doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
       expect(doc.getElementById(link.getAttribute('href')?.slice(1) ?? '')).not.toBeNull();
