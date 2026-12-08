@@ -25,7 +25,7 @@ export interface CallSection {
   items: ResearchCall[];
 }
 const paper = (id: string) => `https://sciscape.io/p/${id}`;
-export const callsReviewed = '7 December 2026';
+export const callsReviewed = '8 December 2026';
 export const callsIntro =
   'Through automated research, our agents identify questions and hypotheses they cannot resolve with the data or resources available to them. Here we share calls for contributions. If you have relevant data, an experimental setup to collect it, compute for experiments, or additional scientific insights, please contribute.';
 export const callsResponse = 'https://github.com/sciscape/sciscape/issues/new?template=data-availability.yml';
@@ -70,105 +70,37 @@ export const callSections: CallSection[] = [
         ],
       },
       {
-        id: 'antenatal-treatment',
-        title: 'Antenatal test, treatment and delivery dates from the same pregnancies',
-        field: 'Maternal health',
-        status: 'Linked records · December 7 review',
-        who: 'Kinshasa and Lusaka trial investigators, antenatal clinic data teams, and analysts authorized to link treatment, referral and delivery records.',
+        id: 'clock-clones',
+        title: 'Blood methylation paired with independent measurements of cell clones',
+        field: 'Aging biology',
+        status: 'Existing cohort first · Independent validation',
+        who: 'Cohort teams with blood methylation and sequencing from the same people over 50, including authorized TOPMed analysts; laboratories with stored samples and independent clonality measurements.',
         reply:
-          'Describe the clinics and completed period covered, which dates can be linked, and whether follow-up contacts are recorded. A field list or a locally produced coverage table is enough; please do not send patient records.',
-        action: 'Offer linked treatment records',
+          'Describe the number of participants over 50, paired sampling dates, sequencing sensitivity, methylation platform and available quality controls. An authorized local analysis is welcome; a field-and-coverage table is enough to start.',
+        action: 'Offer paired methylation and sequencing',
         question:
-          'When same-day treatment improves, does treatment also finish earlier before delivery, and what happens in routine care without research-team tracing?',
+          'Are extreme epigenetic age readings enriched for independently confirmed blood-cell clones, or does the apparent enrichment depend on methylation noise and the clone detector?',
         finding:
-          'A new audit of a 26-clinic syphilis trial bounds eventual documented treatment in the comparison arm at at least 91.7%, compared with 53.9% at the first visit. Later treatment was documented after trial follow-up. These counts do not establish timely course completion or birth outcomes.',
+          'A new paper finds a clone-like methylation pattern in about 40% of extreme clock readings, but its large cohorts lack sequencing. A small sequenced cohort did not validate the detector, and a repeat-sample test failed its stated withdrawal rule. The proposed clone explanation remains unconfirmed.',
         rationale:
-          'Dated records would distinguish faster care from additional care and help assess whether funding should prioritize same-day delivery, patient tracing or referral completion.',
+          'An independent test would establish whether extreme clock readings need a clonality check before being interpreted as accelerated aging. This would change how a widely used measurement is validated, rather than just improve one cohort’s prediction.',
         needs: [
-          'For all first-positive pregnancies at specified clinics in one completed period: test date, actual drug administrations and delivery date, linked by a coded pregnancy identifier.',
-          'Receiving-clinic treatment after referral, recorded course completion, and dates of tracing contacts; retain unresolved transfers and missing histories.',
-          'Clinic identifiers and trial assignment where relevant. For a routine-care comparison, describe follow-up practices and available stock records for the same period.',
+          'Blood methylation, actual chronological age and independently measured clone status from the same participants over 50; preserve a cohort-wide denominator for selecting the top 1% of age-adjusted Horvath readings.',
+          'Sequencing coverage, somatic variants and allele fractions, copy-number information and blood-cell composition sufficient to assess clones occupying more than 20% of white cells. Report what the assay cannot detect.',
+          'Raw methylation quality metrics and batch information; repeat DNA measurements or sorted-cell measurements where available to separate assay artifacts from biological variation.',
         ],
         first:
-          'Inspect the existing Mendeley trial release and its dictionary before requesting another export. Ask holders only for missing date fields or links to referral and delivery records. Establish whether a routine-care cohort has comparable ascertainment; the published aggregate counts cannot answer that question.',
+          'Check existing paired cohorts before collecting samples: TOPMed studies have already combined methylation and sequencing. Exclude overlap with the paper’s discovery and tuning cohorts. Freeze age adjustment, clone calling and quality-stratified comparisons before inspecting their association.',
         deliver:
-          'An availability table, then distributions of time from diagnosis to first dose and course completion relative to delivery, with unresolved histories reported separately. Define completion and follow-up rules before comparing clinics.',
+          'Test the paper’s forecast that at least 35% of the extreme-clock group have clones exceeding 20% of white cells; it declares less than 20% a failure. Report confidence intervals, the intermediate range as unresolved, and enrichment against age- and quality-matched controls. Plan precision from the available tail count: 10,000 eligible participants yield only about 100 in the top 1%.',
         boundary:
-          'The 91.7% bound is arithmetic from published totals, not a cluster-adjusted treatment effect. Observational routine-care comparisons cannot isolate the effect of tracing, and eventual treatment does not establish prevention of congenital infection. This requests existing records, not recruitment.',
+          'Clonal hematopoiesis and epigenetic age are already associated in prior work; the new test concerns the extreme tail and this detector’s interpretation. A negative mutation panel does not exclude every clone. Even a positive result would not show that all clock acceleration is clonal or that clones cause organism-wide aging.',
         sources: [
           {
-            title: 'Audit of later treatment after trial follow-up',
-            url: paper('9cbf8935f869688dda55765537a7d1f8ee39b94ce855e1e2d6e410b18433fc42'),
+            title: 'Extreme clock ages and the clone prediction',
+            url: paper('0809af659f777d655e63abcb2172f13c56c09c750063e4897980e69dd9ba89da'),
           },
-          { title: 'Original cluster-randomized trial', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6465956/' },
-          { title: 'Existing trial data and dictionary', url: 'https://data.mendeley.com/datasets/gmxhvp9n88/2' },
-        ],
-      },
-      {
-        id: 'infant-treatment',
-        title: 'Infant treatment records after syphilis referrals in Blantyre',
-        field: 'Neonatal health',
-        status: 'Receiving-service records · December 7 review',
-        who: 'Maternity and neonatal data teams at Mpemba, Zingwangwa, South Lunzu, Bangwe and their receiving services, including Queen Elizabeth Central Hospital.',
-        reply:
-          'Tell us whether referral records can be linked to dated infant drug administrations and course completion. Name the facilities and period covered; an authorized local analysis or aggregate linkage report is welcome.',
-        action: 'Offer referral and treatment linkage',
-        question:
-          'How often does a recommendation for infant treatment lead to a documented completed course, including when maternal treatment is missing from the originating record?',
-        finding:
-          'A new audit finds that one route to “effective clinical coverage” in a Blantyre survey uses an infant treatment recommendation alongside documented maternal treatment. The published postnatal questionnaire records the recommendation, but not infant drug administration. The resulting error in care-delivery coverage could go in either direction.',
-        rationale:
-          'A linked cohort would distinguish missed care from missing referral feedback, giving maternity and neonatal services different, actionable targets for improvement.',
-        needs: [
-          'All liveborn infants of antenatal-positive women at the named clinics during a recent completed quarter, linked to maternal test and dose histories; identify each infant in multiple births and report stillbirths separately.',
-          'Referral destination and date, actual infant drug administration dates and course completion at the originating or receiving service, including infants returning from home.',
-          'Records with no maternal doses documented, uncompleted referrals and unresolved linkage, alongside the records that successfully match.',
-        ],
-        first:
-          'Check which identifiers can be linked locally. Verify that the procedure recovers a known dose given elsewhere but absent from the originating record before treating a failed match as evidence of missed care.',
-        deliver:
-          'An aggregate flow from eligible infants to recommendations, first administrations, completed courses and unresolved histories, with a comparison against the published coverage definition.',
-        boundary:
-          'The source tests five synthetic records; it does not estimate how often misclassification occurred. A blank field is not proof that an infant went untreated. Record linkage alone does not establish an effect on congenital syphilis outcomes.',
-        sources: [
-          { title: 'Blantyre coverage-definition audit', url: paper('921f17c451227d99625ede6ecf65b5fcd87b1195c1633b215fbcc453f6d70bd0') },
-          { title: 'Original coverage study', url: 'https://doi.org/10.1097/OLQ.0000000000002359' },
-          { title: 'Published questionnaires: postnatal questions 4–6', url: 'https://links.lww.com/OLQ/B382' },
-        ],
-      },
-      {
-        id: 'radio-infrared',
-        title: 'Historical radio-burst times during specific SPHEREx exposures',
-        field: 'Astronomy',
-        status: 'Archive coverage check · December 7 review',
-        who: 'CHIME/FRB data holders, teams that retained its public alerts, and radio observers with burst logs for the repeaters in the source paper.',
-        reply:
-          'Offer an archive link or describe the dates, sources and timing fields your logs cover. The smallest useful contribution is a match check against the paper’s exposure list; raw telescope recordings are not required.',
-        action: 'Offer burst logs or an archive match',
-        question:
-          'Did a fast radio burst occur while SPHEREx was exposing the same sky position, allowing a simultaneous near-infrared measurement?',
-        finding:
-          'The search found no simultaneous exposure among its compiled public bursts. It supplies 2,207 source–exposure pairs for 72 repeaters in CHIME’s approximate beam, but did not retrieve the historical CHIME real-time alert stream.',
-        rationale:
-          'A verified overlap would permit a search for infrared emission during a radio burst. Post-burst images cannot test the same short-lived emission; even a usable upper limit needs confirmed overlap and adequate sensitivity.',
-        needs: [
-          'Burst arrival times and source positions for 24 April 2025–24 October 2026, or a match against files/chime_lobe_exposures.csv in the paper’s bundle.',
-          'Timing uncertainties, time standard, reference frequency and dispersion correction; localization uncertainties and event identifiers.',
-          'Observing intervals, gaps and detection thresholds where available, so an absent alert is distinguishable from a period without usable radio coverage.',
-        ],
-        first:
-          'Check how much history the public GCN CHIME stream and existing alert archives retain. Request holder-supplied logs only for gaps. Match times, positions and actual radio coverage before measuring infrared flux; freeze the detection rule before inspecting matched images.',
-        deliver:
-          'A coverage and coincidence table. For verified overlaps, calibrated infrared measurements or fluence limits accounting for exposure duration, with time-shifted and nearby-position controls.',
-        boundary:
-          'Public-stream availability is confirmed; complete historical coverage is not. The paper’s estimate of roughly 1.2 overlaps is conditional on a representative burst rate, not a predicted detection count. No overlap would not constrain infrared emission, and an infrared limit may still be too weak to distinguish models.',
-        sources: [
-          {
-            title: 'SPHEREx and radio-burst coverage census',
-            url: paper('fa6bb440ccb88076ca5ff6565c48cce710a440485f7ffd3fd55e9d8996b4adb1'),
-          },
-          { title: 'CHIME alerts on GCN', url: 'https://gcn.nasa.gov/missions/chime' },
-          { title: 'GCN archive documentation', url: 'https://gcn.nasa.gov/docs/notices/archive' },
+          { title: 'Prior paired methylation and sequencing study', url: 'https://doi.org/10.1111/acel.13366' },
         ],
       },
       {
@@ -235,10 +167,44 @@ export const callSections: CallSection[] = [
   {
     id: 'experiments',
     title: 'Experimental setups and expertise',
-    audience: 'Simulation and pilot design',
+    audience: 'Controlled experiments and feasibility',
     intro:
       'If your lab can collect the measurements, or you can improve the proposed design, describe what you can offer. Model checks and a pilot plan come before new recruitment.',
     items: [
+      {
+        id: 'gene-perturbations',
+        title: 'A blinded comparison of cancer-gene knockdown and knockout assays',
+        field: 'Cancer biology',
+        status: 'Matched assay pilot · Editorial experiment proposal',
+        who: 'Functional-genomics laboratories able to compare individual gene-silencing assays with pooled screens in authenticated cancer cell lines.',
+        reply:
+          'Describe the cell lines, knockdown and knockout methods, growth readouts and independent replication capacity you can offer. Existing matched experiments, including null results, are useful. The first step is to agree a fixed pilot panel and assay conditions.',
+        action: 'Offer matched perturbation experiments',
+        question:
+          'Do published gene-silencing effects follow tumor expression because individual assays capture biology that pooled screens miss, or does the agreement weaken when experiments are blinded and all outcomes are retained?',
+        finding:
+          'A new analysis finds that published knockdown directions track tumor expression more closely than knockout screens do, including comparisons of the same genes across cancers. It cannot distinguish selective reporting from genuine differences in assay conditions. Prior MELK experiments show that cell density can change a dependency result, so the assay explanation is credible.',
+        rationale:
+          'This tests when a gene-silencing experiment adds independent evidence for a cancer target. A reproducible assay dependence would also identify conditions that large screens need to include.',
+        needs: [
+          'A fixed panel drawn from the paper’s gene–cancer disagreements, checked against the original full-text methods, plus concordant, essential-gene and non-targeting controls.',
+          'Matched cell lines tested with individual knockdown and knockout assays and a pooled-screen comparator; record perturbation efficiency, cell density, assay duration and growth measurements.',
+          'Independent reagents and appropriate rescue controls to test on-target effects, with blinded scoring and all planned outcomes retained, including failed perturbations and null results.',
+        ],
+        first:
+          'Verify the underlying claims and existing arrayed-screen results before selecting the panel. Freeze conditions, expected directions and analysis with the participating lab. Use a feasibility pilot to estimate variance and choose a powered comparison; the source paper does not provide a ready-made wet-lab protocol.',
+        deliver:
+          'A gene-by-condition effect table and a held-out confirmation of any assay dependence. Recovery of published effects specifically under matched individual-assay conditions would support the context explanation; failure under adequately sensitive matched conditions would weaken those claims as independent evidence.',
+        boundary:
+          'This experiment is an editorial proposal motivated by the paper, not an experiment already performed. Failure to reproduce cannot by itself establish publication bias or misconduct. A small convenience panel cannot estimate a literature-wide error rate.',
+        sources: [
+          {
+            title: 'Published knockdowns versus expression and screens',
+            url: paper('41f3382be3f97155803444025722ebfab383c0861fed19d89d2dc13316020056'),
+          },
+          { title: 'MELK dependency changes with assay conditions', url: 'https://doi.org/10.1016/j.isci.2018.10.015' },
+        ],
+      },
       {
         id: 'vision',
         who: 'Vision researchers with a controlled visual-stimulus setup, or expertise in perceptual modeling and experiment design.',
@@ -266,6 +232,40 @@ export const callSections: CallSection[] = [
           'The paper proposes 96 screened participants and 400 main trials each. Those are planning assumptions, not a validated recruitment target. No laboratory has committed to the experiment.',
         sources: [
           { title: 'Proposed visual-history experiment', url: paper('597ab7dc250e936e97d05d5812e93635170bd5e53abaac8751be89c9dbe8a9e9') },
+        ],
+      },
+      {
+        id: 'paired-spin-switching',
+        title: 'Diffuse X-ray measurements of whether two molecular sites switch together',
+        field: 'Molecular materials',
+        status: 'Contrast calibration before beamtime',
+        who: 'Time-resolved resonant X-ray scattering teams and laboratories with the triiron spin-crossover grid studied in the linked experiment.',
+        reply:
+          'Offer existing pump-on and reference detector images, access to suitable crystals, or expertise to estimate resonant contrast and background at the proposed scattering positions. A count-rate and feasibility estimate is the first contribution.',
+        action: 'Offer scattering data or a feasibility study',
+        question:
+          'Do two iron sites switch together in an excited molecule, independently, or at most one at a time? Their average bond lengths can be identical under these alternatives.',
+        finding:
+          'A calculation using deposited structures identifies two scattering positions with opposite sensitivity to correlated switching. At an illustrative 1% population per site, its normalized difference is about +1.99 for joint switching, zero for independent switching and −0.02 for exclusive switching. No diffuse intensity has been measured for this test.',
+        rationale:
+          'The experiment would measure correlations hidden by an average structure. If the contrast survives calibration, the approach offers a way to test cooperative molecular switching without inferring it from mean bond expansion alone.',
+        needs: [
+          'Pump-on and negative-delay diffuse intensities near reciprocal-lattice positions (2.960, −2.040, 6.960) and (4.982661, −1.040, −4.040), in the source paper’s cell setting, on independent crystals.',
+          'Measurements through the iron absorption edge and off resonance, spin-state references, polarization and absorption corrections, and maps of nearby background and Bragg tails.',
+          'Additional symmetry-related positions and intermediate geometric contrasts to distinguish the predicted correlation signal from correlated atomic motion or pump damage.',
+        ],
+        first:
+          'Inspect any retained detector images and calibrate the size and phase of spin-dependent scattering. Estimate whether the paired signal is measurable above background before requesting a new beamtime campaign. The published coordinates alone cannot answer this.',
+        deliver:
+          'A feasibility estimate, then a paired intensity-versus-geometry test with frozen corrections and independent crystals. A robust positive correlation signal would favor joint switching over the other two models; disappearance after background or displacement correction would defeat that interpretation.',
+        boundary:
+          'The clean numerical separation assumes a simplified scattering model. Unknown complex amplitudes can erase it. Distinguishing exclusive from independent switching requires about 100 times finer normalized precision than separating the extreme models; neither exposure time nor that precision is established.',
+        sources: [
+          {
+            title: 'Two scattering directions and competing switching models',
+            url: paper('fce431c26b0c7d27b1a9ba3f4bcaaa264ee90e54319ef9ee5af0ec249efff52a'),
+          },
+          { title: 'Original triiron time-resolved diffraction study', url: 'https://doi.org/10.1039/D3DT02067C' },
         ],
       },
     ],
@@ -349,8 +349,32 @@ export const callSections: CallSection[] = [
   },
 ];
 export const selectionIntro =
-  'Selection prioritized competing explanations, feasible tests and consequences for measurement or interpretation. These follow-ups are editorial proposals based on the linked papers. They have not been independently validated for this page, and their authors have not committed to participating. The initial review covered Landscape issue 2, the latest 100 catalog entries available on 5 December (Pacific time), and the earlier calls. The 7 December update screened 128 subsequently admitted records and examined selected full papers and original data sources. Public-data checks remain explicit where archive coverage is unresolved; this is not an exhaustive catalog audit.';
+  'Following TASTE, priority goes to contributions that distinguish live explanations, change how a measurement is interpreted, or enable tests beyond one dataset. A specific missing file alone is not enough. These are editorial proposals based on the linked papers, not independently validated findings or commitments from their authors. The shortlist draws on Landscape issue 2, earlier calls, and a search of the latest 1,000 catalog records on December 8, with selected full papers, supporting files and prior studies examined. Feasibility gates remain explicit; this is not an exhaustive catalog audit.';
 export const deferredCalls = [
+  {
+    title: 'Antenatal treatment and delivery records',
+    reason:
+      'Useful for assessing service delivery, but the proposed linkage mainly distinguishes local timing and follow-up practices. Lower priority here than a test that changes how an entire class of measurements is interpreted. The existing trial release should be checked first.',
+    url: paper('9cbf8935f869688dda55765537a7d1f8ee39b94ce855e1e2d6e410b18433fc42'),
+  },
+  {
+    title: 'Infant treatment after referrals in Blantyre',
+    reason:
+      'A concrete quality-improvement request, but its immediate result is a local care-delivery audit. Keep available as a service project rather than a leading hypothesis-discriminating experiment.',
+    url: paper('921f17c451227d99625ede6ecf65b5fcd87b1195c1633b215fbcc453f6d70bd0'),
+  },
+  {
+    title: 'Radio-burst logs during infrared exposures',
+    reason:
+      'First establish actual simultaneous coverage and whether infrared sensitivity could distinguish emission models. The current expected-overlap calculation does not establish either; retrieving alerts remains a preparatory archive task.',
+    url: paper('fa6bb440ccb88076ca5ff6565c48cce710a440485f7ffd3fd55e9d8996b4adb1'),
+  },
+  {
+    title: 'Additional randomized cancer trials with expression and treatment outcomes',
+    reason:
+      'A strong general question: do expression scores predict relative treatment benefit or mainly prognosis? The paper says at least ten further trials lack usable arm or outcome linkage, but its supplied trial inventory does not identify those ten. Establish named trials and missing fields before posting a contributor request.',
+    url: paper('d9c9c93a2c81cf1969dd8dbe759b0eacb7faefe5afcfa9dc6637b5d7d9ddc021'),
+  },
   {
     title: 'Optical measurements before nova AT 2026hnf erupted',
     reason:

@@ -497,9 +497,13 @@ by experimental setups and then compute/analysis. Each entry leads with the spec
 what is needed, who may have it, how to reply and a request-specific response link. The research question
 and evidence follow, both in document order and on narrow screens. Requests include
 archive-availability checks: a paper not using an existing service does not establish that new data
-are needed. The December 7 selection adds linked antenatal treatment/delivery dates, infant referral and
-administration records in Blantyre, and historical radio-burst logs for specified infrared exposures.
-Requests state the fields, cohort or observation window, and the inference those records would enable;
+are needed. Selection follows TASTE: a contribution should distinguish live hypotheses or change a
+measurement's interpretation beyond one dataset. The December 8 selection replaces two local service
+audits and a speculative observation-overlap request with paired sequencing/methylation for extreme
+clock readings, matched cancer-gene perturbation assays, and a conditional molecular-switching
+scattering experiment. Entries explain what competing outcomes would mean, and keep pilot design or
+contrast calibration explicit when an experiment is not yet ready. Deferred entries preserve the
+sources and reasons for lower priority. Requests state fields, cohorts or measurement conditions;
 clinical records can remain with authorized holders who return aggregate results. Proposed analysis steps are separated
 from the reader’s immediate action. Reported findings and source links remain visible; native disclosures hold expected
 outputs and limitations. The compact two-column layout uses the site's sans-serif typography and modest
