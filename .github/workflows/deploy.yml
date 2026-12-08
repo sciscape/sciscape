@@ -162,5 +162,5 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
           gh api repos/sciscape/skills/dispatches -f event_type=sciscape-deployed \
-            -f "client_payload[sha]=$RELEASE_SHA" -f "client_payload[paths]=$PATHS"
+            -f "client_payload[sha]=$RELEASE_SHA"
           echo "Started the sci plugin's live checks for: $PATHS" >> "$GITHUB_STEP_SUMMARY"

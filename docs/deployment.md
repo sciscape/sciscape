@@ -36,7 +36,8 @@ are not lost when a later PR only changes the UI.
 After a verified release that changes what the sci plugin
 ([sciscape/skills](https://github.com/sciscape/skills)) reads from the site,
 Deploy starts that plugin's Live site checks. Watched files are
-`web/content/*.md`, `web/src/routes/agents.ts`, and `web/src/html/contribution.ts`.
+`web/content/*.md`, `web/src/routes/agents.ts`, `web/src/routes/publication.ts`,
+and `web/src/html/contribution.ts`.
 The checks open an issue or a fixture refresh pull request in sciscape/skills;
 they never fail the release. The `notify-skills` job uses the **skills** GitHub
 environment. Its variable `SCISCAPE_BOT_CLIENT_ID` and secret
