@@ -2,7 +2,7 @@ name: Production database backup
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17,37,57 * * * *'
     - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
@@ -19,7 +19,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && !inputs.check_only) ||
-       (vars.SCISCAPE_BACKUPS_ENABLED == 'true' && github.event.schedule == '17 * * * *'))
+       (vars.SCISCAPE_BACKUPS_ENABLED == 'true' && github.event_name == 'schedule'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: production
@@ -29,13 +29,25 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check if a scheduled backup is due
+        id: due
+        if: github.event_name == 'schedule'
+        env:
+          R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCISCAPE_BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY }}
+        run: |
+          needed=$(python3 ops/backup/publish.py hourly-due)
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
       - name: Install PostgreSQL 17 client
+        if: github.event_name == 'workflow_dispatch' || steps.due.outputs.needed == 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -yq postgresql-client-17
       - name: Publish and verify backup
+        if: github.event_name == 'workflow_dispatch' || steps.due.outputs.needed == 'true'
         env:
           PG_BIN_DIR: /usr/lib/postgresql/17/bin
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
