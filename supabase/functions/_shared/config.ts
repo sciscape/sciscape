@@ -8,6 +8,7 @@ import { defaultLogger, type Logger } from "./http.ts";
 import { LIMITS } from "./policy.ts";
 import type { RevocationPolicy } from "./sci.ts";
 import { FREETSA_CA_PEM } from "./tsa/freetsa_cacert.ts";
+import { OPEN_TSA_INTERMEDIATE_PEM, OPEN_TSA_ROOT_PEM } from "./tsa/open_tsa.ts";
 
 export interface TimestampTrust {
   /** PEM certificates, one per entry. */
@@ -49,14 +50,15 @@ const POLICIES: readonly RevocationPolicy[] = ["require_current_crl", "crl_if_av
 
 export function loadConfig(env: { get(key: string): string | undefined } = Deno.env): Config {
   const anchors = splitPem(env.get("SCISCAPE_TIMESTAMP_TRUST_ANCHORS"));
+  const intermediates = splitPem(env.get("SCISCAPE_TIMESTAMP_INTERMEDIATES"));
   const policy = env.get("SCISCAPE_TIMESTAMP_REVOCATION_POLICY") as RevocationPolicy | undefined;
   return {
     gatewaySecret: env.get("SCISCAPE_GATEWAY_SECRET") || undefined,
     cronSecret: env.get("SCISCAPE_CRON_SECRET") || undefined,
     publicBaseUrl: (env.get("SCISCAPE_PUBLIC_URL") || "https://sciscape.io").replace(/\/+$/, ""),
     timestampTrust: {
-      trustAnchors: anchors.length ? anchors : splitPem(FREETSA_CA_PEM),
-      intermediates: splitPem(env.get("SCISCAPE_TIMESTAMP_INTERMEDIATES")),
+      trustAnchors: anchors.length ? anchors : [FREETSA_CA_PEM, OPEN_TSA_ROOT_PEM],
+      intermediates: anchors.length ? intermediates : [...intermediates, OPEN_TSA_INTERMEDIATE_PEM],
       crls: splitPem(env.get("SCISCAPE_TIMESTAMP_CRLS")),
       revocationPolicy: policy && POLICIES.includes(policy) ? policy : "crl_if_available",
     },

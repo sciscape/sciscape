@@ -547,7 +547,7 @@ During publication submission, try the first archive with a verified manifest's 
 
 Implement SCI protocol §6.5 timestamp acquisition through durable jobs committed with admission. Retry transient failures under the published trust policy.
 
-Use [FreeTSA](https://www.freetsa.org/index_en.php) at `https://freetsa.org/tsr` as the default TSA for these jobs, with its [CA certificate](https://freetsa.org/files/cacert.pem) explicitly configured as a timestamp trust anchor. Operators may configure another endpoint and trust anchors; verify all proofs under SCI protocol §6.8. Respect FreeTSA's [usage policy](https://www.freetsa.org/freetsa.html), including its limit of one request per second per IP address.
+Use [FreeTSA](https://www.freetsa.org/index_en.php) at `https://freetsa.org/tsr` as the default TSA for these jobs. Respect its [usage policy](https://www.freetsa.org/freetsa.html) of one request per second per IP. Verify proofs under SCI protocol §6.8 with the pinned [FreeTSA CA](https://freetsa.org/files/cacert.pem) and [Open TSA timestamping CA](https://open-tsa.eu/certs/tsa-root.crt), with the latter's [issuing intermediate](https://open-tsa.eu/certs/intermediate.crt). Operators may configure another endpoint and trust anchors.
 
 ## Reports and moderation
 

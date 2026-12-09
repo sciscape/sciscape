@@ -489,7 +489,7 @@ export class PublicationRenderer {
     box.append(
       h('p', {
         className: 'small muted',
-        text: 'Trust anchor: FreeTSA root CA. TSA certificate revocation is not checked in the browser. A failed timestamp never invalidates the signature.',
+        text: 'Trust anchors: FreeTSA root CA and Open TSA timestamping CA. TSA certificate revocation is not checked in the browser. A failed timestamp never invalidates the signature.',
       }),
     );
     this.slot('Timestamps', box);
@@ -503,7 +503,7 @@ export class PublicationRenderer {
       .filter((p) => p.result === 'verified' && p.genTime && Number.isFinite(Date.parse(p.genTime)))
       .sort((a, b) => Date.parse(a.genTime ?? '') - Date.parse(b.genTime ?? ''))[0];
     if (!proof?.genTime) return;
-    const detail = `Timestamp verified in your browser: ${proof.genTime}. Trust anchor: FreeTSA root CA.`;
+    const detail = `Timestamp verified in your browser: ${proof.genTime}. Trusted authorities: FreeTSA root CA and Open TSA timestamping CA.`;
     const mark = h('span', {
       className: 'timestamp-verified',
       text: '✓',

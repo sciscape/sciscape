@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256, signEd25519, verifyZipBundle } from '@sci/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { verifyTimestamps } from '../../src/client/online.ts';
 import { Reader } from '../../src/client/reader.ts';
 import { PublicationRenderer } from '../../src/client/view.ts';
 import { DESCRIPTOR, mockNet, SITE, type TestBundle } from './bundle.ts';
@@ -83,6 +84,15 @@ async function open(mode: 'reader' | 'publication', source: 'index' | 'archive',
 }
 
 describe('browser timestamp-based affiliation', () => {
+  it('verifies a real Open TSA timestamp over a publication signature', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-09T06:10:00Z'));
+    const { manifest, signature } = await verifyZipBundle(fixture('minimal-baseline.zip'));
+    const result = await verifyTimestamps(manifest.bytes, signature, fixture('open-tsa-response.tsr'), manifest.digest);
+    expect(result.outcome).toBe('valid');
+    expect(result.proofs[0]?.genTime).toBe('2026-12-09T06:09:46Z');
+  });
+
   it.each([
     ['reader', 'index'],
     ['reader', 'archive'],

@@ -21,7 +21,7 @@ import { FREETSA_CA_PEM, FREETSA_CA_SHA256 } from "../../../functions/_shared/ts
 import { encodeTimeStampReq } from "../../../functions/_shared/tsa/request.ts";
 import { parseReport } from "../../../functions/submit-report/handler.ts";
 import { multipartBody } from "../helpers/harness.ts";
-import { fixture } from "../helpers/fixtures.ts";
+import { corpusMinimal, fixture } from "../helpers/fixtures.ts";
 
 const enc = new TextEncoder();
 const quiet = { error: () => {}, info: () => {} };
@@ -184,7 +184,7 @@ Deno.test("FreeTSA trust anchor: pinned bytes and a real FreeTSA token", async (
   assertEquals(sha256Hex(pem), FREETSA_CA_SHA256);
   assertEquals(sha256Hex(enc.encode(FREETSA_CA_PEM)), FREETSA_CA_SHA256);
   const config = loadConfig({ get: () => undefined });
-  assertEquals(config.timestampTrust.trustAnchors.length, 1);
+  assertEquals(config.timestampTrust.trustAnchors.length, 2);
   assertEquals(config.timestampTrust.revocationPolicy, "crl_if_available");
   const result = await verifyTimestampFile(fixture("freetsa-response.tsr"), new Uint8Array(64).fill(1), {
     trustAnchors: config.timestampTrust.trustAnchors,
@@ -192,6 +192,24 @@ Deno.test("FreeTSA trust anchor: pinned bytes and a real FreeTSA token", async (
   });
   assertEquals(result.proofs[0].result, "verified");
   assertEquals(splitPem("junk").length, 0);
+});
+
+Deno.test("Open TSA proof requires the configured chain and matches the request imprint", async () => {
+  const { timestampTrust } = loadConfig({ get: () => undefined });
+  const { signature } = corpusMinimal();
+  const response = fixture("open-tsa-response.tsr");
+  const trust = { ...timestampTrust, verificationTime: new Date("2026-12-09T06:10:00Z") };
+  assertEquals((await verifyTimestampFile(response, signature, trust)).outcome, "valid");
+  assertEquals((await verifyTimestampFile(response, Uint8Array.of(0), trust)).outcome, "invalid");
+  assertEquals((await verifyTimestampFile(response, signature, { ...trust, intermediates: [] })).outcome, "untrusted");
+});
+
+Deno.test("explicit trust anchors replace the default timestamp CA configuration", () => {
+  const config = loadConfig({
+    get: (name) => name === "SCISCAPE_TIMESTAMP_TRUST_ANCHORS" ? FREETSA_CA_PEM : undefined,
+  });
+  assertEquals(config.timestampTrust.trustAnchors, splitPem(FREETSA_CA_PEM));
+  assertEquals(config.timestampTrust.intermediates, []);
 });
 
 Deno.test("domain claim redirects stay on HTTPS, between apex and www, on the same path", () => {
