@@ -164,13 +164,10 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner after Active Campaigns and the Gaia DR4 banner', async () => {
+  it('places the compact mobile journal banner after Active Campaigns without a Gaia banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    const gaia = doc.querySelector('.campaign-mobile .field-activity > .dr4-banner:last-child');
-    expect(gaia?.getAttribute('href')).toBe('/gaia-dr4');
-    expect(gaia?.textContent).toContain('Gaia DR4 predictions!');
-    expect(doc.querySelector('.about-sidebar .field-activity > .dr4-banner:last-child')).not.toBeNull();
+    expect(doc.querySelector('.dr4-banner')).toBeNull();
     expect(doc.querySelector('.about-sidebar .field-activity + .landscape-card')).not.toBeNull();
     const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');

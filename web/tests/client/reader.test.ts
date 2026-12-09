@@ -41,6 +41,32 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('local ZIP path', () => {
+  it.each([MINIMAL_ID, 'a'.repeat(64)])('offers an explicit download when ZIP range headers are hidden, verifying ID %s', async (id) => {
+    vi.stubGlobal('Blob', NodeBlob);
+    const url = 'https://archive.test/paper.zip';
+    let downloads = 0;
+    const { app, reader } = setup(async (input, init) => {
+      if (input === DESCRIPTOR) return Response.json({ schema: 'sci-archive/0.1', bundle_url: url });
+      if (input === url && new Headers(init?.headers).has('range')) return new Response('partial', { status: 206 });
+      if (input === url) {
+        downloads++;
+        return new Response(readFileSync(FIXTURE));
+      }
+      throw new Error('Unexpected URL');
+    });
+    await reader.openOnline(id, [DESCRIPTOR]);
+    expect(app.textContent).toContain('does not support reading parts');
+    expect(downloads).toBe(0);
+    const button = [...app.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Download and open ZIP'));
+    expect(button).toBeDefined();
+    button?.click();
+    await vi.waitFor(() => {
+      if (id === MINIMAL_ID) expect(app.querySelector('.reader-output')?.textContent).toContain('Deterministic SCI test publication');
+      else expect(app.textContent).toContain('This ZIP did not pass verification');
+    });
+    expect(downloads).toBe(1);
+  });
+
   it('fixture is a byte-exact copy of the protocol corpus vector', () => {
     if (existsSync(CORPUS)) {
       expect(createHash('sha256').update(readFileSync(CORPUS)).digest('hex')).toBe(MINIMAL_SHA256);

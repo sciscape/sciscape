@@ -11,7 +11,7 @@ import { renderableImage, sizeFigure } from './images.ts';
 import { inlineMathEnd, inlineMetadata } from './math.ts';
 import { readerFetch } from './model.ts';
 import { wireReportButtons } from './reports.ts';
-import { searchParams, wireSearch } from './search.ts';
+import { contributorAccount, searchParams, wireSearch } from './search.ts';
 import { localizeTimes } from './time.ts';
 
 const MAX_CONCURRENT_PREVIEWS = 3;
@@ -231,6 +231,11 @@ function wireFilters(): void {
     event.preventDefault();
     const params = searchParams(form);
     const text = params.get('q') ?? '';
+    const knownAccount = contributorAccount(text);
+    if (knownAccount) {
+      params.delete('q');
+      params.set('account', knownAccount);
+    }
     if (text !== originalQuery && !parseAccountSearch(text) && !event.submitter?.classList.contains('catalog-options-apply')) {
       params.delete('sort');
       params.delete('range');
