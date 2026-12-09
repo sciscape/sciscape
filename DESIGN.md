@@ -287,7 +287,9 @@ If a campaign leads several fields, link it under the highest-ranked field. The 
 four fields and links to the campaign directory when more fields qualify.
 The homepage reads these results from a shared snapshot. A minute job refreshes the rolling counts
 at least five minutes apart during ordinary traffic. Moderation changes that can hide a paper or
-campaign withdraw the old result immediately, and the next successful tick rebuilds it.
+campaign withdraw the old result immediately, and the next successful tick rebuilds it. Filtered
+pages served from the search index omit a field whose leading campaign is hidden until the activity
+snapshot is refreshed, since its count can include papers that matched through that campaign.
 An unavailable or expired snapshot leaves the campaign directory link and paper feed accessible.
 
 ### Gaia DR4 predictions page

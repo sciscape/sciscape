@@ -303,6 +303,7 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
           .bind(JSON.stringify(campaignIds))
           .all<{ id: string }>();
         const ids = new Set(visible.results.map(({ id }) => id));
+        // A count can include papers that matched only through the hidden campaign.
         activity.fields = activity.fields.filter(({ campaign_id }) => campaign_id === null || ids.has(campaign_id));
       }
       let contributors: Contributor[] | null = null;

@@ -350,6 +350,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(await search(`campaign=${root}&q=neural`)).toMatchObject({ results: [] });
     const moderated = await (await h.call('/?q=neural')).text();
     expect(moderated).toContain('3 papers/day');
+    expect(moderated).not.toContain('2 papers/day');
     expect(moderated).not.toContain('Child charter');
     expect(h.sb.requests).toEqual([]);
     sqlite.prepare('UPDATE search_edge_state SET policy_observed_at = ?').run(Date.now() - 300_000);
