@@ -38,10 +38,11 @@ class BackupTest(unittest.TestCase):
         incomplete = PREFIX + "hourly/20261208T174000Z-123456789abc.tar"
         entries = {archive, archive + ".verified.json", incomplete}
         with patch.dict(module, {"keys": lambda _: entries}):
-            self.assertFalse(module["hourly_due"](datetime(2026, 12, 8, 17, 49, 59, tzinfo=timezone.utc)))
+            just_before_due = datetime(2026, 12, 8, 17, 49, 59, tzinfo=timezone.utc)
+            self.assertFalse(module["hourly_due"](just_before_due))
             self.assertTrue(module["hourly_due"](datetime(2026, 12, 8, 17, 50, tzinfo=timezone.utc)))
             entries.remove(archive + ".verified.json")
-            self.assertTrue(module["hourly_due"](datetime(2026, 12, 8, 17, 50, tzinfo=timezone.utc)))
+            self.assertTrue(module["hourly_due"](just_before_due))
 
     def test_pre_migration_expiration_is_scoped_to_old_managed_archives(self):
         old = PREFIX + "pre-migration/20261029T000000Z-123456789abc.tar"
