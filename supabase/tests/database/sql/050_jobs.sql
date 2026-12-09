@@ -65,14 +65,14 @@ begin
   perform t.assert((select next_attempt_at - clock_timestamp() from sciscape_private.jobs where id = id2) <= interval '5 seconds', 'retry_after honored');
 end $$;
 
--- Rate limits: GCRA with burst 1 enforces >= interval spacing (FreeTSA 1 req/s).
+-- Rate limits: GCRA with burst 1 enforces >= interval spacing (1 req/s).
 do $$
 declare
   r jsonb;
   cfg jsonb := sciscape_private.setting('timestamp_authority');
 begin
-  perform t.eq(cfg ->> 'url', 'https://freetsa.org/tsr', 'FreeTSA default');
-  perform t.eq(cfg ->> 'ca_certificate_url', 'https://freetsa.org/files/cacert.pem', 'FreeTSA CA');
+  perform t.eq(cfg ->> 'url', 'https://tsr.open-tsa.eu/', 'Open TSA default');
+  perform t.eq(cfg ->> 'ca_certificate_url', 'https://open-tsa.eu/certs/tsa-root.crt', 'Open TSA timestamping CA');
   perform t.eq((cfg ->> 'min_request_interval_ms')::int, 1000, '1 req/s');
 
   r := sciscape_private.rate_limit_take(cfg ->> 'rate_limit_bucket', 1000);

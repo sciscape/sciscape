@@ -15,6 +15,9 @@ PKI; never trust them outside tests):
 `freetsa-response.tsr` is a real FreeTSA response for SHA-256 of 64 bytes of
 `0x01`, copied from `sci-dev/python/tests/data/` (obtained 2026-11-07).
 
+`open-tsa-response.tsr` is a real Open TSA response for the UTF-8 message
+`Sciscape RFC 3161 service health probe\n` (obtained 2026-12-09 UTC).
+
 The publisher key is derived from the public corpus seed
 `SHA-256("SCI conformance fixtures: PUBLIC TEST KEY, NOT FOR PRODUCTION")`
 (`sci-dev/protocol/test-vectors/tools/generate.py`).
