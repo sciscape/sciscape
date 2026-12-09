@@ -89,8 +89,8 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: v2.1.4
-      - name: Verify real FreeTSA proof with the deployed Edge runtime's Deno version
-        run: deno run --allow-read ops/tests/freetsa-compatibility.mjs
+      - name: Verify real timestamp proofs with the Edge runtime's Deno version
+        run: deno run --allow-read ops/tests/timestamp-compatibility.mjs
 
   terraform:
     name: Terraform

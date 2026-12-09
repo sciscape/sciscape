@@ -323,7 +323,7 @@ Deno.test(
       h.hosts.set("https://tsa.test/tsr", () => new Response(fixture("timestamp/one.tsr")));
       // Another worker just used the shared bucket for a long interval.
       await h.tdb
-        .admin`insert into sciscape_private.rate_limits (bucket, tat) values ('tsa:tsr.open-tsa.eu', now() + interval '30 seconds')`;
+        .admin`insert into sciscape_private.rate_limits (bucket, tat) values ('tsa:freetsa.org', now() + interval '30 seconds')`;
       const counts = await runTimestampJobs(h.deps, { budgetMs: 5000, sleep: () => Promise.resolve() });
       assertEquals(counts.released, 1);
       const [job] = await h.tdb.admin`select state, attempts from sciscape_private.jobs where kind = 'timestamp'`;

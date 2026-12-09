@@ -146,8 +146,8 @@ the message.
 - `fail_job(id, lease_token, error, retryable default true, retry_after_seconds default null) → {state: pending|dead, attempts, next_attempt_at} | null`. Backoff `30 s × 2^(attempts−1)`, capped at 6 h; `dead` after `max_attempts` (timestamp 20, recheck 5).
 - `release_job(id, lease_token, delay_seconds) → boolean` returns the job without counting the attempt.
 - `enqueue_job(kind, work_key, input, rearm default false, run_at) → id`; `schedule_source_rechecks(older_than interval, limit) → integer`.
-- Timestamp job input: `{publication_id, signature_sha256}`. Skip acquisition when `timestamp_proof_count` > 0. Before each TSA request call `rate_limit_take` with the bucket and interval from `timestamp_authority`. On denial, wait or call `release_job`. All workers share the bucket and send at most one Open TSA request per second by default.
-- `setting(key) → jsonb`; `timestamp_authority` = `{"url":"https://tsr.open-tsa.eu/","ca_certificate_url":"https://open-tsa.eu/certs/tsa-root.crt","rate_limit_bucket":"tsa:tsr.open-tsa.eu","min_request_interval_ms":1000}`.
+- Timestamp job input: `{publication_id, signature_sha256}`. Skip acquisition when `timestamp_proof_count` > 0. Before each TSA request call `rate_limit_take(setting('timestamp_authority')->>'rate_limit_bucket', 1000)`; on denial `release_job(..., retry_after_ms/1000)` or wait. One bucket is shared by every worker, so all Sciscape workers together send at most one FreeTSA request per second.
+- `setting(key) → jsonb`; `timestamp_authority` = `{"url":"https://freetsa.org/tsr","ca_certificate_url":"https://freetsa.org/files/cacert.pem","rate_limit_bucket":"tsa:freetsa.org","min_request_interval_ms":1000}`.
 
 ## Worker contract
 

@@ -119,6 +119,28 @@ jobs:
           fi
       - name: Test diagnostic safeguards
         run: python3 -m unittest discover -s infra/diagnostics -p 'test_*.py'
+      - name: Report timestamp verification overrides
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from http.client import HTTPSConnection
+
+          project = os.environ['SUPABASE_PROJECT_REF']
+          connection = HTTPSConnection('api.supabase.com', timeout=15)
+          connection.request('GET', f'/v1/projects/{project}/secrets', headers={
+              'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'],
+          })
+          with connection.getresponse() as response:
+              if response.status != 200:
+                  raise SystemExit(f'Could not list timestamp override names: HTTP {response.status}')
+              names = {secret['name'] for secret in json.load(response)}
+          for name in ('SCISCAPE_TIMESTAMP_TRUST_ANCHORS', 'SCISCAPE_TIMESTAMP_REVOCATION_POLICY'):
+              print(f'{name}: {"configured" if name in names else "default"}')
+          PY
       - name: Check database and HTTP connectivity
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
