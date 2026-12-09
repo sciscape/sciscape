@@ -68,3 +68,32 @@ begin
   perform t.assert(sciscape_worker_v1.campaign_field_activity(5) is null, 'old results expire if refreshes stop');
   perform t.eq(sciscape_private.cache_versions() ->> 'campaign_activity_snapshot_available', 'false', 'expired HTML and sidebar keys are withdrawn');
 end $$;
+
+do $$
+declare
+  campaign t.pub := t.admit('sidebar-linked-campaign', 'sidebar-owner',
+    '{"categories":[{"scheme":"sciscape","code":"campaign"},{"scheme":"arxiv","code":"astro-ph.EP"}]}');
+  target text := 'sci:sha256:' || campaign.id;
+  subjects jsonb := '{"categories":[{"scheme":"arxiv","code":"cs.LG"}]}'::jsonb;
+  old_paper t.pub;
+  activity jsonb;
+begin
+  perform t.admit('sidebar-ml-arxiv', 'sidebar-author', subjects);
+  perform t.admit('sidebar-ml-anzsrc', 'sidebar-author', '{"categories":[{"scheme":"anzsrc-for-2020","code":"4611"}]}');
+  old_paper := t.admit('sidebar-old', 'sidebar-author', subjects);
+  perform t.backdate(old_paper.id, now() - interval '25 hours');
+  perform t.admit('sidebar-nomination', 'sidebar-author',
+    '{"categories":[{"scheme":"arxiv","code":"cs.LG"},{"scheme":"sciscape","code":"landscape-submission"}]}');
+  perform t.admit('sidebar-linked-paper', 'sidebar-author',
+    jsonb_build_object('citations', jsonb_build_array(jsonb_build_object('target', target))), p_target_keys => array[target]);
+
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'refreshes subject-only fields');
+  activity := sciscape_worker_v1.campaign_field_activity(5);
+  perform t.eq(activity #> '{active_fields,0}',
+    '{"slug":"machine-learning","name":"Machine Learning","papers":2,"campaign_id":null,"campaign_title":null}'::jsonb,
+    'shows the most active field from subject matches alone, excluding old papers and nominations');
+  perform t.eq(activity #>> '{active_fields,1,campaign_id}', campaign.id, 'keeps the campaign link in the next field');
+  perform t.eq(sciscape_worker_v1.campaign_field_activity(1) -> 'fields', jsonb_build_array(activity #> '{active_fields,1}'),
+    'legacy clients keep linked entries even when an unlinked field ranks first');
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.campaign_field_activity(1) -> 'active_fields'), 1, 'limits the expanded response');
+end $$;

@@ -82,7 +82,7 @@ begin
   select j.command into strict command from cron.job j
     where j.jobname = 'sciscape-campaign-field-activity' and j.schedule = '*/2 * * * *';
   execute command;
-  if sciscape_worker_v1.campaign_field_activity(5) is distinct from '{"hours":24,"fields":[]}'::jsonb then
+  if sciscape_worker_v1.campaign_field_activity(5) is distinct from '{"hours":24,"fields":[],"active_fields":[]}'::jsonb then
     raise exception 'field activity cron did not initialize the rolling snapshot';
   end if;
   select updated_at into strict activity_updated_at from sciscape_private.campaign_field_activity_cache;

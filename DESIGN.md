@@ -280,14 +280,16 @@ roots for that field and each root keeps its full branch count. The first page c
 at the edge for up to five minutes. Continuation links keep the same 24-hour cutoff.
 A campaign with no public, unrevoked campaign parent is a root, including one with zero citations.
 Any eligible publisher can publish a campaign or cite one through the SCI CLI.
-The homepage sidebar ranks fields with campaign activity by the number of distinct papers admitted
-in the past 24 hours that match their subject codes or cite their campaigns. Each row shows that
-field total and links to the campaign with the most citing papers in the field. If a campaign leads
-several fields, show it under the field with the most papers, then use field display order to break
-a tie. The sidebar shows up to four fields and links to the campaign directory when more fields qualify.
+The homepage sidebar ranks fields by the number of distinct papers admitted in the past 24 hours
+that match their subject codes or cite their campaigns. Each row shows the field total. When recent
+papers cite a campaign, the row also links to the campaign with the most citing papers in the field.
+If a campaign leads several fields, link it under the highest-ranked field. The sidebar shows up to
+four fields and links to the campaign directory when more fields qualify.
 The homepage reads these results from a shared snapshot. A minute job refreshes the rolling counts
 at least five minutes apart during ordinary traffic. Moderation changes that can hide a paper or
-campaign withdraw the old result immediately, and the next successful tick rebuilds it.
+campaign withdraw the old result immediately, and the next successful tick rebuilds it. Filtered
+pages served from the search index omit a field whose leading campaign is hidden until the activity
+snapshot is refreshed, since its count can include papers that matched through that campaign.
 An unavailable or expired snapshot leaves the campaign directory link and paper feed accessible.
 
 ### Gaia DR4 predictions page
@@ -486,7 +488,7 @@ Each issue covers every publication admitted since the previous issue (`metadata
 
 Below the journal, show a Contributors section populated from distinct publisher accounts associated with public research papers across the full catalog. Use current and admission account associations, matching the account search semantics. Match the journal heading typography and introduce Contributors with a people icon. Show the total account count in muted text beside the heading. Use one tightly spaced row per account with a semibold name and parenthesized affiliation. Connect the rows with branch lines that echo the campaign links. Link the name to that exact account's all-time paper feed and the affiliation to the account's website, GitHub, or Hugging Face profile. For unnamed accounts, link the account identifier to the paper feed and show the profile icon beside it. Accounts remain separate even when names match; names do not establish authorship. Prefer the most recently checked named current claim, falling back to a named admission claim, excluding invalidated or revoked claims from display names. Exclude blocked and lookup-only publications and campaign/workflow/prompt/Landscape-submission-only publishers. List publishers alphabetically, show the first eight, and make the remainder expandable and scrollable. On mobile, place the collapsed Contributors disclosure after the journal with its chevron on the right and a divider below it before search. Read the list from a shared database snapshot. A minute job refreshes it when inputs change or a current claim expires, with at least five minutes between ordinary refreshes. Moderation and claim invalidation withdraw the old snapshot until the next refresh. The snapshot version invalidates cached homepage HTML and lists, and an unavailable directory leaves the paper feed available.
 
-The Active Campaigns section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
+The Active Fields section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
 ## Open questions
 

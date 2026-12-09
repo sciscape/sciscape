@@ -206,6 +206,8 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
   const root = 'a0'.repeat(32);
   const child = 'c0'.repeat(32);
   const childKey = 'child-key';
+  const linkedField = { slug: 'neuroscience', name: 'Neuroscience', papers: 2, campaign_id: child, campaign_title: 'Child charter' };
+  const unlinkedField = { slug: 'machine-learning', name: 'Machine Learning', papers: 3, campaign_id: null, campaign_title: null };
   const base = {
     accepted_at: '2026-11-07T08:00:00.123456Z',
     key_x: KEY_X,
@@ -257,6 +259,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
         body: {
           max_charters: 500,
           campaigns: [[root, root, KEY_X, 'Root charter'], [child, child, childKey, 'Child charter'], ...extraCampaigns],
+          activity: { hours: 24, fields: [linkedField], active_fields: [unlinkedField, linkedField] },
           children: [[root, child]],
           fields: [['neuroscience', 'Neuroscience']],
           placements: [['neuroscience', child]],
@@ -321,7 +324,10 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(await (await h.call('/api/search?campaign=unknown-field')).json()).toMatchObject({ error: { code: 'not_found' } });
     const browser = await h.call('/?q=neural');
     expect(browser.status).toBe(200);
-    expect(await browser.text()).toContain('Title bbbb');
+    const html = await browser.text();
+    expect(html).toContain('Title bbbb');
+    expect(html).toContain('3 papers/day');
+    expect(html).toContain('Child charter');
     expect(h.sb.requests).toEqual([]);
     const snapshot = () => sqlite.prepare('SELECT policy_token, policy_observed_at FROM search_edge_state').get();
     const first = snapshot();
@@ -342,6 +348,10 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     h.sb.requests.length = 0;
     expect(await search('')).toMatchObject({ results: [{ id: ID_A, descriptors: [] }] });
     expect(await search(`campaign=${root}&q=neural`)).toMatchObject({ results: [] });
+    const moderated = await (await h.call('/?q=neural')).text();
+    expect(moderated).toContain('3 papers/day');
+    expect(moderated).not.toContain('2 papers/day');
+    expect(moderated).not.toContain('Child charter');
     expect(h.sb.requests).toEqual([]);
     sqlite.prepare('UPDATE search_edge_state SET policy_observed_at = ?').run(Date.now() - 300_000);
     expect((await h.call('/api/search?q=neural')).status).toBe(503);

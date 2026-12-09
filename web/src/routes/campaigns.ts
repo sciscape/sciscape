@@ -71,16 +71,16 @@ ${fieldIcon(field.slug)}
 
 export function fieldActivitySidebar(activity: CampaignFieldActivity | null): SafeHtml {
   return html`<section class="field-activity">
-<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
+<h2><a href="/campaigns" title="Browse fields and campaigns"><span>Active Fields</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
 ${
   activity?.fields.length
     ? html`<ul class="field-activity-list">${activity.fields.slice(0, SIDEBAR_FIELD_COUNT).map(
         (field) => html`<li>
 <div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in this field in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
-<a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>
+${field.campaign_id && field.campaign_title !== null ? html`<a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>` : html``}
 </li>`,
-      )}</ul>${activity.fields.length > SIDEBAR_FIELD_COUNT ? html`<a class="field-activity-more" href="/campaigns">More campaigns <span aria-hidden="true">→</span></a>` : ''}`
-    : html`<p class="small">${activity ? 'No campaign papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
+      )}</ul>${activity.fields.length > SIDEBAR_FIELD_COUNT ? html`<a class="field-activity-more" href="/campaigns">More fields <span aria-hidden="true">→</span></a>` : ''}`
+    : html`<p class="small">${activity ? 'No field papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
 }
 ${gaiaDr4Banner()}
 </section>`;

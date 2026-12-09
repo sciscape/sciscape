@@ -164,7 +164,7 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner after Active Campaigns and the Gaia DR4 banner', async () => {
+  it('places the compact mobile journal banner after Active Fields and the Gaia DR4 banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
     const gaia = doc.querySelector('.campaign-mobile .field-activity > .dr4-banner:last-child');
