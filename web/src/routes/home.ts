@@ -132,7 +132,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tags.page,
-    `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-sidebar-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
@@ -141,7 +141,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
           ? Promise.resolve(null)
-          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v3'), config.htmlTtl, () =>
+          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v4'), config.htmlTtl, () =>
               sb.campaignFieldActivity(),
             ).catch((error) => {
               if (error instanceof UpstreamError) return null;

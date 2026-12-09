@@ -151,7 +151,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<span class="chip-label">Campaign: Physics</span>');
     expect(html).toContain('<input type="hidden" name="campaign" value="physics">');
     expect(html).toContain('<section class="field-activity">');
-    expect(html).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
+    expect(html).toContain('<h2><a href="/campaigns" title="Browse fields and campaigns"><span>Active Fields</span><svg');
     expect(html).not.toContain('class="match-reasons"');
     expect(html).not.toContain('Cites <a');
   });

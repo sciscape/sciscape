@@ -9,7 +9,7 @@ import {
   type SearchSession,
   searchTimestamp,
 } from './search-index.ts';
-import type { CampaignFieldActivity } from './shared/campaign-scope.ts';
+import { asCampaignFieldActivity, type CampaignFieldActivity } from './shared/campaign-scope.ts';
 import { DIGEST_RE } from './shared/ids.ts';
 import { ScopeError, UpstreamError } from './supabase.ts';
 
@@ -294,15 +294,16 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
     });
     let sidebarData: EdgeSearchPage['sidebar'];
     if (sidebar) {
-      const activity = state.activity ? (JSON.parse(state.activity) as CampaignFieldActivity) : null;
-      if (activity?.fields.length) {
+      const activity = state.activity ? asCampaignFieldActivity(JSON.parse(state.activity)) : null;
+      const campaignIds = activity?.fields.flatMap(({ campaign_id }) => (campaign_id === null ? [] : [campaign_id])) ?? [];
+      if (activity && campaignIds.length) {
         const visible = await session
           .prepare(`SELECT c.id FROM search_graph_campaigns c
             WHERE c.id IN (SELECT value FROM json_each(?)) AND ${VISIBLE_CAMPAIGN}`)
-          .bind(JSON.stringify(activity.fields.map(({ campaign_id }) => campaign_id)))
+          .bind(JSON.stringify(campaignIds))
           .all<{ id: string }>();
         const ids = new Set(visible.results.map(({ id }) => id));
-        activity.fields = activity.fields.filter(({ campaign_id }) => ids.has(campaign_id));
+        activity.fields = activity.fields.filter(({ campaign_id }) => campaign_id === null || ids.has(campaign_id));
       }
       let contributors: Contributor[] | null = null;
       if (state.contributors_available && policyIsFresh(state.graph_refreshed_at)) {
