@@ -109,7 +109,11 @@ keep them out of Git (`backups/` and `*.dump` are git-ignored).
 
 ### Production schedule
 
-The **Production database backup** workflow runs hourly at :17 UTC. It packages
+The **Production database backup** workflow checks at :17, :37, :47 and :57 UTC. Each
+scheduled run takes a backup if the previous verified hourly dump is at least
+50 minutes old or missing. This lets a later run recover after GitHub delays or
+drops a trigger. GitHub can still delay or drop all scheduled runs in a period.
+The workflow packages
 the compressed PostgreSQL dump and its manifest in a single archive, uploads it
 over TLS to the private `sciscape-checkpoints-production` R2 bucket, and downloads
 it to verify SHA-256 before marking the upload complete. R2 encrypts stored
@@ -132,8 +136,10 @@ Manually dispatch the workflow from `main` and restore an uploaded archive in
 an isolated database. Then set the repository variable
 `SCISCAPE_BACKUPS_ENABLED=true` to enable the
 schedule and make verified backups a prerequisite for production migrations.
-Route workflow failures to operators. The separate :47 UTC freshness job fails
-when no completed hourly backup is less than two hours old.
+Route workflow failures to operators. The independent :47 UTC freshness job
+fails when the latest verified hourly backup is more than two hours old, even
+if a recovery backup is also queued. Use the manual `check_only` option to run
+that check on demand. A normal manual dispatch always takes a new backup.
 After enabling the repository variable, confirm both scheduled jobs run.
 
 Retention keeps six verified hourly dumps, the first successful dump for each
