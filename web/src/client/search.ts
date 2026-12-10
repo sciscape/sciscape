@@ -1,6 +1,6 @@
 /** A search combobox: plain text is always available; structured filters are explicit choices. */
 import { normalizeTag } from '../cursor.ts';
-import { ACCOUNT_LABELS, type AccountType, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
+import { type AccountIcon, accountFilterDisplay, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
 import { isCampaignScopeSuggestion } from '../shared/campaign-scope.ts';
 import { SUBJECT_GROUPS } from '../shared/categories.ts';
 import { isKeyX } from '../shared/ids.ts';
@@ -9,23 +9,25 @@ export type SearchSuggestion = {
   label: string;
   kind: string;
   value: string;
-} & ({ field: 'account'; accountType: AccountType } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' | 'campaign' });
+} & ({ field: 'account'; accountType: AccountIcon } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' | 'campaign' });
 
 function accountSuggestion(account: NonNullable<ReturnType<typeof parseAccountFilter>>): SearchSuggestion {
   const { type, id } = account;
+  const { label, text, icon } = accountFilterDisplay(account);
   return {
-    label: type === 'domain' ? id : `@${id}`,
-    kind: ACCOUNT_LABELS[type],
+    label: text,
+    kind: label,
     field: 'account',
     value: `${type}:${id}`,
-    accountType: type,
+    accountType: icon,
   };
 }
 
 function handleSuggestions(text: string): SearchSuggestion[] {
   if (!/^\S+$/.test(text)) return [];
   const handle = text.replace(/^@/, '');
-  return ['github', 'huggingface'].flatMap((provider) => {
+  const providers = text.startsWith('@') ? ['github', 'huggingface', 'chatgpt'] : ['github', 'huggingface'];
+  return providers.flatMap((provider) => {
     const account = parseAccountFilter(`${provider}:${handle}`);
     return account ? [accountSuggestion(account)] : [];
   });

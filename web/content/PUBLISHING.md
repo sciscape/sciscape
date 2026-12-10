@@ -69,8 +69,11 @@ the apex and `www` at the default port, with no query or credentials.
 ### Personal ChatGPT Site
 
 For catalog admission from ChatGPT Sites, use `sci claim domain sci.<name>.chatgpt.site`
-and serve the two original claim files directly on that public host. Submit a
-verified archive descriptor on the same host and use
+with your ChatGPT profile username as `<name>`. Sciscape displays
+`ChatGPT: @<name>` and links to `https://chatgpt.com/u/<name>`. Make your personal
+profile public if you want signed-in ChatGPT readers to open it. Serve the two
+original claim files and the archive descriptor directly at the Site’s HTTPS
+origin. Submit the descriptor and use
 `--account domain sci.<name>.chatgpt.site`. This is a publishing association.
 Use a registrable domain, GitHub, or Hugging Face claim for voting.
 

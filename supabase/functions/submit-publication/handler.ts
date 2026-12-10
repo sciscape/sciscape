@@ -14,7 +14,7 @@
  * leave this module (to the database). Publication contents are never logged.
  */
 import { type PublicationProof, readArchiveProof } from "../_shared/archive-timestamp.ts";
-import { accountKey, isQualifyingPublicationAccount } from "../_shared/association.ts";
+import { accountKey, chatGPTSiteArchiveHost, isQualifyingPublicationAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
 import { checkBlocks, gatewayRequest, settingRateLimit, takeRateLimit } from "../_shared/guards.ts";
@@ -206,7 +206,9 @@ async function verifyAccounts(
   const freshAccounts = new Set<string>();
   for (const c of reusable) {
     const key = accountKey(c.account);
-    if (now.getTime() - new Date(c.checked_at).getTime() < CLAIM_RECHECK_AFTER_MS) {
+    // Cached Site claims may predate the policy that requires both files to respond directly.
+    const needsSiteCheck = c.account.type === "domain" && verifiedArchiveHosts.has(c.account.id);
+    if (!needsSiteCheck && now.getTime() - new Date(c.checked_at).getTime() < CLAIM_RECHECK_AFTER_MS) {
       current.push({ id: String(c.claim_id), account: c.account });
       freshAccounts.add(key);
     } else {
@@ -314,9 +316,11 @@ async function verifyAndRecord(
   // Step 4: SCI §6.4 per new descriptor (bounded concurrency across mirrors).
   let meta: { bytes: Uint8Array; metadata: Metadata } | undefined;
   const descriptorsToCheck: string[] = [];
+  const verifiedArchiveHosts = new Set<string>();
   for (const d of allowed) {
     if (results.has(d)) continue;
-    if (reusable.has(d)) {
+    // An earlier check may have followed a redirect. Reverify potential Site admission evidence.
+    if (reusable.has(d) && !chatGPTSiteArchiveHost(d)) {
       results.set(d, { descriptor: d, status: "ok", reused: true });
       continue;
     }
@@ -336,6 +340,8 @@ async function verifyAndRecord(
     if (!c.bundle.baseline.baseline) throw notBaseline(c.bundle.baseline.unmet);
     meta ??= { bytes: c.bundle.metadataBytes, metadata: c.bundle.metadata };
     results.set(d, { descriptor: d, status: "ok", checked_at: deps.now().toISOString() });
+    const host = chatGPTSiteArchiveHost(d);
+    if (host && opened.tracker.directDescriptor) verifiedArchiveHosts.add(host);
   });
 
   // Only reused (or no) locations passed: read sci.json, README.md, LICENSE (§6.3).
@@ -360,10 +366,6 @@ async function verifyAndRecord(
     proofLoad ??= readArchiveProof(deps, first.pub, signature, signal);
     return proofLoad;
   };
-  const verifiedArchiveHosts = new Set(
-    [...results.values()].filter((location) => location.status === "ok")
-      .map((location) => new URL(location.descriptor).hostname),
-  );
   const { claimIds, qualifyingIds, providerUnavailable } = await verifyAccounts(
     deps,
     x,

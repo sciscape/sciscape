@@ -4,7 +4,7 @@
  */
 import { isChatGPTSitesDomain } from "./association.ts";
 import type { Deps } from "./config.ts";
-import { FetchGuardError, type FetchLike } from "./fetch_guard.ts";
+import { FetchGuardError, type FetchLike, followedRedirect } from "./fetch_guard.ts";
 import { VERIFICATION_BUDGET } from "./policy.ts";
 import {
   type Account,
@@ -35,6 +35,7 @@ export class PublicationRejected extends Error {
 export class FetchTracker {
   networkError = false;
   blocked = false;
+  directDescriptor = false;
   readonly statuses: number[] = [];
   readonly fetch: FetchLike;
 
@@ -42,6 +43,8 @@ export class FetchTracker {
     this.fetch = async (input, init) => {
       try {
         const res = await inner(input, init);
+        // openPublication makes the descriptor request first for each source.
+        if (!this.statuses.length) this.directDescriptor = res.status === 200 && !followedRedirect(res);
         this.statuses.push(res.status);
         return res;
       } catch (error) {
