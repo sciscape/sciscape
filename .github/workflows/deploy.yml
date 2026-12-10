@@ -41,6 +41,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
+    outputs:
+      plugin_paths: ${{ steps.plugin.outputs.paths }}
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -62,6 +64,7 @@ jobs:
           if [ "$target" = auto ]; then target=$(ops/deploy/select-target.sh "$previous" "$RELEASE_SHA"); fi
           if [ "$BOOTSTRAP" = true ]; then target=all; fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "Release scope: $target" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.scope.outputs.target != 'none'
@@ -115,3 +118,49 @@ jobs:
       - name: Check the deployed release
         if: steps.scope.outputs.target != 'none' && !inputs.bootstrap
         run: python3 ops/deploy/smoke.py https://sciscape.io "$RELEASE_SHA"
+      # Only after a verified release, so the plugin is checked against it.
+      - name: Find changes the sci plugin reads
+        id: plugin
+        if: steps.scope.outputs.target != 'none' && !inputs.bootstrap
+        continue-on-error: true
+        env:
+          PREVIOUS: ${{ steps.scope.outputs.previous }}
+        run: |
+          paths=$(ops/deploy/plugin-paths.sh "$PREVIOUS" "$RELEASE_SHA" | paste -sd ' ' -)
+          echo "paths=$paths" >> "$GITHUB_OUTPUT"
+
+  # Starts the sci plugin's Live site checks in sciscape/skills, which read the
+  # researcher prompt, guides and campaign pages. A failure here never fails
+  # the release: the plugin's weekly check still runs.
+  notify-skills:
+    needs: release
+    if: needs.release.outputs.plugin_paths != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    environment: skills
+    permissions: {}
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PATHS: ${{ needs.release.outputs.plugin_paths }}
+    steps:
+      - name: Require the sciscape bot
+        if: vars.SCISCAPE_BOT_CLIENT_ID == ''
+        run: echo "::warning::The skills environment has no SCISCAPE_BOT_CLIENT_ID; the sci plugin's live checks were not started."
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: token
+        if: vars.SCISCAPE_BOT_CLIENT_ID != ''
+        with:
+          client-id: ${{ vars.SCISCAPE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.SCISCAPE_BOT_PRIVATE_KEY }}
+          owner: sciscape
+          repositories: skills
+          permission-contents: write
+      - name: Start the sci plugin's live checks
+        if: steps.token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          gh api repos/sciscape/skills/dispatches -f event_type=sciscape-deployed \
+            -f "client_payload[sha]=$RELEASE_SHA"
+          echo "Started the sci plugin's live checks for: $PATHS" >> "$GITHUB_STEP_SUMMARY"
