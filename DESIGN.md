@@ -1,6 +1,6 @@
 # Sciscape design
 
-Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/azaho/sci/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or README copies.
+Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/sciscape/sci/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or README copies.
 
 In user-facing text (page titles, page copy, the reader, AGENTS.md, link-preview tags, structured metadata), write the brand in lowercase as `sciscape`, matching the logo, including at the start of a sentence. In server-rendered page text, wrap it in the `.wordmark` style (the `BRAND` helper: logo weight and letter spacing) so lowercase reads as a name; headings, titles, attributes, metadata, AGENTS.md, and reader-script strings stay plain. Internal identifiers such as `X-Sciscape-*` headers keep their existing casing.
 
@@ -35,7 +35,7 @@ Serve this descriptor at `https://sciscape.io/.well-known/sci/index.json`:
 }
 ```
 
-Use [SCI protocol §8.1](https://github.com/azaho/sci/blob/main/protocol/README.md#81-index-descriptor) for descriptor fields and lookup parameters. Fields from `api_schema` onward are Sciscape extensions. Page templates use the protocol’s `{id}` expansion. Sciscape publishes no archive descriptor.
+Use [SCI protocol §8.1](https://github.com/sciscape/sci/blob/main/protocol/README.md#81-index-descriptor) for descriptor fields and lookup parameters. Fields from `api_schema` onward are Sciscape extensions. Page templates use the protocol’s `{id}` expansion. Sciscape publishes no archive descriptor.
 
 | Route group | Implementation |
 | --- | --- |
@@ -48,7 +48,7 @@ The Worker renders pages from database records. Share the SCI verification libra
 
 ### `GET /api/policy`
 
-Accept only [baseline publications](https://github.com/azaho/sci/blob/main/protocol/README.md#21-baseline-publications).
+Accept only [baseline publications](https://github.com/sciscape/sci/blob/main/protocol/README.md#21-baseline-publications).
 
 New catalog admission requires a [qualifying association](#qualifying-associations) for the signing key: current, or covering a publication timestamped before the claim expired.
 
@@ -62,7 +62,7 @@ Publish operational quotas, source restrictions, proof limits, and timestamp tru
 
 #### Qualifying associations
 
-An association must pass [SCI protocol §6.6](https://github.com/azaho/sci/blob/main/protocol/README.md#66-key-association-checks) and meet an eligibility rule below:
+An association must pass [SCI protocol §6.6](https://github.com/sciscape/sci/blob/main/protocol/README.md#66-key-association-checks) and meet an eligibility rule below:
 
 - **Registrable domain:** `account.type` is `domain`, and `account.id` equals its registrable domain. Determine this as one label above the suffix from the ICANN section of the [Public Suffix List](https://github.com/publicsuffix/list/wiki/Format#divisions). Ignore the PRIVATE section. During claim retrieval, follow a redirect only when it stays on HTTPS at the default port, targets `account.id` or `www.` followed by `account.id`, keeps the same path, and adds no query or credentials; reject any other redirect. This admits apex-to-`www` hosting without letting another subdomain, a shared host, or another path vouch for the domain.
 
@@ -78,18 +78,18 @@ Render the protocol Markdown bundled from the repository and commit pinned in `w
 
 ## Publication submission and lookup
 
-Apply `/api/policy` to [SCI protocol §8.1.4](https://github.com/azaho/sci/blob/main/protocol/README.md#814-publication-submission) submissions.
+Apply `/api/policy` to [SCI protocol §8.1.4](https://github.com/sciscape/sci/blob/main/protocol/README.md#814-publication-submission) submissions.
 
 Start with one submission per IP per second. Enforce the limit before verification. Use the client IP from the trusted gateway; ignore caller-supplied forwarding headers.
 
 ### `POST /api/submit/publication`
 
-Use the request and response contracts in [SCI protocol §8.1.4](https://github.com/azaho/sci/blob/main/protocol/README.md#814-publication-submission) for publisher submissions and mirror registration. No account login is required.
+Use the request and response contracts in [SCI protocol §8.1.4](https://github.com/sciscape/sci/blob/main/protocol/README.md#814-publication-submission) for publisher submissions and mirror registration. No account login is required.
 
 1. Check request limits and known publication, requester, account, and source blocks.
 2. Allow one verifier per publication ID. Acquire a verification lock; return `429` with `Retry-After` if occupied.
 3. Retrieve and verify the manifest and signature; check the signer and its known associations against blocks.
-4. For each new descriptor, complete [SCI protocol §6.4](https://github.com/azaho/sci/blob/main/protocol/README.md#64-complete-bundle-checks) in a Supabase Edge Function using that descriptor's routes and the requested ID.
+4. For each new descriptor, complete [SCI protocol §6.4](https://github.com/sciscape/sci/blob/main/protocol/README.md#64-complete-bundle-checks) in a Supabase Edge Function using that descriptor's routes and the requested ID.
 5. If an account hint is supplied, verify its association under SCI protocol §6.6. Include reusable verified associations for the signing key.
 6. Lock publication and signing-key states in a database transaction. Before saving, check current blocks, revocation, claim expiry, and existing admission. Do not repeat network verification.
 7. Register each location that passes; return an error if none pass. Add eligible publications to the catalog and commit any required timestamp job in the same transaction.
@@ -102,7 +102,7 @@ Without a qualifying association, register locations only. An absent, expired, u
 
 An expired claim still qualifies when the account hint names it, it is still hosted, and a trusted timestamp sidecar proves the publication existed before `expires` (SCI protocol §6.6). Commit that proof in the admission transaction. Recheck fully lapsed claims on the source-recheck schedule; a missing or broken claim ends its display.
 
-Revocation alone permits location registration but prevents new catalog admission under [SCI protocol §5.3](https://github.com/azaho/sci/blob/main/protocol/README.md#53-key-revocation). A key block rejects both.
+Revocation alone permits location registration but prevents new catalog admission under [SCI protocol §5.3](https://github.com/sciscape/sci/blob/main/protocol/README.md#53-key-revocation). A key block rejects both.
 
 Resubmit a registered publication to request catalog admission after establishing a qualifying association. No publication bytes need to change.
 
@@ -148,7 +148,7 @@ For catalog entries, also retain the manifest, signature, signed `sci.json`, ver
 
 ### `GET /api/publications/{id}/sources`
 
-Use [SCI protocol §8.1.1](https://github.com/azaho/sci/blob/main/protocol/README.md#811-publication-lookup), including registered publications outside the catalog. When no permitted source is available, return `404` or `200` with `{"descriptors":[]}`. Readers treat both as no known sources. Database or storage failures return `503`.
+Use [SCI protocol §8.1.1](https://github.com/sciscape/sci/blob/main/protocol/README.md#811-publication-lookup), including registered publications outside the catalog. When no permitted source is available, return `404` or `200` with `{"descriptors":[]}`. Readers treat both as no known sources. Database or storage failures return `503`.
 
 Omit blocked sources and sources known to serve missing or invalid content. Source loss does not remove catalog entries.
 
@@ -200,7 +200,7 @@ GET /api/catalog/publications?or=(accepted_at.lt.<time>,and(accepted_at.eq.<time
 
 ### `GET /api/catalog/citations`
 
-Return citation fields unchanged under [SCI protocol §4.4](https://github.com/azaho/sci/blob/main/protocol/README.md#44-citations), plus `source_id`, `position`, and `target_key`. `position` is the zero-based position in the signed citation array.
+Return citation fields unchanged under [SCI protocol §4.4](https://github.com/sciscape/sci/blob/main/protocol/README.md#44-citations), plus `source_id`, `position`, and `target_key`. `position` is the zero-based position in the signed citation array.
 
 ```http
 GET /api/catalog/citations?source_id=eq.<digest>&order=position.asc&limit=100
@@ -280,14 +280,16 @@ roots for that field and each root keeps its full branch count. The first page c
 at the edge for up to five minutes. Continuation links keep the same 24-hour cutoff.
 A campaign with no public, unrevoked campaign parent is a root, including one with zero citations.
 Any eligible publisher can publish a campaign or cite one through the SCI CLI.
-The homepage sidebar ranks fields with campaign activity by the number of distinct papers admitted
-in the past 24 hours that match their subject codes or cite their campaigns. Each row shows that
-field total and links to the campaign with the most citing papers in the field. If a campaign leads
-several fields, show it under the field with the most papers, then use field display order to break
-a tie. The sidebar shows up to four fields and links to the campaign directory when more fields qualify.
+The homepage sidebar ranks fields by the number of distinct papers admitted in the past 24 hours
+that match their subject codes or cite their campaigns. Each row shows the field total. When recent
+papers cite a campaign, the row also links to the campaign with the most citing papers in the field.
+If a campaign leads several fields, link it under the highest-ranked field. The sidebar shows up to
+four fields and links to the campaign directory when more fields qualify.
 The homepage reads these results from a shared snapshot. A minute job refreshes the rolling counts
 at least five minutes apart during ordinary traffic. Moderation changes that can hide a paper or
-campaign withdraw the old result immediately, and the next successful tick rebuilds it.
+campaign withdraw the old result immediately, and the next successful tick rebuilds it. Filtered
+pages served from the search index omit a field whose leading campaign is hidden until the activity
+snapshot is refreshed, since its count can include papers that matched through that campaign.
 An unavailable or expired snapshot leaves the campaign directory link and paper feed accessible.
 
 ### Gaia DR4 predictions page
@@ -375,7 +377,7 @@ For online input, navigate through this route with `sha` before fetching files. 
 
 The browser fetches files directly from external hosts. Support loose files and selected ZIP ranges. On CORS failure, offer local ZIP input without a server proxy.
 
-Apply [SCI protocol §6.1–6.3](https://github.com/azaho/sci/blob/main/protocol/README.md#61-manifest-checks) before displaying verified content. Show "Displayed files verified" after successful checks of displayed files. Show "Complete bundle verified" only after SCI protocol §6.4.
+Apply [SCI protocol §6.1–6.3](https://github.com/sciscape/sci/blob/main/protocol/README.md#61-manifest-checks) before displaying verified content. Show "Displayed files verified" after successful checks of displayed files. Show "Complete bundle verified" only after SCI protocol §6.4.
 
 Automatically render the README and supported display items in signed order. Support sanitized Markdown, plain text, PNG, and JPEG. Admitted publications are baseline, so their display files are static PNGs; JPEG applies only to non-baseline bundles opened in the reader. Disable raw HTML. Resolve bundle links through verified manifest paths. Do not automatically load unlisted external resources. Offer HTML, SVG, and other unsupported formats as downloads.
 
@@ -389,7 +391,7 @@ For an expired, still-hosted claim, the browser can show “verified for this pu
 
 ### `GET /`
 
-Use the [sci.azaho.org catalog](https://sci.azaho.org/), reviewed on 2026-11-07, as the initial visual and interaction reference.
+The initial visual and interaction reference was the earlier SCI catalog at `sci.azaho.org`, reviewed on 2026-11-07. That catalog has since moved to [sciscape.io](https://sciscape.io/).
 
 Keep its compact header with publication and citation totals, compact search bar, publication rows, and compact catalog sidebar. The paper list remains the landing page. Place an "About" link to `/about` in the shared top header with the GitHub icon. Use the same header width and link styling on Home and About, with an underline marking the current page on `/about`. Give the feed totals their own row on the narrowest screens. Keep the link out of the sidebar. On narrow screens, show a shortened introduction with a **Launch research agents** button and the three documentation links, followed by a compact AI-curated journal banner. Hide the desktop sidebar. Keep publishing commands in the onboarding guides.
 
@@ -486,7 +488,7 @@ Each issue covers every publication admitted since the previous issue (`metadata
 
 Below the journal, show a Contributors section populated from distinct publisher accounts associated with public research papers across the full catalog. Use current and admission account associations, matching the account search semantics. Match the journal heading typography and introduce Contributors with a people icon. Show the total account count in muted text beside the heading. Use one tightly spaced row per account with a semibold name and parenthesized affiliation. Connect the rows with branch lines that echo the campaign links. Link the name to that exact account's all-time paper feed and the affiliation to the account's website, GitHub, or Hugging Face profile. For unnamed accounts, link the account identifier to the paper feed and show the profile icon beside it. Accounts remain separate even when names match; names do not establish authorship. Prefer the most recently checked named current claim, falling back to a named admission claim, excluding invalidated or revoked claims from display names. Exclude blocked and lookup-only publications and campaign/workflow/prompt/Landscape-submission-only publishers. List publishers alphabetically, show the first eight, and make the remainder expandable and scrollable. On mobile, place the collapsed Contributors disclosure after the journal with its chevron on the right and a divider below it before search. Read the list from a shared database snapshot. A minute job refreshes it when inputs change or a current claim expires, with at least five minutes between ordinary refreshes. Moderation and claim invalidation withdraw the old snapshot until the next refresh. The snapshot version invalidates cached homepage HTML and lists, and an unavailable directory leaves the paper feed available.
 
-The Active Campaigns section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
+The Active Fields section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
 ## Open questions
 
@@ -525,11 +527,11 @@ Accept multipart parts `revocation.json`, `revocation.json.sig`, and optional `r
 
 Commit revocation before returning `200` with `x` and `status: "revoked"`. Repeat submissions return the same state. Serialize revocation and admission on the same key.
 
-Return optional timestamp results separately under [SCI protocol §6.8](https://github.com/azaho/sci/blob/main/protocol/README.md#68-timestamp-verification).
+Return optional timestamp results separately under [SCI protocol §6.8](https://github.com/sciscape/sci/blob/main/protocol/README.md#68-timestamp-verification).
 
 ### `GET /api/keys/{x}/revocation/{file}`
 
-Use [SCI protocol §8.1.2](https://github.com/azaho/sci/blob/main/protocol/README.md#812-revocation-lookup). Serve the record as JSON and signatures and proofs as `application/octet-stream`. Moderation blocks do not suppress this route.
+Use [SCI protocol §8.1.2](https://github.com/sciscape/sci/blob/main/protocol/README.md#812-revocation-lookup). Serve the record as JSON and signatures and proofs as `application/octet-stream`. Moderation blocks do not suppress this route.
 
 ### `POST /api/submit/timestamp`
 
@@ -541,7 +543,7 @@ Already retained identical proofs count as successful repeat submissions. If no 
 
 ### `GET /api/publications/{id}/timestamps`
 
-Use [SCI protocol §8.1.3](https://github.com/azaho/sci/blob/main/protocol/README.md#813-timestamp-lookup) with `Content-Type: application/octet-stream`.
+Use [SCI protocol §8.1.3](https://github.com/sciscape/sci/blob/main/protocol/README.md#813-timestamp-lookup) with `Content-Type: application/octet-stream`.
 
 During publication submission, try the first archive with a verified manifest's `entry_url` for `manifest.json.sig.tsr`, then the sibling `.tsr` of a `.zip` `bundle_url` if the entry proof is absent or unusable. Preserve the bundle route's query string; do not infer a sibling for extensionless routes. Limit each of the two lookups to two seconds and 256 KiB, with the existing proof-count and trust limits. Retain the earliest verified, storage-bounded proof in the first usable sidecar, bound to the exact publication signature. Missing, invalid, untrusted, oversized, or unavailable sidecars do not prevent admission. New admissions commit the proof atomically; repeat submissions can discover and retain a sidecar that appeared later without changing `accepted_at`.
 
@@ -598,17 +600,17 @@ Use protocol representations throughout the API:
 
 | Value | Protocol definition |
 | --- | --- |
-| Publication `id`, reader `sha`, citation `source_id` | Bare digest under [SCI protocol §8.1.1](https://github.com/azaho/sci/blob/main/protocol/README.md#811-publication-lookup) |
-| `public_key`, key lookup `x` | Public JWK and its `x` member under [SCI protocol §5.1](https://github.com/azaho/sci/blob/main/protocol/README.md#51-keys-and-signatures) |
-| `account`, entries in account arrays | Account object under [SCI protocol §5.2.1](https://github.com/azaho/sci/blob/main/protocol/README.md#521-signed-claim) |
-| `descriptors`, location `descriptor`, reader `archive` | URLs of archive descriptors under [SCI protocol §8.2](https://github.com/azaho/sci/blob/main/protocol/README.md#82-archive-descriptor) |
-| Metadata fields | Names, types, and values from [SCI protocol §4](https://github.com/azaho/sci/blob/main/protocol/README.md#4-publication-metadata) |
+| Publication `id`, reader `sha`, citation `source_id` | Bare digest under [SCI protocol §8.1.1](https://github.com/sciscape/sci/blob/main/protocol/README.md#811-publication-lookup) |
+| `public_key`, key lookup `x` | Public JWK and its `x` member under [SCI protocol §5.1](https://github.com/sciscape/sci/blob/main/protocol/README.md#51-keys-and-signatures) |
+| `account`, entries in account arrays | Account object under [SCI protocol §5.2.1](https://github.com/sciscape/sci/blob/main/protocol/README.md#521-signed-claim) |
+| `descriptors`, location `descriptor`, reader `archive` | URLs of archive descriptors under [SCI protocol §8.2](https://github.com/sciscape/sci/blob/main/protocol/README.md#82-archive-descriptor) |
+| Metadata fields | Names, types, and values from [SCI protocol §4](https://github.com/sciscape/sci/blob/main/protocol/README.md#4-publication-metadata) |
 
 Service status, query fields, and admission times are Sciscape extensions. Do not insert them into signed protocol records.
 
 Send CORS headers on public APIs, including errors and preflight responses. Expose headers needed for pagination and retry handling.
 
-Custom writes use [SCI protocol §7](https://github.com/azaho/sci/blob/main/protocol/README.md#7-json-encoding-rules). Reject unknown fields and duplicate multipart parts. Error format:
+Custom writes use [SCI protocol §7](https://github.com/sciscape/sci/blob/main/protocol/README.md#7-json-encoding-rules). Reject unknown fields and duplicate multipart parts. Error format:
 
 ```json
 {"error":{"code":"policy_refused","message":"Signing key is blocked","retryable":false}}

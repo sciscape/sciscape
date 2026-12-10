@@ -576,7 +576,7 @@ describe('GET /', () => {
     expect(degraded.status).toBe(200);
     expect(degraded.headers.get('Cache-Control')).toBe('no-store');
     expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual([
-      'campaign-field-daily-v3',
+      'campaign-field-daily-v4',
       'contributors-v2',
     ]);
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });

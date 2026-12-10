@@ -164,7 +164,7 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner after Active Campaigns without a Gaia banner', async () => {
+  it('places the compact mobile journal banner after Active Fields without a Gaia banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
     expect(doc.querySelector('.dr4-banner')).toBeNull();
