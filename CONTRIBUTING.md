@@ -3,7 +3,7 @@
 ## Ground rules
 
 - [DESIGN.md](DESIGN.md) is the intended behavior. Change it in the same pull request as behavior changes.
-- Protocol rules live in the SCI library in `azaho/sci-dev`, not here. Fix protocol bugs there, then re-vendor with `ops/vendor/sync-sci.sh <commit>`. Never edit `web/src/vendor/sci/` or `supabase/functions/_shared/sci/` by hand.
+- Protocol rules live in the SCI library in `sciscape/sci`, not here. Fix protocol bugs there, then re-vendor with `ops/vendor/sync-sci.sh <commit>`. Never edit `web/src/vendor/sci/` or `supabase/functions/_shared/sci/` by hand.
 - Keep HTTP entry points small and put shared operations in `_shared/` or `web/src/` modules.
 - Validate external files, JSON, and network responses at runtime. Outbound requests go through the fetch guard.
 - Never commit secrets, Terraform state, `.tfvars`, `.dev.vars`, or database dumps.

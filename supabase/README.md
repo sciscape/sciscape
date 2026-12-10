@@ -59,7 +59,7 @@ explicitly. It then:
 
 `fixtures/` holds byte-exact copies of `minimal-baseline` (manifest,
 signature, `sci.json`) and `revocation-valid` from
-`sci-dev/protocol/test-vectors/0.1`, and the scenario cases from its
+`sciscape/sci/protocol/test-vectors/0.1`, and the scenario cases from its
 `catalog.json`. Set `SCI_TEST_VECTORS=/path/to/test-vectors/0.1` to also check
 that the copy lists every upstream scenario.
 
