@@ -3,7 +3,7 @@
 ## Ground rules
 
 - [DESIGN.md](DESIGN.md) is the intended behavior. Change it in the same pull request as behavior changes.
-- Protocol rules live in the SCI library in `azaho/sci-dev`, not here. Fix protocol bugs there, then re-vendor with `ops/vendor/sync-sci.sh <commit>`. Never edit `web/src/vendor/sci/` or `supabase/functions/_shared/sci/` by hand.
+- Protocol rules live in the SCI library in `sciscape/sci`, not here. Fix protocol bugs there, then re-vendor with `ops/vendor/sync-sci.sh <commit>`. Never edit `web/src/vendor/sci/` or `supabase/functions/_shared/sci/` by hand.
 - Keep HTTP entry points small and put shared operations in `_shared/` or `web/src/` modules.
 - Validate external files, JSON, and network responses at runtime. Outbound requests go through the fetch guard.
 - Never commit secrets, Terraform state, `.tfvars`, `.dev.vars`, or database dumps.
@@ -25,4 +25,4 @@ It does not cover the following; check them by hand:
 
 ## Checks
 
-CI runs the same commands as [README.md](README.md#local-setup), plus `terraform fmt -check`, `terraform validate` for each environment, and `ops/vendor/sync-sci.sh --check`. All checks must pass before merge. Deployment is a separate, manual step and is never triggered by pull requests.
+CI runs the same commands as [README.md](README.md#local-setup), plus `terraform fmt -check`, `terraform validate` for each environment, and `ops/vendor/sync-sci.sh --check`. All checks must pass before merge. Pull requests never trigger a deployment. After a merge, the Deploy workflow releases the commit once Checks pass on `main` if the repository variable `SCISCAPE_AUTO_DEPLOY` is `true`; otherwise a maintainer starts it manually. See [docs/deployment.md](docs/deployment.md).

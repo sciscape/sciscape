@@ -22,7 +22,7 @@ sci --help
 ```
 
 For a virtual environment, use `pip install sci-protocol`. See the
-[SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#install)
+[SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#install)
 for other installation methods.
 
 ## Set up a publishing account

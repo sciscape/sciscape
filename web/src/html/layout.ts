@@ -4,9 +4,9 @@ import { BRAND, html, type SafeHtml } from './html.ts';
 import { landscapeCard } from './landscape.ts';
 
 export const READER_NAV = html`<a class="header-title" href="/reader">Reader</a>`;
-export const SCI_REPO = 'https://github.com/azaho/sci';
+export const SCI_REPO = 'https://github.com/sciscape/sci';
 export const PROTOCOL_URL = '/api/protocol';
-export const CLI_URL = 'https://github.com/azaho/sci/blob/main/cli/README.md';
+export const CLI_URL = 'https://github.com/sciscape/sci/blob/main/cli/README.md';
 const DOCUMENT_ICON = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>`;
 const POLICY_ICON = html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4M7 15l1.5 1.5L11 14m2 1h4"/></svg>`;
 const DOCS_CHEVRON = html`<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>`;
