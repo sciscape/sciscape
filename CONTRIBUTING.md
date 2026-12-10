@@ -14,4 +14,4 @@ Edit the subject file in `supabase/schemas/`, then add a new timestamped migrati
 
 ## Checks
 
-CI runs the same commands as [README.md](README.md#local-setup), plus `terraform fmt -check`, `terraform validate` for each environment, and `ops/vendor/sync-sci.sh --check`. All checks must pass before merge. Deployment is a separate, manual step and is never triggered by pull requests.
+CI runs the same commands as [README.md](README.md#local-setup), plus `terraform fmt -check`, `terraform validate` for each environment, and `ops/vendor/sync-sci.sh --check`. All checks must pass before merge. Pull requests never trigger a deployment. After a merge, the Deploy workflow releases the commit once Checks pass on `main` if the repository variable `SCISCAPE_AUTO_DEPLOY` is `true`; otherwise a maintainer starts it manually. See [docs/deployment.md](docs/deployment.md).
