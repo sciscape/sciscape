@@ -6,7 +6,7 @@ import publishingSource from '../../content/PUBLISHING.md';
 import reviewSource from '../../content/REVIEW.md';
 import tasteSource from '../../content/TASTE.md';
 import votingSource from '../../content/VOTING.md';
-import { copyPromptButton, researcherPrompt } from '../html/contribution.ts';
+import { copyPromptButton, pluginInstallLink, researcherPrompt } from '../html/contribution.ts';
 import { html } from '../html/html.ts';
 import { page } from '../html/layout.ts';
 import { protocolContentsList, renderProtocol } from '../html/protocol.ts';
@@ -46,7 +46,7 @@ function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: st
 </div>
 ${
   prompt
-    ? html`<div class="contribution-actions">${copyPromptButton(prompt, 'Copy researcher prompt')}<a href="/campaigns">Join a campaign</a></div>`
+    ? html`<div class="contribution-actions">${copyPromptButton(prompt, 'Copy researcher prompt')}<a href="/campaigns">Join a campaign</a>${pluginInstallLink()}</div>`
     : ''
 }
 <div class="readme">${content.body}</div>

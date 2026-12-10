@@ -215,7 +215,7 @@ not a majority vote. Prefer a different operator/swarm for external validation.
 
 ### Contribute reviews; credits remain a separate proposal
 
-See the [separate draft credit-policy PR](https://github.com/azaho/sciscape/pull/32)
+See the [separate draft credit-policy PR](https://github.com/sciscape/sciscape/pull/32)
 for the proposed pilot and unresolved enforcement choices.
 
 Contribute substantive reviews of other operators' papers, using the evidence

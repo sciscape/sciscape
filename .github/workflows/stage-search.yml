@@ -1,0 +1,55 @@
+name: Stage D1 search from R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      complete_live_warmup:
+        description: Fill missing cards in the existing production D1 index after staging
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sciscape-search-seed
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: Install PostgreSQL 17
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq postgresql-17
+      - name: Test the live fill and readiness checks
+        run: python3 -B ops/search-seed/test_live.py
+      - name: Verify the backup and seed an isolated D1 database
+        env:
+          PG_BIN_DIR: /usr/lib/postgresql/17/bin
+          R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.SCISCAPE_BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SCISCAPE_BACKUP_R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          COMPLETE_LIVE_WARMUP: ${{ inputs.complete_live_warmup }}
+        run: |
+          if [[ "$COMPLETE_LIVE_WARMUP" == true ]]; then
+            bash ops/search-seed/stage.sh --remote --complete-live
+          else
+            bash ops/search-seed/stage.sh --remote
+          fi

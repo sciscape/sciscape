@@ -39,6 +39,7 @@
     "PUBLIC_ORIGIN": "http://localhost:8787",
     "SUPABASE_URL": "http://127.0.0.1:54321",
     "HTML_CACHE_TTL": "300",
+    "CACHE_VERSIONS_TTL": "0",
     "SITEMAP_PAGE_SIZE": "1000",
     "SCISCAPE_COMMIT": "dev"
   },
@@ -52,6 +53,7 @@
         "PUBLIC_ORIGIN": "https://sciscape.io",
         "SUPABASE_URL": "https://<production-project-ref>.supabase.co",
         "HTML_CACHE_TTL": "300",
+        "CACHE_VERSIONS_TTL": "5",
         "SITEMAP_PAGE_SIZE": "1000",
         "SCISCAPE_COMMIT": "unknown"
       }
@@ -65,6 +67,7 @@
         "PUBLIC_ORIGIN": "https://test.sciscape.io",
         "SUPABASE_URL": "https://<test-project-ref>.supabase.co",
         "HTML_CACHE_TTL": "60",
+        "CACHE_VERSIONS_TTL": "5",
         "SITEMAP_PAGE_SIZE": "1000",
         "SCISCAPE_COMMIT": "unknown"
       }

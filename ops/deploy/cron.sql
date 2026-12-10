@@ -47,8 +47,8 @@ $$;
 
 select set_config('sciscape.cron_secret', '', false);
 
--- Timestamp jobs: every minute. The function paces FreeTSA requests through
--- sciscape_private.rate_limit_take('tsa:freetsa.org', 1000).
+-- Timestamp jobs: every minute. The function paces requests through the
+-- configured authority's shared rate-limit bucket.
 -- Only invoke workers for due work or expired leases (including final-attempt
 -- leases that claim_jobs must mark dead). Workers still own claiming/locking.
 select cron.schedule('sciscape-timestamp-jobs', '* * * * *', $job$
@@ -90,15 +90,31 @@ select cron.schedule('sciscape-maintenance', '17 * * * *', $job$
   select sciscape_private.schedule_source_rechecks('7 days', 500);
 $job$);
 
--- A cheap minute tick; the function skips clean snapshots and enforces five
--- minutes between recomputations even during continuous submissions.
-select cron.schedule('sciscape-catalog-totals', '* * * * *', $job$
+-- Staggered 2-minute ticks avoid waking all snapshot jobs at the same second;
+-- each function skips clean snapshots and enforces a 5-minute cooldown internally.
+select cron.schedule('sciscape-catalog-totals', '1-59/2 * * * *', $job$
   select sciscape_private.refresh_catalog_totals();
 $job$);
 
+-- Match the totals schedule while keeping directory failures isolated.
+select cron.schedule('sciscape-catalog-contributors', '*/2 * * * *', $job$
+  select sciscape_private.refresh_catalog_contributors();
+$job$);
+
 -- Field totals have their own refresh so wide counts cannot delay the site total.
-select cron.schedule('sciscape-campaign-field-totals', '* * * * *', $job$
+select cron.schedule('sciscape-campaign-field-totals', '1-59/2 * * * *', $job$
   select sciscape_private.refresh_campaign_field_totals();
+$job$);
+
+-- Keep the rolling sidebar counts fresh without running the aggregate on reads.
+select cron.schedule('sciscape-campaign-field-activity', '*/2 * * * *', $job$
+  set local transaction_timeout = '30s';
+  select sciscape_private.refresh_campaign_field_activity();
+$job$);
+
+select cron.schedule('sciscape-homepage-feed', '* * * * *', $job$
+  set local transaction_timeout = '30s';
+  select sciscape_private.refresh_homepage_feed();
 $job$);
 
 -- Existing publications retain exact search results while ranking vectors are filled.

@@ -226,7 +226,7 @@ describe('lookups', () => {
     expect(await (await h.call(`/api/publications/${'b'.repeat(64)}/sources`)).json()).toEqual({ descriptors: [] });
     expect((await h.call(`/api/publications/${ID_A}/sources`, { method: 'POST' })).status).toBe(405);
     h.sb.rpc.lookup_sources = () => ({ status: 500, body: { message: 'relation "x" does not exist' } });
-    const failed = await h.call(`/api/publications/${ID_A}/sources`);
+    const failed = await h.call(`/api/publications/${'c'.repeat(64)}/sources`);
     expect(failed.status).toBe(503);
     expectCors(failed);
     const e = await errorBody(failed);
@@ -244,9 +244,9 @@ describe('lookups', () => {
     expectCors(res);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
     h.sb.rpc.timestamp_file = () => ({ body: null });
-    expect((await h.call(`/api/publications/${ID_A}/timestamps`)).status).toBe(404);
+    expect((await h.call(`/api/publications/${'b'.repeat(64)}/timestamps`)).status).toBe(404);
     h.sb.rpc.timestamp_file = () => new Error('down');
-    expect((await h.call(`/api/publications/${ID_A}/timestamps`)).status).toBe(503);
+    expect((await h.call(`/api/publications/${'c'.repeat(64)}/timestamps`)).status).toBe(503);
   });
 
   it('revocation: JSON record, octet-stream signature, 404s, 400 for bad x', async () => {

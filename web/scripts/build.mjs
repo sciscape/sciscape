@@ -26,6 +26,7 @@ await esbuild.build({
     campaigns: 'src/client/campaigns.ts',
     'gaia-dr4': 'src/client/gaia-dr4.ts',
     home: 'src/client/home.ts',
+    landscape: 'src/client/landscape.ts',
     reader: 'src/client/reader.ts',
     pdf: 'src/client/pdf.ts',
   },

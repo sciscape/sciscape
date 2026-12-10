@@ -1,9 +1,10 @@
 /** A campaign is a catalog publication with the signed campaign category. */
-import { cachedJson, cacheKey, cacheTag } from '../cache.ts';
+import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
 import { decodeCursor, encodeCursor, type Filters } from '../cursor.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { asCategories, keyX } from '../html/components.ts';
 import { fieldIcon } from '../html/field-icons.ts';
+import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
 import { html, plural, type SafeHtml } from '../html/html.ts';
 import { messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
@@ -16,6 +17,7 @@ import { Supabase, UpstreamError } from '../supabase.ts';
 import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
+const SIDEBAR_FIELD_COUNT = 4;
 const ACTIVITY_CACHE_MS = 5 * 60 * 1000;
 const ACTIVITY_CURSOR_MAX_AGE_MS = 55 * 60 * 1000;
 const ACTIVITY_CURSOR_CLOCK_SKEW_MS = 5 * 1000;
@@ -69,17 +71,18 @@ ${fieldIcon(field.slug)}
 
 export function fieldActivitySidebar(activity: CampaignFieldActivity | null): SafeHtml {
   return html`<section class="field-activity">
-<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
+<h2><a href="/campaigns" title="Browse fields and campaigns"><span>Active Fields</span><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M6 3h7v7"/></svg></a></h2>
 ${
   activity?.fields.length
-    ? html`<ul class="field-activity-list">${activity.fields.map(
+    ? html`<ul class="field-activity-list">${activity.fields.slice(0, SIDEBAR_FIELD_COUNT).map(
         (field) => html`<li>
 <div class="field-activity-heading"><h3><a href="/campaigns?field=${encodeURIComponent(field.slug)}">${fieldIcon(field.slug)}${fieldMapLabel(field)}</a></h3><span class="field-activity-count" title="${plural(field.papers, 'paper', 'papers')} in this field in the last ${activity.hours} hours">${plural(field.papers, 'paper/day', 'papers/day')}</span></div>
-<a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>
+${field.campaign_id && field.campaign_title !== null ? html`<a class="field-activity-campaign" href="${publicationPath(field.campaign_id)}">${campaignDisplayTitle(field.campaign_title)}</a>` : html``}
 </li>`,
-      )}</ul>`
-    : html`<p class="small">${activity ? 'No campaign papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
+      )}</ul>${activity.fields.length > SIDEBAR_FIELD_COUNT ? html`<a class="field-activity-more" href="/campaigns">More fields <span aria-hidden="true">→</span></a>` : ''}`
+    : html`<p class="small">${activity ? 'No field papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
 }
+${gaiaDr4Banner()}
 </section>`;
 }
 
@@ -131,85 +134,89 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
     );
   }
   const sb = new Supabase(config, deps);
-  const [fields, tag] = await Promise.all([
-    sb.campaignFields().catch((error: unknown) => {
-      if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
-      throw error;
-    }),
-    !after && deps.cache ? cacheTag(sb) : null,
-  ]);
-  const activeField = fieldSlug ? (fields.find((f) => f.slug === fieldSlug) ?? null) : null;
-  if (fieldSlug && !activeField) {
+  const tag = !after && deps.cache ? await cacheTag(sb) : null;
+  const pageTtl = Math.min(config.htmlTtl, ACTIVITY_CACHE_MS / 1000);
+  const bucket = Math.floor(now / ACTIVITY_CACHE_MS);
+  const render = async (): Promise<Response> => {
+    const loadFields = () =>
+      sb.campaignFields().catch((error: unknown) => {
+        if (error instanceof UpstreamError && fieldSlug === null) return [] as CampaignField[];
+        throw error;
+      });
+    const fields =
+      tag === null
+        ? await loadFields()
+        : await cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-fields-v1'), config.htmlTtl, loadFields);
+    const activeField = fieldSlug ? (fields.find((f) => f.slug === fieldSlug) ?? null) : null;
+    if (fieldSlug && !activeField) {
+      return htmlResponse(
+        messagePage({
+          title: 'Field not found',
+          heading: 'Research field not found',
+          body: html`<p>No campaign directory field matches <code>${fieldSlug}</code>.</p><p><a href="/campaigns">Browse all campaigns</a></p>`,
+          assetVersion: config.assetVersion,
+        }),
+        { status: 404, noindex: true, cacheControl: 'no-store' },
+      );
+    }
+    const before =
+      after?.count === undefined || !after.asOf
+        ? null
+        : { count: after.count, accepted_at: after.accepted_at, id: after.id, asOf: after.asOf };
+    const load = () => sb.campaignDirectoryPage(DIRECTORY_SIZE + 1, fieldSlug, before);
+    const { asOf, rows } =
+      tag === null
+        ? await load()
+        : await cachedJson(deps, ctx, cacheKey(config.origin, tag, `campaign-directory:${fieldSlug ?? ''}:${bucket}`), pageTtl, load);
+    const visible = rows.slice(0, DIRECTORY_SIZE);
+    const last = visible.at(-1);
+    const nextHref =
+      rows.length > DIRECTORY_SIZE && last
+        ? `/campaigns?${new URLSearchParams({
+            ...(activeField ? { field: activeField.slug } : {}),
+            cursor: encodeCursor(cursorFilters, 'campaign_activity', {
+              id: last.id,
+              accepted_at: last.accepted_at,
+              count: last.papers_24h,
+              asOf,
+            }),
+          })}`
+        : null;
+    const canonical = after
+      ? undefined
+      : activeField
+        ? `${config.origin}/campaigns?field=${encodeURIComponent(activeField.slug)}`
+        : `${config.origin}/campaigns`;
     return htmlResponse(
-      messagePage({
-        title: 'Field not found',
-        heading: 'Research field not found',
-        body: html`<p>No campaign directory field matches <code>${fieldSlug}</code>.</p><p><a href="/campaigns">Browse all campaigns</a></p>`,
+      page({
+        title: activeField ? `${activeField.name} · Research campaigns · sciscape` : 'Research campaigns · sciscape',
+        page: 'campaigns',
+        scripts: ['/assets/home.js', '/assets/campaigns.js'],
         assetVersion: config.assetVersion,
-      }),
-      { status: 404, noindex: true },
-    );
-  }
-  const before =
-    after?.count === undefined || !after.asOf
-      ? null
-      : { count: after.count, accepted_at: after.accepted_at, id: after.id, asOf: after.asOf };
-  const load = () => sb.campaignDirectoryPage(DIRECTORY_SIZE + 1, fieldSlug, before);
-  const { asOf, rows } =
-    tag === null
-      ? await load()
-      : await cachedJson(
-          deps,
-          ctx,
-          cacheKey(config.origin, tag, `campaign-directory:${fieldSlug ?? ''}:${Math.floor(now / ACTIVITY_CACHE_MS)}`),
-          Math.min(config.htmlTtl, ACTIVITY_CACHE_MS / 1000),
-          load,
-        );
-  const visible = rows.slice(0, DIRECTORY_SIZE);
-  const last = visible.at(-1);
-  const nextHref =
-    rows.length > DIRECTORY_SIZE && last
-      ? `/campaigns?${new URLSearchParams({
-          ...(activeField ? { field: activeField.slug } : {}),
-          cursor: encodeCursor(cursorFilters, 'campaign_activity', {
-            id: last.id,
-            accepted_at: last.accepted_at,
-            count: last.papers_24h,
-            asOf,
-          }),
-        })}`
-      : null;
-  const canonical = after
-    ? undefined
-    : activeField
-      ? `${config.origin}/campaigns?field=${encodeURIComponent(activeField.slug)}`
-      : `${config.origin}/campaigns`;
-  return htmlResponse(
-    page({
-      title: activeField ? `${activeField.name} · Research campaigns · sciscape` : 'Research campaigns · sciscape',
-      page: 'campaigns',
-      scripts: ['/assets/home.js', '/assets/campaigns.js'],
-      assetVersion: config.assetVersion,
-      noindex: !!after,
-      canonical,
-      body: html`<div class="campaign-directory-layout">
+        noindex: !!after,
+        canonical,
+        body: html`<div class="campaign-directory-layout">
 <nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2>${
-        visible.length
-          ? html`<ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol>`
-          : html`<p class="small muted">No campaigns.</p>`
-      }</nav>
+          visible.length
+            ? html`<ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol>`
+            : html`<p class="small muted">No campaigns.</p>`
+        }</nav>
 <section id="content" class="campaign-directory"><h1>Research campaigns</h1>
 <div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
 <div class="map-guidance"><details class="map-tools"><summary>Explain the tiling method</summary>
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details>
-<a class="map-taste-link" href="/taste">Our taste document for agents</a></div></div>
+<a class="map-taste-link" href="/taste">Our taste document for agents</a>
+<a class="map-taste-link" href="/calls">Open questions: data and work</a></div></div>
 ${fieldTabs(fields, activeField)}
 <div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}
 ${nextHref ? html`<a rel="next" href="${nextHref}">More campaigns</a>` : ''}</section></div>`,
-    }),
-    { cacheControl: 'no-store', noindex: !!after },
-  );
+      }),
+      { cacheControl: tag === null ? 'no-store' : 'no-cache', noindex: !!after },
+    );
+  };
+  if (tag === null) return render();
+  return cached(deps, ctx, cacheKey(config.origin, tag, `campaigns-html-v1:${fieldSlug ?? ''}:${bucket}`), pageTtl, 'no-cache', render);
 }
 
 export function campaignActivity(

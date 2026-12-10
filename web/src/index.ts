@@ -27,6 +27,7 @@ import {
   submitRoute,
   timestampsRoute,
 } from './routes/api.ts';
+import { callsRoute } from './routes/calls.ts';
 import { campaignPreviewRoute } from './routes/campaign-preview.ts';
 import { campaignsRoute } from './routes/campaigns.ts';
 import { campaignDetailApiRoute, campaignSuggestionsApiRoute, campaignsListApiRoute } from './routes/campaigns-api.ts';
@@ -40,11 +41,15 @@ import { publicationFileRoute } from './routes/publication-file.ts';
 import { readerRoute } from './routes/reader.ts';
 import { searchApiRoute } from './routes/search-api.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
+import { syncSearchModeration } from './search-control.ts';
+import { syncSearchIndex } from './search-sync.ts';
+
+const defaultFetch: Deps['fetch'] = (input, init) => fetch(input, init);
 
 function defaultDeps(): Deps {
   const cacheStorage = (globalThis as { caches?: { default?: Deps['cache'] } }).caches;
   return {
-    fetch: (input, init) => fetch(input, init),
+    fetch: defaultFetch,
     cache: cacheStorage?.default ?? null,
     now: () => new Date(),
   };
@@ -76,6 +81,20 @@ async function notFound(request: Request, env: Env): Promise<Response> {
   return htmlResponse(body, { status: 404, noindex: true, cacheControl: 'no-store' });
 }
 
+function isStaticAssetPath(path: string): boolean {
+  return (
+    path.startsWith('/assets/') ||
+    path.startsWith('/fonts/') ||
+    path.startsWith('/icons/') ||
+    path.startsWith('/images/') ||
+    path === '/favicon.svg' ||
+    path === '/favicon-alt.svg' ||
+    path === '/favicon-32.png' ||
+    path === '/apple-touch-icon.png' ||
+    path === '/paper-worker.js'
+  );
+}
+
 async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
   // Canonicalize the production alias before routing or contacting the backend.
@@ -86,6 +105,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
     return redirect(url.href, 308);
   }
   const path = url.pathname;
+  // Short-circuit static assets immediately instead of falling through all dynamic routes.
+  if (env.ASSETS && isStaticAssetPath(path)) {
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status !== 404) return asset;
+    await asset.body?.cancel();
+  }
   let configCache: Config | null = null;
   const config = (): Config => {
     configCache ??= loadConfig(env);
@@ -116,23 +141,23 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
       setCors(r.headers);
       return r;
     }
-    if (path === '/api/search') return searchApiRoute(request, url, config, deps);
-    if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps);
-    if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps);
+    if (path === '/api/search') return searchApiRoute(request, url, config, deps, ctx);
+    if (path === '/api/campaigns') return campaignsListApiRoute(request, url, config, deps, ctx);
+    if (path === '/api/campaigns/suggestions') return campaignSuggestionsApiRoute(request, url, config, deps, ctx);
     const campaignPreview = /^\/api\/campaigns\/([^/]+)\/preview$/.exec(path);
-    if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps);
+    if (campaignPreview) return campaignPreviewRoute(request, campaignPreview[1] ?? '', config, deps, ctx);
     const campaignDetail = /^\/api\/campaigns\/([^/]+)$/.exec(path);
-    if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps);
+    if (campaignDetail) return campaignDetailApiRoute(request, url, campaignDetail[1] ?? '', config, deps, ctx);
     const submit = /^\/api\/submit\/([a-z_]+)$/.exec(path);
     if (submit) return submitRoute(request, submit[1] ?? '', config, deps);
     const catalog = /^\/api\/catalog\/([a-z_]+)$/.exec(path);
-    if (catalog) return catalogRoute(request, url, catalog[1] ?? '', config, deps);
+    if (catalog) return catalogRoute(request, url, catalog[1] ?? '', config, deps, ctx);
     const shortLink = /^\/api\/publications\/([^/]+)\/short-link$/.exec(path);
     if (shortLink) return shortLinkRoute(request, shortLink[1] ?? '', config, deps);
     const sources = /^\/api\/publications\/([^/]+)\/sources$/.exec(path);
-    if (sources) return sourcesRoute(request, sources[1] ?? '', config, deps);
+    if (sources) return sourcesRoute(request, sources[1] ?? '', config, deps, ctx);
     const timestamps = /^\/api\/publications\/([^/]+)\/timestamps$/.exec(path);
-    if (timestamps) return timestampsRoute(request, timestamps[1] ?? '', config, deps);
+    if (timestamps) return timestampsRoute(request, timestamps[1] ?? '', config, deps, ctx);
     const revocation = /^\/api\/keys\/([^/]+)\/revocation\/([^/]+)$/.exec(path);
     if (revocation) return revocationRoute(request, revocation[1] ?? '', revocation[2] ?? '', config, deps);
     return jsonError(404, 'not_found', 'Unknown API route');
@@ -141,6 +166,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path === '/') {
     return htmlMethodCheck(request) ?? homeRoute(url, config(), deps, ctx);
   }
+  if (path === '/calls' || path === '/md/CALLS.md') return callsRoute(request, path, publicOrigin(env), assetVersionOf(env));
   if (path === '/campaigns') return htmlMethodCheck(request) ?? campaignsRoute(url, config(), deps, ctx);
   if (path === '/gaia-dr4') return htmlMethodCheck(request) ?? gaiaDr4Route(config(), deps);
   if (path === '/dr4') return htmlMethodCheck(request) ?? redirect('/gaia-dr4', 301);
@@ -193,6 +219,14 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
 }
 
 export default {
+  async scheduled(event: { cron: string }, env: Env): Promise<void> {
+    const db = env.SEARCH_INDEX;
+    if (!db) return;
+    const config = loadConfig(env);
+    const get = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init);
+    if (event.cron === '* * * * *') await syncSearchModeration(db, config, get);
+    else await syncSearchIndex(db, config, get);
+  },
   fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
     return handle(request, env, ctx);
   },

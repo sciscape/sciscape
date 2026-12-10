@@ -60,8 +60,8 @@ export function policyPage(origin: string, assetVersion: string): string {
 <h2>Timestamps and trust</h2>
 <p>Timestamp acquisition runs as a durable job after catalog admission (SCI protocol §6.5). Failures never block or reverse admission.</p>
 <ul>
-<li>Authority: <a href="https://freetsa.org/tsr">FreeTSA</a>, with a minimum request interval of 1,000 ms. See its <a href="https://www.freetsa.org/freetsa.html">usage policy</a>.</li>
-<li>Trust anchor: <a href="https://freetsa.org/files/cacert.pem">FreeTSA CA certificate</a>.</li>
+<li>Acquisition uses <a href="https://open-tsa.eu/docs/tsr-endpoint/">Open TSA</a> at a minimum interval of 1,000 ms.</li>
+<li>Trust anchors: <a href="https://open-tsa.eu/certs/tsa-root.crt">Open TSA timestamping CA</a> (with its <a href="https://open-tsa.eu/certs/intermediate.crt">issuing intermediate</a>) and the <a href="https://freetsa.org/files/cacert.pem">FreeTSA CA certificate</a>.</li>
 <li>Every retained proof passes SCI protocol §6.8 under this trust policy.</li>
 <li>At most 4 proofs are retained per signature.</li>
 <li>Retries use exponential backoff from 30 seconds, capped at 6 hours, up to 20 attempts.</li>

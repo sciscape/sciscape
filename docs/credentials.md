@@ -7,7 +7,7 @@ owner's password manager if desired; GitHub secrets cannot be read back.
 
 ## Where to put them
 
-[GitHub → sciscape → production environment](https://github.com/azaho/sciscape/settings/environments/26663340412/edit)
+[GitHub → sciscape → production environment](https://github.com/sciscape/sciscape/settings/environments/26663340412/edit)
 → **Environment secrets → Add environment secret**. Use the exact name below.
 The environment allows deployments from `main` only. Its account, zone, and
 organization IDs are already configured as non-secret variables. Production uses

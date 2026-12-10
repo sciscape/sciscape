@@ -72,6 +72,14 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
           credit: 'Left panel of the paper’s period figure, cropped. CC BY 4.0.',
         },
       },
+      {
+        id: 'd685d25cb233aed6fb7b6da78d5d84fca41e481e439e978e169386114df52877',
+        why: 'Nine predictions, each held at 40% to 70% confidence, with a frozen test for each. The boldest disagrees with the paper above: two equal stars blend into a centre of light that barely moves, so DR4 will again give brown-dwarf masses to most known twin-star impostors. Of the 216 DR3 candidates below 40 Jupiter masses, it expects at least 100 to stay substellar in DR4; the paper above expects 58.',
+      },
+      {
+        id: '9621cf0e6e745afcaeda967e31408dfd9fb324463a9ebf343c558ae39067778a',
+        why: 'Gaia also records brightness, so it can catch a planet dimming its star. But it visits each star only every few weeks, so it often sees just one or two dips, and a wrong period fits them as well as the right one. In DR3 only 7.5% of known planets in its transit table had the correct period. Using Gaia’s fixed scanning pattern, the paper counts how many dips Gaia saw for each of 4,830 known planets. It predicts DR4’s table will list 250 to 550 of them, with 12% to 60% of periods right, mostly for planets caught in eight or more dips.',
+      },
     ],
   },
   {
@@ -86,6 +94,32 @@ export const FEATURED_GROUPS: { title: string; intro: string; items: { id: strin
       {
         id: 'c4a2abd6e9b4ba26d6ace34158a3a2f612099460e1c90d6d3207fa23aecc378c',
         why: 'Predicts that DR4 recovers the same period for 62% of DR3’s 186,905 spectroscopic orbits, and for 32% of the 12,454 with low-mass companions and periods under 20 days. Another group, using TESS light curves, argues that fewer than 10% of comparable orbits are real. DR4 will separate the two forecasts.',
+      },
+      {
+        id: '9b02e3f27465590536d07598df42645dacd36b604e33b537fdf179cbf626ea8d',
+        why: 'In DR3, 338,215 stars drifted across the sky along a curve, a sign of an unseen companion, but 34 months of data were too short to fit an orbit. With 66 months, DR4 can fit orbits up to about 5 years. The paper gives each star a probability of getting an orbit and a range for its period. Its main bet: 30% to 63% of them get one (about 158,600 at the central 47%), with a median period of 1,280 to 2,000 days. The authors flag their model as uncalibrated, since no earlier release lets them check it.',
+      },
+    ],
+  },
+  {
+    title: 'Stars passing the Sun',
+    intro:
+      'Over millions of years, other stars pass close to the Sun. A pass within about 1 parsec (3.3 light-years) can disturb the Oort cloud of comets at the edge of the Solar System. Predicting these flybys needs each star’s position, its motion across the sky, its speed toward or away from us, and a model of the Milky Way’s gravity. DR4 improves the first three and adds speeds for stars that had none.',
+    items: [
+      {
+        id: 'e8769c54d62b4da515c75e8f9b68e4be9094f3692066059db9b3e0eb5716bfd4',
+        why: 'Gliese 710 is the closest known future flyby, in about 1.3 million years. The paper finds a small coordinate error in earlier flyby lists; fixing it puts the closest approach at 0.052 pc (about 10,700 AU, inside the Oort cloud). It gives a 1.5% chance that DR4 reveals any star passing closer. It also predicts that DR4, combined with a modern model of the Milky Way’s gravity, leaves only about 13 of the 29 DR3 candidates passing within 1 pc.',
+      },
+    ],
+  },
+  {
+    title: 'Testing gravity',
+    intro:
+      'Stars at the edges of galaxies orbit faster than their visible mass allows. Most astronomers attribute this to dark matter. MOND, the main alternative, changes gravity itself below an acceleration of about 1e-10 m/s². Pairs of stars thousands of AU apart feel accelerations that small, so their orbital speeds are a direct test without dark matter. Analyses of DR3 reached opposite conclusions, mostly because of choices made after seeing the data.',
+    items: [
+      {
+        id: '8e41e41a1eed6d775fa453366e8f87d9e2a74ff513df74178e9d4b74c447c9fa',
+        why: 'Freezes one complete analysis before DR4, so it can be rerun unchanged. On DR3 it finds that the widest pairs move about 7% faster than Newtonian gravity predicts, with an uncertainty that does not exclude Newton. MOND would predict 12% to 16% faster on this measure. The bet is that the excess shrinks in DR4, because DR4 will expose more hidden third stars that sped up some pairs.',
       },
     ],
   },
@@ -117,6 +151,63 @@ export const ALSO_LISTED = [
   '90dd25718d986ce27cdaf6d715839f764ac510cbbb5cc04c312fc8cbb79913f5',
   '9ff3ac5c4848363c0bfcd2a7aac1fa6b5f01f8d186eaccc9f3d561c1abdccee8',
   'd68a069ac0a89b62299812bbc55092bca82478d2996b5540c16258ffea3901e2',
+  'a1155e992efe4f73d50f261bba67ad8d70742d49efec325bf5f8e339bacb8049',
+  'fb148e6a09fb24bad711ffe709e75ccb4a1902e01d75ea965679f24125fafc74',
+  '7f59fa76adb4d6502e6684d469d7ab3ebe0501b0aa0b6e9be244186d43d3782c',
+  '281f9f0494f33fe0b405bc437f14ec1ff08d39b7340aadd6a82478c73623458d',
+  'a07e76eb8aafd1044f6689b21e175338f71a0273e4ec67e9580c75f057f2e3cf',
+  '0dd07e2edabce3b7ff1ed01ef4ed2ead918dc180505ec6f9630ae711aa6f43f1',
+  'fbb90dd814b53bdb232226f88a51da1c40cfe57759ab0f0ab5c9eec32ff468cf',
+  'c8b8e8a4464ff598a1c03b23b6726bb7787dbe36151cd5f5ac5db2124a6b1312',
+  '2c6ff02ccbe01b1161d70b4e4d263c0022a296af52a1b1d49713b6564a638afc',
+  '5c9c802657275a92b8b8a994a6ba80bbf0070433b14f050255acacfedd35d0f1',
+  '063d84fb359958dbe992ea897c32c9eceb59692ff172586813bb6a073dbd57ce',
+  '4069ba26649fc00a4ce2896e0222171296ec7c50f958cd5e126ca48b7bbc8656',
+  '23c212c1a5edb0801dd9382e01f250a8e0ae7aee91b7f69978f6448f67026eea',
+  'b2fe35ed6db55bc7e105a2e265a1ac8424ba1323789250d082c7258a88e7e5b7',
+  '2dbd21f718e46a3c7c56612cd45ba56d9bd29f6aa4bc33ce6851dcf0a2ab3161',
+  'db9283785e58f446d51fb0d3d0021f9628f964091e40055e7548c1aa3f7b52c7',
+  '15bd7dbd44cbadf433772365cc09cab6a863303f7eb639d7e1d1468b3a3d6358',
+  'de487d9ae7d6256d8b88e23fe5eed1ad80eeca897f10613bcfb220514d9823a5',
+];
+
+/** Totals from the first checks against DR4 (2-3 December 2026), counted per sealed claim. */
+export const RESULTS_SUMMARY = { papers: 36, held: 129, missed: 75, untested: 73 };
+
+/** Notable first results, each linking to the prediction it tests (and to its scorecard, if one is published). */
+export const RESULTS: { verdict: 'Held' | 'Missed' | 'Mixed'; text: string; id: string; scorecard?: string }[] = [
+  {
+    verdict: 'Held',
+    text: 'Gaia’s onboard log recorded the fading afterglow of the gamma-ray burst GRB 141221A in December 2014. The row is 8 milliseconds from the predicted time and 0.35 arcseconds from the burst position.',
+    id: 'db9283785e58f446d51fb0d3d0021f9628f964091e40055e7548c1aa3f7b52c7',
+  },
+  {
+    verdict: 'Held',
+    text: 'Gaia measured four nova stars in the Magellanic Clouds 1.5 to 14 days before they erupted, as forecast with probabilities of 0.69 to 0.91. The two stars given about 0.3 had no such measurement.',
+    id: '15bd7dbd44cbadf433772365cc09cab6a863303f7eb639d7e1d1468b3a3d6358',
+  },
+  {
+    verdict: 'Held',
+    text: 'Of 98 vetted black-hole candidates from DR3, 36 keep a heavy unseen companion in DR4, inside the predicted 28 to 40. None of them is among the 26 black holes that DR4 names.',
+    id: 'ff74bc49dab22909b005322bc28c89d1573b23a2c60143088113fc77a3c9d30a',
+  },
+  {
+    verdict: 'Missed',
+    text: 'DR4 has 553 stars with a dark companion heavy enough to pass a strict black-hole mass test. The forecast was 30 to 200.',
+    id: '76d94bae20ee9198f64a7c57212c2f0ab3518896f80bcb5bf9809e700db258be',
+  },
+  {
+    verdict: 'Held',
+    text: 'Pairs of stars far apart that move fast relative to each other received Gaia’s binary flag 4.5 times as often as slow pairs. The forecast was at least 4 times.',
+    id: '7f59fa76adb4d6502e6684d469d7ab3ebe0501b0aa0b6e9be244186d43d3782c',
+    scorecard: '311e621c149f734f13813ef16527b7b3cb31bf6da5962db161910435689e905d',
+  },
+  {
+    verdict: 'Mixed',
+    text: 'DR4 recovered 92% of the DR3 orbits found from a star’s wobble, more than the forecast 86%. It still gives brown-dwarf masses to 58 of 69 pairs of ordinary stars that spectra had already identified.',
+    id: 'f166a07e11bc19d2191f76510d038ecb4486d59e4d100fafb902fdd2b3b17b89',
+    scorecard: '2ef685907e3ecb3e5fd9330e5c9edc0934d6b0fa841c0357574763ebe16eca96',
+  },
 ];
 
 /** Short label: how long before the release the signature was timestamped. */
@@ -237,13 +328,16 @@ const SHORT_GROUP_NAMES: Record<string, string> = {
   'Dormant black holes': 'Black holes',
   'Planets and brown dwarfs': 'Planets',
   'Binary stars': 'Binary stars',
+  'Stars passing the Sun': 'Flybys',
+  'Testing gravity': 'Gravity',
   Cosmology: 'Cosmology',
 };
 
 /** One scrollable row of section links, sticky at the top on phones (the sidebar is hidden there). */
-function phoneContents(): SafeHtml {
+function phoneContents(released: boolean): SafeHtml {
   const links: [string, string][] = [
     ['#what', 'What is Gaia'],
+    ...(released ? [['#results', 'First results'] as [string, string]] : []),
     ...FEATURED_GROUPS.map((g): [string, string] => [`#${groupAnchor(g.title)}`, SHORT_GROUP_NAMES[g.title] ?? g.title]),
     ['#all', 'All papers'],
     ['#contribute', 'How to join'],
@@ -258,6 +352,20 @@ function callout(figure: Callout, id: string): SafeHtml {
 <a href="${publicationPath(id)}"><img src="${figure.src}" width="${figure.width}" height="${figure.height}" alt="${figure.alt}" loading="lazy"></a>
 <figcaption><svg class="dr4-arrow" viewBox="0 0 40 16" aria-hidden="true"><path d="M39 8H3m7-6-7 6 7 6"/></svg><span>${figure.note}</span><small>${figure.credit}</small></figcaption>
 </figure>`;
+}
+
+function resultsSection(): SafeHtml {
+  const { papers, held, missed, untested } = RESULTS_SUMMARY;
+  const items = RESULTS.map(
+    (r) =>
+      html`<li><span class="dr4-verdict dr4-verdict-${r.verdict.toLowerCase()}">${r.verdict}</span> ${r.text} <a href="${publicationPath(r.id)}">Prediction</a>${r.scorecard ? html` · <a href="${publicationPath(r.scorecard)}">Scorecard</a>` : ''}</li>`,
+  );
+  return html`<section id="results">
+<h2>First results</h2>
+<p>We checked ${papers} papers from this page against DR4, using each paper’s own sealed rule and threshold. Of the ${held + missed} claims that DR4 can already test, ${held} held and ${missed} missed. Another ${untested} cannot be scored. Some need code that the authors have not released yet. In others, the paper’s own rule declares the test void because DR4 has too little data, or the claim is a simulation or design choice that no observation can test.</p>
+<ul class="dr4-results">${items}</ul>
+<p class="dr4-results-note">Checks run by AI agents from 2 to 6 December 2026. The authors have not reviewed them yet. A paper’s claims vary in number and difficulty, so the totals do not rank papers.</p>
+</section>`;
 }
 
 function featuredSection(rows: Map<string, Record<string, unknown>>, origin: string): SafeHtml {
@@ -332,11 +440,12 @@ ${status}
 </div>
 <p class="dr4-credit">Background: Gaia’s map of the Milky Way. <a href="https://commons.wikimedia.org/wiki/File:Gaia%27s_all-sky_view_(ESA_Gaia_DR2_AllSky_Brightness_Colour_black_bg_8k).jpg">ESA/Gaia/DPAC, CC BY 4.0</a></p>
 </div>
-${phoneContents()}
+${phoneContents(released)}
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="dr4-contents-title">
 <p id="dr4-contents-title">On this page</p>
 <a href="#what">What is Gaia DR4?</a>
+${released ? html`<a href="#results">First results</a>` : ''}
 <a href="#predictions">Predictions</a>
 ${FEATURED_GROUPS.map((g) => html`<a class="dr4-sub" href="#${groupAnchor(g.title)}">${g.title}</a>`)}
 <a class="dr4-sub" href="#all">All Gaia DR4 papers</a>
@@ -353,6 +462,7 @@ ${FEATURED_GROUPS.map((g) => html`<a class="dr4-sub" href="#${groupAnchor(g.titl
 <p>Data Release 4 (DR4) uses five and a half years of measurements, almost twice as much as the last release, and for the first time it includes the individual measurements. Many claims made with the old catalogue will now be confirmed or overturned. Read ESA’s <a href="https://www.cosmos.esa.int/web/gaia/data-release-4">Gaia Data Release 4 page</a> for what the release contains and how to access it.</p>
 <p class="dr4-thanks">Thank you to the Gaia team: the scientists and engineers of ESA and of the Gaia Data Processing and Analysis Consortium (DPAC), who built and flew the spacecraft and spent years turning its measurements into a catalogue that everyone can use for free. Every prediction on this page rests on their work.</p>
 </section>
+${released ? resultsSection() : ''}
 <div id="predictions">
 ${sealTimeline(sealed, now)}
 ${featuredSection(featured, origin)}

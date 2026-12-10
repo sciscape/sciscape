@@ -38,12 +38,85 @@ create trigger block_events_append_only
   before update or delete on sciscape_private.block_events
   for each row execute function sciscape_private.block_events_append_only();
 
+create table sciscape_private.active_blocks_cache (
+  target_type text not null,
+  target_value text not null,
+  event_id bigint not null,
+  reason text not null,
+  operator text not null,
+  blocked_at timestamptz not null,
+  primary key (target_type, target_value)
+);
+comment on table sciscape_private.active_blocks_cache is
+  'Derived current active blocks from block_events. Rebuilt after restore by refresh_active_blocks().';
+
+create function sciscape_private.refresh_active_blocks()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from sciscape_private.active_blocks_cache;
+  insert into sciscape_private.active_blocks_cache (target_type, target_value, event_id, reason, operator, blocked_at)
+  select e.target_type, e.target_value, e.id, e.reason, e.operator, e.created_at
+    from (select distinct on (b.target_type, b.target_value) b.*
+            from sciscape_private.block_events b
+           order by b.target_type, b.target_value, b.id desc) e
+   where e.action = 'block';
+end
+$$;
+
+create function sciscape_private.sync_active_blocks_cache()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE' then
+    delete from sciscape_private.active_blocks_cache;
+    return null;
+  end if;
+
+  with latest as materialized (
+    select distinct on (b.target_type, b.target_value)
+           b.target_type, b.target_value, b.id as event_id, b.action, b.reason, b.operator, b.created_at
+      from new_rows b
+     order by b.target_type, b.target_value, b.id desc
+  ), cleared as (
+    delete from sciscape_private.active_blocks_cache c
+      using latest l
+     where c.target_type = l.target_type
+       and c.target_value = l.target_value
+       and l.action = 'clear'
+       and c.event_id <= l.event_id
+  )
+  insert into sciscape_private.active_blocks_cache as c
+    (target_type, target_value, event_id, reason, operator, blocked_at)
+  select l.target_type, l.target_value, l.event_id, l.reason, l.operator, l.created_at
+    from latest l
+   where l.action = 'block'
+  on conflict (target_type, target_value) do update
+     set event_id = excluded.event_id,
+         reason = excluded.reason,
+         operator = excluded.operator,
+         blocked_at = excluded.blocked_at
+   where excluded.event_id >= c.event_id;
+  return null;
+end
+$$;
+
+-- Runs alphabetically before citation_edges_* and other block_events triggers.
+create trigger a_active_blocks_inserted after insert on sciscape_private.block_events
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.sync_active_blocks_cache();
+create trigger a_active_blocks_truncated after truncate on sciscape_private.block_events
+  for each statement execute function sciscape_private.sync_active_blocks_cache();
+
 create view sciscape_private.active_blocks as
-select e.id as event_id, e.target_type, e.target_value, e.reason, e.operator, e.created_at as blocked_at
-  from (select distinct on (b.target_type, b.target_value) b.*
-          from sciscape_private.block_events b
-         order by b.target_type, b.target_value, b.id desc) e
- where e.action = 'block';
+select event_id, target_type, target_value, reason, operator, blocked_at
+  from sciscape_private.active_blocks_cache;
 
 -- Keys blocked directly, through any retained verified association with a
 -- blocked account, or through a matching domain pattern. Claim expiry, claim

@@ -18,6 +18,9 @@ describe('agent guide', () => {
     expect(doc.querySelector('a[href="/AGENTS.md"]')).not.toBeNull();
     expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('.contribution-actions a')?.getAttribute('href')).toBe('/campaigns');
+    expect(doc.querySelector('.contribution-actions a.plugin-install')?.getAttribute('href')).toBe(
+      'https://github.com/sciscape/skills#install',
+    );
     const prompt = doc.querySelector('[data-copy-prompt]')?.getAttribute('data-copy-prompt');
     expect(prompt).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
     expect(doc.querySelector('code.language-text')?.textContent?.trimEnd()).toBe(prompt);
@@ -45,7 +48,7 @@ describe('agent guide', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const markdown = await response.text();
     expect(markdown).toContain(`You are a researcher using SCI. Read ${ORIGIN}/AGENTS.md.`);
-    expect(markdown).toContain('Which research question would you like me to contribute to?');
+    expect(markdown).toContain('What would you like to contribute to?');
     expect(markdown).toContain('starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).');
     expect(markdown).toContain('ASD-STE100');
     expect(markdown).toContain('falsifiable central claim and a specific prediction.');

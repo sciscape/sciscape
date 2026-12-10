@@ -35,15 +35,16 @@ declare
   command text;
   before_jobs jsonb;
   after_jobs jsonb;
+  activity_updated_at timestamptz;
   calls bigint;
 begin
-  if (select count(*) from cron.job) <> 6
+  if (select count(*) from cron.job) <> 9
      or not exists (select 1 from cron.job where jobname = 'sciscape-maintenance' and schedule = '17 * * * *') then
-    raise exception 'expected six schedules, including hourly maintenance';
+    raise exception 'expected nine schedules, including hourly maintenance';
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-catalog-totals' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-catalog-totals' and j.schedule = '1-59/2 * * * *';
   -- Execute the production command and check it refreshes only when due/dirty.
   update sciscape_private.catalog_totals_cache set updated_at = null;
   insert into sciscape_private.catalog_snapshot_dirty values ('catalog', pg_current_xact_id()) on conflict do nothing;
@@ -59,13 +60,50 @@ begin
   end if;
 
   select j.command into strict command from cron.job j
-    where j.jobname = 'sciscape-campaign-field-totals' and j.schedule = '* * * * *';
+    where j.jobname = 'sciscape-catalog-contributors' and j.schedule = '*/2 * * * *';
+  update sciscape_private.catalog_contributors_cache set updated_at = null;
+  insert into sciscape_private.catalog_snapshot_dirty values ('contributors', pg_current_xact_id()) on conflict do nothing;
+  execute command;
+  if exists (select 1 from sciscape_private.catalog_contributors_cache where updated_at is null)
+     or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors') then
+    raise exception 'contributors cron did not refresh a dirty snapshot';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-campaign-field-totals' and j.schedule = '1-59/2 * * * *';
   update sciscape_private.campaign_field_totals_cache set updated_at = null;
   insert into sciscape_private.catalog_snapshot_dirty values ('campaign_fields', pg_current_xact_id()) on conflict do nothing;
   execute command;
   if exists (select 1 from sciscape_private.campaign_field_totals_cache
              where updated_at is null) or exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_fields') then
     raise exception 'field totals cron did not refresh a dirty snapshot';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-campaign-field-activity' and j.schedule = '*/2 * * * *';
+  execute command;
+  if sciscape_worker_v1.campaign_field_activity(5) is distinct from '{"hours":24,"fields":[],"active_fields":[]}'::jsonb then
+    raise exception 'field activity cron did not initialize the rolling snapshot';
+  end if;
+  select updated_at into strict activity_updated_at from sciscape_private.campaign_field_activity_cache;
+  execute command;
+  if (select updated_at from sciscape_private.campaign_field_activity_cache) is distinct from activity_updated_at then
+    raise exception 'ordinary field activity cron bypassed the five-minute interval';
+  end if;
+  insert into sciscape_private.catalog_snapshot_dirty values ('campaign_activity_visibility', pg_current_xact_id());
+  execute command;
+  if (select updated_at from sciscape_private.campaign_field_activity_cache) <= activity_updated_at
+     or sciscape_worker_v1.campaign_field_activity(5) is null then
+    raise exception 'field activity cron did not refresh a withdrawn snapshot';
+  end if;
+
+  select j.command into strict command from cron.job j
+    where j.jobname = 'sciscape-homepage-feed' and j.schedule = '* * * * *';
+  update sciscape_private.homepage_feed_cache set updated_at = null;
+  execute command;
+  if (select sciscape_worker_v1.homepage_feed(updated_at) from sciscape_private.homepage_feed_cache)
+     is distinct from '[]'::jsonb then
+    raise exception 'homepage cron did not initialize its feed';
   end if;
 
   select j.command into strict command from cron.job j where j.jobname = 'sciscape-search-vector-backfill';

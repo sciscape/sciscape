@@ -69,7 +69,7 @@
     "singleQuote": false
   },
   "tasks": {
-    "check": "deno check _shared/ read-publication/ submit-publication/ submit-key-revocation/ submit-timestamp/ submit-report/ submit-vote/ timestamp-jobs/ source-recheck/ ../tests/functions/",
+    "check": "deno check _shared/ read-publication/ submit-publication/ submit-key-revocation/ submit-timestamp/ submit-report/ submit-vote/ timestamp-jobs/ source-recheck/ search-index-sync/ ../tests/functions/",
     "lint": "deno lint",
     "fmt": "deno fmt",
     "fmt:check": "deno fmt --check",

@@ -1,5 +1,5 @@
 /** Shared types and validation for scientific fields, campaign scopes, and match reasons. */
-import { DIGEST_RE } from './ids.ts';
+import { DIGEST_RE, isDigest } from './ids.ts';
 
 export const FIELD_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_FIELD_SLUG_LENGTH = 64;
@@ -41,7 +41,36 @@ export interface CampaignField {
 
 export interface CampaignFieldActivity {
   hours: 24;
-  fields: { slug: string; name: string; papers: number; campaign_id: string; campaign_title: string }[];
+  fields: { slug: string; name: string; papers: number; campaign_id: string | null; campaign_title: string | null }[];
+}
+
+export const FIELD_ACTIVITY_LIMIT = 5;
+
+export function asCampaignFieldActivity(value: unknown): CampaignFieldActivity | null {
+  if (!value || typeof value !== 'object') return null;
+  const { hours, active_fields, fields: legacyFields } = value as Partial<CampaignFieldActivity> & { active_fields?: unknown };
+  const fields = active_fields ?? legacyFields;
+  if (
+    hours !== 24 ||
+    !Array.isArray(fields) ||
+    fields.length > FIELD_ACTIVITY_LIMIT ||
+    fields.some(
+      (field) =>
+        !field ||
+        typeof field.slug !== 'string' ||
+        !isFieldSlug(field.slug) ||
+        typeof field.name !== 'string' ||
+        !Number.isSafeInteger(field.papers) ||
+        field.papers < 1 ||
+        !(
+          (field.campaign_id === null && field.campaign_title === null) ||
+          (isDigest(field.campaign_id) && typeof field.campaign_title === 'string')
+        ),
+    )
+  ) {
+    return null;
+  }
+  return { hours, fields };
 }
 
 export interface EditorialLink {

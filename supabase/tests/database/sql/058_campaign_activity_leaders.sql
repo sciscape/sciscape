@@ -21,6 +21,7 @@ begin
     end loop;
   end loop;
 
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'initialize activity');
   fields := sciscape_worker_v1.campaign_field_activity() -> 'fields';
   perform t.eq(jsonb_array_length(fields), 3, 'a repeated leader does not consume a top-three slot');
   perform t.eq(fields #>> '{0,campaign_id}', brain.id, 'the most active field leads the sidebar');
@@ -51,6 +52,7 @@ begin
     end loop;
   end loop;
 
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'refresh activity after editorial placement');
   fields := sciscape_worker_v1.campaign_field_activity(5) -> 'fields';
   perform t.eq(jsonb_array_length(fields), 5, 'five distinct leaders fill the current sidebar');
   perform t.eq((select count(distinct value ->> 'campaign_id')::integer from jsonb_array_elements(fields)),
@@ -114,6 +116,7 @@ begin
       '{"categories":[{"scheme":"anzsrc-for-2020","code":"3401"}]}');
   end loop;
 
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'refresh activity for the newest fixture');
   fields := sciscape_worker_v1.campaign_field_activity(5) -> 'fields';
   perform t.eq(fields #>> '{0,slug}', 'linguistics', 'fields with active campaigns rank by the full 24-hour paper count');
   perform t.assert(not fields @> '[{"slug":"chemistry"}]'::jsonb,

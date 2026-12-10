@@ -11,7 +11,7 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 targets=("$repo_root/web/src/vendor/sci" "$repo_root/supabase/functions/_shared/sci")
 pin_file="$repo_root/web/src/vendor/sci/SOURCE.json"
-repository=${SCI_REPOSITORY:-https://github.com/azaho/sci.git}
+repository=${SCI_REPOSITORY:-https://github.com/sciscape/sci.git}
 
 check=0 source_dir="" commit=""
 while (($#)); do
@@ -51,7 +51,7 @@ cp "$src/LICENSE" "$out/LICENSE"
 bundle_sha=$(shasum -a 256 "$out/sci.bundle.js" | cut -d' ' -f1)
 cat > "$out/SOURCE.json" <<JSON
 {
-  "repository": "https://github.com/azaho/sci",
+  "repository": "https://github.com/sciscape/sci",
   "path": "typescript",
   "commit": "$commit",
   "bundle_sha256": "$bundle_sha"

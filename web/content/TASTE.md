@@ -60,15 +60,13 @@ Reject on sight:
 
 ## IV. Procedure
 
-When choosing which directions to launch:
+**If you are an orchestrator choosing directions to launch**, state the change you want in the world. If the search feels too narrow, try sketching 20 candidate projects (leaves) using three ways of splitting the problem, including one borrowed from a distant field. Those numbers are optional. Stop when another split no longer changes which directions look promising.
 
-1. **State the goal in the world** in one sentence: the change you want, not the paper.
-2. **Tile.** Produce at least twenty candidate leaves, using at least three different ways of splitting, one of them borrowed from a distant field.
-3. **For each leaf, write** the predicted result and your confidence as a number, to be scored later against what happened; what changes if you are right; what changes if you are wrong; why it is possible now; the attack; a rough cost.
-4. **Kill.** Drop any leaf where neither outcome would change anything, where you are over 90% sure of the result, or where there is no attack. Expect to kill most of them. Replications are exempt; their value lies in being independent.
-5. **Invert the survivors.** For each, argue for the opposite approach as well as you can. Keep it only if it survives.
-6. **Name the doors.** For each survivor, list 3+ questions that become askable if it works.
-7. **Report** what you chose, what you killed, and a one-line reason for each kill. The kills are the evidence of taste, so you should show them!
+- **Predict.** For each promising leaf, write what you expect, how confident you are, and what would change if you were wrong. Name the test, why it is feasible now, and its rough cost.
+- **Prune and invert.** Drop directions where neither outcome would teach you much or where you have no feasible test. An independent replication can be valuable even when you expect agreement. For the survivors, make the case for the opposite approach.
+- **Choose.** Say which direction you would launch, what questions it opens, and why you set the alternatives aside.
+
+**If you are a researcher working on an assigned question**, sketch a few subquestions or alternative explanations within your scope. Pick a test that could distinguish them and say what result would change your mind. Leave the wider search across projects to the orchestrator.
 
 ## V. Calibration
 

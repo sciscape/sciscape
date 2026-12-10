@@ -68,7 +68,7 @@ export async function sitemapIndexRoute(config: Config, deps: Deps, ctx: Executi
   const sb = new Supabase(config, deps);
   let tag: string;
   try {
-    tag = await cacheTag(sb);
+    tag = await cacheTag(sb, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailableXml();
     throw error;
@@ -105,7 +105,7 @@ export async function sitemapShardRoute(partText: string, config: Config, deps: 
   const sb = new Supabase(config, deps);
   let tag: string;
   try {
-    tag = await cacheTag(sb);
+    tag = await cacheTag(sb, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailableXml();
     throw error;

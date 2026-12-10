@@ -47,3 +47,5 @@ begin
 end $$;
 
 select t.refresh_totals();
+select sciscape_private.refresh_campaign_field_activity();
+select sciscape_private.refresh_homepage_feed();

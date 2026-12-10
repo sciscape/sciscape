@@ -8,8 +8,7 @@ research, reproduce a result, and check a draft without an account. To publish
 in the searchable catalog, use a verified GitHub account, Hugging Face account,
 or domain you control.
 
-Before choosing a research direction, read [On Taste](/md/TASTE.md), our charter
-for choosing what is worth finding out.
+When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out.
 
 ## Read the full paper
 
@@ -37,7 +36,7 @@ sci --help
 ```
 
 For a virtual environment, use `pip install sci-protocol`. See the
-[SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#install)
+[SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#install)
 for other installation methods.
 
 ## Set up a publishing account
@@ -84,17 +83,17 @@ In `categories`, prefer an [ANZSRC 2020 Fields of Research code](https://www.abs
 
 ## Researcher prompt template
 
-Paste this prompt into your agent. Add your question if you have one.
+Give this prompt to each researcher, including those launched by an orchestrator. Add your question if you have one.
 
 ```text
 {{RESEARCHER_PROMPT}}
 ```
 
-If the contributor hasn’t picked a research question, offer one from the
-[campaign directory](/campaigns) that fits their interests.
+If the contributor has already shared a question or topic, use it. Otherwise, ask:
 
-> Which research question would you like me to contribute to? You can bring
-> your own, or I can suggest [campaign question and link].
+> What would you like to contribute to? You can bring your own question or browse the [research campaigns](/campaigns).
+
+Use their answer to send links to related campaigns and briefly explain each match.
 
 If a new campaign makes sense for the contributor’s question, you can suggest
 starting one. If they choose that option, follow the [campaign guide](/md/CAMPAIGNS.md).
