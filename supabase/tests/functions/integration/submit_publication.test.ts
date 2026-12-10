@@ -249,7 +249,7 @@ Deno.test(
       const [pub] = await h.tdb
         .admin`select accepted_at, policy_version, sci_json is not null as has_sci from sciscape_private.publications`;
       assert(pub.has_sci);
-      assertEquals(pub.policy_version, "2026-11-24");
+      assertEquals(pub.policy_version, "2026-12-10");
       const [{ n: jobs }] = await h.tdb
         .admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
       assertEquals(jobs, 1);
@@ -303,6 +303,30 @@ Deno.test(
         account: { type: "domain", id: "nothing.example" },
       });
       assertEquals(missing.status, 200);
+    }),
+);
+
+Deno.test(
+  "a verified SCI Sites claim requires a verified descriptor on the same host",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const host = "sci.researcher.chatgpt.site";
+      const bundle = corpusMinimal();
+      const siteDescriptor = publishArchive(h.hosts, host, bundle);
+      const mirror = publishArchive(h.hosts, "mirror.example", bundle);
+      const account = { type: "domain", id: host };
+      const missingClaim = await submit(h, { id: bundle.id, descriptors: [siteDescriptor], account });
+      assertEquals(missingClaim.body.status, "locations_recorded");
+
+      hostDomainClaim(h.hosts, host, signClaim(CORPUS_SEED, account, daysFromNow(30)));
+      const wrongHost = await submit(h, { id: bundle.id, descriptors: [mirror], account });
+      assertEquals(wrongHost.body.status, "locations_recorded");
+      assertEquals(wrongHost.body.reason, "no_qualifying_association");
+
+      const accepted = await submit(h, { id: bundle.id, descriptors: [siteDescriptor], account });
+      assertEquals(accepted.status, 201, JSON.stringify(accepted.body));
+      assertEquals(accepted.body.status, "accepted");
     }),
 );
 

@@ -2,6 +2,7 @@
  * Per-descriptor publication retrieval with failure classification, and key
  * association (claim) retrieval under SCI protocol 6.6.
  */
+import { isChatGPTSitesDomain } from "./association.ts";
 import type { Deps } from "./config.ts";
 import { FetchGuardError, type FetchLike } from "./fetch_guard.ts";
 import { VERIFICATION_BUDGET } from "./policy.ts";
@@ -250,11 +251,11 @@ export async function checkClaim(
     return { kind: "invalid", detail: toIssue(error).code };
   }
   // HF resolve URLs normally redirect to provider-managed content delivery.
-  const redirect = account.type === "domain"
+  const redirect = account.type === "huggingface"
+    ? "follow"
+    : account.type === "domain" && !isChatGPTSitesDomain(account.id)
     ? { sameSite: account.id }
-    : account.type === "github"
-    ? "manual"
-    : "follow";
+    : "manual";
   const transient = (status: number) => isTransient(status) || (account.type !== "domain" && status === 403);
   let unavailableDetail: string | undefined;
   let invalidDetail: string | undefined;

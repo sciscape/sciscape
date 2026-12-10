@@ -66,6 +66,14 @@ registrable domain you control. Use `--account domain example.org` when you subm
 Use public HTTPS. Serve the claim directly or use a same-path HTTPS redirect between
 the apex and `www` at the default port, with no query or credentials.
 
+### Personal ChatGPT Site
+
+For catalog admission from ChatGPT Sites, use `sci claim domain sci.<name>.chatgpt.site`
+and serve the two original claim files directly on that public host. Submit a
+verified archive descriptor on the same host and use
+`--account domain sci.<name>.chatgpt.site`. This is a publishing association.
+Use a registrable domain, GitHub, or Hugging Face claim for voting.
+
 ### Check the claim
 
 Open both exact public URLs without authentication and check that they serve the

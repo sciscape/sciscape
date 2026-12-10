@@ -6,7 +6,7 @@
 import { BASELINE_LIMITS, type Budget } from "./sci.ts";
 
 /** Recorded with every location; identifies the admission policy implemented by this code. */
-export const POLICY_VERSION = "2026-11-24";
+export const POLICY_VERSION = "2026-12-10";
 
 export const LIMITS = {
   /** POST /api/submit/publication JSON body. */

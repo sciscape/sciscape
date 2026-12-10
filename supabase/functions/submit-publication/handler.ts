@@ -14,7 +14,7 @@
  * leave this module (to the database). Publication contents are never logged.
  */
 import { type PublicationProof, readArchiveProof } from "../_shared/archive-timestamp.ts";
-import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
+import { accountKey, isQualifyingPublicationAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
 import { checkBlocks, gatewayRequest, settingRateLimit, takeRateLimit } from "../_shared/guards.ts";
@@ -197,6 +197,7 @@ async function verifyAccounts(
   hint: Account | undefined,
   signal: AbortSignal,
   loadProof: () => Promise<PublicationProof | null>,
+  verifiedArchiveHosts: ReadonlySet<string>,
 ): Promise<{ claimIds: string[]; qualifyingIds: string[]; providerUnavailable: boolean }> {
   const now = deps.now();
   const reusable = (await deps.db.call<ReusableClaim[]>("reusable_account_claims", [sqlArg.text(x)])) ?? [];
@@ -265,7 +266,7 @@ async function verifyAccounts(
   const ids = new Map<string, Account>();
   for (const c of current) ids.set(c.id, c.account);
   const claimIds = [...ids.keys()];
-  const qualifyingIds = claimIds.filter((id) => isQualifyingAccount(ids.get(id)!));
+  const qualifyingIds = claimIds.filter((id) => isQualifyingPublicationAccount(ids.get(id)!, verifiedArchiveHosts));
   return { claimIds, qualifyingIds, providerUnavailable };
 }
 
@@ -359,12 +360,17 @@ async function verifyAndRecord(
     proofLoad ??= readArchiveProof(deps, first.pub, signature, signal);
     return proofLoad;
   };
+  const verifiedArchiveHosts = new Set(
+    [...results.values()].filter((location) => location.status === "ok")
+      .map((location) => new URL(location.descriptor).hostname),
+  );
   const { claimIds, qualifyingIds, providerUnavailable } = await verifyAccounts(
     deps,
     x,
     request.account,
     signal,
     loadProof,
+    verifiedArchiveHosts,
   );
   // Discover optional proofs even when the author's claim is current or reused.
   // The same verified result also supplies evidence for an expired claim.
