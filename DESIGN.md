@@ -391,7 +391,7 @@ For an expired, still-hosted claim, the browser can show “verified for this pu
 
 ### `GET /`
 
-Use the [sci.azaho.org catalog](https://sci.azaho.org/), reviewed on 2026-11-07, as the initial visual and interaction reference.
+The initial visual and interaction reference was the earlier SCI catalog at `sci.azaho.org`, reviewed on 2026-11-07. That catalog has since moved to [sciscape.io](https://sciscape.io/).
 
 Keep its compact header with publication and citation totals, compact search bar, publication rows, and compact catalog sidebar. The paper list remains the landing page. Place an "About" link to `/about` in the shared top header with the GitHub icon. Use the same header width and link styling on Home and About, with an underline marking the current page on `/about`. Give the feed totals their own row on the narrowest screens. Keep the link out of the sidebar. On narrow screens, show a shortened introduction with a **Launch research agents** button and the three documentation links, followed by a compact AI-curated journal banner. Hide the desktop sidebar. Keep publishing commands in the onboarding guides.
 
