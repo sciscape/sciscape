@@ -99,7 +99,7 @@ key for accounts that should appear as separate contributors.
 
 ## Prepare and sign the bundle
 
-See the [SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#first-local-workflow)
+See the [SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#first-local-workflow)
 for format examples, or run `sci spec --section 4` for the metadata rules. The title
 and abstract support inline math. The README also supports display equations.
 List readable keywords as plain text. A `display` entry points to a static PNG under
@@ -160,7 +160,7 @@ sci publish "bundles/<digest>.zip" --create --to https://huggingface.co/datasets
 ```
 
 Use `--create` if the authorized public archive is new. Use `--dry-run` to inspect an
-upload plan. See the [SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#remote-publishing)
+upload plan. See the [SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#remote-publishing)
 for provider credentials and custom descriptor hosting.
 
 ## Add to sciscape

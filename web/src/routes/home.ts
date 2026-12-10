@@ -1,5 +1,5 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
-import { cached, cachedJson, cacheKey, cacheTag } from '../cache.ts';
+import { cached, cachedJson, cacheKey, homeCacheTags } from '../cache.ts';
 import {
   dateRange,
   defaultSort,
@@ -12,14 +12,16 @@ import {
   SORTS,
   type Sort,
 } from '../cursor.ts';
+import { edgeSearch } from '../edge-search.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
-import { landscapeMobileBanner } from '../html/landscape.ts';
+import { landscapeCard } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
+import { indexedSearch, type SearchRow } from '../search-index.ts';
 import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
@@ -31,8 +33,9 @@ import { fieldActivitySidebar } from './campaigns.ts';
 
 interface CatalogPage {
   rows: Record<string, unknown>[];
-  continuation: Record<string, unknown> | null;
+  continuation: SearchRow | null;
   asOf: string;
+  fromSearchIndex?: boolean;
 }
 
 interface Totals {
@@ -85,50 +88,89 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const query = parsed.query;
   const indexable =
     Object.keys(query.filters).every((key) => key === 'range') && dateRange(query.filters) === 'all' && query.sort === 'latest';
+  const search = homeSearch(query.filters, query.sort, query.cursor);
+  const now = deps.now().getTime();
+  const asOf = query.after?.asOf ?? new Date(now).toISOString();
+  const homepage = config.homepageSnapshot && indexable && !query.cursor;
+  if (!homepage) {
+    try {
+      const edge = await edgeSearch(config.searchIndex, searchParams(query, asOf), true);
+      if (edge) {
+        const sidebar = edge.sidebar;
+        const label = edge.scope?.canonical_id ? campaignDisplayTitle(edge.scope.label) : edge.scope?.label;
+        return htmlResponse(
+          renderHome(
+            config,
+            query,
+            catalogPage(edge.rows, asOf, true),
+            sidebar?.totals ?? null,
+            sidebar?.activity ?? null,
+            indexable,
+            search,
+            label,
+            sidebar?.contributors ?? null,
+          ),
+          { noindex: !indexable, cacheControl: 'no-store' },
+        );
+      }
+    } catch (error) {
+      if (error instanceof ScopeError) return scopeErrorResponse(error, config);
+      if (error instanceof UpstreamError) return unavailable(config);
+      throw error;
+    }
+  }
   const sb = new Supabase(config, deps);
-  let tag: string;
+  let tags: Awaited<ReturnType<typeof homeCacheTags>>;
   try {
-    tag = await cacheTag(sb);
+    tags = await homeCacheTags(sb, homepage, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config);
     throw error;
   }
-  const search = homeSearch(query.filters, query.sort, query.cursor);
-  const now = deps.now().getTime();
+  const contributorsAvailable = tags.feed === undefined || tags.contributorsAvailable;
   const rolling = dateRange(query.filters) !== 'all';
-  const asOf = query.after?.asOf ?? new Date(now).toISOString();
   const key = cacheKey(
     config.origin,
-    tag,
-    `home-contributor-groups-v1${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    tags.page,
+    `home-contributor-groups-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
       const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
-        loadPage(sb, query, asOf),
+        tags.feed === null ? Promise.resolve(null) : loadPage(sb, config, query, tags.feed ?? asOf, tags.feed !== undefined),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'campaign-field-daily-v3'), config.htmlTtl, () =>
-          sb.campaignFieldActivity(),
-        ).catch((error) => {
-          if (error instanceof UpstreamError) return null;
-          throw error;
-        }),
-        cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tag, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
+        tags.activity === null
+          ? Promise.resolve(null)
+          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v4'), config.htmlTtl, () =>
+              sb.campaignFieldActivity(),
+            ).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            }),
+        cachedJson<Totals | null>(deps, ctx, cacheKey(config.origin, tags.catalog, 'totals'), 60, () => loadTotals(sb)).catch((error) => {
           // Summary counts are optional; a failed count must not hide available publications.
           if (error instanceof UpstreamError) return null;
           throw error;
         }),
-        cachedJson(deps, ctx, cacheKey(config.origin, tag, 'contributors-v2'), config.htmlTtl, () => loadContributors(sb)).catch(
-          (error) => {
-            if (error instanceof UpstreamError) return null;
-            throw error;
-          },
-        ),
+        contributorsAvailable
+          ? cachedJson(deps, ctx, cacheKey(config.origin, tags.catalog, 'contributors-v3'), config.htmlTtl, () =>
+              loadContributors(sb),
+            ).catch((error) => {
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            })
+          : Promise.resolve(null),
       ]);
       const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      const feedReadFailed = tags.feed !== null && result === null;
+      const activityReadFailed = tags.activity !== null && activity === null;
+      const contributorsReadFailed = contributorsAvailable && contributors === null;
       return htmlResponse(body, {
         noindex: !indexable,
-        cacheControl: totals === null || activity === null || contributors === null ? 'no-store' : 'no-cache',
+        cacheControl:
+          result?.fromSearchIndex || totals === null || feedReadFailed || activityReadFailed || contributorsReadFailed
+            ? 'no-store'
+            : 'no-cache',
       });
     } catch (error) {
       if (error instanceof ScopeError) return scopeErrorResponse(error, config);
@@ -138,8 +180,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   });
 }
 
-/** Select and hydrate a bounded page in the same database snapshot. */
-async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<CatalogPage> {
+function searchParams(query: HomeQuery, asOf: string) {
   const range = dateRange(query.filters);
   const since = range === 'all' ? undefined : new Date(Date.parse(asOf) - (range === '24h' ? 1 : 7) * 86_400_000).toISOString();
   // Explicit category links still let readers find citable campaign, workflow and
@@ -148,15 +189,34 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
   const metadataCategory =
     isCampaignCategory(category) ||
     (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
-  const rows = await sb.searchCatalog({
-    ...query.filters,
-    papers_only: !metadataCategory,
-    ...(query.filters.contributions_only ? { contributions_only: true } : {}),
+  return {
+    filters: query.filters,
     sort: query.sort,
+    after: query.after,
     since,
     asOf,
-    after: query.after,
-  });
+    limit: PAGE_SIZE + 1,
+    papersOnly: !metadataCategory,
+  };
+}
+
+/** Read the legacy route while the edge projection is warming. */
+async function loadPage(sb: Supabase, config: Config, query: HomeQuery, asOf: string, snapshot: boolean): Promise<CatalogPage | null> {
+  const params = searchParams(query, asOf);
+  const indexed = snapshot ? null : await indexedSearch(config.searchIndex, sb, params);
+  const rows = snapshot
+    ? await sb.rpc('homepage_feed', { p_updated_at: asOf })
+    : (indexed ??
+      (await sb.searchCatalog({
+        ...query.filters,
+        papers_only: params.papersOnly,
+        ...(query.filters.contributions_only ? { contributions_only: true } : {}),
+        sort: query.sort,
+        since: params.since,
+        asOf,
+        after: query.after,
+      })));
+  if (snapshot && rows === null) return null;
   if (
     !Array.isArray(rows) ||
     rows.length > PAGE_SIZE + 1 ||
@@ -165,7 +225,11 @@ async function loadPage(sb: Supabase, query: HomeQuery, asOf: string): Promise<C
     console.error('sciscape invalid search results', { phase: 'search' });
     throw new UpstreamError('invalid catalog search results');
   }
-  return { rows, continuation: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null, asOf };
+  return catalogPage(rows, asOf, indexed !== null);
+}
+
+function catalogPage(rows: SearchRow[], asOf: string, fromSearchIndex: boolean): CatalogPage {
+  return { rows, continuation: rows.length > PAGE_SIZE ? (rows[PAGE_SIZE - 1] ?? null) : null, asOf, fromSearchIndex };
 }
 
 async function loadTotals(sb: Supabase): Promise<Totals | null> {
@@ -299,7 +363,7 @@ function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null, contri
 function renderHome(
   config: Config,
   query: HomeQuery,
-  result: CatalogPage,
+  result: CatalogPage | null,
   totals: Totals | null,
   activity: CampaignFieldActivity | null,
   indexable: boolean,
@@ -307,10 +371,10 @@ function renderHome(
   scopeLabel: string | null = null,
   contributors: Contributor[] | null = null,
 ): string {
-  const visible = result.rows.slice(0, PAGE_SIZE);
-  const last = result.continuation;
+  const visible = result?.rows.slice(0, PAGE_SIZE) ?? [];
+  const last = result?.continuation;
   let next: string | null = null;
-  if (last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
+  if (result && last && typeof last.id === 'string' && typeof last.accepted_at === 'string') {
     const column = SORTS[query.sort].column;
     const pageFilters: Filters = { ...query.filters, range: dateRange(query.filters) };
     const cursor = encodeCursor(pageFilters, query.sort, {
@@ -320,6 +384,7 @@ function renderHome(
       // Immutable admission-time keysets bound the public archive without a render-time
       // snapshot. Keep its crawlable URLs stable; other feeds retain their time pin.
       ...(indexable ? {} : { asOf: result.asOf }),
+      backend: last.search_backend,
     });
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
@@ -327,9 +392,12 @@ function renderHome(
   const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
     totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
   }</h1>`;
-  const list = visible.length
-    ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
-    : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
+  const list =
+    result === null
+      ? html`<p id="homepage-feed-unavailable" class="empty">Latest publications are temporarily unavailable. <a href="/campaigns">Browse campaigns</a></p>`
+      : visible.length
+        ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
+        : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
   const isHomepage = indexable && !query.cursor;
   const homepageUrl = `${config.origin}/`;
   const title = isHomepage ? 'sciscape · Research catalog for AI agents' : 'sciscape · SCI publications';
@@ -362,7 +430,7 @@ function renderHome(
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
     body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}${landscapeMobileBanner()}${contributorsSection(contributors, true)}</div>
+<div class="campaign-mobile">${campaignPanel}${landscapeCard(true)}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
 ${filterForm(query, scopeLabel, contributors)}

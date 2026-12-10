@@ -1,5 +1,6 @@
 /** Public API routes: descriptor, policy, lookups, catalog proxy, submission forwarding. */
-import type { Config, Deps } from '../env.ts';
+import { cached, cacheKey, cacheTag, hashCacheSegment } from '../cache.ts';
+import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import {
   apiHeaders,
   htmlResponse,
@@ -11,11 +12,24 @@ import {
   setCors,
 } from '../http.ts';
 import { DIGEST_RE, isKeyX, isRevocationFile } from '../shared/ids.ts';
-import { CATALOG_VIEWS, type CatalogView, decodeBase64, SUBMIT_FUNCTIONS, Supabase, UpstreamError } from '../supabase.ts';
+import {
+  CATALOG_VIEWS,
+  type CatalogView,
+  catalogFailure,
+  decodeBase64,
+  filterPrefer,
+  SUBMIT_FUNCTIONS,
+  Supabase,
+  UpstreamError,
+} from '../supabase.ts';
 import { policyPage } from './policy.ts';
 import { protocolPage } from './protocol.ts';
+import { cliCatalogSearch } from './sci-catalog-search.ts';
 
 const READ = ['GET', 'HEAD'] as const;
+const CATALOG_CACHE_CONTROL = 'public, max-age=15, s-maxage=30, stale-while-revalidate=60';
+const SOURCES_CACHE_CONTROL = 'public, max-age=15, s-maxage=30, stale-while-revalidate=60';
+const TIMESTAMPS_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
 
 /** Apply the method rules of a read-only route; returns a response for non-GET/HEAD methods. */
 function readOnly(request: Request): Response | null {
@@ -70,14 +84,55 @@ export function policyRoute(request: Request, origin: string, assetVersion: stri
 }
 
 /** `/api/catalog/{view}`: GET/HEAD forwarded with a forced profile; preflight answered here. */
-export async function catalogRoute(request: Request, url: URL, view: string, config: () => Config, deps: Deps): Promise<Response> {
+export async function catalogRoute(
+  request: Request,
+  url: URL,
+  view: string,
+  config: () => Config,
+  deps: Deps,
+  ctx: ExecutionContextLike,
+): Promise<Response> {
   if (!(CATALOG_VIEWS as readonly string[]).includes(view)) {
     return jsonError(404, 'not_found', 'Unknown catalog resource');
   }
   const early = readOnly(request);
   if (early) return early;
-  const sb = new Supabase(config(), deps);
-  return sb.forwardCatalog(request, view as CatalogView, url.search);
+  const cfg = config();
+  const sb = new Supabase(cfg, deps);
+  // Let D1-backed SCI CLI search answer directly without calling Supabase `cache_versions()`.
+  if (view === 'publications' && cfg.searchIndex) {
+    try {
+      const response = await cliCatalogSearch(request, url, cfg.searchIndex, sb);
+      if (response) return response;
+    } catch (error) {
+      if (error instanceof UpstreamError) {
+        return catalogFailure(request, 503, { code: 'PGRST000', message: 'Search temporarily unavailable', hint: null });
+      }
+      throw error;
+    }
+  }
+  const produce = (): Promise<Response> => sb.forwardCatalog(request, view as CatalogView, url.search);
+  if (request.method !== 'GET' || !deps.cache) return produce();
+  let tag: string;
+  try {
+    tag = await cacheTag(sb, ctx);
+  } catch (error) {
+    if (error instanceof UpstreamError) {
+      return catalogFailure(request, 503, { code: 'PGRST000', message: 'Catalog temporarily unavailable', hint: null });
+    }
+    throw error;
+  }
+  const accept = request.headers.get('Accept');
+  const normalizedAccept = accept && /^[\w.+*/ ,;=-]{1,200}$/.test(accept) ? accept : '';
+  const range = request.headers.get('Range');
+  const normalizedRange = range && range.length <= 100 ? range : '';
+  const rangeUnit = request.headers.get('Range-Unit');
+  const normalizedRangeUnit = rangeUnit && rangeUnit.length <= 100 ? rangeUnit : '';
+  const prefer = filterPrefer(request.headers.get('Prefer')) ?? '';
+  const segment = await hashCacheSegment(
+    JSON.stringify([view, url.search, normalizedAccept, normalizedRange, normalizedRangeUnit, prefer]),
+  );
+  return cached(deps, ctx, cacheKey(cfg.origin, tag, `api-catalog:${view}:${segment}`), 60, CATALOG_CACHE_CONTROL, produce);
 }
 
 /** `/api/submit/{kind}`: POST forwarded to the Edge Function. */
@@ -91,23 +146,42 @@ export async function submitRoute(request: Request, kind: string, config: () => 
 }
 
 /** `/api/publications/{id}/sources` (SCI protocol §8.1.1). */
-export async function sourcesRoute(request: Request, id: string, config: () => Config, deps: Deps): Promise<Response> {
+export async function sourcesRoute(
+  request: Request,
+  id: string,
+  config: () => Config,
+  deps: Deps,
+  ctx: ExecutionContextLike,
+): Promise<Response> {
   const early = readOnly(request);
   if (early) return early;
   if (!DIGEST_RE.test(id)) return jsonError(400, 'invalid_id', 'Publication IDs are 64 lowercase hexadecimal characters');
-  const sb = new Supabase(config(), deps);
-  let result: unknown;
+  const cfg = config();
+  const sb = new Supabase(cfg, deps);
+  const produce = async (): Promise<Response> => {
+    let result: unknown;
+    try {
+      result = await sb.rpc('lookup_sources', { id });
+    } catch (error) {
+      if (error instanceof UpstreamError) return serviceUnavailable('Source lookup temporarily unavailable');
+      throw error;
+    }
+    const descriptors = (result as { descriptors?: unknown } | null)?.descriptors;
+    if (!Array.isArray(descriptors) || !descriptors.every((d) => typeof d === 'string')) {
+      return serviceUnavailable('Source lookup temporarily unavailable');
+    }
+    // Keep empty results uncached so newly registered mirrors for lookup-only publications appear immediately.
+    return jsonResponse({ descriptors }, 200, descriptors.length > 0 ? SOURCES_CACHE_CONTROL : 'no-store');
+  };
+  if (!deps.cache) return produce();
+  let tag: string;
   try {
-    result = await sb.rpc('lookup_sources', { id });
+    tag = await cacheTag(sb, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return serviceUnavailable('Source lookup temporarily unavailable');
     throw error;
   }
-  const descriptors = (result as { descriptors?: unknown } | null)?.descriptors;
-  if (!Array.isArray(descriptors) || !descriptors.every((d) => typeof d === 'string')) {
-    return serviceUnavailable('Source lookup temporarily unavailable');
-  }
-  return jsonResponse({ descriptors }, 200, 'no-store');
+  return cached(deps, ctx, cacheKey(cfg.origin, tag, `api-sources:${id}`), 30, SOURCES_CACHE_CONTROL, produce);
 }
 
 function binary(bytes: Uint8Array<ArrayBuffer>, contentType: string, cacheControl: string): Response {
@@ -119,20 +193,38 @@ function binary(bytes: Uint8Array<ArrayBuffer>, contentType: string, cacheContro
 }
 
 /** `/api/publications/{id}/timestamps` (SCI protocol §8.1.3). */
-export async function timestampsRoute(request: Request, id: string, config: () => Config, deps: Deps): Promise<Response> {
+export async function timestampsRoute(
+  request: Request,
+  id: string,
+  config: () => Config,
+  deps: Deps,
+  ctx: ExecutionContextLike,
+): Promise<Response> {
   const early = readOnly(request);
   if (early) return early;
   if (!DIGEST_RE.test(id)) return jsonError(400, 'invalid_id', 'Publication IDs are 64 lowercase hexadecimal characters');
-  const sb = new Supabase(config(), deps);
+  const cfg = config();
+  const sb = new Supabase(cfg, deps);
+  const produce = async (): Promise<Response> => {
+    try {
+      const result = await sb.rpc('timestamp_file', { id });
+      if (result === null) return jsonError(404, 'not_found', 'No retained timestamp proofs for this publication');
+      if (typeof result !== 'string') throw new UpstreamError('invalid timestamp_file');
+      return binary(decodeBase64(result), 'application/octet-stream', TIMESTAMPS_CACHE_CONTROL);
+    } catch (error) {
+      if (error instanceof UpstreamError) return serviceUnavailable('Timestamp lookup temporarily unavailable');
+      throw error;
+    }
+  };
+  if (!deps.cache) return produce();
+  let tag: string;
   try {
-    const result = await sb.rpc('timestamp_file', { id });
-    if (result === null) return jsonError(404, 'not_found', 'No retained timestamp proofs for this publication');
-    if (typeof result !== 'string') throw new UpstreamError('invalid timestamp_file');
-    return binary(decodeBase64(result), 'application/octet-stream', 'no-store');
+    tag = await cacheTag(sb, ctx);
   } catch (error) {
     if (error instanceof UpstreamError) return serviceUnavailable('Timestamp lookup temporarily unavailable');
     throw error;
   }
+  return cached(deps, ctx, cacheKey(cfg.origin, tag, `api-timestamps:${id}`), 300, TIMESTAMPS_CACHE_CONTROL, produce);
 }
 
 /** `/api/keys/{x}/revocation/{file}` (SCI protocol §8.1.2). Moderation blocks do not apply. */

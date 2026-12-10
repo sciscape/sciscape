@@ -42,6 +42,7 @@ through the visibility views, so `anon` needs no other privilege.
 | `verification_locks` | Publication ID | Transient. |
 | `rate_limits` | Bucket | Transient, unlogged (GCRA). |
 | `citation_edges` | (target digest, public source) | Derived from visible citing sources and includes targets awaiting admission. Source type and admission time support paper previews and citation counts. Statement triggers reconcile changed sources. The catalog reads campaign eligibility from the target at query time. Never exported; restore runs `refresh_citation_edges(null)`. |
+| `active_blocks_cache`, `vote_counts_cache`, `citation_counts_cache`, `effective_campaign_parents_cache`, `effective_campaign_fields_cache` | Derived visibility, vote, citation, and campaign-graph aggregates | Statement-trigger-maintained materialized caches backing `active_blocks`, `vote_counts`, `citation_counts`, `effective_campaign_parents`, and `effective_campaign_fields`. Never exported; restore rebuilds them via `refresh_active_blocks()`, `refresh_citation_counts(null)`, `refresh_vote_counts(null)`, and `refresh_campaign_graph()`. |
 
 Lookup-only publications keep only ID, key, descriptors, check times, policy
 version, and status. Catalog entries add the signed bytes and admission claims.
@@ -145,8 +146,8 @@ the message.
 - `fail_job(id, lease_token, error, retryable default true, retry_after_seconds default null) → {state: pending|dead, attempts, next_attempt_at} | null`. Backoff `30 s × 2^(attempts−1)`, capped at 6 h; `dead` after `max_attempts` (timestamp 20, recheck 5).
 - `release_job(id, lease_token, delay_seconds) → boolean` returns the job without counting the attempt.
 - `enqueue_job(kind, work_key, input, rearm default false, run_at) → id`; `schedule_source_rechecks(older_than interval, limit) → integer`.
-- Timestamp job input: `{publication_id, signature_sha256}`. Skip acquisition when `timestamp_proof_count` > 0. Before each TSA request call `rate_limit_take(setting('timestamp_authority')->>'rate_limit_bucket', 1000)`; on denial `release_job(..., retry_after_ms/1000)` or wait. One bucket is shared by every worker, so all Sciscape workers together send at most one FreeTSA request per second.
-- `setting(key) → jsonb`; `timestamp_authority` = `{"url":"https://freetsa.org/tsr","ca_certificate_url":"https://freetsa.org/files/cacert.pem","rate_limit_bucket":"tsa:freetsa.org","min_request_interval_ms":1000}`.
+- Timestamp job input: `{publication_id, signature_sha256}`. Skip acquisition when `timestamp_proof_count` > 0. Before each TSA request call `rate_limit_take` with the bucket and interval from `timestamp_authority`. On denial, wait or call `release_job`. All workers share the bucket and send at most one Open TSA request per second by default.
+- `setting(key) → jsonb`; `timestamp_authority` = `{"url":"https://tsr.open-tsa.eu/","ca_certificate_url":"https://open-tsa.eu/certs/tsa-root.crt","rate_limit_bucket":"tsa:tsr.open-tsa.eu","min_request_interval_ms":1000}`.
 
 ## Worker contract
 
@@ -162,13 +163,21 @@ The Worker uses the Supabase anon (publishable) key only.
   | --- | --- | --- |
   | `lookup_sources(id)` | `{"descriptors":[…]}` (empty for unknown or blocked) | `/api/publications/{id}/sources` |
   | `publication_page_state(id)` | `{id, state: catalog|lookup_only|unknown|blocked, accepted_at?}` | `/p/{id}` (200/302/404/410), `/reader` block check |
+  | `publication_page_states(ids)` | `{<id>: catalog|lookup_only|unknown|blocked}` (up to 100 IDs) | `/p/{id}` batch citation target resolution |
   | `prefix_lookup(prefix)` | `{matches:[{id, state, title}], has_more}`; 12–63 hex, else `400` | `/p/{prefix}` |
   | `revocation_file(x, file)` | base64 text or `null` (404) | `/api/keys/{x}/revocation/{file}` |
   | `timestamp_file(id)` | base64 text or `null` (404) | `/api/publications/{id}/timestamps` |
   | `sitemap_shards()` | `[{part, count, lastmod}]` (50,000 per shard) | `/sitemap.xml` |
   | `sitemap_entries(part)` | `[{id, accepted_at}]` | `/sitemaps/publications-<part>.xml` |
-  | `catalog_contributors()` | `[{account:{type,id}, name:string|null, contributor:string|null}]` across public research papers; a single JSON array, alphabetized by display name or account ID; contributor groups come from connected current claims on visible catalog keys | homepage contributor list |
-  | `cache_versions()` | `{moderation_event_id, latest_admission_at, latest_revocation_at, latest_claim_check_at}` | cache validation |
+  | `catalog_contributors()` | `[{account:{type,id}, name:string|null, contributor:string|null}]` across public research papers, alphabetized by display name or account ID, or `null` pending a visibility refresh | homepage contributor list |
+  | `campaign_field_activity(p_limit)` | `{hours:24, fields:[…], active_fields:[…]}` from the rolling snapshot, or `null` when unavailable. `active_fields` includes subject-only rows with no campaign link. `fields` retains the linked-only list for older Workers. Each list returns up to five rows, three when the limit is omitted | homepage campaign sidebar |
+  | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
+  | `cache_versions(p_homepage=true)` | Moderation version and snapshot timestamps and availability for the default homepage | cache validation for the default homepage |
+  | `homepage_feed(p_updated_at)` | Up to 21 latest paper cards from that visible snapshot generation, or `null` if it is unavailable | default homepage and pagination lookahead |
+
+  The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
+
+  The campaign activity job refreshes the 24-hour counts every five minutes, including when there are no admissions. Changes that can narrow visibility withdraw the result until refresh. A generation older than ten minutes expires. The Worker keys sidebar data by snapshot generation and includes its availability in the homepage cache key.
 
   Any database error → `503`.
 - Submission routes: `POST` to `<supabase>/functions/v1/<function>` with `X-Sciscape-Gateway-Secret` and `X-Sciscape-Client-IP` (from `CF-Connecting-IP`).
@@ -214,7 +223,7 @@ restored with `block_events`.
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
   `60_jobs`, `65_votes`, `67_citation_edges`, `68_campaign_fields`,
   `69_contributors`, `70_catalog`, `75_search`,
-  `76_campaign_catalog`, `90_access_grants`.
+  `76_campaign_catalog`, `77_search_index`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
   to any shared environment; write a new one.
@@ -255,4 +264,41 @@ and `current_votes` are permanent record tables included in both export formats.
 
 `sciscape_private.contributor_account_groups()` derives connected components of public publisher accounts that currently verify a shared signing key. It uses current, non-invalidated claims on keys with visible catalog entries; revoked or blocked keys and lookup-only records cannot connect accounts. No display-name matching, manually maintained identity table, or person-specific mapping is used. Shared control can represent a person or a team.
 
-`contributor_search_accounts(type:id)` resolves either a group's canonical account or any member to its current connected accounts, falling back to the requested account when no current link remains. `contributor=type:id` on `/` and `/api/search` applies the union of those accounts before ranking and keyset pagination, including campaign/field scope. It composes with other filters; `account=type:id` keeps its existing exact-account behavior. Account links are recomputed from claims; they do not alter signed publications, admission history, or voting identities.
+`contributor_search_accounts(type:id)` resolves either a group's canonical account or any member to its current connected accounts, falling back to the requested account when no current link remains. `contributor=type:id` on `/` and `/api/search` applies the union of those accounts before ranking and keyset pagination, including campaign/field scope. It composes with other filters; `account=type:id` keeps its existing exact-account behavior. Grouped searches stay on PostgreSQL until the edge projection supports connected accounts. Account links are recomputed from claims; they do not alter signed publications, admission history, or voting identities.
+
+### Public keyword search index
+
+With a D1 binding, the Worker uses FTS5 to find ordinary keyword matches for
+`/`, `/api/search`, and the SCI CLI's existing catalog query. PostgreSQL still
+checks visibility and supplies canonical display data for the selected IDs.
+A D1 cursor retains its rank scale. Campaign scope, current-account and
+publisher filters, vote and citation sorts, and queries with no positive terms use the
+existing PostgreSQL path.
+
+The search index is a derived projection. A Worker Cron Trigger applies
+publication changes every five minutes. It acknowledges a revision only after
+D1 commits the batch, and a bounded reconciliation pass updates the index for
+moderation changes. A current PostgreSQL visibility check applies to every
+result page, including between syncs.
+
+### Edge search cards and visibility
+
+The Worker builds complete public search cards and indexed account, category,
+tag, campaign citation, and field facets in D1. Campaign labels, aliases, and
+branch edges are projected separately. Once the new projection is complete,
+ordinary browser search, the public search API, and the released SCI CLI request
+shape read D1 directly. Existing cursors retain their backend. The default
+homepage snapshot and broader PostgREST catalog interface have their own read paths.
+
+A one-minute Worker trigger samples all active publication, signing-key and
+source blocks in one PostgreSQL statement. Signing keys include keys blocked
+through account and domain rules. D1 replaces the policy atomically, in order
+by the source timestamp. Every search checks the policy's age and applies it to
+candidate IDs, campaign metadata, and descriptors. When policy reaches five
+minutes old, search returns a retryable error until it refreshes. Cards,
+ranking counts, and campaign membership can lag independently.
+
+During rollout the five-minute document trigger advances the card backfill in
+bounded, fenced runs. The existing search continues serving until the first full
+pass completes and fresh moderation is available. The same trigger handles
+publication deltas and periodic reconciliation of derived display metadata.

@@ -151,7 +151,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<span class="chip-label">Campaign: Physics</span>');
     expect(html).toContain('<input type="hidden" name="campaign" value="physics">');
     expect(html).toContain('<section class="field-activity">');
-    expect(html).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
+    expect(html).toContain('<h2><a href="/campaigns" title="Browse fields and campaigns"><span>Active Fields</span><svg');
     expect(html).not.toContain('class="match-reasons"');
     expect(html).not.toContain('Cites <a');
   });
@@ -355,8 +355,39 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain(`href="/?campaign=${ID_C}"`);
     const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(html)?.[1];
     expect(prompt).toContain(`&quot;Replacement motion charter&quot;\n${ORIGIN}/p/${ID_A}\nsci:sha256:${ID_A}`);
+    expect(prompt).toMatch(/jot down a few directions[\s\S]+Search existing work in this campaign scope/);
     expect(prompt).toContain(`${ORIGIN}/api/search?campaign=${ID_A}`);
     expect(prompt).not.toContain('sci search --in');
     expect(prompt).not.toContain(ID_C);
+  });
+
+  it('edge-caches read APIs and invalidates them when cache_versions changes', async () => {
+    const h = new Harness();
+    h.sb.rpc.campaign_fields = () => ({ body: FIELDS });
+    h.sb.rpc.campaign_catalog = () => ({ body: [catalogRow(ID_A, { title: 'Campaign: Cached' })] });
+    h.sb.rpc.campaign_scope = () => ({ body: { label: 'Neuroscience', canonical_id: null } });
+    h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_B)] });
+    h.sb.rpc.campaign_suggestions = () => ({ body: [{ scope: 'physics', label: 'Physics' }] });
+
+    const firstSearch = await h.call('/api/search?campaign=neuroscience');
+    expect(firstSearch.status).toBe(200);
+    expect(firstSearch.headers.get('Cache-Control')).toContain('s-maxage=30');
+    const hitSearch = await h.call('/api/search?campaign=neuroscience');
+    expect(hitSearch.headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
+
+    const firstCampaigns = await h.call('/api/campaigns');
+    expect(firstCampaigns.headers.get('Cache-Control')).toContain('s-maxage=30');
+    expect((await h.call('/api/campaigns')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(1);
+
+    const firstSuggestions = await h.call('/api/campaigns/suggestions?q=physics');
+    expect(firstSuggestions.headers.get('Cache-Control')).toContain('s-maxage=60');
+    expect((await h.call('/api/campaigns/suggestions?q=physics')).headers.get('X-Sciscape-Cache')).toBe('hit');
+    expect(h.sb.rpcCalls('campaign_suggestions')).toHaveLength(1);
+
+    h.sb.rpc.cache_versions = () => ({ body: { moderation_event_id: 2 } });
+    await h.call('/api/search?campaign=neuroscience');
+    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
   });
 });

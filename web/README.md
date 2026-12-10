@@ -118,7 +118,8 @@ the expected publication ID. Complete-bundle verification is a manual action.
 - `tests/client/` (jsdom) — Markdown sanitization and bundle link resolution;
   local-ZIP verification of the protocol corpus vector
   `publication/minimal-baseline/bundle.zip` (copied to `tests/fixtures/`, checked
-  byte-for-byte against `../sci-dev` when present) with zero network requests;
+  byte-for-byte against `$SCI_TEST_VECTORS`, or a `sciscape/sci` checkout beside
+  this repository, when present) with zero network requests;
   remote retrieval with "Displayed files verified" vs "Complete bundle
   verified"; CORS failure → local ZIP; mirror reports; home previews.
 - `tests/e2e/run.sh` — needs PostgreSQL 17 and PostgREST

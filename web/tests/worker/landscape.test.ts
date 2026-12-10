@@ -155,32 +155,40 @@ for (const entry of ISSUES) {
     it('escapes injected context values', () => {
       const hostile = { ...entry, authorName: '<img src=x onerror=alert(1)>', publicationId: '"><script>alert(1)</script>' };
       const doc = parse(landscapePage(ORIGIN, 'test', hostile));
-      expect(doc.querySelector('script, img[onerror]')).toBeNull();
+      // The only script is the site's own Landscape enhancement bundle.
+      expect([...doc.querySelectorAll('script')].map((script) => script.getAttribute('src'))).toEqual(['/assets/landscape.js?v=test']);
+      expect(doc.querySelector('img[onerror]')).toBeNull();
       expect(doc.body.textContent).toContain('<img src=x onerror=alert(1)>');
     });
   });
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner directly after Active Campaigns', async () => {
+  it('places the compact mobile journal banner after Active Fields and the Gaia DR4 banner', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-mobile-banner');
+    const gaia = doc.querySelector('.campaign-mobile .field-activity > .dr4-banner:last-child');
+    expect(gaia?.getAttribute('href')).toBe('/gaia-dr4');
+    expect(gaia?.textContent).toContain('Gaia DR4 predictions!');
+    expect(doc.querySelector('.about-sidebar .field-activity > .dr4-banner:last-child')).not.toBeNull();
+    expect(doc.querySelector('.about-sidebar .field-activity + .landscape-card')).not.toBeNull();
+    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
     expect(banner?.querySelector('img')).not.toBeNull();
   });
 
-  it('previews the newest issue with its portrait art linking to the page', () => {
+  it('previews the newest issue with a horizontal card linking to the journal', () => {
     const entry = ISSUES[0];
     if (!entry) throw new Error('no issue');
     const card = parse(landscapeCard().value);
-    const art = issueAsset(entry, entry.module.metadata.card);
-    expect(card.querySelector(`a.landscape-card-cover[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
-    expect(card.querySelector('a.landscape-card-cover')?.textContent).toContain('Landscape');
+    const art = issueAsset(entry, entry.module.metadata.banner);
+    expect(card.querySelector(`a.landscape-card-banner[href="/landscape"] img[src="${art}"]`)?.getAttribute('alt')).toBe('');
+    expect(card.querySelector('a.landscape-card-banner')?.textContent).toContain('Landscape');
+    expect(card.querySelector('.landscape-card-banner-label')?.textContent).toBe(entry.module.metadata.title);
     expect(card.querySelectorAll('a')).toHaveLength(1);
     expect(card.querySelector('p')).toBeNull();
-    expect(localCopy(entry.slug, entry.module.metadata.card)).not.toBeNull();
+    expect(localCopy(entry.slug, entry.module.metadata.banner)).not.toBeNull();
     expect(parse(catalogSidebar().value).querySelector('.about-sidebar .landscape-card')).not.toBeNull();
   });
 });

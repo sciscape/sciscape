@@ -17,7 +17,7 @@ import { type PublicationProof, readArchiveProof } from "../_shared/archive-time
 import { accountKey, isQualifyingAccount } from "../_shared/association.ts";
 import type { Deps } from "../_shared/config.ts";
 import { isRefusal, refusalError, sqlArg } from "../_shared/db.ts";
-import { checkBlocks, gatewayRequest, settingInterval, takeRateLimit } from "../_shared/guards.ts";
+import { checkBlocks, gatewayRequest, settingRateLimit, takeRateLimit } from "../_shared/guards.ts";
 import { ApiError, jsonResponse, readBody, requireJsonContentType, serveJson } from "../_shared/http.ts";
 import {
   BUCKETS,
@@ -54,6 +54,23 @@ import {
 
 const DESCRIPTOR_URL = /^https:\/\/[^/?#@\s]+(\/[^\s]*)?$/;
 const MAX_ACCOUNT_CHECKS = 10;
+const ACCOUNT_CHECK_CONCURRENCY = 4;
+const DESCRIPTOR_CHECK_CONCURRENCY = 3;
+
+async function runBounded<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let index = 0;
+  const run = async (): Promise<void> => {
+    while (index < items.length) {
+      const current = index++;
+      await worker(items[current]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => run()));
+}
 
 interface LocationEntry {
   descriptor: string;
@@ -202,7 +219,8 @@ async function verifyAccounts(
 
   for (const [key, account] of stale) if (!freshAccounts.has(key)) toCheck.set(key, account);
   let providerUnavailable = false;
-  for (const account of [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS)) {
+  const accountsToCheck = [...toCheck.values()].slice(0, MAX_ACCOUNT_CHECKS);
+  await runBounded(accountsToCheck, ACCOUNT_CHECK_CONCURRENCY, async (account) => {
     let r = await checkClaim(account, x, deps, signal);
     let provenAt: Date | null = null;
     // An expired claim still covers a publication timestamped before expiry.
@@ -228,7 +246,7 @@ async function verifyAccounts(
       if (isRefusal(rec)) {
         // A blocked account refuses the request; expiry or revocation only means no association.
         if (rec.reason === "account_blocked") throw refusalError(rec);
-        continue;
+        return;
       }
       current.push({ id: String(rec.claim_id), account: rec.account });
     } else if (r.kind === "unavailable" && account.type !== "domain") {
@@ -242,7 +260,7 @@ async function verifyAccounts(
       ]);
     }
     deps.log.info("association_check", { result: r.kind, account_type: account.type });
-  }
+  });
 
   const ids = new Map<string, Account>();
   for (const c of current) ids.set(c.id, c.account);
@@ -292,28 +310,32 @@ async function verifyAndRecord(
   const early = baselineFromManifest(manifest, signature.length, []);
   if (!early.baseline) throw notBaseline(early.unmet);
 
-  // Step 4: SCI §6.4 per new descriptor.
+  // Step 4: SCI §6.4 per new descriptor (bounded concurrency across mirrors).
   let meta: { bytes: Uint8Array; metadata: Metadata } | undefined;
+  const descriptorsToCheck: string[] = [];
   for (const d of allowed) {
     if (results.has(d)) continue;
     if (reusable.has(d)) {
       results.set(d, { descriptor: d, status: "ok", reused: true });
       continue;
     }
+    descriptorsToCheck.push(d);
+  }
+  await runBounded(descriptorsToCheck, DESCRIPTOR_CHECK_CONCURRENCY, async (d) => {
     const opened = d === first.pub.descriptorUrl ? first : await openOne(d, id, deps.fetch, signal);
     if ("failure" in opened) {
       fail(d, opened.failure);
-      continue;
+      return;
     }
     const c = await completeCheck(opened.pub, opened.tracker);
     if (!c.ok) {
       fail(d, c.failure);
-      continue;
+      return;
     }
     if (!c.bundle.baseline.baseline) throw notBaseline(c.bundle.baseline.unmet);
     meta ??= { bytes: c.bundle.metadataBytes, metadata: c.bundle.metadata };
     results.set(d, { descriptor: d, status: "ok", checked_at: deps.now().toISOString() });
-  }
+  });
 
   // Only reused (or no) locations passed: read sci.json, README.md, LICENSE (§6.3).
   if (!meta) {
@@ -404,7 +426,8 @@ export async function handleSubmission(req: Request, deps: Deps): Promise<Respon
   requireJsonContentType(req);
   const request = parseRequest(await readBody(req, LIMITS.submissionBodyBytes));
 
-  await takeRateLimit(deps, BUCKETS.submit(ip), await settingInterval(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS));
+  const rl = await settingRateLimit(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS);
+  await takeRateLimit(deps, BUCKETS.submit(ip), rl.intervalMs, rl.burst);
   const allowed = await checkBlocks(deps, {
     id: request.id,
     ip,

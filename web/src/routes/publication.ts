@@ -105,36 +105,36 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
   }
   const sb = new Supabase(config, deps);
   let tag: string;
-  let state: PageState;
   try {
     // Moderation state first: a cached page is only valid under the current cache versions.
     tag = await cacheTag(sb);
-    state = await pageState(sb, id);
   } catch (error) {
     if (error instanceof UpstreamError) return unavailable(config, 'This publication');
     throw error;
   }
-  switch (state) {
-    case 'lookup_only':
-      return redirect(readerPath(id), 302, noindexHeaders());
-    case 'unknown':
-      return message(
-        config,
-        404,
-        'Publication not found',
-        html`<p>${BRAND} has no record of publication <code class="mono">${id}</code>.</p>
-<p>If you have its archive descriptor or a local ZIP, you can verify and read it in the browser: <a href="${readerPath(id)}">open the reader</a>.</p>
-<form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive domain, repository, or descriptor URL</label><input id="archive" name="archive" type="text" required placeholder="archive.example.org or https://github.com/owner/repo" spellcheck="false"><button type="submit">Read from archive</button></form>`,
-      );
-    case 'blocked':
-      return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on ${BRAND}.</p>`);
-    case 'catalog':
-      break;
-  }
   const name = `p/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}`;
+  // Only 200 catalog pages are stored in the edge cache; non-catalog states (302/404/410)
+  // are never cached, and any moderation change rotates `tag`, forcing a fresh state check.
   return cached(deps, ctx, cacheKey(config.origin, tag, name), config.htmlTtl, 'no-cache', async () => {
     try {
-      return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter, 'publication', paperAfter);
+      const state = await pageState(sb, id);
+      switch (state) {
+        case 'lookup_only':
+          return redirect(readerPath(id), 302, noindexHeaders());
+        case 'unknown':
+          return message(
+            config,
+            404,
+            'Publication not found',
+            html`<p>${BRAND} has no record of publication <code class="mono">${id}</code>.</p>
+<p>If you have its archive descriptor or a local ZIP, you can verify and read it in the browser: <a href="${readerPath(id)}">open the reader</a>.</p>
+<form class="archive-form" method="get" action="/reader"><input type="hidden" name="sha" value="${id}"><label for="archive">Archive domain, repository, or descriptor URL</label><input id="archive" name="archive" type="text" required placeholder="archive.example.org or https://github.com/owner/repo" spellcheck="false"><button type="submit">Read from archive</button></form>`,
+          );
+        case 'blocked':
+          return message(config, 410, 'Publication unavailable', html`<p>This publication is not available on ${BRAND}.</p>`);
+        case 'catalog':
+          return await renderCatalogPage(sb, id, incomingAfter, config, votesAfter, 'publication', paperAfter);
+      }
     } catch (error) {
       if (error instanceof UpstreamError) return unavailable(config, 'This publication');
       throw error;
@@ -166,11 +166,21 @@ async function resolveTargets(sb: Supabase, ids: string[]): Promise<Map<string, 
     }
   }
   const rest = ids.filter((id) => !out.has(id)).slice(0, MAX_TARGET_STATE_LOOKUPS);
-  const states = await Promise.all(rest.map((id) => pageState(sb, id)));
-  rest.forEach((id, i) => {
-    const state = states[i];
-    if (state) out.set(id, { state });
-  });
+  if (rest.length > 0) {
+    const batched = await sb.publicationPageStates(rest);
+    if (batched !== null) {
+      for (const id of rest) {
+        const state = batched[id];
+        if (state) out.set(id, { state });
+      }
+    } else {
+      const states = await Promise.all(rest.map((id) => pageState(sb, id)));
+      rest.forEach((id, i) => {
+        const state = states[i];
+        if (state) out.set(id, { state });
+      });
+    }
+  }
   return out;
 }
 
@@ -453,7 +463,7 @@ ${
 }
 <p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
 </section>`;
-  const reader = html`<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}" ${activity ? html`data-campaign` : ''} aria-live="polite">
+  const reader = html`<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}"${mode === 'publication' && descriptors.length ? html` data-sci-descriptors="${JSON.stringify(descriptors)}"` : ''}${activity ? html` data-campaign` : ''} aria-live="polite">
 <noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
 </section>`;
   return page({
@@ -523,7 +533,7 @@ ${access}${publicationNotes}`
 </aside>
 </div>
 </article>
-${prompt ? launchResearchDialog(prompt) : ''}`,
+${prompt && branch ? launchResearchDialog(prompt, branch.contributionId) : ''}`,
   });
 }
 

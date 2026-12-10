@@ -1,0 +1,49 @@
+name: Help with an open question
+description: Describe available records, an access route, or help with an analysis.
+title: "[Data availability] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See [Open questions](https://sciscape.io/calls).
+        This issue is public. Describe availability or link a public archive; do not attach patient records,
+        restricted files, credentials, or personal contact details. An authorized holder can run an analysis locally.
+        Offering help does not authorize a new experiment or commit someone else's resources.
+  - type: input
+    id: request
+    attributes:
+      label: Which question?
+      description: Use the question title or link from Open questions. Earlier requests are welcome too.
+    validations:
+      required: true
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: What can you offer?
+      options:
+        - Existing data or specimen records
+        - A public archive or source to check
+        - Authorized analysis at the data holder
+        - Help with computation or experiment design
+        - A correction to this request
+    validations:
+      required: true
+  - type: textarea
+    id: available
+    attributes:
+      label: Specific records or help available
+      description: Name the fields, measurement type, coverage, timing and units where relevant. State what is missing. An availability table is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Source and access route
+      description: Link a public source or describe who can authorize access or local analysis. Include license/access constraints without disclosing restricted material.
+    validations:
+      required: true
+  - type: textarea
+    id: next_step
+    attributes:
+      label: Suggested next step
+      description: What availability check or analysis could happen next? Distinguish a suggestion from a commitment.

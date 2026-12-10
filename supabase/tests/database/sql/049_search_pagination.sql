@@ -4,6 +4,7 @@ declare
   pub t.pub;
   first_page jsonb;
   next_page jsonb;
+  account_page jsonb;
   saved jsonb;
   stamp timestamptz := now();
   expected_ids text[] := '{}';
@@ -24,6 +25,11 @@ begin
   select array_agg(r ->> 'id' order by n) into actual_ids
     from jsonb_array_elements(next_page) with ordinality as result(r,n);
   perform t.eq(actual_ids, expected_ids, 'all remaining papers appear exactly once after moderation');
+  account_page := sciscape_worker_v1.search_catalog(jsonb_build_object('account','domain:lab.example','sort','latest','asOf',stamp,
+    'after', jsonb_build_object('id', saved ->> 'id', 'count', 0, 'accepted_at', saved ->> 'accepted_at')));
+  select array_agg(r ->> 'id' order by n) into actual_ids
+    from jsonb_array_elements(account_page) with ordinality as result(r,n);
+  perform t.eq(actual_ids, expected_ids, 'newest account search keeps the same continuation after moderation');
   perform t.eq(next_page #>> '{0,sort_value}', first_page #>> '{20,sort_value}', 'unseen paper retains its score');
   perform sciscape_private.clear_block('publication', first_page #>> '{0,id}', 'test', 'tests');
   perform t.eq(sciscape_worker_v1.search_catalog(jsonb_build_object('q','photon','sort','relevance','asOf',stamp,

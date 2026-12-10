@@ -268,6 +268,71 @@ else
   cat "${work}/citation-claim.log"
 fi
 
+echo "== campaign activity refresh concurrency"
+db="test_campaign_activity_concurrency"
+"$(pg_bin createdb)" -T template_migrated "${db}"
+psql_q "${db}" -f "${here}/helpers.sql" >/dev/null
+psql_q "${db}" >/dev/null <<'SQL'
+do $$
+declare
+  campaign t.pub := t.admit('racing-campaign', 'racing-owner',
+    '{"categories":[{"scheme":"sciscape","code":"campaign"},{"scheme":"arxiv","code":"astro-ph.EP"}]}');
+  target text := 'sci:sha256:' || campaign.id;
+begin
+  perform t.admit('racing-paper', 'racing-author',
+    jsonb_build_object('citations', jsonb_build_array(jsonb_build_object('target', target))),
+    p_target_keys => array[target]);
+  perform sciscape_private.refresh_campaign_field_activity();
+end $$;
+update sciscape_private.campaign_field_activity_cache set updated_at = now() - interval '6 minutes';
+-- Pause only the refresh after its statement snapshot is established.
+alter function sciscape_private.compute_campaign_field_activity(timestamptz) rename to test_compute_activity;
+create function t.pause_activity(p_as_of timestamptz) returns timestamptz language plpgsql as $$
+begin
+  perform pg_advisory_xact_lock(761626111);
+  return p_as_of;
+end $$;
+create function sciscape_private.compute_campaign_field_activity(p_as_of timestamptz)
+returns jsonb language sql stable as $$
+  select sciscape_private.test_compute_activity(t.pause_activity(p_as_of))
+$$;
+SQL
+PGAPPNAME=sciscape-activity-gate psql_q "${db}" -c "select pg_advisory_xact_lock(761626111); select pg_sleep(4);" >/dev/null &
+holder=$!
+for _ in $(seq 1 50); do
+  [[ "$(psql_q "${db}" -Atc "select exists (select 1 from pg_stat_activity where application_name='sciscape-activity-gate' and wait_event='PgSleep')")" == t ]] && break
+  sleep 0.05
+done
+PGAPPNAME=sciscape-activity-refresh psql_q "${db}" -Atc "select sciscape_private.refresh_campaign_field_activity()" >"${work}/activity-refresh.log" 2>&1 &
+refresher=$!
+waiting=f
+for _ in $(seq 1 50); do
+  waiting="$(psql_q "${db}" -Atc "select exists (select 1 from pg_stat_activity where application_name='sciscape-activity-refresh' and wait_event='advisory')")"
+  [[ "${waiting}" == t ]] && break
+  sleep 0.05
+done
+if [[ "${waiting}" == t ]] &&
+    [[ "$(PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -Atc "select sciscape_private.refresh_campaign_field_activity()")" == f ]] &&
+    PGOPTIONS='-c statement_timeout=1000' psql_q "${db}" -c "select sciscape_private.block('key', t.key_x('racing-owner'), 'test', 'op')" >/dev/null; then
+  pass "competing activity refresh skips and moderation can commit during the count"
+else
+  fail "activity refresh did not permit a competing read or moderation"
+fi
+wait "${holder}"
+if wait "${refresher}" &&
+    [[ "$(psql_q "${db}" -Atc "select sciscape_worker_v1.campaign_field_activity(5) is null and fields #>> '{0,papers}' = '1' from sciscape_private.campaign_field_activity_cache")" == t ]]; then
+  pass "a moderation change committed mid-refresh keeps the older result withdrawn"
+else
+  fail "activity refresh exposed or lost the in-flight moderation change"
+  cat "${work}/activity-refresh.log"
+fi
+psql_q "${db}" -c "select sciscape_private.refresh_campaign_field_activity()" >/dev/null
+if [[ "$(psql_q "${db}" -Atc "select sciscape_worker_v1.campaign_field_activity(5) -> 'fields' = '[]'::jsonb")" == t ]]; then
+  pass "next activity refresh excludes the blocked campaign"
+else
+  fail "activity did not recover after moderation"
+fi
+
 echo "== scenario coverage"
 missing="$(python3 -I - "${here}/fixtures/scenarios.json" "${here}/sql/020_scenarios.sql" <<'PY'
 import json, sys

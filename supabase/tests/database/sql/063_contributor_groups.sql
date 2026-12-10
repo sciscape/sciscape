@@ -29,6 +29,8 @@ begin
     where account_id in ('alpha.example','beta')), 1::bigint, 'shared current key connects website and GitHub across publishing keys');
   perform t.eq((select count(*) from sciscape_private.contributor_search_accounts('github:beta')), 2::bigint,
     'any group member resolves the full group');
+  update sciscape_private.catalog_contributors_cache set updated_at = null;
+  perform sciscape_private.refresh_catalog_contributors();
   rows := sciscape_worker_v1.catalog_contributors();
   perform t.assert(rows @> '[{"account":{"type":"github","id":"beta"},"contributor":"domain:alpha.example"}]',
     'directory exposes grouping evidence separately from display names');
@@ -47,6 +49,9 @@ begin
   end loop;
   perform t.eq(jsonb_array_length(sciscape_worker_v1.search_catalog('{"account":"domain:alpha.example"}')), 1,
     'existing exact account filter is not expanded');
+  perform t.eq(jsonb_array_length(sciscape_worker_v1.search_catalog(
+    '{"contributor":"domain:other.example","account":"domain:alpha.example"}')), 0,
+    'exact-account fast path must not ignore an intersecting contributor filter');
 
   -- Cycles and another account on the second key must not duplicate publications.
   perform t.add_claim('key-b', 'domain', 'alpha.example');
@@ -82,4 +87,27 @@ begin
     'revocation severs the remaining current links');
   perform t.eq(jsonb_array_length(sciscape_worker_v1.search_catalog('{"contributor":"github:beta"}')), 1,
     'historical admission accounts remain searchable after links expire');
+end $$;
+
+-- A link through a campaign key is valid, and its expiry must refresh the directory.
+do $$
+declare
+  bridge t.pub := t.admit('expiry-bridge', 'expiry-bridge-key',
+    '{"categories":[{"scheme":"sciscape","code":"campaign"}]}', 'bridge.example');
+  expires timestamptz := now() + interval '1 hour';
+  claim_id bigint;
+  result jsonb;
+begin
+  perform t.admit('expiry-paper-a', 'expiry-a', p_domain => 'expiry-a.example');
+  perform t.admit('expiry-paper-b', 'expiry-b', p_domain => 'expiry-b.example');
+  perform t.add_claim('expiry-bridge-key', 'domain', 'expiry-a.example');
+  claim_id := t.add_claim('expiry-bridge-key', 'domain', 'expiry-b.example');
+  update sciscape_private.account_claims set expires_at = expires where id = claim_id;
+  update sciscape_private.catalog_contributors_cache set updated_at = null;
+  perform sciscape_private.refresh_catalog_contributors();
+  result := sciscape_worker_v1.catalog_contributors();
+  perform t.assert(result @> '[{"account":{"id":"expiry-b.example"},"contributor":"domain:bridge.example"}]',
+    'campaign key connects public paper accounts');
+  perform t.eq((select next_expiry from sciscape_private.catalog_contributors_cache), expires,
+    'directory tracks expiry of connecting campaign claims');
 end $$;

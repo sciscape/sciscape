@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { assert, describe, expect, it } from 'vitest';
 import { decodeCursor, encodeCursor, parseHomeQuery } from '../../src/cursor.ts';
-import { catalogRow, Harness, ID_A, ORIGIN } from '../helpers.ts';
+import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ORIGIN } from '../helpers.ts';
 
 const contributors = [
   { account: { type: 'domain', id: 'lab.example.org' }, name: 'Ada & Team' },
@@ -17,7 +17,37 @@ function setup() {
 }
 
 describe('catalog contributors', () => {
-  it('keeps equal names separate without verified links and preserves exact account searches', async () => {
+  it('follows snapshot refreshes and withdrawals even when other catalog versions stay the same', async () => {
+    const h = setup();
+    let snapshotAt = '2026-11-07T11:55:00Z';
+    let snapshotAvailable = true;
+    h.sb.rpc.cache_versions = () => ({
+      body: { ...DEFAULT_VERSIONS, contributors_snapshot_at: snapshotAt, contributors_snapshot_available: snapshotAvailable },
+    });
+    expect(await (await h.call('/')).text()).toContain('ResearchLab');
+    expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
+
+    // The refresh can complete between the version read and the snapshot read.
+    snapshotAvailable = false;
+    h.sb.rpc.catalog_contributors = () => ({ body: contributors.slice(0, 2) });
+    expect(await (await h.call('/')).text()).toContain('class="contributors-count">2</span>');
+
+    // A later withdrawal must not serve the result cached during that race.
+    snapshotAt = '2026-11-07T12:00:00Z';
+    h.sb.rpc.catalog_contributors = () => ({ body: null });
+    const withdrawn = await h.call('/');
+    expect(withdrawn.headers.get('Cache-Control')).toBe('no-store');
+    expect(await withdrawn.text()).toContain('Contributors are temporarily unavailable.');
+
+    snapshotAt = '2026-11-07T12:01:00Z';
+    snapshotAvailable = true;
+    h.sb.rpc.catalog_contributors = () => ({ body: contributors.slice(0, 1) });
+    const refreshed = await h.call('/');
+    expect(await refreshed.text()).toContain('class="contributors-count">1</span>');
+    expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(4);
+  });
+
+  it('lists distinct account profiles beneath the journal and links to exact all-time account searches', async () => {
     const h = setup();
     const doc = new DOMParser().parseFromString(await (await h.call('/?q=unrelated&range=24h')).text(), 'text/html');
     const sidebar = doc.querySelector('.about-sidebar');
@@ -25,12 +55,16 @@ describe('catalog contributors', () => {
     const section = sidebar.querySelector('.contributors');
     assert(section);
     expect(sidebar.lastElementChild).toBe(section);
+    expect(section.querySelector('h2')?.textContent).toBe('Contributors 3');
     expect(section.querySelectorAll('li')).toHaveLength(3);
     expect(section.textContent).toContain('Ada & Team');
     for (const href of ['https://lab.example.org/', 'https://github.com/researcher', 'https://huggingface.co/ResearchLab']) {
       expect(section.querySelector(`a[href="${href}"]`)).not.toBeNull();
     }
-    const links = section.querySelectorAll<HTMLAnchorElement>('.contributor-publications');
+    const links = section.querySelectorAll<HTMLAnchorElement>('.contributor-name');
+    expect(Array.from(links, (link) => link.textContent)).toEqual(['Ada & Team', 'Ada & Team', 'ResearchLab']);
+    expect(section.querySelector('.contributor-profile')?.textContent).toBe('(lab.example.org)');
+    expect(section.querySelector('.contributor-profile-icon a')?.getAttribute('aria-label')).toBe('Hugging Face profile: ResearchLab');
     for (const [i, link] of Array.from(links).entries()) {
       const url = new URL(link.getAttribute('href') ?? '', ORIGIN);
       expect([...url.searchParams]).toEqual([['account', `${contributors[i]?.account.type}:${contributors[i]?.account.id}`]]);
@@ -57,8 +91,8 @@ describe('catalog contributors', () => {
     expect(section.querySelectorAll('li')).toHaveLength(2);
     const grouped = section.querySelector('li');
     assert(grouped);
-    expect(grouped.querySelectorAll('.contributor-identity a')).toHaveLength(2);
-    const href = grouped.querySelector('.contributor-publications')?.getAttribute('href') ?? '';
+    expect(grouped.querySelectorAll('.contributor-profile a')).toHaveLength(2);
+    const href = grouped.querySelector('.contributor-name')?.getAttribute('href') ?? '';
     expect(href).toBe('/?contributor=domain%3Alab.example.org');
     const filtered = new DOMParser().parseFromString(await (await h.call(href)).text(), 'text/html');
     expect(filtered.querySelector('input[name="contributor"]')?.getAttribute('value')).toBe('domain:lab.example.org');
@@ -95,11 +129,14 @@ describe('catalog contributors', () => {
     const doc = new DOMParser().parseFromString(await (await h.call('/')).text(), 'text/html');
     const section = doc.querySelector('.about-sidebar .contributors');
     assert(section);
-    expect(section.querySelectorAll(':scope > ul > li')).toHaveLength(5);
+    expect(section.querySelectorAll(':scope > ul > li')).toHaveLength(8);
     expect(section.querySelectorAll('li')).toHaveLength(12);
+    expect(section.querySelector('h2 .contributors-count')?.textContent).toBe('12');
     expect(section.querySelector('details summary')?.textContent).toBe('All 12 contributors');
     expect(section.querySelector('img')).toBeNull();
     expect(doc.querySelector('.contributors-mobile')?.hasAttribute('open')).toBe(false);
+    expect(doc.querySelector('.contributors-mobile > summary')?.textContent).toBe('Contributors 12');
+    expect(doc.querySelectorAll('.contributors-mobile > ul > li')).toHaveLength(8);
   });
 
   it.each([{ status: 503 }, { body: null }, { body: [{ account: { type: 'domain', id: 'javascript:bad' }, name: 'Bad' }] }])(
@@ -110,7 +147,9 @@ describe('catalog contributors', () => {
       const res = await h.call('/');
       expect(res.status).toBe(200);
       expect(res.headers.get('Cache-Control')).toBe('no-store');
-      expect(await res.text()).toContain('Contributors are temporarily unavailable.');
+      const body = await res.text();
+      expect(body).toContain('Contributors are temporarily unavailable.');
+      expect(body).not.toContain('class="contributors-count"');
       h.sb.rpc.catalog_contributors = () => ({ body: contributors });
       const recovered = await h.call('/');
       expect(await recovered.text()).toContain('Ada &amp; Team');

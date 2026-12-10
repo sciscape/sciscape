@@ -279,7 +279,7 @@ select vc.id,
 -- Effective parent links over canonical visible campaigns.
 -- Public campaign citations infer parent links regardless of signing key.
 -- Editors may detach a citation or approve links beyond the four-parent inference limit.
-create view sciscape_private.effective_campaign_parents as
+create view sciscape_private.effective_campaign_parents_live as
 with canonical as materialized (
   select id, canonical_id from sciscape_private.campaign_canonical
 ),
@@ -351,6 +351,22 @@ select child_id,
   from combined
  group by child_id, parent_id;
 
+create table sciscape_private.effective_campaign_parents_cache (
+  child_id text collate "C" not null,
+  parent_id text collate "C" not null,
+  source text not null,
+  primary key (child_id, parent_id)
+);
+comment on table sciscape_private.effective_campaign_parents_cache is
+  'Derived effective campaign parent DAG. Rebuilt after restore by refresh_campaign_graph().';
+
+create index effective_campaign_parents_cache_parent
+  on sciscape_private.effective_campaign_parents_cache (parent_id, child_id);
+
+create view sciscape_private.effective_campaign_parents as
+select child_id, parent_id, source
+  from sciscape_private.effective_campaign_parents_cache;
+
 -- Resolve a campaign branch through effective parent links and editorial equivalents.
 -- A missing campaign returns null. UNION visits shared descendants only once.
 create function sciscape_private.campaign_branch_charters(p_id text)
@@ -378,7 +394,7 @@ $$;
 --   Default order: (1) inherit parent's field placement, (2) charter's own signed subject tags, (3) All campaigns only.
 --   search_approved records editorial placement or inheritance from an editorially placed branch.
 --   All effective placements are eligible for field search.
-create view sciscape_private.effective_campaign_fields as
+create view sciscape_private.effective_campaign_fields_live as
 with recursive
 canonical as materialized (
   select id, canonical_id, is_canonical, metadata from sciscape_private.campaign_canonical
@@ -464,6 +480,260 @@ select campaign_id,
        bool_or(search_approved) as search_approved
   from all_placements
  group by campaign_id, field_slug;
+
+create table sciscape_private.effective_campaign_fields_cache (
+  campaign_id text collate "C" not null,
+  field_slug text collate "C" not null,
+  source text not null,
+  search_approved boolean not null,
+  primary key (campaign_id, field_slug)
+);
+comment on table sciscape_private.effective_campaign_fields_cache is
+  'Derived effective campaign field placements. Rebuilt after restore by refresh_campaign_graph().';
+
+create index effective_campaign_fields_cache_field
+  on sciscape_private.effective_campaign_fields_cache (field_slug, campaign_id);
+
+create view sciscape_private.effective_campaign_fields as
+select campaign_id, field_slug, source, search_approved
+  from sciscape_private.effective_campaign_fields_cache;
+
+create function sciscape_private.refresh_campaign_graph()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('sciscape:campaign_graph_cache', 0));
+
+  with fresh as materialized (
+    select child_id, parent_id, source
+      from sciscape_private.effective_campaign_parents_live
+  ), removed as (
+    delete from sciscape_private.effective_campaign_parents_cache c
+     where not exists (select 1 from fresh f where f.child_id = c.child_id and f.parent_id = c.parent_id)
+  )
+  insert into sciscape_private.effective_campaign_parents_cache as c (child_id, parent_id, source)
+  select f.child_id, f.parent_id, f.source from fresh f
+  on conflict (child_id, parent_id) do update
+     set source = excluded.source
+   where c.source is distinct from excluded.source;
+
+  with fresh as materialized (
+    select campaign_id, field_slug, source, search_approved
+      from sciscape_private.effective_campaign_fields_live
+  ), removed as (
+    delete from sciscape_private.effective_campaign_fields_cache c
+     where not exists (select 1 from fresh f where f.campaign_id = c.campaign_id and f.field_slug = c.field_slug)
+  )
+  insert into sciscape_private.effective_campaign_fields_cache as c (campaign_id, field_slug, source, search_approved)
+  select f.campaign_id, f.field_slug, f.source, f.search_approved from fresh f
+  on conflict (campaign_id, field_slug) do update
+     set source = excluded.source,
+         search_approved = excluded.search_approved
+   where (c.source, c.search_approved) is distinct from (excluded.source, excluded.search_approved);
+end
+$$;
+
+create function sciscape_private.campaign_graph_publications_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE' then
+    delete from sciscape_private.effective_campaign_fields_cache;
+    delete from sciscape_private.effective_campaign_parents_cache;
+    return null;
+  elsif tg_op = 'INSERT' then
+    if exists (select 1 from new_rows n where n.accepted_at is not null and sciscape_private.is_campaign_categories(n.metadata -> 'categories')) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  elsif tg_op = 'DELETE' then
+    if exists (select 1 from old_rows o where o.accepted_at is not null and sciscape_private.is_campaign_categories(o.metadata -> 'categories')) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  else
+    if exists (
+      select 1 from new_rows n join old_rows o on o.id = n.id
+       where (n.accepted_at, n.key_x, n.metadata -> 'categories') is distinct from (o.accepted_at, o.key_x, o.metadata -> 'categories')
+         and (sciscape_private.is_campaign_categories(n.metadata -> 'categories')
+              or sciscape_private.is_campaign_categories(o.metadata -> 'categories'))
+    ) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_campaign_graph_pubs_inserted after insert on sciscape_private.publications
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_publications_changed();
+create trigger z_campaign_graph_pubs_updated after update on sciscape_private.publications
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_publications_changed();
+create trigger z_campaign_graph_pubs_deleted after delete on sciscape_private.publications
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.campaign_graph_publications_changed();
+create trigger z_campaign_graph_pubs_truncated after truncate on sciscape_private.publications
+  for each statement execute function sciscape_private.campaign_graph_publications_changed();
+
+create function sciscape_private.campaign_graph_edges_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE' then
+    perform sciscape_private.refresh_campaign_graph();
+  elsif tg_op = 'INSERT' then
+    if exists (select 1 from new_rows where source_is_campaign) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  elsif tg_op = 'DELETE' then
+    if exists (select 1 from old_rows where source_is_campaign) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  else
+    if exists (select 1 from new_rows where source_is_campaign)
+       or exists (select 1 from old_rows where source_is_campaign) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_campaign_graph_edges_inserted after insert on sciscape_private.citation_edges
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_edges_changed();
+create trigger z_campaign_graph_edges_updated after update on sciscape_private.citation_edges
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_edges_changed();
+create trigger z_campaign_graph_edges_deleted after delete on sciscape_private.citation_edges
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.campaign_graph_edges_changed();
+create trigger z_campaign_graph_edges_truncated after truncate on sciscape_private.citation_edges
+  for each statement execute function sciscape_private.campaign_graph_edges_changed();
+
+create function sciscape_private.campaign_graph_policy_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE' then
+    perform sciscape_private.refresh_campaign_graph();
+    return null;
+  end if;
+
+  if tg_table_name = 'revocations' then
+    if tg_op = 'INSERT' then
+      if exists (
+        select 1 from new_rows n join sciscape_private.publications p on p.key_x = n.key_x
+         where p.accepted_at is not null and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    elsif tg_op = 'DELETE' then
+      if exists (
+        select 1 from old_rows o join sciscape_private.publications p on p.key_x = o.key_x
+         where p.accepted_at is not null and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    else
+      if exists (
+        select 1 from new_rows n join sciscape_private.publications p on p.key_x = n.key_x
+         where p.accepted_at is not null and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      ) or exists (
+        select 1 from old_rows o join sciscape_private.publications p on p.key_x = o.key_x
+         where p.accepted_at is not null and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    end if;
+  elsif tg_table_name = 'block_events' then
+    if exists (select 1 from new_rows where target_type in ('publication', 'key', 'account', 'domain_pattern')) then
+      perform sciscape_private.refresh_campaign_graph();
+    end if;
+  elsif tg_table_name = 'account_claims' then
+    if tg_op = 'INSERT' then
+      if exists (
+        select 1 from new_rows n
+         where sciscape_private.account_blocked(n.account_type, n.account_id)
+           and exists (select 1 from sciscape_private.publications p
+                        where p.key_x = n.key_x and p.accepted_at is not null
+                          and sciscape_private.is_campaign_categories(p.metadata -> 'categories'))
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    elsif tg_op = 'DELETE' then
+      if exists (
+        select 1 from old_rows o
+         where sciscape_private.account_blocked(o.account_type, o.account_id)
+           and exists (select 1 from sciscape_private.publications p
+                        where p.key_x = o.key_x and p.accepted_at is not null
+                          and sciscape_private.is_campaign_categories(p.metadata -> 'categories'))
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    else
+      if exists (
+        select 1 from new_rows n join old_rows o on o.id = n.id
+         where (o.key_x, o.account_type, o.account_id) is distinct from (n.key_x, n.account_type, n.account_id)
+      ) then
+        perform sciscape_private.refresh_campaign_graph();
+      end if;
+    end if;
+  else
+    perform sciscape_private.refresh_campaign_graph();
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_campaign_graph_revocations_inserted after insert on sciscape_private.revocations
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_revocations_updated after update on sciscape_private.revocations
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_revocations_deleted after delete on sciscape_private.revocations
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_revocations_truncated after truncate on sciscape_private.revocations
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+
+create trigger z_campaign_graph_blocks_inserted after insert on sciscape_private.block_events
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_blocks_truncated after truncate on sciscape_private.block_events
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+
+create trigger z_campaign_graph_claims_inserted after insert on sciscape_private.account_claims
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_claims_updated after update on sciscape_private.account_claims
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_claims_deleted after delete on sciscape_private.account_claims
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_claims_truncated after truncate on sciscape_private.account_claims
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+
+create trigger z_campaign_graph_editorial_changed after insert or truncate on sciscape_private.campaign_editorial_events
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_fields_changed after insert or update or delete or truncate on sciscape_private.campaign_fields
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
+create trigger z_campaign_graph_subjects_changed after insert or update or delete or truncate on sciscape_private.campaign_field_subjects
+  for each statement execute function sciscape_private.campaign_graph_policy_changed();
 
 -- Operator contract: record a reversible editorial decision on the campaign graph.
 create function sciscape_private.set_campaign_decision(

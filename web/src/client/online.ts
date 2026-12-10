@@ -20,6 +20,7 @@ import {
   toIssue,
   verifyPublicationTimestamps,
 } from '@sci/core';
+import { OPEN_TSA_INTERMEDIATE_PEM, OPEN_TSA_ROOT_PEM } from '../../../supabase/functions/_shared/tsa/open_tsa.ts';
 import { FREETSA_CA_PEM } from './trust/freetsa.ts';
 
 export const INDEX_PATH = '/.well-known/sci/index.json';
@@ -168,7 +169,8 @@ export async function verifyTimestamps(
   id: string,
 ): Promise<TimestampFileResult> {
   return verifyPublicationTimestamps(manifestBytes, signature, file, {
-    trustAnchors: [FREETSA_CA_PEM],
+    trustAnchors: [FREETSA_CA_PEM, OPEN_TSA_ROOT_PEM],
+    intermediates: [OPEN_TSA_INTERMEDIATE_PEM],
     revocationPolicy: 'crl_if_available',
     expectedId: id,
   });

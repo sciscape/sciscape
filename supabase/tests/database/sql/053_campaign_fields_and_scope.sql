@@ -433,6 +433,7 @@ begin
   -- The daily sidebar includes a twelve-hour-old paper and excludes a twenty-five-hour-old paper.
   perform t.backdate(p_subject_branch.id, now() - interval '12 hours');
   perform t.backdate(p_cross_signer.id, now() - interval '25 hours');
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'refresh the daily activity snapshot');
   fields := sciscape_worker_v1.campaign_field_activity();
   perform t.eq(fields ->> 'hours', '24', 'field activity always uses the rolling 24-hour window');
   perform t.eq(fields #>> '{fields,0,slug}', 'neuroscience', 'the field with new papers is ranked first');
@@ -584,6 +585,7 @@ begin
   -- Cross-list active campaigns and check distinct leaders and the legacy limit.
   perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'astronomy', 'Activity fixture', 'test');
   perform sciscape_private.set_campaign_decision('field_placement', 'approve', standalone_neuro.id, 'engineering', 'Activity fixture', 'test');
+  perform t.assert(sciscape_private.refresh_campaign_field_activity(), 'refresh activity after editorial placement');
   fields := sciscape_worker_v1.campaign_field_activity(6) -> 'fields';
   perform t.assert(jsonb_array_length(fields) <= 5, 'activity returns at most five distinct leaders');
   perform t.eq((select count(distinct value ->> 'campaign_id')::integer from jsonb_array_elements(fields)),

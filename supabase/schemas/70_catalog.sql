@@ -69,9 +69,10 @@ select p.id,
                    from sciscape_private.permitted_locations l
                   where l.publication_id = p.id), '[]'::jsonb) as source_status,
        p.search_text,
-       -- Citation columns are scalar subqueries over citation_edges, so a query
-       -- pays only for the ones it selects, filters, or orders by.
-       (select count(*) from sciscape_private.citation_edges e where e.target_id = p.id) as citing_publications,
+       -- Citation columns read precomputed totals from citation_counts_cache
+       -- (maintained incrementally from citation_edges) for all-time reads.
+       coalesce((select cc.citing_publications from sciscape_private.citation_counts_cache cc
+                  where cc.target_id = p.id), 0::bigint) as citing_publications,
        (select count(*) from sciscape_private.citation_edges e
          where e.target_id = p.id and e.source_accepted_at >= now() - interval '24 hours') as citing_publications_24h,
        (select count(*) from sciscape_private.citation_edges e
@@ -96,8 +97,8 @@ select p.id,
        p.upvotes,
        p.downvotes,
        p.vote_score,
-       (select count(*) from sciscape_private.citation_edges e
-         where e.target_id = p.id and e.source_is_paper) as citing_papers,
+       coalesce((select cc.citing_papers from sciscape_private.citation_counts_cache cc
+                  where cc.target_id = p.id), 0::bigint) as citing_papers,
        -- Build the qualifying source set once. The explicit uncorrelated
        -- lookup avoids charging for the target search once per catalog row.
        p.id in (
@@ -113,8 +114,8 @@ select p.id,
                  or pub.metadata -> 'categories' @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb)
           ))
        ) as has_campaign_parent,
-       greatest(p.accepted_at, (select max(e.source_accepted_at) from sciscape_private.citation_edges e
-                                 where e.target_id = p.id and e.source_is_paper)) as campaign_activity_at
+       greatest(p.accepted_at, (select cc.latest_paper_accepted_at from sciscape_private.citation_counts_cache cc
+                                 where cc.target_id = p.id)) as campaign_activity_at
   from sciscape_catalog_v1.catalog_entries p;
 
 comment on view sciscape_catalog_v1.publications is
@@ -162,10 +163,10 @@ comment on table sciscape_private.catalog_totals_cache is
   'Derived public catalog totals. Rebuilt after restore.';
 insert into sciscape_private.catalog_totals_cache (singleton) values (true);
 
--- Separate markers for each consumer let the two snapshots refresh independently.
+-- Separate markers let each derived snapshot refresh independently.
 -- Multiple writes in one transaction coalesce without locking another publisher.
 create table sciscape_private.catalog_snapshot_dirty (
-  snapshot text not null check (snapshot in ('catalog', 'campaign_fields')),
+  snapshot text not null check (snapshot in ('catalog', 'campaign_fields', 'contributors', 'contributors_visibility', 'campaign_activity_visibility', 'homepage_visibility')),
   transaction_id xid8 not null,
   primary key (snapshot, transaction_id)
 );
@@ -326,6 +327,51 @@ begin
 end
 $$;
 
+-- Batch version of publication_page_state for citation target resolution (up to 100 IDs).
+create function sciscape_private.publication_page_states(p_ids text[])
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if p_ids is null or cardinality(p_ids) > 100 then
+    raise exception using errcode = '22023', message = 'ids must contain at most 100 publication ids';
+  end if;
+  if cardinality(p_ids) = 0 then
+    return '{}'::jsonb;
+  end if;
+  if exists (select 1 from unnest(p_ids) u(id) where u.id is null or u.id !~ '^[0-9a-f]{64}$') then
+    raise exception using errcode = '22023', message = 'invalid publication id';
+  end if;
+
+  with requested as materialized (
+    select distinct id collate "C" as id from unnest(p_ids) as u(id)
+  ), blocked_ids as materialized (
+    select b.target_value as id
+      from sciscape_private.active_blocks b
+     where b.target_type = 'publication'
+       and b.target_value in (select id from requested)
+  )
+  select coalesce(jsonb_object_agg(r.id,
+           case
+             when bi.id is not null or pv.blocked_by is not null then 'blocked'
+             when pv.id is null then 'unknown'
+             when pv.accepted_at is not null then 'catalog'
+             else 'lookup_only'
+           end), '{}'::jsonb)
+    into v_result
+    from requested r
+    left join blocked_ids bi on bi.id = r.id
+    left join sciscape_private.publication_visibility pv on pv.id = r.id;
+
+  return v_result;
+end
+$$;
+
 -- GET /p/{prefix}: at most 20 matches in hash order, plus has_more.
 create function sciscape_private.prefix_lookup(p_prefix text)
 returns jsonb
@@ -404,6 +450,244 @@ as $$
    limit p_shard_size
 $$;
 
+-- Keep the directory in one row so a read never aggregates the catalog.
+create table sciscape_private.catalog_contributors_cache (
+  singleton boolean primary key default true check (singleton),
+  contributors jsonb not null default '[]'::jsonb,
+  updated_at timestamptz,
+  next_expiry timestamptz
+);
+comment on table sciscape_private.catalog_contributors_cache is
+  'Derived directory of public publisher accounts. Rebuilt after restore.';
+insert into sciscape_private.catalog_contributors_cache (singleton) values (true);
+
+-- Removals and invalidations can hide accounts or display names. Hide the old
+-- directory immediately and let the next refresh publish the updated list.
+create view sciscape_private.visible_contributors_snapshot as
+select c.contributors, c.updated_at
+  from sciscape_private.catalog_contributors_cache c
+ where c.singleton and c.updated_at is not null
+   and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility');
+
+-- A pending byline change applies only to snapshots containing that publisher.
+create table sciscape_private.homepage_byline_dirty (
+  key_x text collate "C" not null,
+  transaction_id xid8 not null,
+  primary key (key_x, transaction_id)
+);
+
+create table sciscape_private.homepage_feed_cache (
+  singleton boolean primary key default true check (singleton),
+  rows jsonb not null default '[]'::jsonb,
+  publisher_keys text[] not null default '{}',
+  updated_at timestamptz
+);
+comment on table sciscape_private.homepage_feed_cache is
+  'Derived first page of the latest-publication feed. Rebuilt after restore.';
+insert into sciscape_private.homepage_feed_cache (singleton) values (true);
+
+create view sciscape_private.visible_homepage_feed_snapshot as
+select c.rows, c.updated_at
+  from sciscape_private.homepage_feed_cache c
+ where c.singleton and c.updated_at > now() - interval '10 minutes'
+   and not exists (
+     select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'homepage_visibility'
+   )
+   and not exists (
+     select 1 from sciscape_private.homepage_byline_dirty d where d.key_x = any(c.publisher_keys)
+   );
+
+create function sciscape_private.invalidate_catalog_contributors()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  -- Per-key claim and revocation events can affect contributors only when
+  -- the key already has an admitted publication. The key index bounds this read.
+  if tg_argv[1] = 'published_key' then
+    if not exists (
+      select 1 from sciscape_private.publications p
+       where p.key_x = new.key_x and p.accepted_at is not null
+    ) then
+      return null;
+    end if;
+  end if;
+
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values (coalesce(tg_argv[0], 'contributors'), pg_current_xact_id())
+  on conflict do nothing;
+  if tg_argv[0] = 'contributors_visibility' then
+    if tg_argv[2] = 'homepage_byline' then
+      insert into sciscape_private.homepage_byline_dirty (key_x, transaction_id)
+      values (new.key_x, pg_current_xact_id()) on conflict do nothing;
+    else
+      insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+      values ('homepage_visibility', pg_current_xact_id()) on conflict do nothing;
+    end if;
+  end if;
+  return null;
+end
+$$;
+
+create trigger contributors_changed
+  after insert or update of accepted_at, key_x, metadata on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after delete or truncate on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_publication_changed
+  after update of accepted_at, key_x, metadata on sciscape_private.publications
+  for each row when (old.accepted_at is not null and
+    (new.accepted_at is null or new.key_x is distinct from old.key_x or
+      (new.metadata -> 'categories') is distinct from (old.metadata -> 'categories')))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+create trigger contributors_changed
+  after insert on sciscape_private.admission_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after update or delete or truncate on sciscape_private.admission_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+create trigger contributors_changed
+  after insert or update of checked_at, invalidated_at, expires_at on sciscape_private.account_claims
+  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors', 'published_key');
+create trigger contributors_removed
+  after delete or truncate or update of key_x, account_type, account_id, claim on sciscape_private.account_claims
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+-- A raw history import can attach an account that is already blocked.
+create trigger contributors_blocked_claim_inserted
+  after insert on sciscape_private.account_claims
+  for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key');
+create trigger contributors_claim_invalidated
+  after update of invalidated_at, expires_at on sciscape_private.account_claims
+  for each row when ((new.invalidated_at is not null and new.invalidated_at is distinct from old.invalidated_at)
+                      or new.expires_at < old.expires_at)
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key', 'homepage_byline');
+
+create trigger contributors_blocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'block' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_unblocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'clear' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_catalog_contributors();
+create trigger contributors_removed
+  after truncate on sciscape_private.block_events
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+create trigger contributors_revoked
+  after insert on sciscape_private.revocations
+  for each row execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility', 'published_key', 'homepage_byline');
+create trigger contributors_changed
+  after update or delete or truncate on sciscape_private.revocations
+  for each statement execute function sciscape_private.invalidate_catalog_contributors('contributors_visibility');
+
+-- Homepage activity has a rolling window. Keep its newest result available
+-- through ordinary admissions but withdraw it when visibility can narrow.
+create table sciscape_private.campaign_field_activity_cache (
+  singleton boolean primary key default true check (singleton),
+  fields jsonb not null default '[]'::jsonb,
+  updated_at timestamptz
+);
+comment on table sciscape_private.campaign_field_activity_cache is
+  'Derived leaders and counts for the homepage campaign sidebar. Rebuilt after restore.';
+insert into sciscape_private.campaign_field_activity_cache (singleton) values (true);
+
+create view sciscape_private.visible_campaign_field_activity_snapshot as
+select c.fields, c.updated_at
+  from sciscape_private.campaign_field_activity_cache c
+ where c.singleton and c.updated_at > now() - interval '10 minutes'
+   and not exists (
+     select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'campaign_activity_visibility'
+   );
+
+create function sciscape_private.invalidate_campaign_field_activity()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_argv[0] = 'admitted_campaign' then
+    -- Revocations remove charters from the campaign graph. The signing-key
+    -- index bounds the lookup to this author's publications.
+    if not exists (
+      select 1 from sciscape_private.publications p
+       where p.key_x = new.key_x and p.accepted_at is not null
+         and sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+    ) then
+      return null;
+    end if;
+  end if;
+
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values ('campaign_activity_visibility', pg_current_xact_id()) on conflict do nothing;
+  return null;
+end
+$$;
+
+create trigger campaign_activity_blocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'block' and new.target_type in ('publication', 'key', 'account', 'domain_pattern'))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+-- A retained association with an already-blocked account can hide a key
+-- without creating another block event.
+create trigger campaign_activity_blocked_claim
+  after insert or update of key_x, account_type, account_id on sciscape_private.account_claims
+  for each row when (sciscape_private.account_blocked(new.account_type, new.account_id))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_revoked
+  after insert on sciscape_private.revocations
+  for each row execute function sciscape_private.invalidate_campaign_field_activity('admitted_campaign');
+create trigger campaign_activity_revocation_key_changed
+  after update of key_x on sciscape_private.revocations
+  for each row when (old.key_x is distinct from new.key_x)
+  execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_publication_changed
+  after update of id, accepted_at, key_x, metadata on sciscape_private.publications
+  for each row when (old.accepted_at is not null and
+    (new.id is distinct from old.id or new.accepted_at is distinct from old.accepted_at or
+     new.key_x is distinct from old.key_x or new.metadata is distinct from old.metadata))
+  execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_removed
+  after delete or truncate on sciscape_private.publications
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or truncate on sciscape_private.campaign_editorial_events
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or update or delete or truncate on sciscape_private.campaign_fields
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+create trigger campaign_activity_edited
+  after insert or update or delete or truncate on sciscape_private.campaign_field_subjects
+  for each statement execute function sciscape_private.invalidate_campaign_field_activity();
+
+create function sciscape_private.invalidate_homepage_feed()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into sciscape_private.catalog_snapshot_dirty (snapshot, transaction_id)
+  values ('homepage_visibility', pg_current_xact_id()) on conflict do nothing;
+  return null;
+end
+$$;
+
+-- Publication cards also carry permitted archive locations.
+create trigger homepage_sources_blocked
+  after insert on sciscape_private.block_events
+  for each row when (new.action = 'block' and new.target_type in ('source', 'source_host'))
+  execute function sciscape_private.invalidate_homepage_feed();
+
+create function sciscape_worker_v1.homepage_feed(p_updated_at timestamptz)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select rows from sciscape_private.visible_homepage_feed_snapshot where updated_at = p_updated_at
+$$;
+
 -- Cache validation: change markers the Worker compares before serving cached
 -- pages, sitemaps, or citation previews.
 create function sciscape_private.cache_versions()
@@ -423,7 +707,29 @@ as $$
     'latest_claim_invalidation_at', (select max(c.invalidated_at) from sciscape_private.account_claims c),
     'latest_timestamp_proof_id', coalesce((select max(t.id) from sciscape_private.timestamp_proofs t), 0),
     'latest_campaign_event_id', coalesce((select max(e.id) from sciscape_private.campaign_editorial_events e), 0),
-    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f))
+    'latest_campaign_field_at', (select max(f.updated_at) from sciscape_private.campaign_fields f),
+    -- Keep the generation in the cache key even while its list is unavailable.
+    'contributors_snapshot_at', (select c.updated_at from sciscape_private.catalog_contributors_cache c where c.singleton),
+    'contributors_snapshot_available', exists (select 1 from sciscape_private.visible_contributors_snapshot),
+    'campaign_activity_snapshot_at', (select c.updated_at from sciscape_private.campaign_field_activity_cache c where c.singleton),
+    'campaign_activity_snapshot_available', exists (select 1 from sciscape_private.visible_campaign_field_activity_snapshot))
+$$;
+
+-- The default homepage checks visibility and snapshot generations on each
+-- request. Global activity counts are only needed by the live catalog.
+create function sciscape_worker_v1.cache_versions(p_homepage boolean)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select case when p_homepage then jsonb_build_object(
+    'moderation_event_id', coalesce((select max(b.id) from sciscape_private.block_events b), 0),
+    'contributors_snapshot_at', (select c.updated_at from sciscape_private.catalog_contributors_cache c where c.singleton),
+    'contributors_snapshot_available', exists (select 1 from sciscape_private.visible_contributors_snapshot),
+    'campaign_activity_snapshot_at', (select c.updated_at from sciscape_private.campaign_field_activity_cache c where c.singleton),
+    'campaign_activity_snapshot_available', exists (select 1 from sciscape_private.visible_campaign_field_activity_snapshot),
+    'homepage_feed_snapshot_at', (select c.updated_at from sciscape_private.homepage_feed_cache c where c.singleton),
+    'homepage_feed_snapshot_available', exists (select 1 from sciscape_private.visible_homepage_feed_snapshot)
+  ) else sciscape_private.cache_versions() end
 $$;
 
 -- Worker API (sciscape_worker_v1), exposed through PostgREST to anon.
@@ -444,6 +750,14 @@ stable
 security definer
 set search_path = ''
 as $$ select sciscape_private.publication_page_state(id) $$;
+
+create function sciscape_worker_v1.publication_page_states(ids text[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select sciscape_private.publication_page_states(ids) $$;
 
 create function sciscape_worker_v1.prefix_lookup(prefix text)
 returns jsonb
@@ -503,9 +817,8 @@ create trigger read_only instead of insert or update or delete on sciscape_catal
   for each row execute function sciscape_private.catalog_read_only();
 
 -- Unique publisher accounts across the paper catalog, independent of feed filters.
--- Aggregate to one JSON value so PostgREST's row limit cannot truncate the list.
-create function sciscape_worker_v1.catalog_contributors()
-returns jsonb
+create function sciscape_private.compute_catalog_contributors()
+returns table (contributors jsonb, next_expiry timestamptz)
 language sql stable security definer set search_path = ''
 as $$
   with papers as materialized (
@@ -517,9 +830,11 @@ as $$
        and not coalesce(p.metadata -> 'categories', '[]'::jsonb)
          @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
        and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+  ), current_claims as materialized (
+    select c.id, c.expires_at from sciscape_private.current_account_claims c
+     where c.key_x in (select key_x from papers) and c.account_type in ('domain', 'github', 'huggingface')
   ), claims as (
-    select c.id from sciscape_private.current_account_claims c
-     where c.key_x in (select key_x from papers)
+    select id from current_claims
     union
     select ac.claim_id from sciscape_private.admission_claims ac
       join papers p on p.id = ac.publication_id
@@ -539,10 +854,67 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name,
     'contributor', g.contributor_id
-  ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb)
+  ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb),
+    -- Links can also pass through visible campaign keys, so track their expiry too.
+    (select min(c.expires_at) from sciscape_private.current_account_claims c
+      where c.account_type in ('domain', 'github', 'huggingface')
+        and exists (select 1 from sciscape_private.visible_catalog p where p.key_x = c.key_x))
   from publishers
   left join sciscape_private.contributor_account_groups() g using (account_type, account_id)
 $$;
 
+create function sciscape_private.refresh_catalog_contributors()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+set work_mem = '64MB'
+as $$
+declare
+  v_cache sciscape_private.catalog_contributors_cache%rowtype;
+  v_contributors jsonb;
+  v_next_expiry timestamptz;
+  v_started timestamptz := clock_timestamp();
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('sciscape:catalog_contributors', 0)) then
+    return false;
+  end if;
+
+  select * into strict v_cache from sciscape_private.catalog_contributors_cache where singleton;
+  if v_cache.updated_at is not null
+     and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors_visibility')
+     and (v_cache.updated_at > v_started - interval '5 minutes'
+          or ((v_cache.next_expiry is null or v_cache.next_expiry > now())
+              and not exists (select 1 from sciscape_private.catalog_snapshot_dirty where snapshot = 'contributors'))) then
+    return false;
+  end if;
+
+  -- Consume markers in the same database snapshot as the aggregation.
+  -- Changes committed during the refresh leave their markers for the next run.
+  with consumed as (
+    delete from sciscape_private.catalog_snapshot_dirty
+     where snapshot in ('contributors', 'contributors_visibility')
+  )
+  select c.contributors, c.next_expiry into v_contributors, v_next_expiry
+    from sciscape_private.compute_catalog_contributors() c;
+
+  update sciscape_private.catalog_contributors_cache
+     set contributors = v_contributors, updated_at = v_started, next_expiry = v_next_expiry
+   where singleton;
+  return true;
+end
+$$;
+
+select sciscape_private.refresh_catalog_contributors();
+
+-- PostgREST receives the full sorted list as one JSON value. Null means the
+-- previous result has been withdrawn and the next background refresh is due.
+create function sciscape_worker_v1.catalog_contributors()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select contributors from sciscape_private.visible_contributors_snapshot
+$$;
+
 comment on function sciscape_worker_v1.catalog_contributors() is
-  'Distinct current or admission publisher accounts with public research papers; declared names are display labels, not proof of authorship.';
+  'Snapshot of distinct current or admission publisher accounts with public research papers; null while a visibility refresh is pending.';

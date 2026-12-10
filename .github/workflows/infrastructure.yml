@@ -9,9 +9,9 @@ on:
     inputs:
       action:
         type: choice
-        options: [plan, apply, contact]
+        options: [plan, apply, contact, diagnostics]
         default: plan
-        description: Plan or apply production infrastructure, or deploy the contact Worker
+        description: Plan/apply infrastructure, deploy contact, or run read-only diagnostics
       attach_domains:
         type: boolean
         default: true
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   terraform:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.action != 'contact'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.action == 'plan' || inputs.action == 'apply')
     concurrency:
       group: sciscape-production
       queue: max
@@ -47,8 +47,8 @@ jobs:
       TF_VAR_cron_secret: ${{ secrets.SCISCAPE_CRON_SECRET }}
       TF_VAR_attach_domains: ${{ inputs.attach_domains }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.1
       - name: Initialize private R2 state
@@ -80,8 +80,8 @@ jobs:
     timeout-minutes: 10
     environment: contact-mail
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - run: node --test infra/email/worker.test.mjs
@@ -102,3 +102,49 @@ jobs:
           trap 'rm -f "$secrets_file"' EXIT
           jq -n '{CONTACT_RECIPIENTS: env.CONTACT_RECIPIENTS}' > "$secrets_file"
           ./node_modules/.bin/wrangler deploy --config ../infra/email/wrangler.jsonc --secrets-file "$secrets_file"
+
+  diagnostics:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.action == 'diagnostics'
+    concurrency: sciscape-production-diagnostics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install database client if needed
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -yq postgresql-client
+          fi
+      - name: Test diagnostic safeguards
+        run: python3 -m unittest discover -s infra/diagnostics -p 'test_*.py'
+      - name: Report timestamp verification overrides
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from http.client import HTTPSConnection
+
+          project = os.environ['SUPABASE_PROJECT_REF']
+          connection = HTTPSConnection('api.supabase.com', timeout=15)
+          connection.request('GET', f'/v1/projects/{project}/secrets', headers={
+              'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'],
+          })
+          with connection.getresponse() as response:
+              if response.status != 200:
+                  raise SystemExit(f'Could not list timestamp override names: HTTP {response.status}')
+              names = {secret['name'] for secret in json.load(response)}
+          for name in ('SCISCAPE_TIMESTAMP_TRUST_ANCHORS', 'SCISCAPE_TIMESTAMP_REVOCATION_POLICY'):
+              print(f'{name}: {"configured" if name in names else "default"}')
+          PY
+      - name: Check database and HTTP connectivity
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_HOST: ${{ vars.SUPABASE_DB_HOST }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: python3 infra/diagnostics/check.py

@@ -29,6 +29,8 @@ create table sciscape_private.current_votes (
   foreign key (publication_id, key_x, vote_id) references sciscape_private.vote_events(publication_id, key_x, id)
 );
 
+create index current_votes_key_x on sciscape_private.current_votes (key_x, publication_id);
+
 create function sciscape_private.vote_event_immutable()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -145,10 +147,235 @@ select publication_id, account_type, account_id, sign(sum(value))::integer as va
 create view sciscape_private.domain_votes as
 select publication_id, account_id as domain, value from sciscape_private.account_votes where account_type = 'domain';
 
+create table sciscape_private.vote_counts_cache (
+  publication_id text collate "C" primary key,
+  upvotes bigint not null default 0,
+  downvotes bigint not null default 0,
+  vote_score bigint not null default 0
+);
+comment on table sciscape_private.vote_counts_cache is
+  'Derived per-publication vote totals from account_votes. Rebuilt after restore by refresh_vote_counts(null).';
+
+create index vote_counts_cache_score on sciscape_private.vote_counts_cache (vote_score desc, publication_id desc);
+
+create function sciscape_private.refresh_vote_counts(p_publications text[] default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_publications is not null and cardinality(p_publications) = 0 then
+    return;
+  end if;
+
+  with fresh as materialized (
+    select av.publication_id,
+           count(*) filter (where av.value = 1) as upvotes,
+           count(*) filter (where av.value = -1) as downvotes,
+           sum(av.value)::bigint as vote_score
+      from sciscape_private.account_votes av
+     where p_publications is null or av.publication_id = any(p_publications)
+     group by av.publication_id
+  ), removed as (
+    delete from sciscape_private.vote_counts_cache c
+     where (p_publications is null or c.publication_id = any(p_publications))
+       and not exists (select 1 from fresh f where f.publication_id = c.publication_id)
+  )
+  insert into sciscape_private.vote_counts_cache as c (publication_id, upvotes, downvotes, vote_score)
+  select f.publication_id, f.upvotes, f.downvotes, f.vote_score
+    from fresh f
+  on conflict (publication_id) do update
+     set upvotes = excluded.upvotes,
+         downvotes = excluded.downvotes,
+         vote_score = excluded.vote_score
+   where (c.upvotes, c.downvotes, c.vote_score) is distinct from (excluded.upvotes, excluded.downvotes, excluded.vote_score);
+end
+$$;
+
+create function sciscape_private.vote_counts_current_votes_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pubs text[];
+begin
+  if tg_op = 'TRUNCATE' then
+    delete from sciscape_private.vote_counts_cache;
+    return null;
+  elsif tg_op = 'INSERT' then
+    select array_agg(distinct publication_id) into v_pubs from new_rows;
+  elsif tg_op = 'DELETE' then
+    select array_agg(distinct publication_id) into v_pubs from old_rows;
+  else
+    select array_agg(distinct publication_id) into v_pubs
+      from (select publication_id from new_rows union all select publication_id from old_rows) u;
+  end if;
+  if v_pubs is not null then
+    perform sciscape_private.refresh_vote_counts(v_pubs);
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_vote_counts_inserted after insert on sciscape_private.current_votes
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_current_votes_changed();
+create trigger z_vote_counts_updated after update on sciscape_private.current_votes
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_current_votes_changed();
+create trigger z_vote_counts_deleted after delete on sciscape_private.current_votes
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.vote_counts_current_votes_changed();
+create trigger z_vote_counts_truncated after truncate on sciscape_private.current_votes
+  for each statement execute function sciscape_private.vote_counts_current_votes_changed();
+
+create function sciscape_private.vote_counts_vote_claims_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pubs text[];
+begin
+  if tg_op = 'TRUNCATE' then
+    delete from sciscape_private.vote_counts_cache;
+    return null;
+  elsif tg_op = 'INSERT' then
+    select array_agg(distinct ve.publication_id) into v_pubs
+      from new_rows n join sciscape_private.vote_events ve on ve.id = n.vote_id;
+  elsif tg_op = 'DELETE' then
+    select array_agg(distinct ve.publication_id) into v_pubs
+      from old_rows o join sciscape_private.vote_events ve on ve.id = o.vote_id;
+  end if;
+  if v_pubs is not null then
+    perform sciscape_private.refresh_vote_counts(v_pubs);
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_vote_counts_claims_inserted after insert on sciscape_private.vote_claims
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_vote_claims_changed();
+create trigger z_vote_counts_claims_deleted after delete on sciscape_private.vote_claims
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.vote_counts_vote_claims_changed();
+create trigger z_vote_counts_claims_truncated after truncate on sciscape_private.vote_claims
+  for each statement execute function sciscape_private.vote_counts_vote_claims_changed();
+
+create function sciscape_private.vote_counts_keys_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_keys text[];
+  v_pubs text[];
+begin
+  if tg_op = 'TRUNCATE' then
+    perform sciscape_private.refresh_vote_counts(null);
+    return null;
+  elsif tg_table_name = 'revocations' then
+    if tg_op = 'INSERT' then
+      select array_agg(distinct key_x) into v_keys from new_rows;
+    elsif tg_op = 'DELETE' then
+      select array_agg(distinct key_x) into v_keys from old_rows;
+    else
+      select array_agg(distinct key_x) into v_keys
+        from (select key_x from new_rows union all select key_x from old_rows) u;
+    end if;
+  elsif tg_table_name = 'account_claims' then
+    if tg_op = 'INSERT' then
+      select array_agg(distinct key_x) into v_keys from new_rows;
+    elsif tg_op = 'DELETE' then
+      select array_agg(distinct key_x) into v_keys from old_rows;
+    else
+      select array_agg(distinct k) into v_keys
+        from (
+          select n.key_x as k from new_rows n join old_rows o on o.id = n.id
+           where (n.key_x, n.account_type, n.account_id, n.invalidated_at)
+                 is distinct from (o.key_x, o.account_type, o.account_id, o.invalidated_at)
+          union all
+          select o.key_x as k from new_rows n join old_rows o on o.id = n.id
+           where (n.key_x, n.account_type, n.account_id, n.invalidated_at)
+                 is distinct from (o.key_x, o.account_type, o.account_id, o.invalidated_at)
+        ) u;
+    end if;
+  end if;
+
+  if v_keys is not null then
+    select array_agg(distinct pid) into v_pubs
+      from (
+        select cv.publication_id as pid
+          from sciscape_private.current_votes cv
+         where cv.key_x = any(v_keys)
+        union
+        select cv.publication_id as pid
+          from sciscape_private.publications p
+          join sciscape_private.current_votes cv on cv.publication_id = p.id
+         where p.key_x = any(v_keys)
+      ) affected;
+    if v_pubs is not null then
+      perform sciscape_private.refresh_vote_counts(v_pubs);
+    end if;
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_vote_counts_revocations_inserted after insert on sciscape_private.revocations
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_revocations_updated after update on sciscape_private.revocations
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_revocations_deleted after delete on sciscape_private.revocations
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_revocations_truncated after truncate on sciscape_private.revocations
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+
+create trigger z_vote_counts_claims_ac_inserted after insert on sciscape_private.account_claims
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_claims_ac_updated after update on sciscape_private.account_claims
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_claims_ac_deleted after delete on sciscape_private.account_claims
+  referencing old table as old_rows
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+create trigger z_vote_counts_claims_ac_truncated after truncate on sciscape_private.account_claims
+  for each statement execute function sciscape_private.vote_counts_keys_changed();
+
+create function sciscape_private.vote_counts_blocks_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE'
+     or exists (select 1 from new_rows where target_type in ('publication', 'key', 'account', 'domain_pattern')) then
+    perform sciscape_private.refresh_vote_counts(null);
+  end if;
+  return null;
+end
+$$;
+
+create trigger z_vote_counts_blocks_inserted after insert on sciscape_private.block_events
+  referencing new table as new_rows
+  for each statement execute function sciscape_private.vote_counts_blocks_changed();
+create trigger z_vote_counts_blocks_truncated after truncate on sciscape_private.block_events
+  for each statement execute function sciscape_private.vote_counts_blocks_changed();
+
 create view sciscape_private.vote_counts as
-select publication_id, count(*) filter (where value = 1) as upvotes,
-       count(*) filter (where value = -1) as downvotes, sum(value)::bigint as vote_score
-  from sciscape_private.account_votes group by publication_id;
+select publication_id, upvotes, downvotes, vote_score
+  from sciscape_private.vote_counts_cache;
 
 create view sciscape_catalog_v1.votes with (security_barrier = true) as
 select v.id, v.publication_id, v.key_x, v.revision, v.value, v.accepted_at, v.revoked,

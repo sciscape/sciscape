@@ -123,3 +123,26 @@ begin
   perform sciscape_private.block('publication', publication.id, 'test', 'op');
   perform t.eq((select count(*) from sciscape_catalog_v1.publications where id = publication.id), 0::bigint, 'proof does not expose blocked record');
 end $$;
+
+-- Batch page state resolution matches single-ID publication_page_state across all states.
+do $$
+declare
+  pub_cat t.pub := t.admit('batch-cat', 'k-batch-cat');
+  pub_lo t.pub := t.make_pub('batch-lo', 'k-batch-lo');
+  pub_blk t.pub := t.admit('batch-blk', 'k-batch-blk');
+  unreg_blk text := repeat('e', 64);
+  unknown_id text := repeat('f', 64);
+  states jsonb;
+begin
+  perform t.submit(pub_lo);
+  perform sciscape_private.block('publication', pub_blk.id, 'test', 'op');
+  perform sciscape_private.block('publication', unreg_blk, 'test', 'op');
+
+  states := sciscape_worker_v1.publication_page_states(array[pub_cat.id, pub_lo.id, pub_blk.id, unreg_blk, unknown_id, pub_cat.id]);
+  perform t.eq(states ->> pub_cat.id, 'catalog', 'batch catalog state');
+  perform t.eq(states ->> pub_lo.id, 'lookup_only', 'batch lookup_only state');
+  perform t.eq(states ->> pub_blk.id, 'blocked', 'batch blocked state');
+  perform t.eq(states ->> unreg_blk, 'blocked', 'batch unregistered blocked state');
+  perform t.eq(states ->> unknown_id, 'unknown', 'batch unknown state');
+  perform t.eq(sciscape_worker_v1.publication_page_states('{}'::text[]), '{}'::jsonb, 'batch empty input');
+end $$;

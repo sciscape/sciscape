@@ -10,8 +10,11 @@ import { failureReason, openRemote, readerFetch } from '../../src/client/model.t
 import { Reader, readerParams } from '../../src/client/reader.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1, SITE } from './bundle.ts';
 
-const CORPUS = '/Users/andrii/Research/SCI/sciscape/sci-dev/protocol/test-vectors/0.1/publication/minimal-baseline/bundle.zip';
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'minimal-baseline.zip');
+const HERE = dirname(fileURLToPath(import.meta.url));
+// Optional upstream copy: SCI_TEST_VECTORS, or a sciscape/sci checkout beside this repository.
+const VECTORS = process.env.SCI_TEST_VECTORS || join(HERE, '..', '..', '..', '..', 'sci', 'protocol', 'test-vectors', '0.1');
+const CORPUS = join(VECTORS, 'publication', 'minimal-baseline', 'bundle.zip');
+const FIXTURE = join(HERE, '..', 'fixtures', 'minimal-baseline.zip');
 const MINIMAL_ID = 'c016f424ed267b2edc1784101e4bd15b9950957b61f83af22efdaafc450f41f9';
 const MINIMAL_SHA256 = createHash('sha256').update(readFileSync(FIXTURE)).digest('hex');
 
@@ -323,6 +326,16 @@ describe('online path', () => {
     expect(app.querySelector('details.metadata')).toBeNull();
     expect(app.querySelector('.file-tree')).not.toBeNull();
     expect(app.querySelector('.reader-inputs')?.textContent).toBe('');
+  });
+
+  it('uses embedded server-rendered descriptors in publication mode without calling /sources', async () => {
+    const bundle = makeBundle({ readme: 'Hello', sci: { title: 'Embedded sources', abstract: 'A' } });
+    const net = mockNet(bundle);
+    const { app, reader } = setup(net.fetch, 'publication');
+    app.dataset.sciDescriptors = JSON.stringify([DESCRIPTOR]);
+    await reader.openOnline(bundle.id, []);
+    expect(net.calls.some((call) => call.url.includes('/sources'))).toBe(false);
+    expect(app.querySelector('.file-tree')).not.toBeNull();
   });
 
   it('CORS/network failure links to the reader; mirror reports carry only id, descriptor, and reason', async () => {

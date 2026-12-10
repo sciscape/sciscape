@@ -11,7 +11,7 @@ contract they call is in [docs/data.md](../../docs/data.md).
 | `submit-timestamp` | `POST /api/submit/timestamp` | gateway | §6.8 proofs for an admitted publication (multipart) |
 | `submit-vote` | `POST /api/submit/vote` | gateway | Verify signed key votes, domain evidence, and revisions |
 | `submit-report` | `POST /api/submit/report` | gateway | Mirror-failure and content reports (202) |
-| `timestamp-jobs` | Supabase Cron, every minute | cron | §6.5 RFC 3161 acquisition from FreeTSA, paced 1 req/s globally |
+| `timestamp-jobs` | Supabase Cron, every minute | cron | §6.5 RFC 3161 acquisition from Open TSA, paced 1 req/s globally |
 | `source-recheck` | Supabase Cron, every 5 min | cron | Recheck registered locations (§6.1 + §6.4) and that lapsed claims are still hosted |
 
 ```text
@@ -29,7 +29,7 @@ functions/
     ├── retrieval.ts         # per-descriptor verification and failure classification; claim checks
     ├── association.ts, psl.ts, psl/   # qualifying associations; vendored PSL ICANN section
     ├── timestamps.ts        # §6.8 checks and bounded retention
-    ├── tsa/                 # FreeTSA CA (pinned), RFC 3161 TimeStampReq encoder
+    ├── tsa/                 # Pinned timestamp authority certificates and RFC 3161 request encoder
     ├── policy.ts            # POLICY_VERSION, limits, verification budget
     └── config.ts            # env -> Config, production Deps
 ```
@@ -42,13 +42,23 @@ functions/
 | `SCISCAPE_GATEWAY_SECRET` | yes | Worker → public functions (`X-Sciscape-Gateway-Secret`) |
 | `SCISCAPE_CRON_SECRET` | yes | Supabase Cron → scheduled functions (`X-Sciscape-Cron-Secret`) |
 | `SCISCAPE_PUBLIC_URL` | no | Origin for `publication_url` (default `https://sciscape.io`) |
-| `SCISCAPE_TIMESTAMP_TRUST_ANCHORS` | no | PEM trust anchors (default: bundled FreeTSA CA) |
-| `SCISCAPE_TIMESTAMP_INTERMEDIATES` | no | PEM intermediates |
+| `SCISCAPE_TIMESTAMP_TRUST_ANCHORS` | no | PEM trust anchors (default: bundled Open TSA timestamping CA and FreeTSA CA) |
+| `SCISCAPE_TIMESTAMP_INTERMEDIATES` | no | PEM intermediates (the default trust policy also loads the bundled Open TSA intermediate) |
 | `SCISCAPE_TIMESTAMP_CRLS` | no | PEM CRLs |
 | `SCISCAPE_TIMESTAMP_REVOCATION_POLICY` | no | `require_current_crl`, `crl_if_available` (default), or `none` |
 
 A missing gateway or cron secret fails closed (`503`). The TSA URL and pacing
 bucket come from `sciscape_private.settings.timestamp_authority`.
+
+External verifiers need the Open TSA timestamping CA and issuing intermediate
+listed in `/api/policy` for Open TSA proofs. The token contains the signing
+certificate. For example, with those two CA files downloaded as `tsa-root.crt`
+and `intermediate.crt`:
+
+```sh
+openssl ts -verify -partial_chain -in manifest.json.sig.tsr -data manifest.json.sig \
+  -CAfile tsa-root.crt -untrusted intermediate.crt
+```
 
 ## Behavior notes
 

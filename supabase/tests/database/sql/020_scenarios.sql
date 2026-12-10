@@ -1,5 +1,5 @@
 -- Protocol scenario fixtures (fixtures/scenarios.json, copied from
--- sci-dev/protocol/test-vectors/0.1, kind "scenario"). Each block names the
+-- sciscape/sci/protocol/test-vectors/0.1, kind "scenario"). Each block names the
 -- scenario id; run.sh checks every id in scenarios.json appears here.
 -- Publication: minimal-baseline (real manifest, signature, and sci.json bytes).
 -- Key: B0FOUbkEkRCSvkhN3_l43qNcIhewT-QlZq-BnxuvDPg.
