@@ -68,7 +68,7 @@ ${options.head ?? ''}
 ${heading}
 <nav class="site-nav" aria-label="Primary">
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
-<a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Open questions</a>
+<a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Calls for data</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="https://github.com/sciscape" aria-label="sciscape on GitHub" title="sciscape on GitHub">${GITHUB_ICON}</a>
 </nav>

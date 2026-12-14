@@ -492,12 +492,24 @@ Below the journal, show a Contributors section populated from distinct publisher
 
 The Active Fields section ends with a small “Gaia DR4 predictions!” banner over Gaia’s Milky Way map, linking to `/gaia-dr4`; before the release its first line gives the opening time, and after it says the predictions are being checked. Below the campaigns divider, a compact horizontal Landscape card links to the newest issue and uses its banner art from the issue metadata. On desktop, an open-book icon accompanies the “AI-curated journal” heading and the issue title appears inside the card. On mobile, the journal label appears inside the card. The Landscape look (paper background, self-hosted Instrument Serif and Newsreader under the SIL Open Font License in `web/public/fonts/`, `landscape-*` classes) lives in the site stylesheet.
 
-## Open questions
+## Calls for data
 
 `/calls` is a standalone editorial contributor page, linked from the primary navigation and campaigns.
-It groups a curated shortlist by the contribution needed now: public-data analysis, access to existing
-measurements, or experiment design. Each question pairs its scientific consequence with an exact ask
-and a next step. Reported findings and source links remain visible; native disclosures hold expected
+It introduces requests arising from automated research and invites data, experimental setups, compute
+and scientific input. Existing-data requests come first (starting with linked anesthesia EEG), followed
+by experimental setups and then compute/analysis. Each entry leads with the specific contribution:
+what is needed, who may have it, how to reply and a request-specific response link. The research question
+and evidence follow, both in document order and on narrow screens. Requests include
+archive-availability checks: a paper not using an existing service does not establish that new data
+are needed. Selection follows TASTE: a contribution should distinguish live hypotheses or change a
+measurement's interpretation beyond one dataset. The December 8 selection replaces two local service
+audits and a speculative observation-overlap request with paired sequencing/methylation for extreme
+clock readings, matched cancer-gene perturbation assays, and a conditional molecular-switching
+scattering experiment. Entries explain what competing outcomes would mean, and keep pilot design or
+contrast calibration explicit when an experiment is not yet ready. Deferred entries preserve the
+sources and reasons for lower priority. Requests state fields, cohorts or measurement conditions;
+clinical records can remain with authorized holders who return aggregate results. Proposed analysis steps are separated
+from the reader’s immediate action. Reported findings and source links remain visible; native disclosures hold expected
 outputs and limitations. The compact two-column layout uses the site's sans-serif typography and modest
 headings. A pale blue introduction and numbered section navigation establish the page hierarchy.
 Subtle blue, teal and slate section accents distinguish contribution types, while bordered, lightly

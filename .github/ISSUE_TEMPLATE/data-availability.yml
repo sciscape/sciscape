@@ -1,11 +1,11 @@
-name: Help with an open question
-description: Describe available records, an access route, or help with an analysis.
+name: Contribute data, resources or scientific input
+description: Offer data, an experimental setup, compute, analysis or scientific insights.
 title: "[Data availability] "
 body:
   - type: markdown
     attributes:
       value: |
-        See [Open questions](https://sciscape.io/calls).
+        See [Calls for data](https://sciscape.io/calls).
         This issue is public. Describe availability or link a public archive; do not attach patient records,
         restricted files, credentials, or personal contact details. An authorized holder can run an analysis locally.
         Offering help does not authorize a new experiment or commit someone else's resources.
@@ -13,7 +13,7 @@ body:
     id: request
     attributes:
       label: Which question?
-      description: Use the question title or link from Open questions. Earlier requests are welcome too.
+      description: Use the question title or link from Calls for data. Earlier requests are welcome too.
     validations:
       required: true
   - type: dropdown
@@ -24,7 +24,9 @@ body:
         - Existing data or specimen records
         - A public archive or source to check
         - Authorized analysis at the data holder
-        - Help with computation or experiment design
+        - An experimental setup or observing time
+        - Compute resources or help with analysis
+        - Experiment design or other scientific insights
         - A correction to this request
     validations:
       required: true

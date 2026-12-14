@@ -28,9 +28,12 @@ describe('open questions', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/calls`);
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('h1')?.textContent).toBe('Open questions');
-    expect(doc.querySelectorAll('.research-call')).toHaveLength(6);
-    expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(6);
+    expect(doc.querySelector('h1')?.textContent).toBe('Calls for data');
+    expect(doc.querySelectorAll('.research-call')).toHaveLength(9);
+    expect([...doc.querySelectorAll('.calls-section')].map((section) => section.id)).toEqual(['data', 'experiments', 'analysis']);
+    expect(doc.querySelector('.research-call')?.id).toBe('eeg');
+    expect(doc.querySelector('.calls-intro-actions a')?.getAttribute('href')).toBe('#data');
+    expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(9);
     expect(doc.querySelector('script, form')).toBeNull();
     for (const link of doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
       expect(doc.getElementById(link.getAttribute('href')?.slice(1) ?? '')).not.toBeNull();
@@ -40,6 +43,11 @@ describe('open questions', () => {
       expect(article?.querySelector('.call-finding')?.closest('details')).toBeNull();
       expect(article?.querySelector('.call-sources')?.closest('details')).toBeNull();
       expect(article?.querySelector('.call-finding')?.textContent).toContain(call.finding);
+      expect(article?.querySelector('.call-first')?.textContent).toContain(call.reply);
+      expect(article?.querySelector('.call-respond')?.textContent).toBe(call.action);
+      expect([...(article?.children ?? [])].findIndex((node) => node.classList.contains('call-contribution'))).toBeLessThan(
+        [...(article?.children ?? [])].findIndex((node) => node.classList.contains('call-story')),
+      );
       const url = new URL(article?.querySelector('.call-respond')?.getAttribute('href') ?? '');
       expect(url.origin + url.pathname).toBe('https://github.com/sciscape/sciscape/issues/new');
       expect(url.searchParams.get('template')).toBe('data-availability.yml');
@@ -48,16 +56,28 @@ describe('open questions', () => {
     }
     expect(readFileSync(resolve('../.github/ISSUE_TEMPLATE/data-availability.yml'), 'utf8')).toContain('do not attach patient records');
     expect(doc.querySelector('.site-nav a[aria-current="page"]')?.getAttribute('href')).toBe('/calls');
-    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Open questions: data and work');
+    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Calls for data and contributions');
   });
 
   it('keeps the agent brief complete and source links well formed', async () => {
     const h = new Harness();
     const markdown = await (await h.call('/md/CALLS.md')).text();
+    expect(markdown.indexOf('## Calls for data')).toBeLessThan(markdown.indexOf('## Compute and analysis'));
     const calls = callSections.flatMap((section) => section.items);
     expect(new Set(calls.map((call) => call.id)).size).toBe(calls.length);
     for (const call of calls) {
-      for (const text of [call.title, call.first, call.finding, call.rationale, call.deliver, call.boundary, ...call.needs]) {
+      for (const text of [
+        call.title,
+        call.who,
+        call.reply,
+        call.action,
+        call.first,
+        call.finding,
+        call.rationale,
+        call.deliver,
+        call.boundary,
+        ...call.needs,
+      ]) {
         expect(markdown).toContain(text);
       }
     }
