@@ -6,7 +6,8 @@ create table sciscape_private.citation_edges (
   source_accepted_at timestamptz not null,
   source_is_campaign boolean not null,
   source_is_workflow boolean not null,
-  source_is_paper boolean generated always as (not source_is_campaign and not source_is_workflow) stored,
+  source_is_campaign_update boolean not null,
+  source_is_paper boolean generated always as (not source_is_campaign and not source_is_workflow and not source_is_campaign_update) stored,
   primary key (target_id, source_id)
 );
 comment on table sciscape_private.citation_edges is
@@ -79,13 +80,14 @@ begin
     select v.id, v.accepted_at,
            (coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign"}]'::jsonb
              or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sci-campaign","code":"charter"}]'::jsonb) as is_campaign,
-           coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb as is_workflow
+           coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"workflow"}]'::jsonb as is_workflow,
+           coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign-update"}]'::jsonb as is_campaign_update
       from sciscape_private.visible_catalog v
       join sciscape_private.publications p on p.id = v.id
      where p_sources is null or v.id = any(p_sources)
   ), fresh as materialized (
     select distinct substr(c.target_key, 12) as target_id, s.id as source_id,
-           s.accepted_at, s.is_campaign, s.is_workflow
+           s.accepted_at, s.is_campaign, s.is_workflow, s.is_campaign_update
       from sources s
       join sciscape_private.citations c on c.source_id = s.id
      where c.target_key like 'sci:sha256:%'
@@ -94,19 +96,20 @@ begin
      where (p_sources is null or e.source_id = any(p_sources))
        and not exists (select 1 from fresh f where f.target_id = e.target_id and f.source_id = e.source_id)
   )
-  insert into sciscape_private.citation_edges as e (target_id, source_id, source_accepted_at, source_is_campaign, source_is_workflow)
-  select f.target_id, f.source_id, f.accepted_at, f.is_campaign, f.is_workflow
+  insert into sciscape_private.citation_edges as e (target_id, source_id, source_accepted_at, source_is_campaign, source_is_workflow, source_is_campaign_update)
+  select f.target_id, f.source_id, f.accepted_at, f.is_campaign, f.is_workflow, f.is_campaign_update
     from fresh f
    where not exists (select 1 from sciscape_private.citation_edges o
                       where o.target_id = f.target_id and o.source_id = f.source_id
-                        and (o.source_accepted_at, o.source_is_campaign, o.source_is_workflow)
-                            = (f.accepted_at, f.is_campaign, f.is_workflow))
+                        and (o.source_accepted_at, o.source_is_campaign, o.source_is_workflow, o.source_is_campaign_update)
+                            = (f.accepted_at, f.is_campaign, f.is_workflow, f.is_campaign_update))
   on conflict (target_id, source_id) do update
      set source_accepted_at = excluded.source_accepted_at,
          source_is_campaign = excluded.source_is_campaign,
-         source_is_workflow = excluded.source_is_workflow
-   where (e.source_accepted_at, e.source_is_campaign, e.source_is_workflow)
-         is distinct from (excluded.source_accepted_at, excluded.source_is_campaign, excluded.source_is_workflow);
+         source_is_workflow = excluded.source_is_workflow,
+         source_is_campaign_update = excluded.source_is_campaign_update
+   where (e.source_accepted_at, e.source_is_campaign, e.source_is_workflow, e.source_is_campaign_update)
+         is distinct from (excluded.source_accepted_at, excluded.source_is_campaign, excluded.source_is_workflow, excluded.source_is_campaign_update);
 end
 $$;
 

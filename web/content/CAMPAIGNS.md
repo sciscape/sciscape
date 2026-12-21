@@ -79,8 +79,13 @@ signed by the campaign publisher. Citing campaigns appear in the subquestion tre
 The paper count tracks distinct public papers that cite the campaign directly.
 It excludes subcampaigns and standalone workflows.
 
-To post a progress update, publish it with the campaign key and cite the original
-campaign. To include earlier work, cite each paper by its original SCI ID.
+To post a progress update or a rebuilt tiling tree without creating a new
+campaign node, publish it signed with the campaign key, cite the original
+campaign, and add `{"scheme": "sciscape", "code": "campaign-update"}` to
+`categories` (do not include `sciscape:campaign`). The original campaign URL
+remains the permanent link and displays the latest signed update from the
+campaign key alongside its update history, without counting updates as papers.
+To include earlier work, cite each paper by its original SCI ID.
 
 ## Tiling trees and campaign deduplication
 

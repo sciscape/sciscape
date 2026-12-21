@@ -78,6 +78,7 @@ as $$
           or sciscape_private.is_workflow_categories(p.metadata -> 'categories')
           or coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
           or sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+          or sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
         )
       ) || case when p_edge then jsonb_build_object(
         'card', card.card,
