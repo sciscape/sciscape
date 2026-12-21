@@ -47,8 +47,8 @@ $$;
 
 select set_config('sciscape.cron_secret', '', false);
 
--- Timestamp jobs: every minute. The function paces FreeTSA requests through
--- sciscape_private.rate_limit_take('tsa:freetsa.org', 1000).
+-- Timestamp jobs: every minute. The function paces requests through the
+-- configured authority's shared rate-limit bucket.
 -- Only invoke workers for due work or expired leases (including final-attempt
 -- leases that claim_jobs must mark dead). Workers still own claiming/locking.
 select cron.schedule('sciscape-timestamp-jobs', '* * * * *', $job$

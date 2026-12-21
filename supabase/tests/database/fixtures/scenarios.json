@@ -1,5 +1,5 @@
 {
-  "source": "sci-dev/protocol/test-vectors/0.1/catalog.json",
+  "source": "sciscape/sci/protocol/test-vectors/0.1/catalog.json",
   "spec_commit": "ae6d5a362a7183762fc642cd2cac3dfbb9c7b1f5",
   "scenarios": [
     {

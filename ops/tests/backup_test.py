@@ -33,6 +33,17 @@ class BackupTest(unittest.TestCase):
         with patch.dict(module, {"keys": lambda _: entries}):
             self.assertEqual(module["completed_hourly"]()[:-6], complete[:2])
 
+    def test_scheduled_backup_is_due_at_fifty_minutes_or_without_a_receipt(self):
+        archive = PREFIX + "hourly/20261208T170000Z-123456789abc.tar"
+        incomplete = PREFIX + "hourly/20261208T174000Z-123456789abc.tar"
+        entries = {archive, archive + ".verified.json", incomplete}
+        with patch.dict(module, {"keys": lambda _: entries}):
+            just_before_due = datetime(2026, 12, 8, 17, 49, 59, tzinfo=timezone.utc)
+            self.assertFalse(module["hourly_due"](just_before_due))
+            self.assertTrue(module["hourly_due"](datetime(2026, 12, 8, 17, 50, tzinfo=timezone.utc)))
+            entries.remove(archive + ".verified.json")
+            self.assertTrue(module["hourly_due"](just_before_due))
+
     def test_pre_migration_expiration_is_scoped_to_old_managed_archives(self):
         old = PREFIX + "pre-migration/20261029T000000Z-123456789abc.tar"
         recent = PREFIX + "pre-migration/20261128T000000Z-123456789abc.tar"

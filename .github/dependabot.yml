@@ -1,0 +1,48 @@
+# Weekly version updates. Routine bumps are grouped per ecosystem; security
+# updates are opened separately by GitHub and are not held back by a group.
+# Not covered here (see CONTRIBUTING.md): Deno imports, vendored browser
+# libraries, tool versions pinned inside workflow files, and the SCI library.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ['*']
+
+  - package-ecosystem: terraform
+    directories:
+      - /infra/terraform/environments/production
+      - /infra/terraform/environments/test
+      - /infra/terraform/modules/sciscape
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      terraform:
+        applies-to: version-updates
+        patterns: ['*']

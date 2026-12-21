@@ -75,6 +75,22 @@ begin
   perform t.eq((r ->> 'ok')::boolean, true, 'current owner may record a failure');
 end $$;
 
+-- A Site claim cannot admit a paper after its only qualifying location is excluded at save time.
+do $$
+declare
+  p t.pub := t.make_pub('blocked-site-claim', 'k-blocked-site');
+  site_domain text := 'sci.blocked-researcher.chatgpt.site';
+  site_descriptor text := 'https://' || site_domain || '/.well-known/sci/archive.json';
+  mirror text := 'https://site-mirror.example/archive.json';
+  claim_id bigint := t.add_claim('k-blocked-site', 'domain', site_domain);
+  result jsonb;
+begin
+  perform sciscape_private.block('source', site_descriptor, 'blocked during verification', 'op');
+  result := t.submit(p, array[site_descriptor, mirror], p_claims => array[claim_id]);
+  perform t.eq(result ->> 'reason', 'no_qualifying_association', 'blocked Site is excluded from admission');
+  perform t.eq(result -> 'registered', jsonb_build_array(mirror), 'the passing mirror is still registered');
+end $$;
+
 -- Without an association: locations_recorded / no_qualifying_association;
 -- no metadata retained; later admission after establishing a claim.
 do $$

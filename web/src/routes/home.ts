@@ -22,7 +22,7 @@ import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { indexedSearch, type SearchRow } from '../search-index.ts';
-import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
+import { accountFilterDisplay, parseAccountFilter } from '../shared/affiliations.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
@@ -132,7 +132,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tags.page,
-    `home-sidebar-v2${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-sidebar-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
@@ -141,7 +141,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
           ? Promise.resolve(null)
-          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v3'), config.htmlTtl, () =>
+          : cachedJson(deps, ctx, cacheKey(config.origin, tags.activity, 'campaign-field-daily-v4'), config.htmlTtl, () =>
               sb.campaignFieldActivity(),
             ).catch((error) => {
               if (error instanceof UpstreamError) return null;
@@ -327,8 +327,7 @@ function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeH
   }
   const account = f.account === undefined ? null : parseAccountFilter(f.account);
   if (account) {
-    const label = ACCOUNT_LABELS[account.type];
-    const id = account.type === 'domain' ? account.id : `@${account.id}`;
+    const { label, text: id } = accountFilterDisplay(account);
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter for ${id}"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );

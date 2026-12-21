@@ -54,6 +54,7 @@ describe('campaigns', () => {
     expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
+    expect(directory).toContain('class="dr4-banner" href="/gaia-dr4"');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
     expect(directory).toContain('</details>\n<a class="map-taste-link" href="/taste">Our taste document for agents</a>');
     expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);
@@ -120,7 +121,7 @@ describe('campaigns', () => {
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields } });
     const today = await (await h.call('/')).text();
     expect(h.sb.rpcCalls('campaign_field_activity').map(({ url }) => url.searchParams.get('p_limit'))).toEqual(['5']);
-    expect(today).toContain('<h2><a href="/campaigns" title="Browse all campaigns"><span>Active Campaigns</span><svg');
+    expect(today).toContain('<h2><a href="/campaigns" title="Browse fields and campaigns"><span>Active Fields</span><svg');
     expect(today).toContain('href="/campaigns?field=neuroscience"');
     expect(today).toContain('title="10 papers in this field in the last 24 hours">10 papers/day</span>');
     expect(today).not.toContain('href="/campaigns?field=biology"');
@@ -130,12 +131,24 @@ describe('campaigns', () => {
     expect(sidebar).toMatch(/Linguistics<\/a><\/h3>.*7 papers\/day<\/span><\/div>\s*<a class="field-activity-campaign"/);
     expect(sidebar?.split(`href="/p/${ID_A}">Open gait research</a>`)).toHaveLength(2);
     expect(sidebar).toContain(`href="/p/${'d'.repeat(64)}">Sharp bounds</a>`);
-    expect(sidebar).toContain('<a class="field-activity-more" href="/campaigns">More campaigns');
+    expect(sidebar).toContain('<a class="field-activity-more" href="/campaigns">More fields');
     expect(today).not.toContain('papers/h');
 
     const noOverflow = new Harness();
     noOverflow.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: fields.slice(0, 4) } });
     expect(await (await noOverflow.call('/')).text()).not.toContain('class="field-activity-more"');
+  });
+
+  it('shows counts for fields without a campaign link alongside fields with a leader', async () => {
+    const h = new Harness();
+    const biology = { slug: 'biology', name: 'Biology', papers: 6, campaign_id: ID_A, campaign_title: 'Campaign: Prognostic signatures' };
+    const machineLearning = { slug: 'machine-learning', name: 'Machine Learning', papers: 36, campaign_id: null, campaign_title: null };
+    h.sb.rpc.campaign_field_activity = () => ({
+      body: { hours: 24, fields: [biology], active_fields: [machineLearning, biology] },
+    });
+    const sidebar = (await (await h.call('/')).text()).match(/<section class="field-activity">[\s\S]*?<\/section>/)?.[0];
+    expect(sidebar).toMatch(/Machine Learning<\/a><\/h3>.*36 papers\/day<\/span><\/div>\s*<\/li>/);
+    expect(sidebar).toContain(`href="/p/${ID_A}">Prognostic signatures</a>`);
   });
 
   it('reuses the activity snapshot after an admission and withdraws cached campaign links immediately', async () => {
@@ -163,7 +176,7 @@ describe('campaigns', () => {
     expect(withdrawn.headers.get('Cache-Control')).toBe('no-cache');
     const html = await withdrawn.text();
     expect(html).toContain('Field activity is temporarily unavailable.');
-    expect(html).toContain('Browse all campaigns');
+    expect(html).toContain('Browse fields and campaigns');
     expect(html).toContain(`data-id="${ID_C}"`);
     expect(html).not.toContain('Hidden leader');
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
@@ -194,11 +207,11 @@ describe('campaigns', () => {
     const missed = await h.call('/');
     expect(missed.headers.get('Cache-Control')).toBe('no-store');
     expect(await missed.text()).toContain('Field activity is temporarily unavailable.');
-    expect([...h.cache.store.keys()].some((key) => key.endsWith('/campaign-field-daily-v3'))).toBe(false);
+    expect([...h.cache.store.keys()].some((key) => key.endsWith('/campaign-field-daily-v4'))).toBe(false);
 
     h.sb.rpc.campaign_field_activity = () => ({ body: { hours: 24, fields: [] } });
     const recovered = await h.call('/');
-    expect(await recovered.text()).toContain('No campaign papers in the last 24 hours.');
+    expect(await recovered.text()).toContain('No field papers in the last 24 hours.');
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(2);
   });
 

@@ -11,9 +11,9 @@ comment on table sciscape_private.settings is
 insert into sciscape_private.settings (key, value) values
   ('policy_version', '"2026-11-24"'),
   ('timestamp_authority', '{
-     "url": "https://freetsa.org/tsr",
-     "ca_certificate_url": "https://freetsa.org/files/cacert.pem",
-     "rate_limit_bucket": "tsa:freetsa.org",
+     "url": "https://tsr.open-tsa.eu/",
+     "ca_certificate_url": "https://open-tsa.eu/certs/tsa-root.crt",
+     "rate_limit_bucket": "tsa:tsr.open-tsa.eu",
      "min_request_interval_ms": 1000
    }'),
   ('timestamp_proofs', '{"max_per_signature": 4}'),

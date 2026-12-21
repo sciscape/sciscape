@@ -198,12 +198,23 @@ def publish(kind):
         trim_pre_migration(now)
 
 
-def check_freshness():
+def latest_verified_hourly():
     completed = completed_hourly()
     if not completed:
-        raise SystemExit("No verified hourly backup exists")
+        return None
     newest = completed[-1].rsplit("/", 1)[-1].split("-", 1)[0]
-    timestamp = datetime.strptime(newest, STAMP_FORMAT).replace(tzinfo=timezone.utc)
+    return datetime.strptime(newest, STAMP_FORMAT).replace(tzinfo=timezone.utc)
+
+
+def hourly_due(now):
+    timestamp = latest_verified_hourly()
+    return timestamp is None or now - timestamp >= timedelta(minutes=50)
+
+
+def check_freshness():
+    timestamp = latest_verified_hourly()
+    if timestamp is None:
+        raise SystemExit("No verified hourly backup exists")
     if datetime.now(timezone.utc) - timestamp > timedelta(hours=2):
         raise SystemExit(f"Latest verified hourly backup is older than 2 hours: {timestamp.isoformat()}")
     print(f"Latest verified hourly backup: {timestamp.isoformat()}")
@@ -211,9 +222,11 @@ def check_freshness():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("hourly", "pre-migration", "freshness"))
+    parser.add_argument("kind", choices=("hourly", "pre-migration", "freshness", "hourly-due"))
     arguments = parser.parse_args()
     if arguments.kind == "freshness":
         check_freshness()
+    elif arguments.kind == "hourly-due":
+        print("true" if hourly_due(datetime.now(timezone.utc)) else "false")
     else:
         publish(arguments.kind)

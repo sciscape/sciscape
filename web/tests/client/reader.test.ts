@@ -10,8 +10,11 @@ import { failureReason, openRemote, readerFetch } from '../../src/client/model.t
 import { Reader, readerParams } from '../../src/client/reader.ts';
 import { DESCRIPTOR, makeBundle, mockNet, PNG_1X1, SITE } from './bundle.ts';
 
-const CORPUS = '/Users/andrii/Research/SCI/sciscape/sci-dev/protocol/test-vectors/0.1/publication/minimal-baseline/bundle.zip';
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'minimal-baseline.zip');
+const HERE = dirname(fileURLToPath(import.meta.url));
+// Optional upstream copy: SCI_TEST_VECTORS, or a sciscape/sci checkout beside this repository.
+const VECTORS = process.env.SCI_TEST_VECTORS || join(HERE, '..', '..', '..', '..', 'sci', 'protocol', 'test-vectors', '0.1');
+const CORPUS = join(VECTORS, 'publication', 'minimal-baseline', 'bundle.zip');
+const FIXTURE = join(HERE, '..', 'fixtures', 'minimal-baseline.zip');
 const MINIMAL_ID = 'c016f424ed267b2edc1784101e4bd15b9950957b61f83af22efdaafc450f41f9';
 const MINIMAL_SHA256 = createHash('sha256').update(readFileSync(FIXTURE)).digest('hex');
 
@@ -41,6 +44,32 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('local ZIP path', () => {
+  it.each([MINIMAL_ID, 'a'.repeat(64)])('offers an explicit download when ZIP range headers are hidden, verifying ID %s', async (id) => {
+    vi.stubGlobal('Blob', NodeBlob);
+    const url = 'https://archive.test/paper.zip';
+    let downloads = 0;
+    const { app, reader } = setup(async (input, init) => {
+      if (input === DESCRIPTOR) return Response.json({ schema: 'sci-archive/0.1', bundle_url: url });
+      if (input === url && new Headers(init?.headers).has('range')) return new Response('partial', { status: 206 });
+      if (input === url) {
+        downloads++;
+        return new Response(readFileSync(FIXTURE));
+      }
+      throw new Error('Unexpected URL');
+    });
+    await reader.openOnline(id, [DESCRIPTOR]);
+    expect(app.textContent).toContain('does not support reading parts');
+    expect(downloads).toBe(0);
+    const button = [...app.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Download and open ZIP'));
+    expect(button).toBeDefined();
+    button?.click();
+    await vi.waitFor(() => {
+      if (id === MINIMAL_ID) expect(app.querySelector('.reader-output')?.textContent).toContain('Deterministic SCI test publication');
+      else expect(app.textContent).toContain('This ZIP did not pass verification');
+    });
+    expect(downloads).toBe(1);
+  });
+
   it('fixture is a byte-exact copy of the protocol corpus vector', () => {
     if (existsSync(CORPUS)) {
       expect(createHash('sha256').update(readFileSync(CORPUS)).digest('hex')).toBe(MINIMAL_SHA256);

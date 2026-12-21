@@ -22,7 +22,7 @@ sci --help
 ```
 
 For a virtual environment, use `pip install sci-protocol`. See the
-[SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#install)
+[SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#install)
 for other installation methods.
 
 ## Set up a publishing account
@@ -33,6 +33,7 @@ For a new setup, choose an account you control.
 - **GitHub** uses a public profile repository or `.github` repository.
 - **Hugging Face** uses a public `README` Space.
 - **Domain** uses a public HTTPS path on your registrable domain.
+- **Personal ChatGPT Site** uses a verified domain claim and the public SCI archive on `sci.<name>.chatgpt.site`, where `<name>` is your ChatGPT profile username.
 
 Run `sci keygen` for a new key and `sci claim` for the chosen account. Host the
 two public claim files at the URLs the CLI prints. Keep the private key local.
