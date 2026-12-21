@@ -37,6 +37,7 @@ import { homeRoute, unavailable } from './routes/home.ts';
 import { landscapeRoute } from './routes/landscape.ts';
 import { pdfRoute } from './routes/pdf.ts';
 import { publicationRoute } from './routes/publication.ts';
+import { publicationFileRoute } from './routes/publication-file.ts';
 import { readerRoute } from './routes/reader.ts';
 import { searchApiRoute } from './routes/search-api.ts';
 import { robotsTxt, sitemapIndexRoute, sitemapShardRoute } from './routes/seo.ts';
@@ -172,6 +173,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContextLike, deps
   if (path.startsWith('/pdf/')) {
     return htmlMethodCheck(request) ?? pdfRoute(url, path.slice(5), config(), deps);
   }
+  const publicationFile = /^\/p\/([^/]+)\/(.+)$/.exec(path);
+  if (publicationFile) return publicationFileRoute(request, url, publicationFile[1] ?? '', publicationFile[2] ?? '', config(), deps, ctx);
   if (path.startsWith('/p/')) {
     const segment = path.slice(3);
     return htmlMethodCheck(request) ?? publicationRoute(url, segment, config(), deps, ctx);

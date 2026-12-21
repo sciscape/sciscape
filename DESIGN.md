@@ -1,6 +1,6 @@
 # Sciscape design
 
-Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/sciscape/sci/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or README copies.
+Draft, 2026-11-07. Sciscape implements the [SCI protocol](https://github.com/sciscape/sci/blob/main/protocol/README.md) with the service choices below. It stores no publication bundles or persistent README copies; verified public file responses may be cached briefly for reading without JavaScript.
 
 In user-facing text (page titles, page copy, the reader, AGENTS.md, link-preview tags, structured metadata), write the brand in lowercase as `sciscape`, matching the logo, including at the start of a sentence. In server-rendered page text, wrap it in the `.wordmark` style (the `BRAND` helper: logo weight and letter spacing) so lowercase reads as a name; headings, titles, attributes, metadata, AGENTS.md, and reader-script strings stay plain. Internal identifiers such as `X-Sciscape-*` headers keep their existing casing.
 
@@ -340,6 +340,14 @@ in the publishing guide. Read it through verified file retrieval. Omit the secti
 is absent, invalid, or unavailable. The disclosure is optional and independent of signer identity.
 
 Escape publisher text and safely serialize structured metadata. Apply the reader URL policy to generated links. Do not place README content or images in server HTML.
+
+### `GET /p/{id}/{path}`: reading without JavaScript
+
+Serve the signed `README.md`, `sci.json`, `LICENSE`, and manifest-listed files under `files/` for public catalog entries. Support full IDs and the existing 12–63-character prefix resolver, GET, HEAD, and OPTIONS. Publication and PDF pages link to the full Markdown and advertise it as an alternate representation. The PDF viewer still runs in the browser; the full-text route requires no browser code. Relative manuscript links resolve to supporting files through the same route.
+
+The Worker calls the gateway-authenticated `read-publication` Edge Function, which obtains only registered, permitted sources, uses the existing outbound fetch guard and SCI verification library, verifies metadata and the requested file, and retries mirrors. No caller-supplied archive URL is accepted. Limit retrieval to eight sources, 30 seconds, the baseline verification budget, and 16 MiB per returned file; never return truncated text or unverified bytes. Recheck publication and source visibility after retrieval. Unknown/lookup-only publications and absent files return 404, blocked publications return 410, oversized files return 413, and unavailable verification/sources return 503. The Worker bounds and validates the function response and caches successful bytes under the current visibility tag for the HTML TTL. Read failures are not cached. Each request checks catalog visibility before using the cache.
+
+Serve Markdown as `text/markdown` and other text/source files as `text/plain`; PDFs and other binary files are attachments. HTML and SVG are never served as active documents. Apply `nosniff`, a sandbox CSP, public CORS, noindex, and a canonical link to the publication page. Label verification as signature and file-hash verification, never scientific validation. Do not persist copies or turn this endpoint into an arbitrary URL proxy.
 
 ### `GET /p/{prefix}`
 

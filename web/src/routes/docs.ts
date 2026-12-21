@@ -135,6 +135,12 @@ GET /api/catalog/totals</code></pre>
     },
     {
       method: 'GET',
+      path: '/p/{id}/README.md · /p/{id}/sci.json · /p/{id}/files/{path}',
+      summary: 'Full manuscript and supporting files without JavaScript',
+      details: html`<p>Read the complete signed Markdown at <code>/p/{id}/README.md</code>, metadata and references at <code>/p/{id}/sci.json</code>, and linked proof/code/data files under <code>/p/{id}/files/</code>. Short publication IDs redirect to full IDs. Files are retrieved from registered archives and checked against the signature and file hashes; this does not verify the scientific claims. Supports GET, HEAD, and OPTIONS. Files larger than 16 MiB require the SCI reader or original archive. Returns 404 for missing files or non-catalog records, 410 for blocked publications, 413 for oversized files, and 503 if a verified source is unavailable.</p>`,
+    },
+    {
+      method: 'GET',
       path: '/p/{id} · /p/{prefix} · /reader?sha={id}[&archive={url}…]',
       summary: 'Publication pages, prefix resolution, and the browser reader.',
       details: html`<p><code>/p/{id}</code>: <code>200</code> catalog page, <code>302</code> to the reader for registered publications outside the catalog, <code>404</code> unknown, <code>410</code> blocked, <code>503</code> unavailable. <code>/p/{prefix}</code> takes 12–63 lowercase hex characters. <code>/reader</code> accepts only <code>sha</code> and repeated HTTPS <code>archive</code> parameters.</p>`,

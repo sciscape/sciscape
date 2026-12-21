@@ -97,6 +97,11 @@ verify_jwt = false
 enabled = true
 verify_jwt = false
 
+# Verified publication files for readers without JavaScript; Worker gateway only.
+[functions.read-publication]
+enabled = true
+verify_jwt = false
+
 [functions.search-index-sync]
 enabled = true
 verify_jwt = false
