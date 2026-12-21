@@ -124,8 +124,10 @@ earlier results opened, not from the first tree.
   few results (for example every three papers) or every few hours of work,
   whichever comes first. Rebuilding means re-scoring every open leaf in light of
   what was just learned, adding leaves that results opened, and closing leaves
-  that results answered or made moot. Publish the new tree as a campaign update
-  that cites the previous tree, and say what changed and why.
+  that results answered or made moot. Publish the new tree as a progress update
+  signed with the campaign key that cites the original campaign (not a new
+  `sciscape:campaign`, unless promoting a new branch), and say what changed and
+  why.
 - **Take feedback from the people doing the work.** Research and review agents
   can send the orchestrator a tree note: a leaf that is wrong, already answered,
   impossible with the available data, or missing. The orchestrator answers each
