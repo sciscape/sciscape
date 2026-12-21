@@ -90,12 +90,63 @@ ${
   return children(root, true, 1);
 }
 
-export async function campaignMap(sb: Supabase, root: string, origin: string): Promise<SafeHtml> {
+/** A charter whose subcampaigns form one tree of a canonical campaign: the canonical itself or an editor-linked equivalent. */
+export interface TreeView {
+  id: string;
+  title: string;
+}
+
+// Group the canonical campaign's subcampaigns by the charter they cited. A subcampaign
+// linked only by an editor, or citing none of the listed charters, joins the canonical tree.
+function viewBranches(rows: Record<string, unknown>[], root: string, views: TreeView[], origin: string): Map<string, MapEntry[]>[] {
+  const ids = new Set(views.map((view) => view.id));
+  return views.map((view) =>
+    mapBranches(
+      rows.filter((row) => {
+        const cited = Array.isArray(row.cited_targets) ? row.cited_targets.filter((id) => ids.has(id)) : [];
+        return cited.length ? cited.includes(view.id) : view.id === root;
+      }),
+      origin,
+    ),
+  );
+}
+
+function treeTabs(trees: { view: TreeView; count: number }[], selected: string): SafeHtml {
+  return html`<div class="tree-view-tabs" role="tablist" aria-label="Research trees" hidden>${trees.map(
+    ({ view, count }) =>
+      html`<button type="button" role="tab" title="${view.title}" id="tree-tab-${view.id}" aria-controls="tree-view-${view.id}" aria-selected="${String(view.id === selected)}" tabindex="${view.id === selected ? '0' : '-1'}"><span class="tree-tab-title">${view.title}</span><span class="tree-tab-count" aria-hidden="true">${count}</span><span class="sr-only">, ${count === 1 ? '1 branch' : `${count} branches`}</span></button>`,
+  )}</div>`;
+}
+
+export async function campaignMap(sb: Supabase, root: string, origin: string, views: TreeView[] = [], selected = root): Promise<SafeHtml> {
   const rows = await sb.campaignCatalog('branches', SINGLE_PARENT_LIMIT + 1, { targets: [root] });
-  const branches = mapBranches(rows.slice(0, SINGLE_PARENT_LIMIT), origin);
-  if (!branches.has(root)) return html``;
-  return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title"><div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>
+  const visibleRows = rows.slice(0, SINGLE_PARENT_LIMIT);
+  // Each tree is shown under the charter that its subcampaigns cited; the rows still name the canonical as their parent.
+  const candidates = [views.find((view) => view.id === root) ?? { id: root, title: '' }, ...views.filter((view) => view.id !== root)];
+  const trees = viewBranches(visibleRows, root, candidates, origin)
+    .map((branches, index) => ({ view: candidates[index] as TreeView, branches }))
+    .filter(({ branches }) => branches.has(root));
+  if (!trees.length) return html``;
+  const toolbar = html`<div class="tree-toolbar"><h2 id="subquestions-title">Subcampaigns</h2>${treeDensityToggle}</div>`;
+  if (trees.length === 1) {
+    return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title">${toolbar}
+${renderBranches(trees[0]?.branches ?? new Map(), root)}
+</section>`;
+  }
+  const active = trees.some(({ view }) => view.id === selected) ? selected : root;
+  const shown = trees.map(({ view, branches }) => ({ view, count: branches.get(root)?.length ?? 0 }));
+  return html`<section class="campaign-map titles-only" id="research-map" aria-labelledby="subquestions-title">${toolbar}
+<p class="tree-views-note">This question has ${trees.length} research trees. Each one splits the question differently.</p>
+${treeTabs(shown, active)}
+${trees.map(
+  ({
+    view,
+    branches,
+  }) => html`<div class="tree-view" id="tree-view-${view.id}" role="tabpanel" aria-labelledby="tree-tab-${view.id}" data-tree-view="${view.id}"${view.id === active ? '' : html` data-inactive`}>
+<h3 class="tree-view-title">Tree from <a href="${publicationPath(view.id)}">${view.title}</a></h3>
 ${renderBranches(branches, root)}
+</div>`,
+)}
 </section>`;
 }
 
