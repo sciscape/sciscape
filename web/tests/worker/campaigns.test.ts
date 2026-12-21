@@ -598,4 +598,61 @@ describe('campaigns', () => {
       expect(body).not.toContain('id="research-launch"');
     }
   });
+
+  it('displays the latest signed campaign update and history while keeping the permanent campaign URL', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_catalog = () => ({ body: [] });
+    h.sb.rpc.campaign_branch_papers = () => ({ body: { papers: [] } });
+    h.sb.rpc.campaign_info = () => ({
+      body: {
+        id: ID_A,
+        canonical_id: ID_A,
+        canonical_title: 'Campaign: Root',
+        is_canonical: true,
+        parents: [],
+        fields: [],
+        children: [],
+        latest_update: {
+          id: ID_B,
+          title: 'Tree rebuild 2',
+          abstract: 'Dropped negative branch and added two new leaves.',
+          accepted_at: '2026-12-20T12:00:00Z',
+          proven_at: '2026-12-20T11:55:00Z',
+          descriptors: ['https://archive.example/updates/2/.well-known/sci/archive.json'],
+        },
+        updates: [
+          {
+            id: ID_B,
+            title: 'Tree rebuild 2',
+            abstract: 'Dropped negative branch and added two new leaves.',
+            accepted_at: '2026-12-20T12:00:00Z',
+            proven_at: '2026-12-20T11:55:00Z',
+          },
+          {
+            id: ID_C,
+            title: 'Tree rebuild 1',
+            abstract: 'Initial re-score after 3 papers.',
+            accepted_at: '2026-12-19T12:00:00Z',
+            proven_at: null,
+          },
+        ],
+        update_count: 2,
+      },
+    });
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    expect(body).toContain('Latest campaign update');
+    expect(body).toContain('Tree rebuild 2');
+    expect(body).toContain('Dropped negative branch and added two new leaves.');
+    expect(body).toContain(`href="/p/${ID_B}"`);
+    expect(body).toContain(`href="/p/${ID_C}"`);
+    expect(body).toContain(`href="/reader?sha=${ID_A}"`);
+    expect(body).toContain('Update history (2 updates)');
+    expect(body).toContain('Read latest update (README.md)');
+    expect(body).toContain(`id="reader-app" class="reader" data-sci-mode="publication" data-sci-id="${ID_B}"`);
+    expect(body).toContain('https://archive.example/updates/2/.well-known/sci/archive.json');
+    // Contribution prompt still targets the permanent canonical campaign ID.
+    expect(body).toContain(`sci:sha256:${ID_A}`);
+  });
 });

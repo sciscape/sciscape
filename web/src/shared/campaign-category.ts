@@ -7,6 +7,10 @@ export function isCampaignCategory(category: { scheme: string; code: string }): 
   return campaignCategories.some(({ scheme, code }) => scheme === category.scheme && code === category.code);
 }
 
+export function isCampaignUpdateCategory(category: { scheme: string; code: string }): boolean {
+  return category.scheme === 'sciscape' && category.code === 'campaign-update';
+}
+
 /** Campaign pages and maps already identify the publication type. */
 export function campaignDisplayTitle(title: string): string {
   const prefix = 'Campaign: ';

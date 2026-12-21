@@ -18,6 +18,7 @@ select e.source_id as charter_id,
    and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
    and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
    and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+   and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
  group by e.source_id, e.target_id, v.accepted_at
 having not bool_or(coalesce('supersedes' = any(c.relations), false));
 

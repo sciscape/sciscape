@@ -1,5 +1,5 @@
 import { ANZSRC_FOR_2020 } from './anzsrc-for-2020.ts';
-import { isCampaignCategory } from './campaign-category.ts';
+import { isCampaignCategory, isCampaignUpdateCategory } from './campaign-category.ts';
 
 /**
  * Subject choices for the catalog filter: the arXiv category taxonomy (scheme `arxiv`,
@@ -226,6 +226,7 @@ for (const group of SUBJECT_GROUPS) {
 
 export function categoryLabel(scheme: string, code: string): string | undefined {
   if (isCampaignCategory({ scheme, code })) return 'Campaign';
+  if (isCampaignUpdateCategory({ scheme, code })) return 'Campaign update';
   if (scheme === 'anzsrc-for-2020') return Object.hasOwn(ANZSRC_FOR_2020, code) ? ANZSRC_FOR_2020[code] : undefined;
   return LABELS.get(`${scheme}\u0000${code}`);
 }

@@ -479,8 +479,32 @@ ${
 }
 <p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
 </section>`;
-  const reader = html`<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${id}"${mode === 'publication' && descriptors.length ? html` data-sci-descriptors="${JSON.stringify(descriptors)}"` : ''}${activity ? html` data-campaign` : ''} aria-live="polite">
-<noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(id)}">Reader</a></p></noscript>
+  const latestUpdate = activity && info?.latest_update && DIGEST_RE.test(info.latest_update.id) ? info.latest_update : null;
+  const latestUpdateDescriptors = latestUpdate ? asStrings(latestUpdate.descriptors) : [];
+  const readerId = latestUpdate && latestUpdateDescriptors.length ? latestUpdate.id : id;
+  const readerDescriptors = latestUpdate && latestUpdateDescriptors.length ? latestUpdateDescriptors : descriptors;
+  const updates = latestUpdate ? (info?.updates ?? []).filter((u) => DIGEST_RE.test(u.id)) : [];
+  const updateCount = latestUpdate && typeof info?.update_count === 'number' && info.update_count > 0 ? info.update_count : updates.length;
+  const latestUpdateTime = latestUpdate ? isoTime(latestUpdate.proven_at ?? latestUpdate.accepted_at) : '';
+  const campaignUpdateSection = latestUpdate
+    ? html`<section class="campaign-update-banner" aria-labelledby="campaign-update-heading">
+<div class="campaign-update-header"><strong id="campaign-update-heading">Latest campaign update</strong>${latestUpdateTime ? html` · <time datetime="${latestUpdateTime}">${formatTime(latestUpdate.proven_at ?? latestUpdate.accepted_at)}</time>` : ''} · <a href="${publicationPath(latestUpdate.id)}">Update record</a> · <a href="${readerPath(id)}">Original charter</a></div>
+${latestUpdate.title && latestUpdate.title !== title && latestUpdate.title !== displayTitle ? html`<p class="campaign-update-title">${latestUpdate.title}</p>` : ''}
+${latestUpdate.abstract ? html`<p class="campaign-update-abstract">${latestUpdate.abstract}</p>` : ''}
+${
+  updates.length > 0
+    ? html`<details class="campaign-update-history"><summary>Update history (${plural(updateCount, 'update', 'updates')})</summary><ul>${updates.map(
+        (u) => {
+          const t = isoTime(u.proven_at ?? u.accepted_at);
+          return html`<li><a href="${publicationPath(u.id)}">${u.title || u.id.slice(0, 12)}</a>${t ? html` <span class="muted">· <time datetime="${t}">${formatTime(u.proven_at ?? u.accepted_at)}</time></span>` : ''}</li>`;
+        },
+      )}<li><a href="${readerPath(id)}">Original charter</a> <span class="muted">· <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></span></li></ul></details>`
+    : ''
+}
+</section>`
+    : html``;
+  const reader = html`<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${readerId}"${mode === 'publication' && readerDescriptors.length ? html` data-sci-descriptors="${JSON.stringify(readerDescriptors)}"` : ''}${activity ? html` data-campaign` : ''} aria-live="polite">
+<noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(readerId)}">Reader</a></p></noscript>
 </section>`;
   return page({
     title: `${displayTitle} · sciscape`,
@@ -513,11 +537,11 @@ ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}${topics}</section>`
 ${communityWorkflows(workflows, config.origin)}
 ${
   activity
-    ? html`<section class="campaign-summary" id="campaign-summary" aria-labelledby="campaign-summary-title" hidden>
+    ? html`${campaignUpdateSection}<section class="campaign-summary" id="campaign-summary" aria-labelledby="campaign-summary-title" hidden>
 <h2 id="campaign-summary-title">Summary</h2><div class="readme" data-campaign-summary></div>
 </section>
 <details class="campaign-charter" id="campaign-charter">
-<summary><span class="charter-read">Read the full charter</span><span class="charter-hide">Hide the full charter</span></summary>
+<summary><span class="charter-read">${latestUpdate && latestUpdateDescriptors.length ? 'Read latest update (README.md)' : 'Read the full charter'}</span><span class="charter-hide">${latestUpdate && latestUpdateDescriptors.length ? 'Hide latest update' : 'Hide the full charter'}</span></summary>
 ${reader}
 </details>
 ${branch?.map?.map}`
