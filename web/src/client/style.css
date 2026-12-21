@@ -204,6 +204,7 @@ dd{margin:0}
 .affiliation-icon--github{background:var(--text);mask:url("/icons/github.svg") center/contain no-repeat}
 .affiliation-icon--huggingface{background:url("/icons/huggingface.svg") center/contain no-repeat}
 .affiliation-icon--domain{background:var(--muted);mask:url("/icons/globe.svg") center/contain no-repeat}
+.affiliation-icon--chatgpt{background:var(--text);mask:url("/icons/chatgpt.svg") center/contain no-repeat}
 .account.lapsed{opacity:.75}
 .lapsed-mark{color:var(--orange);margin-left:1px}
 .revoked{color:var(--orange);font-size:12px}

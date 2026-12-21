@@ -76,14 +76,27 @@ describe('search suggestions', () => {
   });
 
   it('disambiguates a handle by provider and preserves Hugging Face spelling', () => {
-    for (const input of ['TestLab', '@TestLab']) {
-      const options = searchSuggestions(input);
-      expect(options[0]?.field).toBe('q');
-      expect(options.filter((s) => s.field === 'account')).toEqual([
-        { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
-        { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
-      ]);
-    }
+    const plain = searchSuggestions('TestLab');
+    const mention = searchSuggestions('@TestLab');
+    expect(plain[0]?.field).toBe('q');
+    expect(mention[0]?.field).toBe('q');
+    const accountOptions = plain.filter((s) => s.field === 'account');
+    expect(accountOptions).toEqual([
+      { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
+      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+    ]);
+    const chatgpt = {
+      label: '@testlab',
+      kind: 'ChatGPT',
+      field: 'account',
+      value: 'domain:sci.testlab.chatgpt.site',
+      accountType: 'chatgpt',
+    };
+    expect(mention.filter((s) => s.field === 'account')).toEqual([...accountOptions, chatgpt]);
+    expect(searchSuggestions('ChatGPT:@TestLab')).toEqual([chatgpt]);
+    expect(searchSuggestions('ChatGPT:TestLab')).toEqual([chatgpt]);
+    expect(searchSuggestions('ChatGPT:@@TestLab').some((suggestion) => suggestion.field === 'account')).toBe(false);
+    expect(searchSuggestions('sci.testlab.chatgpt.site')).toContainEqual(chatgpt);
     expect(
       searchSuggestions('@Test_Lab')
         .slice(1)
