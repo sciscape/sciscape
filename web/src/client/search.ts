@@ -1,6 +1,6 @@
 /** A search combobox: plain text is always available; structured filters are explicit choices. */
 import { normalizeTag } from '../cursor.ts';
-import { ACCOUNT_LABELS, type AccountType, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
+import { type AccountIcon, accountFilterDisplay, parseAccountFilter, parseAccountSearch } from '../shared/affiliations.ts';
 import { isCampaignScopeSuggestion } from '../shared/campaign-scope.ts';
 import { SUBJECT_GROUPS } from '../shared/categories.ts';
 import { isKeyX } from '../shared/ids.ts';
@@ -9,26 +9,43 @@ export type SearchSuggestion = {
   label: string;
   kind: string;
   value: string;
-} & ({ field: 'account'; accountType: AccountType } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' | 'campaign' });
+} & ({ field: 'account'; accountType: AccountIcon } | { field: 'q' | 'subject' | 'key' | 'publisher' | 'tag' | 'campaign' });
 
 function accountSuggestion(account: NonNullable<ReturnType<typeof parseAccountFilter>>): SearchSuggestion {
   const { type, id } = account;
+  const { label, text, icon } = accountFilterDisplay(account);
   return {
-    label: type === 'domain' ? id : `@${id}`,
-    kind: ACCOUNT_LABELS[type],
+    label: text,
+    kind: label,
     field: 'account',
     value: `${type}:${id}`,
-    accountType: type,
+    accountType: icon,
   };
 }
 
 function handleSuggestions(text: string): SearchSuggestion[] {
   if (!/^\S+$/.test(text)) return [];
   const handle = text.replace(/^@/, '');
-  return ['github', 'huggingface'].flatMap((provider) => {
+  const providers = text.startsWith('@') ? ['github', 'huggingface', 'chatgpt'] : ['github', 'huggingface'];
+  return providers.flatMap((provider) => {
     const account = parseAccountFilter(`${provider}:${handle}`);
     return account ? [accountSuggestion(account)] : [];
   });
+}
+
+/** Resolve exact handles already present in the verified contributor directory. */
+export function contributorAccount(text: string, root: ParentNode = document): string | null {
+  const handle = text.trim().replace(/^@/, '');
+  if (!handle || /\s/.test(handle)) return null;
+  const matches = new Set<string>();
+  for (const link of root.querySelectorAll<HTMLAnchorElement>('.contributors .contributor-name')) {
+    const value = new URL(link.getAttribute('href') ?? '', 'https://sciscape.invalid').searchParams.get('account');
+    const account = value && parseAccountFilter(value);
+    if (account && account.type !== 'domain' && account.id === (account.type === 'github' ? handle.toLowerCase() : handle)) {
+      matches.add(`${account.type}:${account.id}`);
+    }
+  }
+  return matches.size === 1 ? ([...matches][0] ?? null) : null;
 }
 
 export function searchSuggestions(query: string): SearchSuggestion[] {
@@ -194,6 +211,9 @@ export function wireSearch(form: HTMLFormElement): void {
   const open = (): void => {
     cancelLookup();
     const matches = searchSuggestions(input.value);
+    const knownAccount = contributorAccount(input.value);
+    const knownIndex = matches.findIndex((match) => match.field === 'account' && match.value === knownAccount);
+    if (knownIndex > 0) matches.unshift(...matches.splice(knownIndex, 1));
     render(matches);
     const query = input.value.trim();
     if (query.length < 2 || matches[0]?.field !== 'q' || query.startsWith('@') || isKeyX(query)) return;

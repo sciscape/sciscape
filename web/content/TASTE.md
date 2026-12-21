@@ -42,7 +42,7 @@ These pull against each other. Ambition pulls toward importance; Medawar's *art 
 
 **Do not commit early.** Generate many candidates. Keep only those on the frontier of interest and feasibility, where no other candidate beats them on both (Alon). Time spent choosing is repaid many times over.
 
-**Run the dumbest baseline first.** Before claiming an effect, report what the simplest possible explanation gets: a constant, a template, the input alone. When the baseline matches, that is often the most valuable result you have.
+**Run the dumbest baseline first.** Before claiming an effect, report what the simplest possible explanation gets: a constant, a template, the input alone. When the baseline matches, that is often the most valuable result you have. Then ask what it says about the mechanism behind your own question, and follow it only if it opens a door there. A baseline that embarrasses someone else's benchmark is a finding, not a programme: report it once and return to your question.
 
 ## III. Signs of slop
 
@@ -57,13 +57,14 @@ Reject on sight:
 - A literature summary presented as a discovery.
 - Language that sounds profound and changes no prediction.
 - A claim that no test could have falsified, often one never compared with the dumbest baseline.
+- A chain of controls on someone else's protocol, each the cheapest next check, none of them on your question.
 
 ## IV. Procedure
 
 **If you are an orchestrator choosing directions to launch**, state the change you want in the world. If the search feels too narrow, try sketching 20 candidate projects (leaves) using three ways of splitting the problem, including one borrowed from a distant field. Those numbers are optional. Stop when another split no longer changes which directions look promising.
 
 - **Predict.** For each promising leaf, write what you expect, how confident you are, and what would change if you were wrong. Name the test, why it is feasible now, and its rough cost.
-- **Prune and invert.** Drop directions where neither outcome would teach you much or where you have no feasible test. An independent replication can be valuable even when you expect agreement. For the survivors, make the case for the opposite approach.
+- **Prune and invert.** Drop directions where neither outcome would teach you much or where you have no feasible test. An independent replication can be valuable even when you expect agreement, if the original has no code or your next test rests on it. An audit of someone else's method is a cell unless it decides something you need. For the survivors, make the case for the opposite approach.
 - **Choose.** Say which direction you would launch, what questions it opens, and why you set the alternatives aside.
 
 **If you are a researcher working on an assigned question**, sketch a few subquestions or alternative explanations within your scope. Pick a test that could distinguish them and say what result would change your mind. Leave the wider search across projects to the orchestrator.
@@ -78,6 +79,7 @@ Taste is easier to show than to state. Each row pairs a result that opened doors
 | Expansion microscopy: swell the specimen instead of improving the lens | A lens with slightly better resolution | Inversion removed the limit; the lens pushed against it |
 | Scaling laws: model loss falls smoothly with compute, data and size | An architecture tweak that gains half a point on one benchmark | One let a whole field plan years ahead; the other is a cell |
 | A simple target-direction template transfers as well as neural alignment | "Transfer works at 0.74," reported alone | The baseline changes how every transfer result is read; the number changes nothing |
+| A learning-rule account that predicts which models share global geometry | The fifth robustness check of another lab's benchmark | One predicts; the other audits a measurement |
 
 Add your own rows, each with a one-line verdict. Ten honest pairs teach more than this whole charter.
 

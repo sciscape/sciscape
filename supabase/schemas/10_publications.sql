@@ -333,6 +333,16 @@ begin
     from sciscape_private.account_claims c
    where c.id = any(v_qualifying_ids)
      and (c.account_type = 'domain' or (c.account_type in ('github', 'huggingface') and c.provider_checked_at is not null))
+     -- Recheck the Edge Function's Site evidence after filtering blocked and unavailable locations.
+     and (
+       c.account_type <> 'domain'
+       or c.account_id !~ '^sci\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.chatgpt\.site$'
+       or exists (
+         select 1 from jsonb_array_elements(v_passing) location
+          where not (location ->> 'reused')::boolean
+            and substring(lower(location ->> 'descriptor') from '^https://([a-z0-9.-]+)(?::443)?(?:/|$)') = c.account_id
+       )
+     )
      and c.key_x = v_x
      and c.expires_at > least(v_now, v_proven_at)
      and c.invalidated_at is null;

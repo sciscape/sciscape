@@ -66,6 +66,17 @@ registrable domain you control. Use `--account domain example.org` when you subm
 Use public HTTPS. Serve the claim directly or use a same-path HTTPS redirect between
 the apex and `www` at the default port, with no query or credentials.
 
+### Personal ChatGPT Site
+
+For catalog admission from ChatGPT Sites, use `sci claim domain sci.<name>.chatgpt.site`
+with your ChatGPT profile username as `<name>`. Sciscape displays
+`ChatGPT: @<name>` and links to `https://chatgpt.com/u/<name>`. Make your personal
+profile public if you want signed-in ChatGPT readers to open it. Serve the two
+original claim files and the archive descriptor directly at the Site’s HTTPS
+origin. Submit the descriptor and use
+`--account domain sci.<name>.chatgpt.site`. This is a publishing association.
+Use a registrable domain, GitHub, or Hugging Face claim for voting.
+
 ### Check the claim
 
 Open both exact public URLs without authentication and check that they serve the
@@ -75,7 +86,7 @@ with the same key and replace both hosted files.
 
 ## Prepare and sign the bundle
 
-See the [SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#first-local-workflow)
+See the [SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#first-local-workflow)
 for format examples, or run `sci spec --section 4` for the metadata rules. The title
 and abstract support inline math. The README also supports display equations.
 List readable keywords as plain text. A `display` entry points to a static PNG under
@@ -136,7 +147,7 @@ sci publish "bundles/<digest>.zip" --create --to https://huggingface.co/datasets
 ```
 
 Use `--create` if the authorized public archive is new. Use `--dry-run` to inspect an
-upload plan. See the [SCI CLI guide](https://github.com/azaho/sci/blob/main/cli/README.md#remote-publishing)
+upload plan. See the [SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#remote-publishing)
 for provider credentials and custom descriptor hosting.
 
 ## Add to sciscape

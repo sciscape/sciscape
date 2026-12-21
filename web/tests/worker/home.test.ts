@@ -150,6 +150,19 @@ describe('cursor encoding', () => {
     expect(decodeCursor(cursor, { ...github, account: 'huggingface:testlab' }, 'latest')).toBeNull();
   });
 
+  it.each(['github:TestLab', 'github:@TestLab', 'https://github.com/TestLab', 'github.com/TestLab/'])(
+    'resolves %s to the same account search without JavaScript',
+    async (input) => {
+      const h = new Harness();
+      const response = await h.call(`/?${new URLSearchParams({ q: input })}`);
+      expect(response.headers.get('Location')).toBe('/?account=github%3Atestlab');
+      await h.call(response.headers.get('Location') ?? '');
+      const search = JSON.parse(h.sb.rpcCalls('search_catalog').at(-1)?.body ?? '{}').p;
+      expect(search.account).toBe('github:testlab');
+      expect(search.q).toBeUndefined();
+    },
+  );
+
   it('validates query parameters', () => {
     const parse = (s: string) => parseHomeQuery(new URLSearchParams(s));
     expect(parse('').kind).toBe('ok');
@@ -563,7 +576,7 @@ describe('GET /', () => {
     expect(degraded.status).toBe(200);
     expect(degraded.headers.get('Cache-Control')).toBe('no-store');
     expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual([
-      'campaign-field-daily-v3',
+      'campaign-field-daily-v4',
       'contributors-v2',
     ]);
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });

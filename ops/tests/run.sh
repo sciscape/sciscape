@@ -77,7 +77,7 @@ if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.catalog_contributors(
 else
   fail "restored contributor snapshot stale or dirty"
 fi
-if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.campaign_field_activity(5) -> 'fields' = sciscape_private.compute_campaign_field_activity(updated_at) from sciscape_private.campaign_field_activity_cache")" == t ]]; then
+if [[ "$(psql_q restored -At -c "select sciscape_worker_v1.campaign_field_activity(5) is not null and fields = sciscape_private.compute_campaign_field_activity(updated_at) from sciscape_private.campaign_field_activity_cache")" == t ]]; then
   pass "restored campaign activity snapshot rebuilt from records"
 else
   fail "restored campaign activity snapshot unavailable or stale"

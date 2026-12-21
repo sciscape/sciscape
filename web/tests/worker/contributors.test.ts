@@ -87,14 +87,15 @@ describe('catalog contributors', () => {
     const doc = new DOMParser().parseFromString(await (await h.call('/')).text(), 'text/html');
     const section = doc.querySelector('.about-sidebar .contributors');
     assert(section);
-    expect(section.querySelectorAll(':scope > ul > li')).toHaveLength(8);
+    expect(section.querySelectorAll(':scope > ul > li')).toHaveLength(12);
     expect(section.querySelectorAll('li')).toHaveLength(12);
     expect(section.querySelector('h2 .contributors-count')?.textContent).toBe('12');
-    expect(section.querySelector('details summary')?.textContent).toBe('All 12 contributors');
+    expect(section.querySelector('details')).toBeNull();
     expect(section.querySelector('img')).toBeNull();
-    expect(doc.querySelector('.contributors-mobile')?.hasAttribute('open')).toBe(false);
-    expect(doc.querySelector('.contributors-mobile > summary')?.textContent).toBe('Contributors 12');
-    expect(doc.querySelectorAll('.contributors-mobile > ul > li')).toHaveLength(8);
+    expect(doc.querySelector('.contributors-mobile')?.tagName).toBe('SECTION');
+    expect(doc.querySelector('.contributors-mobile details')).toBeNull();
+    expect(doc.querySelector('.contributors-mobile > h2')?.textContent).toBe('Contributors 12');
+    expect(doc.querySelectorAll('.contributors-mobile > ul > li')).toHaveLength(12);
   });
 
   it.each([{ status: 503 }, { body: null }, { body: [{ account: { type: 'domain', id: 'javascript:bad' }, name: 'Bad' }] }])(

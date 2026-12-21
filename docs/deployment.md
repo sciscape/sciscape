@@ -33,6 +33,18 @@ actually executed. Skipped/failed runs are not a deployment baseline. Missing or
 non-ancestor history triggers a full release, so intervening backend changes
 are not lost when a later PR only changes the UI.
 
+After a verified release that changes what the sci plugin
+([sciscape/skills](https://github.com/sciscape/skills)) reads from the site,
+Deploy starts that plugin's Live site checks. Watched files are
+`web/content/*.md`, `web/src/routes/agents.ts`, `web/src/routes/publication.ts`,
+and `web/src/html/contribution.ts`.
+The checks open an issue or a fixture refresh pull request in sciscape/skills;
+they never fail the release. The `notify-skills` job uses the **skills** GitHub
+environment. Its variable `SCISCAPE_BOT_CLIENT_ID` and secret
+`SCISCAPE_BOT_PRIVATE_KEY` belong to the sciscape bot GitHub App, installed on
+sciscape/skills only with Contents and Pull requests read and write. Until the
+variable is set, Deploy skips the notification with a warning.
+
 Infrastructure and releases share a concurrency group. Avoid running local
 cloud deploys while either workflow is active. Terraform also locks remote state.
 

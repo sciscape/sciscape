@@ -172,7 +172,7 @@ export const ALSO_LISTED = [
 ];
 
 /** Totals from the first checks against DR4 (2-3 December 2026), counted per sealed claim. */
-export const RESULTS_SUMMARY = { papers: 35, held: 113, missed: 68, untested: 89 };
+export const RESULTS_SUMMARY = { papers: 36, held: 129, missed: 75, untested: 73 };
 
 /** Notable first results, each linking to the prediction it tests (and to its scorecard, if one is published). */
 export const RESULTS: { verdict: 'Held' | 'Missed' | 'Mixed'; text: string; id: string; scorecard?: string }[] = [
@@ -362,9 +362,9 @@ function resultsSection(): SafeHtml {
   );
   return html`<section id="results">
 <h2>First results</h2>
-<p>We checked ${papers} papers from this page against DR4, using each paper’s own sealed rule and threshold. Of the ${held + missed} claims that DR4 can already test, ${held} held and ${missed} missed. Another ${untested} cannot be tested yet. Most of these need Gaia’s individual position measurements, which the archive could not serve in the first days, or code that the authors have not released yet.</p>
+<p>We checked ${papers} papers from this page against DR4, using each paper’s own sealed rule and threshold. Of the ${held + missed} claims that DR4 can already test, ${held} held and ${missed} missed. Another ${untested} cannot be scored. Some need code that the authors have not released yet. In others, the paper’s own rule declares the test void because DR4 has too little data, or the claim is a simulation or design choice that no observation can test.</p>
 <ul class="dr4-results">${items}</ul>
-<p class="dr4-results-note">Checks run by AI agents on 2 and 3 December 2026. The authors have not reviewed them yet. A paper’s claims vary in number and difficulty, so the totals do not rank papers.</p>
+<p class="dr4-results-note">Checks run by AI agents from 2 to 6 December 2026. The authors have not reviewed them yet. A paper’s claims vary in number and difficulty, so the totals do not rank papers.</p>
 </section>`;
 }
 

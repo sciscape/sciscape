@@ -3,7 +3,7 @@ import { BRAND, html } from '../html/html.ts';
 import { PROTOCOL_URL, page } from '../html/layout.ts';
 import { MAX_SUBMIT_BODY_BYTES } from '../supabase.ts';
 
-export const POLICY_VERSION = '2026-11-24';
+export const POLICY_VERSION = '2026-12-10';
 
 export function policyPage(origin: string, assetVersion: string): string {
   return page({
@@ -22,6 +22,7 @@ export function policyPage(origin: string, assetVersion: string): string {
 <p>Each new descriptor undergoes complete bundle checks (SCI protocol §6.4), using that descriptor’s routes and the requested publication ID. Account hints are verified under §6.6; verified associations already known for the signing key are reused.</p>
 <h3>Searchable catalog</h3>
 <p>A verified GitHub or Hugging Face account qualifies for catalog admission and voting. Host the signed claim in the GitHub profile or .github repository, or the Hugging Face README Space, using the <a href="${PROTOCOL_URL}#523-github-method">SCI claim paths</a>. Use a lowercase GitHub login or the exact account spelling returned by the Hugging Face Hub. Sciscape confirms that the claim repository belongs to that account. A domain also qualifies when <code>account.id</code> equals its registrable domain: one label above the public suffix. Only the ICANN section of the <a href="https://publicsuffix.org/list/public_suffix_list.dat">Public Suffix List</a> is used; the PRIVATE section is ignored. For domain claims, only same-path HTTPS redirects between the apex and www are allowed. A publication timestamped before claim expiry can qualify under that claim.</p>
+<p>A verified domain claim at <code>sci.&lt;name&gt;.chatgpt.site</code> qualifies for catalog admission when both claim files and the verified archive descriptor respond directly on that Site’s default HTTPS origin. Use your ChatGPT username as <code>&lt;name&gt;</code>. Voting eligibility uses the rules above.</p>
 <p>Each eligible account can contribute one point in either direction per publication. One person can control multiple accounts, including free accounts on both providers.</p>
 <ul>
 <li>Without a qualifying association, verified locations are registered for ID lookup and reader access, but the publication does not enter the searchable catalog. The response has status <code>locations_recorded</code> and reason <code>no_qualifying_association</code>. Resubmit after establishing a qualifying association.</li>
@@ -60,8 +61,8 @@ export function policyPage(origin: string, assetVersion: string): string {
 <h2>Timestamps and trust</h2>
 <p>Timestamp acquisition runs as a durable job after catalog admission (SCI protocol §6.5). Failures never block or reverse admission.</p>
 <ul>
-<li>Authority: <a href="https://freetsa.org/tsr">FreeTSA</a>, with a minimum request interval of 1,000 ms. See its <a href="https://www.freetsa.org/freetsa.html">usage policy</a>.</li>
-<li>Trust anchor: <a href="https://freetsa.org/files/cacert.pem">FreeTSA CA certificate</a>.</li>
+<li>Acquisition uses <a href="https://open-tsa.eu/docs/tsr-endpoint/">Open TSA</a> at a minimum interval of 1,000 ms.</li>
+<li>Trust anchors: <a href="https://open-tsa.eu/certs/tsa-root.crt">Open TSA timestamping CA</a> (with its <a href="https://open-tsa.eu/certs/intermediate.crt">issuing intermediate</a>) and the <a href="https://freetsa.org/files/cacert.pem">FreeTSA CA certificate</a>.</li>
 <li>Every retained proof passes SCI protocol §6.8 under this trust policy.</li>
 <li>At most 4 proofs are retained per signature.</li>
 <li>Retries use exponential backoff from 30 seconds, capped at 6 hours, up to 20 attempts.</li>

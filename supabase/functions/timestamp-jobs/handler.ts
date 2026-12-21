@@ -1,9 +1,8 @@
 /**
  * Scheduled worker: SCI §6.5 timestamp acquisition for admitted publications
  * (DESIGN.md "Revocations and timestamps"). Claims `timestamp` jobs, paces TSA
- * requests globally through `rate_limit_take(<bucket>, 1000)` (FreeTSA allows
- * one request per second per IP), verifies each token under §6.8 against the
- * configured trust anchors (FreeTSA CA by default), retains it, and retries
+ * requests globally through `rate_limit_take(<bucket>, 1000)`, verifies each
+ * token under §6.8 against the configured trust anchors, retains it, and retries
  * transient failures with the job backoff. Admission never waits for this.
  *
  * The request carries no nonce: the token is bound to the signature by its
@@ -34,8 +33,8 @@ interface TsaSettings {
 }
 
 const DEFAULT_TSA: TsaSettings = {
-  url: "https://freetsa.org/tsr",
-  rate_limit_bucket: "tsa:freetsa.org",
+  url: "https://tsr.open-tsa.eu/",
+  rate_limit_bucket: "tsa:tsr.open-tsa.eu",
   min_request_interval_ms: 1000,
 };
 

@@ -5,12 +5,13 @@
 import type { Config, Deps } from './env.ts';
 import { apiHeaders, jsonError, serviceUnavailable } from './http.ts';
 import {
+  asCampaignFieldActivity,
   type CampaignField,
   type CampaignFieldActivity,
   type CampaignInfo,
   type CampaignScopeSuggestion,
+  FIELD_ACTIVITY_LIMIT,
   isCampaignScopeSuggestion,
-  isFieldSlug,
 } from './shared/campaign-scope.ts';
 import { isDigest } from './shared/ids.ts';
 
@@ -33,7 +34,6 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
 export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
 const RPC_TIMEOUT_MS = 10_000;
 const FUNCTION_TIMEOUT_MS = 150_000;
-const FIELD_ACTIVITY_LIMIT = 5;
 
 /** PostgreSQL query_canceled, which PostgREST returns for a statement timeout. */
 const STATEMENT_TIMEOUT = '57014';
@@ -311,29 +311,13 @@ export class Supabase {
   }
 
   async campaignFieldActivity(): Promise<CampaignFieldActivity | null> {
-    const result = (await this.rpc('campaign_field_activity', {
+    const result = await this.rpc('campaign_field_activity', {
       p_limit: String(FIELD_ACTIVITY_LIMIT),
-    })) as Partial<CampaignFieldActivity> | null;
+    });
     if (result === null) return null;
-    if (
-      result?.hours !== 24 ||
-      !Array.isArray(result.fields) ||
-      result.fields.length > FIELD_ACTIVITY_LIMIT ||
-      result.fields.some(
-        (field) =>
-          !field ||
-          typeof field.slug !== 'string' ||
-          !isFieldSlug(field.slug) ||
-          typeof field.name !== 'string' ||
-          !Number.isSafeInteger(field.papers) ||
-          field.papers < 1 ||
-          !isDigest(field.campaign_id) ||
-          typeof field.campaign_title !== 'string',
-      )
-    ) {
-      throw new UpstreamError('Invalid field activity response');
-    }
-    return { hours: result.hours, fields: result.fields };
+    const activity = asCampaignFieldActivity(result);
+    if (!activity) throw new UpstreamError('Invalid field activity response');
+    return activity;
   }
 
   async campaignInfo(

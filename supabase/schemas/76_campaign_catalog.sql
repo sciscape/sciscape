@@ -753,6 +753,7 @@ as $$
       and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
       and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
       and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+      and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
   ),
   placements as materialized (
     select campaign_id, field_slug from sciscape_private.effective_campaign_fields
@@ -829,25 +830,21 @@ as $$
     from campaign_totals order by field_slug, papers desc, latest_paper desc, campaign_id
   ),
   distinct_leaders as (
-    -- Give a campaign that leads several fields one slot in the sidebar.
-    select distinct on (l.campaign_id)
-      f.slug, f.name, f.display_order, t.papers, l.campaign_id, p.metadata ->> 'title' as campaign_title
-    from field_totals t
-    join sciscape_private.campaign_fields f on f.slug = t.field_slug
-    join leaders l on l.field_slug = f.slug
-    join sciscape_private.publications p on p.id = l.campaign_id
+    -- Link each campaign once, under its highest-ranked field.
+    select distinct on (l.campaign_id) l.field_slug, l.campaign_id
+    from leaders l
+    join field_totals t on t.field_slug = l.field_slug
+    join sciscape_private.campaign_fields f on f.slug = l.field_slug
     order by l.campaign_id, t.papers desc, f.display_order, f.slug
-  ),
-  top_fields as (
-    select * from distinct_leaders
-    order by papers desc, display_order, slug
-    limit 5
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-      'slug', slug, 'name', name, 'papers', papers,
-      'campaign_id', campaign_id, 'campaign_title', campaign_title
-    ) order by papers desc, display_order, slug), '[]'::jsonb)
-  from top_fields
+      'slug', f.slug, 'name', f.name, 'papers', t.papers,
+      'campaign_id', l.campaign_id, 'campaign_title', p.metadata ->> 'title'
+    ) order by t.papers desc, f.display_order, f.slug), '[]'::jsonb)
+  from field_totals t
+  join sciscape_private.campaign_fields f on f.slug = t.field_slug
+  left join distinct_leaders l on l.field_slug = f.slug
+  left join sciscape_private.publications p on p.id = l.campaign_id
 $$;
 
 create function sciscape_private.refresh_campaign_field_activity()
@@ -886,11 +883,23 @@ create function sciscape_worker_v1.campaign_field_activity(p_limit integer)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
-  select jsonb_build_object('hours', 24, 'fields', coalesce((
-    select jsonb_agg(field order by position)
-      from jsonb_array_elements(c.fields) with ordinality as f(field, position)
-     where position <= least(5, greatest(p_limit, 0))
-  ), '[]'::jsonb))
+  select jsonb_build_object(
+    'hours', 24,
+    -- Older Workers require a campaign link on every row, including in D1.
+    'fields', coalesce((
+      select jsonb_agg(field order by position) from (
+        select field, position
+          from jsonb_array_elements(c.fields) with ordinality as f(field, position)
+         where field ->> 'campaign_id' is not null
+         order by position limit least(5, greatest(p_limit, 0))
+      ) as linked_fields
+    ), '[]'::jsonb),
+    'active_fields', coalesce((
+      select jsonb_agg(field order by position)
+        from jsonb_array_elements(c.fields) with ordinality as f(field, position)
+       where position <= least(5, greatest(p_limit, 0))
+    ), '[]'::jsonb)
+  )
     from sciscape_private.visible_campaign_field_activity_snapshot c
 $$;
 
