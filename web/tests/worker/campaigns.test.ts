@@ -54,6 +54,7 @@ describe('campaigns', () => {
     expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
+    expect(directory).toContain('class="dr4-banner" href="/gaia-dr4"');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
     expect(directory).toContain('</details>\n<a class="map-taste-link" href="/taste">Our taste document for agents</a>');
     expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);

@@ -97,7 +97,7 @@ export type RemoteOutcome =
   | { kind: 'opened'; publication: RemotePublication; files: FileRetrieval; failures: SourceFailure[] }
   /** Bytes matching the ID failed manifest checks: the publication itself is invalid/unsupported. */
   | { kind: 'definitive'; issue: SciIssue; failures: SourceFailure[] }
-  | { kind: 'failed'; failures: SourceFailure[] };
+  | { kind: 'failed'; failures: SourceFailure[]; bundleUrls: string[] };
 
 /**
  * Try descriptors one at a time so each source's failure can be reported separately.
@@ -120,7 +120,7 @@ export async function openRemote(descriptors: readonly string[], id: string, fet
       failures.push({ descriptor, reason: failureReason(attempt), issue: attempt });
     }
   }
-  return { kind: 'failed', failures };
+  return { kind: 'failed', failures, bundleUrls: [...files.rangeFallbackUrls] };
 }
 
 /** The library summarizes per-source attempts in its message; recover the first attempt's code. */

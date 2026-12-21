@@ -44,11 +44,15 @@ export function parseAccountFilter(value: string): { type: AccountType; id: stri
 }
 
 export function parseAccountSearch(text: string): ReturnType<typeof parseAccountFilter> {
-  const match = /^(chatgpt|github|hf|huggingface):@(\S+)$/i.exec(text);
+  const input = text.trim();
+  const match = /^(chatgpt|github|hf|huggingface):@?(\S+)$/i.exec(input);
   const provider = match?.[1]?.toLowerCase();
   const id = match?.[2];
-  if (!provider || !id) return null;
-  return parseAccountFilter(`${provider === 'hf' ? 'huggingface' : provider}:${id}`);
+  if (provider && id) return parseAccountFilter(`${provider === 'hf' ? 'huggingface' : provider}:${id}`);
+  // Only profile URLs identify an account; repository and lookalike URLs remain text.
+  const profile = /^(?:https?:\/\/)?(?:www\.)?(github\.com|huggingface\.co)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(input);
+  if (!profile) return null;
+  return parseAccountFilter(`${profile[1]?.toLowerCase() === 'github.com' ? 'github' : 'huggingface'}:${profile[2]}`);
 }
 
 export function accountFilterDisplay({ type, id }: { type: AccountType; id: string }): {

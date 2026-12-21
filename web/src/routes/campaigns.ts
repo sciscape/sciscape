@@ -82,7 +82,6 @@ ${field.campaign_id && field.campaign_title !== null ? html`<a class="field-acti
       )}</ul>${activity.fields.length > SIDEBAR_FIELD_COUNT ? html`<a class="field-activity-more" href="/campaigns">More fields <span aria-hidden="true">→</span></a>` : ''}`
     : html`<p class="small">${activity ? 'No field papers in the last 24 hours.' : 'Field activity is temporarily unavailable.'}</p>`
 }
-${gaiaDr4Banner()}
 </section>`;
 }
 
@@ -207,6 +206,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details>
 <a class="map-taste-link" href="/taste">Our taste document for agents</a>
 <a class="map-taste-link" href="/calls">Open questions: data and work</a></div></div>
+${activeField === null && after === null ? gaiaDr4Banner() : ''}
 ${fieldTabs(fields, activeField)}
 <div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}

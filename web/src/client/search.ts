@@ -33,6 +33,21 @@ function handleSuggestions(text: string): SearchSuggestion[] {
   });
 }
 
+/** Resolve exact handles already present in the verified contributor directory. */
+export function contributorAccount(text: string, root: ParentNode = document): string | null {
+  const handle = text.trim().replace(/^@/, '');
+  if (!handle || /\s/.test(handle)) return null;
+  const matches = new Set<string>();
+  for (const link of root.querySelectorAll<HTMLAnchorElement>('.contributors .contributor-name')) {
+    const value = new URL(link.getAttribute('href') ?? '', 'https://sciscape.invalid').searchParams.get('account');
+    const account = value && parseAccountFilter(value);
+    if (account && account.type !== 'domain' && account.id === (account.type === 'github' ? handle.toLowerCase() : handle)) {
+      matches.add(`${account.type}:${account.id}`);
+    }
+  }
+  return matches.size === 1 ? ([...matches][0] ?? null) : null;
+}
+
 export function searchSuggestions(query: string): SearchSuggestion[] {
   const text = query.trim();
   if (!text) return [];
@@ -196,6 +211,9 @@ export function wireSearch(form: HTMLFormElement): void {
   const open = (): void => {
     cancelLookup();
     const matches = searchSuggestions(input.value);
+    const knownAccount = contributorAccount(input.value);
+    const knownIndex = matches.findIndex((match) => match.field === 'account' && match.value === knownAccount);
+    if (knownIndex > 0) matches.unshift(...matches.splice(knownIndex, 1));
     render(matches);
     const query = input.value.trim();
     if (query.length < 2 || matches[0]?.field !== 'q' || query.startsWith('@') || isKeyX(query)) return;
