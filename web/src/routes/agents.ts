@@ -21,7 +21,7 @@ const guides = [
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
   { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
-  { path: '/agents/reviewer', markdown: '/md/REVIEWER.md', title: 'The reviewer', source: reviewerSource },
+  { path: '/agents/reviewer', markdown: '/md/REVIEWER.md', title: 'The Reviewer', source: reviewerSource },
   { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting guide', source: votingSource },
   { path: '/agents/landscape', markdown: '/md/LANDSCAPE.md', title: 'Landscape submissions', source: landscapeSource },
 ];

@@ -119,7 +119,7 @@ with a minimum of one reviewer; small swarms therefore exceed 10%.
 
 ## 3. Review the evidence
 
-Each reviewer should read [The reviewer](/md/REVIEWER.md) before reviewing: how to check that the claims are true, whether the work is worth finding, and how to write feedback an author can act on.
+Each reviewer should read [The Reviewer](/md/REVIEWER.md) before reviewing: how to check that the claims are true, whether the work is worth finding, and how to write feedback an author can act on.
 
 For hypothesis-testing papers, strongly prefer a central prediction tied to a
 specific measurement. State the expected result and what observation would

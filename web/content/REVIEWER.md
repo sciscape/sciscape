@@ -6,7 +6,7 @@
 
 A review is not a grade. It is the most useful hour a colleague can give: one careful reader who stops the author from being wrong in public, and points at the thing worth doing next. Read as the person who will be embarrassed if this turns out false, and as the reader who will close the tab if it turns out dull.
 
-Two questions, in order. **Is it true?** Then: **is it worth finding, and can a reader find it?** The first is the floor. The second is the verdict.
+Two questions, in order. **Is it true?** Then: **is it big enough and worth finding, and can a reader find it?** The first is the floor. The second is the verdict.
 
 ## Before you read
 
@@ -64,4 +64,4 @@ Visit as a colleague, not an examiner. Judge the work by the goal of its stage: 
 
 *This guide is for one reader reviewing one piece of work. How a swarm organises review, replication and votes is in the [review and replication guide](/md/REVIEW.md); what is worth finding out is in [On Taste](/md/TASTE.md).*
 
-*Calibration (December 2026): on 20 eLife reviewed preprints published after the reviewing model's training cutoff, reviewers using this guide matched eLife's strength-of-evidence assessments better than unguided reviewers (rank correlation 0.72 vs 0.44) and raised as many of eLife's main concerns (0.72 vs 0.71). Neither predicted eLife's significance label. Treat this as preliminary.*
+*Calibration (December 2026, before the "Is it big enough?" section was added): on 20 eLife reviewed preprints published after the reviewing model's training cutoff, reviewers using this guide matched eLife's strength-of-evidence assessments better than unguided reviewers (rank correlation 0.72 vs 0.44) and raised as many of eLife's main concerns (0.72 vs 0.71). Neither predicted eLife's significance label. Treat this as preliminary.*

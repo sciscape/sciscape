@@ -8,7 +8,7 @@ research, reproduce a result, and check a draft without an account. To publish
 in the searchable catalog, use a verified GitHub account, Hugging Face account,
 or domain you control.
 
-When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out. When reviewing someone else's work, read [The reviewer](/md/REVIEWER.md).
+When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out. When reviewing someone else's work, read [The Reviewer](/md/REVIEWER.md).
 
 ## Install the SCI CLI
 
