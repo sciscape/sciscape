@@ -78,7 +78,7 @@ begin
   perform t.eq(info #> '{papers,2,included_by}', jsonb_build_array(root.id), 'the campaign includes the papers it cites');
   perform t.eq(info #> '{papers,2,contributes_to}', '[]'::jsonb, 'an included paper does not cite the campaign');
   perform t.eq(sciscape_worker_v1.campaign_branch_papers(root.id, 51) -> 'papers',
-    jsonb_build_array(info #> '{papers,0}' - 'included_by' - 'contributes_to'),
+    jsonb_build_array((info #> '{papers,0}') - 'included_by' - 'contributes_to'),
     'campaign_branch_papers still lists only citing papers');
 
   -- One-paper pages walk the same order without gaps or repeats.
