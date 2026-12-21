@@ -249,10 +249,17 @@ export async function renderCatalogPage(
     });
   const branchContext = publication.then(async (r): Promise<CampaignPageContext | null> => {
     if (mode !== 'publication' || !isCampaign(r)) return null;
-    const info = await sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
-      if (error instanceof UpstreamError) return null;
-      throw error;
-    });
+    const initialPrefix = id.slice(0, 12);
+    const [info, initialLookup] = await Promise.all([
+      sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
+        if (error instanceof UpstreamError) return null;
+        throw error;
+      }),
+      lookupPrefix(sb, initialPrefix).catch((error: unknown) => {
+        if (error instanceof UpstreamError) return null;
+        throw error;
+      }),
+    ]);
     const branchId = info?.canonical_id ?? id;
     const contributionId = info?.superseded_by?.id ?? branchId;
     const prefix = contributionId.slice(0, 12);
@@ -264,10 +271,12 @@ export async function renderCatalogPage(
             if (error instanceof UpstreamError) return null;
             throw error;
           }),
-      lookupPrefix(sb, prefix).catch((error: unknown) => {
-        if (error instanceof UpstreamError) return null;
-        throw error;
-      }),
+      contributionId === id
+        ? Promise.resolve(initialLookup)
+        : lookupPrefix(sb, prefix).catch((error: unknown) => {
+            if (error instanceof UpstreamError) return null;
+            throw error;
+          }),
     ]);
     const unique = lookup && !lookup.hasMore && lookup.matches.length === 1 && lookup.matches[0]?.id === contributionId;
     const contributionPagePath = unique ? `/p/${prefix}` : publicationPath(contributionId);
@@ -339,7 +348,7 @@ export async function renderCatalogPage(
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
-    ...((mode === 'reader' || branch?.workflows === null) && { cacheControl: 'no-store' }),
+    ...((mode === 'reader' || branch?.info === null || branch?.workflows === null) && { cacheControl: 'no-store' }),
   });
 }
 
