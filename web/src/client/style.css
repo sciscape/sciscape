@@ -906,6 +906,31 @@ body.pdf-viewer{position:fixed;inset:0;display:flex;flex-direction:column}
 .campaign-feed .section-heading h2{margin:0}
 .campaign-feed h2 .muted{font-size:inherit}
 .campaign-feed .pub{border-bottom:0;padding:.85rem 0}
+.campaign-summary{margin:1.25rem 0 .5rem}
+.campaign-summary h2{margin:0 0 .45rem;font-size:clamp(20px,2.4vw,22px);font-weight:600;line-height:1.25;letter-spacing:-.02em}
+.campaign-summary .readme{max-width:72ch}
+.campaign-summary .readme>:last-child{margin-bottom:0}
+.map-counts{margin:0 0 .6rem;color:var(--muted);font-size:13px}
+/* Member papers hang from the campaign map as compact cards. */
+.campaign-map .tree-root{margin:.2rem 0 0;line-height:1.4}
+.campaign-map .tree-root .tree-question{font-weight:650}
+.campaign-map .tree-papers{margin-top:.5rem}
+.campaign-map .tree-paper.has-figure{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:14px;align-items:start}
+.campaign-map .tree-paper-line{overflow-wrap:anywhere}
+.campaign-map .tree-paper-title{color:var(--text);font-size:15px;font-weight:550}
+.campaign-map .tree-paper-compact{padding-bottom:.35rem}
+.campaign-map .tree-paper-compact .tree-paper-title{font-size:14px;font-weight:500}
+.campaign-map .tree-paper .tree-abstract{max-width:72ch}
+.campaign-map .tree-paper-figure{min-height:72px;margin-top:3px}
+.campaign-map .tree-paper-figure .figure-toggle{display:none}
+.campaign-map .tree-all-papers{margin:-.4rem 0 .6rem var(--stem);font-size:14px}
+.titles-only .tree-paper-figure{display:none!important}
+.titles-only .tree-paper.has-figure{display:block}
+.membership-label{display:inline-block;margin-inline-start:2px;padding:0 6px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:500;line-height:1.5;white-space:nowrap;vertical-align:1px}
+.membership-included{color:#26796b}
+.membership-contributed{color:#35699b}
+.pub-heading .membership-label{flex:none}
+@media(max-width:760px){.campaign-map .tree-paper.has-figure{grid-template-columns:minmax(0,1fr) 72px;gap:10px}}
 .publication-campaign .reader-sidebar{--sidebar-gap:24px;display:grid;gap:var(--sidebar-gap)}
 .publication-campaign .reader-sidebar :is([data-reader-sidebar],.reader-details){display:contents}
 .publication-campaign[data-sci-id] .reader-sidebar section{margin:0;padding:0}

@@ -8,6 +8,7 @@
  */
 import type { Account, FetchLike, IndexDescriptor } from '@sci/core';
 import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
+import { liftCampaignSummary } from './campaign-summary.ts';
 import { shortenPublicationUrl, wireCopyLinks } from './copy-link.ts';
 import { button, errorMessage, h, link } from './dom.ts';
 import { inlineMetadata } from './math.ts';
@@ -119,6 +120,7 @@ export class Reader {
     if (page) page.dataset.sciId = view.id;
     const sidebar = page?.querySelector<HTMLElement>('.reader-sidebar');
     if (sidebar) sidebar.hidden = false;
+    if (page && this.ctx.app.hasAttribute('data-campaign')) liftCampaignSummary(page);
     if (this.ctx.mode === 'reader') {
       document.title = `${view.metadata.title} · sciscape`;
       this.inputs.replaceChildren();
