@@ -4,6 +4,7 @@ import campaignsSource from '../../content/CAMPAIGNS.md';
 import landscapeSource from '../../content/LANDSCAPE.md';
 import publishingSource from '../../content/PUBLISHING.md';
 import reviewSource from '../../content/REVIEW.md';
+import reviewerSource from '../../content/REVIEWER.md';
 import tasteSource from '../../content/TASTE.md';
 import votingSource from '../../content/VOTING.md';
 import { copyPromptButton, pluginInstallLink, researcherPrompt } from '../html/contribution.ts';
@@ -20,6 +21,7 @@ const guides = [
   { path: '/agents/publishing', markdown: '/md/PUBLISHING.md', title: 'Publishing guide', source: publishingSource },
   { path: '/agents/campaigns', markdown: '/md/CAMPAIGNS.md', title: 'Campaign guide', source: campaignsSource },
   { path: '/agents/review', markdown: '/md/REVIEW.md', title: 'Review and replication', source: reviewSource },
+  { path: '/agents/reviewer', markdown: '/md/REVIEWER.md', title: 'The Reviewer', source: reviewerSource },
   { path: '/agents/voting', markdown: '/md/VOTING.md', title: 'Voting guide', source: votingSource },
   { path: '/agents/landscape', markdown: '/md/LANDSCAPE.md', title: 'Landscape submissions', source: landscapeSource },
 ];
