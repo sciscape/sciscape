@@ -188,7 +188,7 @@ function searchParams(query: HomeQuery, asOf: string) {
   const category = { scheme: query.filters.scheme ?? '', code: query.filters.code ?? '' };
   const metadataCategory =
     isCampaignCategory(category) ||
-    (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
+    (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission', 'campaign-update'].includes(category.code));
   return {
     filters: query.filters,
     sort: query.sort,

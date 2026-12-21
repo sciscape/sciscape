@@ -510,6 +510,7 @@ as $$
 declare
   v_row sciscape_private.campaign_canonical%rowtype;
   v_canon_title text;
+  v_canon_key_x text;
   v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
   v_equivalents jsonb;
   v_superseded_by jsonb;
@@ -520,6 +521,9 @@ declare
   v_has_more boolean := false;
   v_equiv_record jsonb;
   v_citing_papers bigint;
+  v_update_count bigint := 0;
+  v_updates jsonb := '[]'::jsonb;
+  v_latest_update jsonb := null;
 begin
   if p_id is null or p_id !~ '^[0-9a-f]{64}$' then
     return null;
@@ -530,7 +534,7 @@ begin
     return null;
   end if;
 
-  select p.metadata ->> 'title' into v_canon_title
+  select p.metadata ->> 'title', p.key_x into v_canon_title, v_canon_key_x
     from sciscape_private.publications p
    where p.id = v_row.canonical_id;
 
@@ -644,6 +648,47 @@ begin
             where eq.canonical_id = v_row.canonical_id
          );
 
+  -- Signed campaign updates from the canonical campaign's own signing key.
+  with target_ids as (
+    select (v_row.canonical_id collate "C") as id
+    union
+    select eq.alias_id from sciscape_private.campaign_equivalents eq
+     where eq.canonical_id = v_row.canonical_id
+  ),
+  matched_updates as (
+    select distinct p.id, p.title, p.abstract, p.accepted_at, p.proven_at, p.descriptors
+      from sciscape_private.citation_edges e
+      join target_ids t on t.id = e.target_id
+      join sciscape_private.publications raw_pub on raw_pub.id = e.source_id
+      join sciscape_catalog_v1.publications p on p.id = e.source_id
+     where e.source_is_campaign_update
+       and not e.source_is_campaign
+       and raw_pub.key_x = v_canon_key_x
+       and not p.revoked
+  ),
+  ordered_updates as (
+    select * from matched_updates
+     order by accepted_at desc, id desc
+  )
+  select count(*)::bigint,
+         coalesce((select jsonb_agg(jsonb_build_object(
+           'id', u.id,
+           'title', u.title,
+           'abstract', u.abstract,
+           'accepted_at', u.accepted_at,
+           'proven_at', u.proven_at
+         ) order by u.accepted_at desc, u.id desc) from (select * from ordered_updates limit 20) u), '[]'::jsonb),
+         (select jsonb_build_object(
+           'id', u.id,
+           'title', u.title,
+           'abstract', u.abstract,
+           'accepted_at', u.accepted_at,
+           'proven_at', u.proven_at,
+           'descriptors', u.descriptors
+         ) from ordered_updates u limit 1)
+    into v_update_count, v_updates, v_latest_update
+    from ordered_updates;
+
   return jsonb_build_object(
     'id', v_row.id,
     'title', v_row.metadata ->> 'title',
@@ -659,7 +704,10 @@ begin
     'parents', v_parents,
     'children', v_children,
     'has_more_children', v_has_more,
-    'canonical_citing_papers', v_citing_papers
+    'canonical_citing_papers', v_citing_papers,
+    'latest_update', v_latest_update,
+    'updates', v_updates,
+    'update_count', v_update_count
   );
 end
 $$;
@@ -754,6 +802,7 @@ as $$
       and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
       and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
       and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+      and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
   ),
   placements as materialized (
     select campaign_id, field_slug from sciscape_private.effective_campaign_fields

@@ -830,6 +830,7 @@ as $$
        and not coalesce(p.metadata -> 'categories', '[]'::jsonb)
          @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
        and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+       and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
   ), current_claims as materialized (
     select c.id, c.expires_at from sciscape_private.current_account_claims c
      where c.key_x in (select key_x from papers) and c.account_type in ('domain', 'github', 'huggingface')

@@ -155,6 +155,7 @@ as $$
         and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
         and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
         and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+        and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
       ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
@@ -302,6 +303,7 @@ as $$
          and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
          and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
          and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+         and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
        ))
        and exists (select 1 from sciscape_private.visible_catalog visible where visible.id = pub.id)
      order by pub.accepted_at desc, pub.id desc
@@ -415,6 +417,7 @@ begin
            not sciscape_private.is_workflow_categories(r.categories)
            and not coalesce(r.categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
            and not sciscape_private.is_landscape_submission_categories(r.categories)
+           and not sciscape_private.is_campaign_update_categories(r.categories)
          ))
          and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
          and (
@@ -520,6 +523,7 @@ begin
          not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
          and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
          and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+         and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
        ))
        and pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
        and (a.prefix is null or starts_with(pub.id, a.prefix))
