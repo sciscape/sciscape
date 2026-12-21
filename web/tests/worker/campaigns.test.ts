@@ -253,7 +253,7 @@ describe('campaigns', () => {
       expect(body).toContain('"name":"Campaign: open gait research"');
       expect(body).not.toContain('shared-workflows');
       expect(body).toMatch(
-        /<details class="campaign-charter" id="campaign-charter">[\s\S]*?Read full README\.md[\s\S]*?id="reader-app"[\s\S]*?<\/details>/,
+        /<section class="campaign-summary" id="campaign-summary"[^>]*hidden>[\s\S]*?data-campaign-summary[\s\S]*?<\/section>\s*<details class="campaign-charter" id="campaign-charter">[\s\S]*?Read the full charter[\s\S]*?id="reader-app"[\s\S]*?<\/details>/,
       );
       expect(body).not.toContain('class="campaign-details"');
       expect(body.indexOf('data-research-launch')).toBeLessThan(body.indexOf('id="campaign-title"'));
@@ -276,7 +276,7 @@ describe('campaigns', () => {
       }
       return { body: [] };
     };
-    h.sb.rpc.campaign_branch_papers = () => ({
+    h.sb.rpc.campaign_member_papers = () => ({
       body: { papers: [catalogRow('d'.repeat(64), { title: 'Measured routes' })] },
     });
     const body = await (await h.call(`/p/${ID_A}`)).text();
@@ -319,7 +319,7 @@ describe('campaigns', () => {
     const papers = Array.from({ length: 52 }, (_, i) => catalogRow(i.toString(16).padStart(64, '0')));
     h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
     h.sb.catalog.publications = () => ({ body: [{ ...campaign, citing_papers: 51, citing_publications: 53 }] });
-    h.sb.rpc.campaign_branch_papers = (p) => {
+    h.sb.rpc.campaign_member_papers = (p) => {
       expect(p.get('p_id')).toBe(ID_A);
       expect(p.get('p_limit')).toBe('51');
       if (p.has('p_before_at')) {
@@ -373,7 +373,7 @@ describe('campaigns', () => {
           ),
       };
     };
-    h.sb.rpc.campaign_branch_papers = (p) => {
+    h.sb.rpc.campaign_member_papers = (p) => {
       const found = p.get('p_id') === shared || p.get('p_id') === ID_A;
       return { body: { papers: found ? [catalogRow(paper, { title: 'Leaf result' })] : [] } };
     };
@@ -437,6 +437,95 @@ describe('campaigns', () => {
     expect(leafPage).toContain('>Second branch</a> <span class="small muted">Parent campaign');
   });
 
+  it('shows papers the campaign cites as labelled members in the map, counts, and feed', async () => {
+    const h = new Harness();
+    const child = 'f'.repeat(64);
+    const included = Array.from({ length: 5 }, (_, i) =>
+      catalogRow(String(i + 1).repeat(64), {
+        title: `Background ${i + 1}`,
+        abstract: 'First sentence of the abstract. Second sentence adds detail. A third sentence is left out.',
+        display: i === 0 ? [{ path: 'figures/fit.png', caption: 'Fit residuals' }] : [],
+        membership: 'included',
+      }),
+    );
+    const contributed = catalogRow('9'.repeat(64), { title: 'A new contribution', membership: 'contributed' });
+    const childPaper = catalogRow('8'.repeat(64), { title: 'Subquestion background', membership: 'included' });
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_catalog = (p) => ({
+      body: p.get('p_kind') === 'branches' ? [catalogRow(child, { title: 'Campaign: Subquestion', targets: [target], categories })] : [],
+    });
+    h.sb.rpc.campaign_member_previews = (p) => {
+      expect(p.get('p_id')).toBe(ID_A);
+      return {
+        body: {
+          counts: { included: 6, contributed: 1, total: 7 },
+          groups: [
+            { campaign_id: ID_A, included: 5, contributed: 1, total: 6, papers: [...included, contributed] },
+            { campaign_id: child, included: 1, contributed: 0, total: 1, papers: [childPaper] },
+          ],
+        },
+      };
+    };
+    h.sb.rpc.campaign_member_papers = () => ({
+      body: {
+        papers: [
+          { ...contributed, included_by: [], contributes_to: [ID_A] },
+          { ...included[0], included_by: [ID_A], contributes_to: [] },
+        ],
+      },
+    });
+    const res = await h.call(`/p/${ID_A}`);
+    expect(res.headers.get('Cache-Control')).toBe('no-cache');
+    const body = await res.text();
+    const main = body.split('<aside class="record reader-sidebar"')[0] ?? '';
+    const map = main.split('id="research-map"')[1]?.split('</section>')[0] ?? '';
+    const [visible, rest] = map.split('<details class="tree-more">');
+    expect(body).toContain('<section class="campaign-map" id="research-map"');
+    expect(map).toContain('<p class="map-counts">7 papers: 6 included by the campaign, 1 contributed</p>');
+    expect(map).toContain('<span class="tree-question">Open gait research</span>');
+    expect(visible).toContain('>Background 1</a> <span class="membership-label membership-included"');
+    expect(visible).toContain('>Background 3</a>');
+    expect(visible).not.toContain('>Background 4</a>');
+    expect(visible).toContain('<p class="tree-abstract">First sentence of the abstract. Second sentence adds detail.</p>');
+    expect(visible).toContain(
+      `<div class="pub-thumbnail tree-paper-figure" data-sci-id="${'1'.repeat(64)}" data-sci-path="figures/fit.png"`,
+    );
+    expect(visible).toContain('data-sci-alt="Fit residuals"');
+    expect(rest).toContain('<summary>3 more papers</summary>');
+    expect(rest).toContain('>A new contribution</a> <span class="membership-label membership-contributed"');
+    expect(rest).toContain('>Contributed</span>');
+    // The subcampaign keeps its own leaves under its branch.
+    const branch = rest?.split('>Subquestion</a>')[1] ?? '';
+    expect(branch).toContain('>Subquestion background</a>');
+    expect(branch).toContain('<li class="tree-paper tree-paper-compact"><div class="tree-paper-line">');
+    expect(map.indexOf('>Background 1</a>')).toBeLessThan(map.indexOf('>Subquestion</a>'));
+    const feed = body.split('id="cited-by"')[1]?.split('</section>')[0] ?? '';
+    expect(feed).toContain('<p class="map-counts">7 papers: 6 included by the campaign, 1 contributed</p>');
+    expect(feed).toMatch(/>A new contribution<\/a> <span class="membership-label membership-contributed"/);
+    expect(feed).toMatch(/>Background 1<\/a> <span class="membership-label membership-included"[^>]*>Included by the campaign<\/span>/);
+    expect(main.indexOf('id="campaign-summary"')).toBeLessThan(main.indexOf('id="campaign-charter"'));
+    expect(main.indexOf('id="campaign-charter"')).toBeLessThan(main.indexOf('id="research-map"'));
+    expect(main.indexOf('id="research-map"')).toBeLessThan(main.indexOf('id="cited-by"'));
+  });
+
+  it('keeps the campaign page available without member previews and skips caching it', async () => {
+    const h = new Harness();
+    h.sb.rpc.publication_page_state = () => ({ body: { state: 'catalog' } });
+    h.sb.catalog.publications = () => ({ body: [campaign] });
+    h.sb.rpc.campaign_member_previews = () => ({ status: 503 });
+    h.sb.rpc.campaign_member_papers = () => ({
+      body: { papers: [{ ...catalogRow(ID_B, { title: 'Still listed' }), included_by: [ID_A], contributes_to: [] }] },
+    });
+    const res = await h.call(`/p/${ID_A}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const body = await res.text();
+    expect(body).not.toContain('id="research-map"');
+    expect(body).not.toContain('class="map-counts"');
+    expect(body.split('id="cited-by"')[1]).toContain('>Still listed</a>');
+  });
+
   it('shows the five most recently active subcampaigns in titles-only mode', async () => {
     const h = new Harness();
     const children = Array.from({ length: 7 }, (_, index) => ({
@@ -451,11 +540,12 @@ describe('campaigns', () => {
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const [initial, collapsed] = body.split('id="research-map"')[1]?.split('<details class="tree-more">') ?? [];
     expect(body).toContain('<section class="campaign-map titles-only" id="research-map"');
-    expect(initial).toContain('<h2 id="subquestions-title">Subcampaigns</h2>');
+    expect(initial).toContain('<h2 id="campaign-map-title">Campaign map</h2>');
+    expect(initial).toContain('<p class="tree-root tree-depth-0"><span class="tree-question">Open gait research</span></p>');
     expect(initial).toContain('data-tree-density');
     const feed = body.split('id="cited-by"')[1]?.split('</section>')[0];
-    expect(feed).toContain(`<a class="scope-search-link" href="/?campaign=${ID_A}">Search papers in this campaign →</a>`);
-    expect(body.split('<aside class="record reader-sidebar"')[1]).not.toContain('Search papers in this campaign');
+    expect(feed).toContain(`<a class="scope-search-link" href="/?campaign=${ID_A}">Search papers that cite this campaign →</a>`);
+    expect(body.split('<aside class="record reader-sidebar"')[1]).not.toContain('Search papers that cite this campaign');
     expect(initial).toContain('>Subcampaign 5</a>');
     expect(initial).not.toContain('>Subcampaign 6</a>');
     expect(collapsed).toContain('<summary>2 more subcampaigns</summary>');

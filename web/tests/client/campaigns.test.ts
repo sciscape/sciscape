@@ -97,6 +97,27 @@ it('renders catalog text literally and builds only local paper links', async () 
   expect(list.querySelector('a')?.getAttribute('href')).toBe(`/p/${'b'.repeat(64)}`);
   expect(list.textContent).toContain('<script>example</script>');
 });
+it('labels included and contributed papers and ignores unknown memberships', async () => {
+  evidence.dataset.campaignId = 'a'.repeat(64);
+  const list = document.createElement('div');
+  list.className = 'tree-paper-list';
+  evidence.append(list);
+  await loadCampaignPapers(evidence, new AbortController().signal, async () =>
+    Response.json({
+      papers: [
+        { id: 'b'.repeat(64), title: 'Background', abstract: '', membership: ['included'] },
+        { id: 'c'.repeat(64), title: 'Result', abstract: '', membership: ['contributed', '<b>other</b>'] },
+        { id: 'd'.repeat(64), title: 'Older response', abstract: '' },
+      ],
+      has_more: false,
+    }),
+  );
+  const labels = Array.from(list.querySelectorAll('li'), (item) =>
+    Array.from(item.querySelectorAll('.membership-label'), (label) => label.textContent),
+  );
+  expect(labels).toEqual([['Included by the campaign'], ['Contributed'], []]);
+  expect(list.querySelector('b')).toBeNull();
+});
 it('distinguishes no papers, failed data, and a cancelled request', async () => {
   evidence.dataset.campaignId = 'a'.repeat(64);
   const list = document.createElement('div');
@@ -114,7 +135,7 @@ it('distinguishes no papers, failed data, and a cancelled request', async () => 
     controller.abort();
     return Response.json({ papers: [], has_more: false });
   });
-  expect(list.textContent).toBe('Loading citing papers…');
+  expect(list.textContent).toBe('Loading papers…');
 });
 
 it('anchors a mouse preview beside the hovered paper count', () => {

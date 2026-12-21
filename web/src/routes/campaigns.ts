@@ -12,9 +12,9 @@ import { htmlResponse } from '../http.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import { type CampaignField, type CampaignFieldActivity, isFieldSlug } from '../shared/campaign-scope.ts';
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
-import { Supabase, UpstreamError } from '../supabase.ts';
+import { type CampaignMembership, Supabase, UpstreamError } from '../supabase.ts';
 
-import { campaignDirectory, treeDensityToggle } from './campaign-map.ts';
+import { campaignDirectory, memberCountText, membershipLabels, treeDensityToggle } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
 const SIDEBAR_FIELD_COUNT = 4;
@@ -208,7 +208,7 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
 <a class="map-taste-link" href="/calls">Open questions: data and work</a></div></div>
 ${activeField === null && after === null ? gaiaDr4Banner() : ''}
 ${fieldTabs(fields, activeField)}
-<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview citing papers.</p>${visible.length ? treeDensityToggle : ''}</div>
+<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview papers.</p>${visible.length ? treeDensityToggle : ''}</div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}
 ${nextHref ? html`<a rel="next" href="${nextHref}">More campaigns</a>` : ''}</section></div>`,
       }),
@@ -227,13 +227,22 @@ export function campaignActivity(
   continuation: boolean,
   origin: string,
   scopeId: string,
+  counts: { included: number; contributed: number; total: number } | null = null,
 ) {
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
   return html`<section class="campaign-feed" id="cited-by">
 <div class="section-heading"><h2>Papers in this campaign</h2>
-<a class="scope-search-link" href="/?campaign=${scopeId}">Search papers in this campaign →</a></div>
-${visible.length ? visible.map((row) => renderRow({ ...row, categories: campaignTopics(row.categories) }, 'latest', origin, {}, creatorKey && keyX(row.public_key) === creatorKey ? 'From the campaign publisher' : undefined)) : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this campaign or its subcampaigns yet.'}</p>`}
+<a class="scope-search-link" href="/?campaign=${scopeId}">Search papers that cite this campaign →</a></div>
+${counts ? html`<p class="map-counts">${memberCountText(counts)}</p>` : ''}
+${visible.length ? visible.map((row) => renderRow({ ...row, categories: campaignTopics(row.categories) }, 'latest', origin, {}, creatorKey && keyX(row.public_key) === creatorKey ? 'From the campaign publisher' : undefined, membershipLabels(rowMemberships(row)))) : html`<p>${continuation ? 'No older papers.' : 'No public papers cite this campaign or its subcampaigns yet.'}</p>`}
 ${rows.length > limit && last ? html`<a rel="next" href="${publicationPath(id)}?papers_cursor=${nextPaperCursor(last)}#cited-by">Older papers</a>` : ''}
 ${continuation ? html`<a href="${publicationPath(id)}#cited-by">Newest papers</a>` : ''}</section>`;
+}
+
+function rowMemberships(row: Record<string, unknown>): CampaignMembership[] {
+  const out: CampaignMembership[] = [];
+  if (Array.isArray(row.included_by) && row.included_by.length) out.push('included');
+  if (Array.isArray(row.contributes_to) && row.contributes_to.length) out.push('contributed');
+  return out;
 }

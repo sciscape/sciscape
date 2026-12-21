@@ -1,12 +1,14 @@
+const MEMBERSHIP_LABELS: Record<string, string> = { included: 'Included by the campaign', contributed: 'Contributed' };
+
 /** Load only when a reader opens a preview; use text nodes for catalog content. */
 export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<void> {
   const id = evidence.dataset.campaignId;
   const list = evidence.querySelector<HTMLElement>('.tree-paper-list');
   if (!id || !/^[0-9a-f]{64}$/.test(id) || !list) return;
-  list.textContent = 'Loading citing papers…';
+  list.textContent = 'Loading papers…';
   const allPapers = document.createElement('a');
   allPapers.href = `/p/${id}#cited-by`;
-  allPapers.textContent = 'View all citing papers';
+  allPapers.textContent = 'View all papers';
   try {
     const response = await fetcher(`/api/campaigns/${id}/preview`, { signal, credentials: 'omit' });
     if (!response.ok) throw new Error('Preview unavailable');
@@ -27,6 +29,16 @@ export async function loadCampaignPapers(evidence: HTMLDetailsElement, signal: A
       link.href = `/p/${paper.id}`;
       link.textContent = paper.title;
       item.append(link);
+      // Older cached responses have no membership; treat them as citing papers.
+      const memberships: unknown[] = Array.isArray(paper.membership) ? paper.membership : [];
+      for (const membership of memberships) {
+        const label = MEMBERSHIP_LABELS[String(membership)];
+        if (!label) continue;
+        const badge = document.createElement('span');
+        badge.className = `membership-label membership-${String(membership)}`;
+        badge.textContent = label;
+        item.append(' ', badge);
+      }
       if (paper.abstract) {
         const excerpt = document.createElement('p');
         excerpt.className = 'tree-paper-excerpt';

@@ -273,7 +273,7 @@ export function startHome(): void {
 if (typeof document !== 'undefined') {
   if (document.body?.dataset.page === 'feed') startHome();
   else {
-    for (const publications of document.querySelectorAll('.campaign-workflows, .campaign-feed, .campaign-directory')) {
+    for (const publications of document.querySelectorAll('.campaign-workflows, #research-map, .campaign-feed, .campaign-directory')) {
       enhanceRows(publications);
     }
   }

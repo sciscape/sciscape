@@ -174,6 +174,8 @@ The Worker uses the Supabase anon (publishable) key only.
   | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
   | `cache_versions(p_homepage=true)` | Moderation version and snapshot timestamps and availability for the default homepage | cache validation for the default homepage |
   | `homepage_feed(p_updated_at)` | Up to 21 latest paper cards from that visible snapshot generation, or `null` if it is unavailable | default homepage and pagination lookahead |
+  | `campaign_member_papers(p_id, p_limit, p_before_at?, p_before_id?)` | `{papers:[…]}` newest first: papers that cite a charter in the branch and papers a charter cites (not with `supersedes`), each with `included_by` and `contributes_to` canonical campaign IDs; `null` for a non-campaign | campaign page feed, `/api/campaigns/{id}/preview` |
+  | `campaign_member_previews(p_id, p_per_kind?)` | `{counts:{included, contributed, total}, groups:[{campaign_id, included, contributed, total, papers}]}` for the campaign and up to 48 immediate subcampaigns; included cards follow the charter's `sci.json` order, contributed cards are newest first | campaign page map and counts |
 
   The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
 
