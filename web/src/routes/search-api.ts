@@ -80,6 +80,7 @@ function formatSearchResponse(
         range,
         ...(filters.scheme && filters.code ? { subject: `${filters.scheme}:${filters.code}` } : {}),
         ...(filters.tags?.length ? { tags: filters.tags } : {}),
+        ...(filters.contributor ? { contributor: filters.contributor } : {}),
         ...(filters.account ? { account: filters.account } : {}),
         ...(filters.publisher ? { publisher: filters.publisher } : {}),
         ...(filters.key ? { key: filters.key } : {}),
@@ -171,6 +172,7 @@ export async function searchApiRoute(
     cfg.searchIndex &&
       filters.q &&
       !filters.campaign &&
+      !filters.contributor &&
       !filters.account &&
       !filters.publisher &&
       (sort === 'latest' || sort === 'relevance'),

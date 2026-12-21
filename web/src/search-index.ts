@@ -88,6 +88,7 @@ export async function indexedSearch(db: SearchDatabase | undefined, sb: Supabase
   const supported =
     match &&
     !filters.campaign &&
+    !filters.contributor &&
     !filters.account &&
     !filters.publisher &&
     (sort === 'latest' || sort === 'relevance') &&

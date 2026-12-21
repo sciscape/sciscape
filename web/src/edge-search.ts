@@ -149,7 +149,13 @@ function descriptorHosts(value: string): string[] {
 export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQuery, sidebar = false): Promise<EdgeSearchPage | null> {
   const { filters, sort, after, cli } = query;
   const match = filters.q ? matchExpression(filters.q, !!cli) : null;
-  if (!db || (filters.q && !match) || query.limit > 101 || (after && after.backend !== 'edge' && sort !== 'latest')) {
+  if (
+    !db ||
+    filters.contributor ||
+    (filters.q && !match) ||
+    query.limit > 101 ||
+    (after && after.backend !== 'edge' && sort !== 'latest')
+  ) {
     if (after?.backend === 'edge') throw new UpstreamError('Edge search is unavailable for this cursor');
     return null;
   }

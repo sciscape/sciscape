@@ -84,6 +84,30 @@ original files. Confirm the account, display name, public key, and expiry in the
 Claims default to 90 days. To renew a claim or change the name, generate a fresh pair
 with the same key and replace both hosted files.
 
+### Link multiple accounts to one contributor
+
+To show your website and GitHub or Hugging Face account together in Contributors,
+create and host a separate claim for each account using the **same signing key**.
+Each account must serve its own signed claim; matching display names are not enough.
+Submit a publication signed by that key once for each account, changing the
+`--account` hint on the second submission so sciscape verifies both claims. Existing papers can keep their original keys: the shared
+account connections let the contributor search include them too.
+
+For example, use your existing key to generate both claims:
+
+```sh
+sci claim domain example.org --name "Your Name" --output domain-claim
+sci claim github your-handle --name "Your Name" --output github-claim
+```
+
+Host each pair in its account's location above. Submit the same signed bundle with
+`--account domain example.org`, then again with `--account github your-handle`.
+Resubmission verifies the extra account without creating a duplicate publication.
+Do not create a new key between those two claims. Keep all linking claims renewed;
+an expired, removed, invalidated, revoked, or blocked connection will no longer join
+accounts. A shared team key groups the team's publisher accounts, so use a separate
+key for accounts that should appear as separate contributors.
+
 ## Prepare and sign the bundle
 
 See the [SCI CLI guide](https://github.com/sciscape/sci/blob/main/cli/README.md#first-local-workflow)

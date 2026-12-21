@@ -361,3 +361,26 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     sqlite.close();
   }
 });
+
+it.each(['', '&q=neural'])('keeps grouped contributor searches on Postgres when edge search is ready (%s)', async (textQuery) => {
+  const h = new Harness();
+  const { db, sqlite } = database();
+  h.env.SEARCH_INDEX = db;
+  h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
+  sqlite.prepare('UPDATE search_edge_state SET projection_ready = 1, policy_observed_at = ?').run(Date.now());
+  sqlite.prepare('UPDATE search_sync SET ready = 1').run();
+  try {
+    const query = `contributor=github%3Aresearcher${textQuery}`;
+    const api = await h.call(`/api/search?${query}`);
+    expect(api.status).toBe(200);
+    expect(await api.json()).toMatchObject({ query: { contributor: 'github:researcher' }, results: [{ id: ID_A }] });
+    const browser = await h.call(`/?${query}`);
+    expect(browser.status).toBe(200);
+    expect(await browser.text()).toContain('Title aaaa');
+    const calls = h.sb.rpcCalls('search_catalog');
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(JSON.parse(call.body ?? '{}').p.contributor).toBe('github:researcher');
+  } finally {
+    sqlite.close();
+  }
+});

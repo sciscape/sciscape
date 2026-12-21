@@ -852,10 +852,15 @@ as $$
               (expires_at > now()) desc, checked_at desc, id desc
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-    'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name
+    'account', jsonb_build_object('type', account_type, 'id', account_id), 'name', name,
+    'contributor', g.contributor_id
   ) order by lower(coalesce(name, account_id)), account_type, account_id), '[]'::jsonb),
-    (select min(expires_at) from current_claims)
+    -- Links can also pass through visible campaign keys, so track their expiry too.
+    (select min(c.expires_at) from sciscape_private.current_account_claims c
+      where c.account_type in ('domain', 'github', 'huggingface')
+        and exists (select 1 from sciscape_private.visible_catalog p where p.key_x = c.key_x))
   from publishers
+  left join sciscape_private.contributor_account_groups() g using (account_type, account_id)
 $$;
 
 create function sciscape_private.refresh_catalog_contributors()
