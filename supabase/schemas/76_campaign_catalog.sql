@@ -124,11 +124,27 @@ as $$
      where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
      group by id, activity_at
   )
-  select to_jsonb(p)
+  select jsonb_build_object(
+           'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+           'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+           'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+           'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+           'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+           'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes,
+           'vote_score', p.vote_score, 'citing_papers', p.citing_papers, 'campaign_activity_at', p.campaign_activity_at
+         )
          || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
          || case when r.cited_targets is null then '{}'::jsonb else jsonb_build_object('cited_targets', r.cited_targets) end
     from selected r
-    cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
+    cross join lateral (
+      select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+             p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+             p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes,
+             p.vote_score, p.citing_papers, p.campaign_activity_at
+        from sciscape_catalog_v1.publications p
+       where p.id = r.id
+       limit 1
+    ) p
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
@@ -308,9 +324,23 @@ begin
        limit v_limit
     )
     select jsonb_build_object('papers', coalesce(
-      jsonb_agg(to_jsonb(p) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      jsonb_agg(jsonb_build_object(
+        'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+        'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+        'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+        'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+        'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+        'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes
+      ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
       from selected s
-      cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
+      cross join lateral (
+        select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+               p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+               p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes
+          from sciscape_catalog_v1.publications p
+         where p.id = s.id
+         limit 1
+      ) p
   );
 end
 $$;
@@ -395,10 +425,24 @@ begin
        limit v_limit
     )
     select jsonb_build_object('papers', coalesce(
-      jsonb_agg(to_jsonb(p) || jsonb_build_object('included_by', s.included_by, 'contributes_to', s.contributes_to)
-                order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      jsonb_agg(jsonb_build_object(
+        'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+        'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+        'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+        'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+        'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+        'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes,
+        'included_by', s.included_by, 'contributes_to', s.contributes_to
+      ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
       from selected s
-      cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
+      cross join lateral (
+        select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+               p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+               p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes
+          from sciscape_catalog_v1.publications p
+         where p.id = s.id
+         limit 1
+      ) p
   );
 end
 $$;
@@ -706,6 +750,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_row sciscape_private.campaign_canonical%rowtype;
@@ -810,13 +855,21 @@ begin
    where ecp.child_id = v_row.canonical_id;
 
   with child_rows as (
-    select p.id, p.title, p.abstract, p.citing_papers, p.campaign_activity_at, p.accepted_at, ecp.source
+    select p.id,
+           p.metadata ->> 'title' as title,
+           p.metadata ->> 'abstract' as abstract,
+           coalesce(cc.citing_papers, 0::bigint) as citing_papers,
+           greatest(p.accepted_at, cc.latest_paper_accepted_at) as campaign_activity_at,
+           p.accepted_at,
+           ecp.source
       from sciscape_private.effective_campaign_parents ecp
-      join sciscape_catalog_v1.publications p on p.id = ecp.child_id
+      join sciscape_private.visible_catalog v on v.id = ecp.child_id
+      join sciscape_private.publications p on p.id = ecp.child_id
+      left join sciscape_private.citation_counts_cache cc on cc.target_id = p.id
      where ecp.parent_id = v_row.canonical_id
-       and not p.revoked
-       and (p_before_at is null or (p.campaign_activity_at, p.id) < (p_before_at, p_before_id))
-     order by p.campaign_activity_at desc, p.id desc
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+       and (p_before_at is null or (greatest(p.accepted_at, cc.latest_paper_accepted_at), p.id) < (p_before_at, p_before_id))
+     order by campaign_activity_at desc, p.id desc
      limit v_limit + 1
   ),
   trimmed as (
@@ -856,15 +909,19 @@ begin
      where eq.canonical_id = v_row.canonical_id
   ),
   matched_updates as (
-    select distinct p.id, p.title, p.abstract, p.accepted_at, p.proven_at, p.descriptors
+    select distinct p.id,
+           p.metadata ->> 'title' as title,
+           p.metadata ->> 'abstract' as abstract,
+           p.accepted_at,
+           p.signature
       from sciscape_private.citation_edges e
       join target_ids t on t.id = e.target_id
-      join sciscape_private.publications raw_pub on raw_pub.id = e.source_id
-      join sciscape_catalog_v1.publications p on p.id = e.source_id
+      join sciscape_private.visible_catalog v on v.id = e.source_id
+      join sciscape_private.publications p on p.id = e.source_id
      where e.source_is_campaign_update
        and not e.source_is_campaign
-       and raw_pub.key_x = v_canon_key_x
-       and not p.revoked
+       and p.key_x = v_canon_key_x
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
   ),
   ordered_updates as (
     select * from matched_updates
@@ -876,15 +933,19 @@ begin
            'title', u.title,
            'abstract', u.abstract,
            'accepted_at', u.accepted_at,
-           'proven_at', u.proven_at
+           'proven_at', (select min(tp.gen_time) from sciscape_private.timestamp_proofs tp
+                          where tp.signature_sha256 = sha256(u.signature))
          ) order by u.accepted_at desc, u.id desc) from (select * from ordered_updates limit 20) u), '[]'::jsonb),
          (select jsonb_build_object(
            'id', u.id,
            'title', u.title,
            'abstract', u.abstract,
            'accepted_at', u.accepted_at,
-           'proven_at', u.proven_at,
-           'descriptors', u.descriptors
+           'proven_at', (select min(tp.gen_time) from sciscape_private.timestamp_proofs tp
+                          where tp.signature_sha256 = sha256(u.signature)),
+           'descriptors', coalesce((select jsonb_agg(l.descriptor order by l.descriptor)
+                                      from sciscape_private.permitted_locations l
+                                     where l.publication_id = u.id), '[]'::jsonb)
          ) from ordered_updates u limit 1)
     into v_update_count, v_updates, v_latest_update
     from ordered_updates;

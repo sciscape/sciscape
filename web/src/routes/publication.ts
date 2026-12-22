@@ -35,6 +35,7 @@ const PUBLICATION_COLUMNS =
 
 interface CampaignPageContext {
   info: CampaignInfo | null;
+  infoDegraded: boolean;
   map: CampaignMapResult | undefined;
   workflows: Record<string, unknown>[] | null;
   contributionId: string;
@@ -249,10 +250,21 @@ export async function renderCatalogPage(
     });
   const branchContext = publication.then(async (r): Promise<CampaignPageContext | null> => {
     if (mode !== 'publication' || !isCampaign(r)) return null;
-    const info = await sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
-      if (error instanceof UpstreamError) return null;
-      throw error;
-    });
+    const initialPrefix = id.slice(0, 12);
+    let infoDegraded = false;
+    const [info, initialLookup] = await Promise.all([
+      sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
+        if (error instanceof UpstreamError) {
+          infoDegraded = true;
+          return null;
+        }
+        throw error;
+      }),
+      lookupPrefix(sb, initialPrefix).catch((error: unknown) => {
+        if (error instanceof UpstreamError) return null;
+        throw error;
+      }),
+    ]);
     const branchId = info?.canonical_id ?? id;
     const contributionId = info?.superseded_by?.id ?? branchId;
     const prefix = contributionId.slice(0, 12);
@@ -271,14 +283,16 @@ export async function renderCatalogPage(
             if (error instanceof UpstreamError) return null;
             throw error;
           }),
-      lookupPrefix(sb, prefix).catch((error: unknown) => {
-        if (error instanceof UpstreamError) return null;
-        throw error;
-      }),
+      contributionId === id
+        ? Promise.resolve(initialLookup)
+        : lookupPrefix(sb, prefix).catch((error: unknown) => {
+            if (error instanceof UpstreamError) return null;
+            throw error;
+          }),
     ]);
     const unique = lookup && !lookup.hasMore && lookup.matches.length === 1 && lookup.matches[0]?.id === contributionId;
     const contributionPagePath = unique ? `/p/${prefix}` : publicationPath(contributionId);
-    return { info, map, workflows, contributionId, contributionPagePath };
+    return { info, infoDegraded, map, workflows, contributionId, contributionPagePath };
   });
   const references = sb.catalog('citations', [
     ['select', 'position,target,relations,reason'],
@@ -355,7 +369,9 @@ export async function renderCatalogPage(
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
-    ...((mode === 'reader' || branch?.workflows === null || branch?.map?.degraded) && { cacheControl: 'no-store' }),
+    ...((mode === 'reader' || branch?.infoDegraded || branch?.workflows === null || branch?.map?.degraded) && {
+      cacheControl: 'no-store',
+    }),
   });
 }
 
