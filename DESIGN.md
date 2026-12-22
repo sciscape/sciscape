@@ -236,9 +236,30 @@ A catalog publication with the exact SCI category `{"scheme":"sciscape","code":"
 and an unrevoked publishing key has a campaign view at its normal `/p/<digest>` URL.
 Sciscape also recognizes the earlier `sci-campaign:charter` category on signed publications.
 Its original digest is the permanent citation target. The signed README describes the research question and how to contribute.
-The campaign feed lists distinct public papers that cite the campaign, its subcampaigns,
-or their editorial equivalents, newest by catalog admission. The feed excludes campaign
-charters and standalone workflows. Citations express the citing publisher's relationship to the campaign.
+The campaign feed lists distinct public papers in the campaign's branch, newest by catalog
+admission. A paper is a member when it cites the campaign, a subcampaign, or an editorial
+equivalent (**Contributed**), or when one of those charters cites it (**Included by the campaign**).
+A charter citation with the `supersedes` relation records history, not membership. The feed
+labels each paper with its membership, excludes campaign charters and standalone workflows, and
+shows the branch totals for both kinds on its first page. Citations express the citing publisher's
+relationship to the campaign. Campaign-scoped search still matches only citing papers, so its link
+reads "Search papers that cite this campaign".
+
+The campaign page shows, in order: the heading and abstract, community workflows, the signed
+README's summary, a **Read the full charter** disclosure with the rest of the README, the campaign
+map, and the feed. Sciscape stores no README copy, so the browser lifts the summary after the
+reader verifies the README: the section under the first "Summary" or "Overview" heading, or else
+the first two paragraphs before the first section heading. Without JavaScript the summary stays
+hidden and the charter link remains.
+
+The campaign map is drawn whenever the campaign has subcampaigns or member papers. Its root is the
+campaign; member papers hang from it as cards with title, membership label, byline, the abstract's
+first two sentences, and the first PNG or JPEG display item as a lazily loaded, verified thumbnail.
+Included papers come first in the order the charter's `sci.json` cites them, then contributed papers
+newest first. Three cards show; up to nine more sit behind a disclosure, followed by a link to the
+feed. Each subcampaign lists up to two of its own direct members as title lines. When member previews
+are unavailable, the map omits the papers, the page is served uncached, and the feed remains.
+Maps with member papers open with descriptions shown; the density control hides descriptions and thumbnails.
 Sciscape infers subcampaign links from citations to up to four distinct public,
 unrevoked campaigns, including campaigns with different signing keys. Editors can
 detach an inferred link without altering the signed citation. The campaign tree

@@ -76,7 +76,23 @@ export function publicationByline(row: Record<string, unknown>, id: string, orig
   return html`<div class="pub-meta"><div class="pub-byline">${statuses.length ? accountBadges(statuses, row.publisher_names, true, x) : signerLink(x)}${row.revoked === true ? html`<span class="revoked">key revoked</span>` : ''}${attribution ? html` <span class="small muted">${attribution}</span>` : ''}<span class="pub-time-action">${date}${META_SEPARATOR}${publicationActions(id, origin, publication ? 'full' : 'short')}</span></div>${metrics}</div>`;
 }
 
-export function renderRow(row: Record<string, unknown>, sort: Sort, origin: string, filters: Filters = {}, attribution?: string): SafeHtml {
+/** A lazy-loaded slot for the first PNG or JPEG display item; the browser verifies it before showing it. */
+export function figureThumbnail(row: Record<string, unknown>, id: string, title: string, className = 'pub-thumbnail'): SafeHtml | null {
+  const preview = firstPreviewImage(row.display);
+  const descriptors = asStrings(row.descriptors).filter((d) => checkArchiveUrl(d) !== null);
+  return preview && descriptors.length
+    ? html`<div class="${className}" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
+    : null;
+}
+
+export function renderRow(
+  row: Record<string, unknown>,
+  sort: Sort,
+  origin: string,
+  filters: Filters = {},
+  attribution?: string,
+  badge?: SafeHtml,
+): SafeHtml {
   const id = typeof row.id === 'string' && DIGEST_RE.test(row.id) ? row.id : null;
   if (!id) return html``;
   const title = typeof row.title === 'string' ? row.title : id;
@@ -93,14 +109,9 @@ export function renderRow(row: Record<string, unknown>, sort: Sort, origin: stri
       ? html`<span>${label}</span>`
       : html`<a href="/${homeSearch({ ...filters, range: dateRange(filters), tags: next }, sort)}" rel="nofollow">${label}</a>`;
   });
-  const preview = firstPreviewImage(row.display);
-  const descriptors = asStrings(row.descriptors).filter((d) => checkArchiveUrl(d) !== null);
-  const thumbnail =
-    preview && descriptors.length
-      ? html`<div class="pub-thumbnail" data-sci-id="${id}" data-sci-path="${preview.path}" data-sci-descriptors="${safeJson(descriptors)}" data-sci-alt="${preview.caption ?? `Figure for ${title}`}" aria-busy="true"></div>`
-      : null;
+  const thumbnail = figureThumbnail(row, id, title);
   return html`<article class="pub" data-id="${id}">
-<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a>${publicationMetrics(row, id, count)}</div>
+<div class="pub-heading"><a class="title" href="${publicationPath(id)}">${title}</a>${badge ? html` ${badge}` : ''}${publicationMetrics(row, id, count)}</div>
 ${publicationByline(row, id, origin, { attribution })}
 <div class="pub-body${thumbnail ? ' with-figure' : ''}">
 <div class="pub-text">

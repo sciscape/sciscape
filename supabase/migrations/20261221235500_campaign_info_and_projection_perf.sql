@@ -1,4 +1,4 @@
--- Avoid security-barrier view scans in campaign_info and prune unused view columns in campaign_catalog and campaign_branch_papers.
+-- Avoid security-barrier view scans in campaign_info and prune unused view columns in campaign_catalog, campaign_branch_papers, and campaign_member_papers.
 
 create or replace function sciscape_worker_v1.campaign_catalog(
   p_kind text,
@@ -186,6 +186,83 @@ begin
         'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
         'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
         'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes
+      ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      from selected s
+      cross join lateral (
+        select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+               p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+               p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes
+          from sciscape_catalog_v1.publications p
+         where p.id = s.id
+         limit 1
+      ) p
+  );
+end
+$$;
+
+create or replace function sciscape_worker_v1.campaign_member_papers(
+  p_id text,
+  p_limit integer,
+  p_before_at timestamptz default null,
+  p_before_id text default null
+)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = force_custom_plan
+as $$
+declare
+  v_charters text[] := sciscape_private.campaign_branch_charters(p_id);
+  v_limit integer := greatest(0, least(p_limit, 51));
+begin
+  if v_charters is null then
+    return null;
+  end if;
+
+  return (
+    with members as materialized (
+      select recent.id, recent.accepted_at, charter.id as charter_id, false as included
+        from unnest(v_charters) as charter(id)
+        cross join lateral (
+          select e.source_id as id, e.source_accepted_at as accepted_at
+            from sciscape_private.citation_edges e
+           where e.target_id = charter.id
+             and e.source_is_paper
+             and (p_before_at is null or (e.source_accepted_at, e.source_id) < (p_before_at, p_before_id))
+           order by e.source_accepted_at desc, e.source_id desc
+           limit v_limit
+        ) recent
+      union all
+      select cited.id, cited.accepted_at, charter.id, true
+        from unnest(v_charters) as charter(id)
+        cross join lateral (
+          select cp.paper_id as id, cp.accepted_at
+            from sciscape_private.campaign_cited_papers cp
+           where cp.charter_id = charter.id
+             and (p_before_at is null or (cp.accepted_at, cp.paper_id) < (p_before_at, p_before_id))
+           order by cp.accepted_at desc, cp.paper_id desc
+           limit v_limit
+        ) cited
+    ), selected as materialized (
+      select m.id, max(m.accepted_at) as accepted_at,
+             coalesce(array_agg(distinct coalesce(cc.canonical_id, m.charter_id) order by coalesce(cc.canonical_id, m.charter_id))
+                        filter (where m.included), '{}') as included_by,
+             coalesce(array_agg(distinct coalesce(cc.canonical_id, m.charter_id) order by coalesce(cc.canonical_id, m.charter_id))
+                        filter (where not m.included), '{}') as contributes_to
+        from members m
+        left join sciscape_private.campaign_canonical cc on cc.id = m.charter_id
+       group by m.id
+       order by accepted_at desc, m.id desc
+       limit v_limit
+    )
+    select jsonb_build_object('papers', coalesce(
+      jsonb_agg(jsonb_build_object(
+        'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+        'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+        'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+        'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+        'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+        'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes,
+        'included_by', s.included_by, 'contributes_to', s.contributes_to
       ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
       from selected s
       cross join lateral (

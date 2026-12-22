@@ -23,7 +23,7 @@ import {
   safeExternalUrl,
 } from '../shared/ids.ts';
 import { Supabase, UpstreamError } from '../supabase.ts';
-import { campaignMap } from './campaign-map.ts';
+import { type CampaignMapResult, campaignMap } from './campaign-map.ts';
 import { campaignActivity, campaignTopics, communityWorkflows, isCampaign } from './campaigns.ts';
 import { unavailable } from './home.ts';
 
@@ -35,7 +35,8 @@ const PUBLICATION_COLUMNS =
 
 interface CampaignPageContext {
   info: CampaignInfo | null;
-  map: SafeHtml | undefined;
+  infoDegraded: boolean;
+  map: CampaignMapResult | undefined;
   workflows: Record<string, unknown>[] | null;
   contributionId: string;
   contributionPagePath: string;
@@ -250,9 +251,13 @@ export async function renderCatalogPage(
   const branchContext = publication.then(async (r): Promise<CampaignPageContext | null> => {
     if (mode !== 'publication' || !isCampaign(r)) return null;
     const initialPrefix = id.slice(0, 12);
+    let infoDegraded = false;
     const [info, initialLookup] = await Promise.all([
       sb.campaignInfo(id, { limit: 1 }).catch((error: unknown) => {
-        if (error instanceof UpstreamError) return null;
+        if (error instanceof UpstreamError) {
+          infoDegraded = true;
+          return null;
+        }
         throw error;
       }),
       lookupPrefix(sb, initialPrefix).catch((error: unknown) => {
@@ -264,7 +269,14 @@ export async function renderCatalogPage(
     const contributionId = info?.superseded_by?.id ?? branchId;
     const prefix = contributionId.slice(0, 12);
     const [map, workflows, lookup] = await Promise.all([
-      paperAfter ? undefined : campaignMap(sb, branchId, config.origin),
+      paperAfter
+        ? undefined
+        : campaignMap(
+            sb,
+            branchId,
+            config.origin,
+            campaignDisplayTitle(info?.canonical_title ?? (typeof r.title === 'string' ? r.title : id)),
+          ),
       paperAfter
         ? []
         : sb.campaignCatalog('workflows', 3, { targets: [branchId] }).catch((error: unknown) => {
@@ -280,7 +292,7 @@ export async function renderCatalogPage(
     ]);
     const unique = lookup && !lookup.hasMore && lookup.matches.length === 1 && lookup.matches[0]?.id === contributionId;
     const contributionPagePath = unique ? `/p/${prefix}` : publicationPath(contributionId);
-    return { info, map, workflows, contributionId, contributionPagePath };
+    return { info, infoDegraded, map, workflows, contributionId, contributionPagePath };
   });
   const references = sb.catalog('citations', [
     ['select', 'position,target,relations,reason'],
@@ -293,7 +305,7 @@ export async function renderCatalogPage(
     references,
     publication.then(async (r) => {
       if (mode === 'publication' && isCampaign(r)) {
-        return { rows: await sb.campaignBranchPapers(id, INCOMING_PAGE + 1, paperAfter), total: null };
+        return { rows: await sb.campaignMemberPapers(id, INCOMING_PAGE + 1, paperAfter), total: null };
       }
       const [rows, counts] = await Promise.all([
         sb.catalog('citations', incomingParams),
@@ -342,13 +354,24 @@ export async function renderCatalogPage(
     votes,
     mode,
     branch
-      ? campaignActivity(incoming, id, keyX(row.public_key), INCOMING_PAGE, !!paperAfter, config.origin, branch.info?.canonical_id ?? id)
+      ? campaignActivity(
+          incoming,
+          id,
+          keyX(row.public_key),
+          INCOMING_PAGE,
+          !!paperAfter,
+          config.origin,
+          branch.info?.canonical_id ?? id,
+          branch.map?.counts ?? null,
+        )
       : undefined,
     branch,
   );
   return htmlResponse(body, {
     noindex: mode === 'reader' || incomingAfter !== null || votesAfter !== null || paperAfter !== null,
-    ...((mode === 'reader' || branch?.info === null || branch?.workflows === null) && { cacheControl: 'no-store' }),
+    ...((mode === 'reader' || branch?.infoDegraded || branch?.workflows === null || branch?.map?.degraded) && {
+      cacheControl: 'no-store',
+    }),
   });
 }
 
@@ -530,11 +553,14 @@ ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}${topics}</section>`
 ${communityWorkflows(workflows, config.origin)}
 ${
   activity
-    ? html`${campaignUpdateSection}<details class="campaign-charter" id="campaign-charter">
-<summary><span class="charter-read">${latestUpdate && latestUpdateDescriptors.length ? 'Read latest update (README.md)' : 'Read full README.md'}</span><span class="charter-hide">${latestUpdate && latestUpdateDescriptors.length ? 'Hide latest update' : 'Hide README.md'}</span></summary>
+    ? html`${campaignUpdateSection}<section class="campaign-summary" id="campaign-summary" aria-labelledby="campaign-summary-title" hidden>
+<h2 id="campaign-summary-title">Summary</h2><div class="readme" data-campaign-summary></div>
+</section>
+<details class="campaign-charter" id="campaign-charter">
+<summary><span class="charter-read">${latestUpdate && latestUpdateDescriptors.length ? 'Read latest update (README.md)' : 'Read the full charter'}</span><span class="charter-hide">${latestUpdate && latestUpdateDescriptors.length ? 'Hide latest update' : 'Hide the full charter'}</span></summary>
 ${reader}
 </details>
-${branch?.map}`
+${branch?.map?.map}`
     : reader
 }
 ${activity ?? publicationNotes}
