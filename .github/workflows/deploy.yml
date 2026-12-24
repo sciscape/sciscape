@@ -147,7 +147,7 @@ jobs:
       - name: Require the sciscape bot
         if: vars.SCISCAPE_BOT_CLIENT_ID == ''
         run: echo "::warning::The skills environment has no SCISCAPE_BOT_CLIENT_ID; the sci plugin's live checks were not started."
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: token
         if: vars.SCISCAPE_BOT_CLIENT_ID != ''
         with:
