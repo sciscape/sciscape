@@ -21,6 +21,9 @@ begin
   update sciscape_private.rating_grants set retired_at = clock_timestamp()
     where id = '0c00133d-0693-4330-960e-3f2b4620f407';
   if not found then raise exception 'missing initial discovery grant'; end if;
+  update sciscape_private.rating_grants set retired_at = clock_timestamp()
+    where id = '105a149f-a449-4dd7-bffd-cab707431b69';
+  if not found then raise exception 'missing replicate discovery grant'; end if;
   insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
     values (t.jwk('ops-rater') ->> 'x', 'discovery/0.1', 'Discovery Rater');
   for i in 1..2 loop

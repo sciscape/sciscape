@@ -71,14 +71,16 @@ load="${work}/load.sql"
 {
   echo "begin;"
   echo "set local search_path = '';"
-  # Replace only the unmodified migration grant inside the restore transaction.
-  # The backup may have already retired it. All other grants remain subject to
+  # Replace only unmodified migration grants inside the restore transaction.
+  # The backup may have already retired either one. All other grants remain subject to
   # the normal empty-target guard. A referenced grant cannot be deleted.
   cat <<'SQL'
 delete from sciscape_private.rating_grants
- where id = '0c00133d-0693-4330-960e-3f2b4620f407'
-   and key_x = 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY'
-   and rubric = 'discovery/0.1' and rater_name = 'Discovery Rater'
+ where (id, key_x, rater_name) in (
+   ('0c00133d-0693-4330-960e-3f2b4620f407', 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY', 'Discovery Rater'),
+   ('105a149f-a449-4dd7-bffd-cab707431b69', 'jaBl6dC9dH19q73VBwSSwYF7L0UF_aeoT0XZaDlb6tI', 'Discovery Rater (replicate)')
+ )
+   and rubric = 'discovery/0.1'
    and retired_at is null;
 SQL
   # Refuse non-empty targets (settings rows come from migrations and are replaced).
