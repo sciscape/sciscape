@@ -270,8 +270,11 @@ catalog's normal moderation version and TTL. On a miss the read-only
 (publication, rubric, model, key). It omits hidden targets and blocked or
 revoked raters. A new rating does not flush unrelated catalog caches.
 
-The allowlist starts empty. A database administrator can provision a grant
-with a verified public key. Use psql variables for the actual values.
+The initial migration grant authorizes only the public signing key in
+[`20261225120100_first_discovery_rater.sql`](../supabase/migrations/20261225120100_first_discovery_rater.sql)
+for `discovery/0.1`. Restores replace the initial grant with its backed-up
+state, including retirement. A database administrator can provision
+additional grants with verified public keys. Use psql variables for the actual values.
 
 ```sql
 insert into sciscape_private.rating_grants(key_x, rubric, rater_name)

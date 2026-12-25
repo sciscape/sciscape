@@ -116,3 +116,8 @@ select e.id, e.publication_id, e.key_x, e.rater_name, e.schema_version, e.rubric
                       and newer.rubric = e.rubric and newer.model = e.model and newer.revision > e.revision)
    and not exists (select 1 from sciscape_private.revocations r where r.key_x = e.key_x)
    and not exists (select 1 from sciscape_private.blocked_signing_keys b where b.key_x = e.key_x);
+
+-- Initial public signing key for the Discovery Rater. No account or voting rights.
+insert into sciscape_private.rating_grants(id, key_x, rubric, rater_name)
+values ('0c00133d-0693-4330-960e-3f2b4620f407', 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY',
+        'discovery/0.1', 'Discovery Rater');

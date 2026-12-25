@@ -199,7 +199,7 @@ Deno.test(
       assertEquals((await visible()).length, 0);
       await db`select sciscape_private.clear_block('key',${key.x},'resume','test')`;
       assertEquals((await visible()).length, 2);
-      await db`update sciscape_private.rating_grants set retired_at=clock_timestamp()`;
+      await db`update sciscape_private.rating_grants set retired_at=clock_timestamp() where key_x=${key.x}`;
       assertEquals((await send({ revision: 5 })).status, 403);
       assertEquals((await visible()).length, 2);
       await db`select sciscape_private.block('publication',${paper.id},'hidden','test')`;
