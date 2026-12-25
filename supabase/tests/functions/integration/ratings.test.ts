@@ -62,6 +62,8 @@ Deno.test("rating parser binds exact bytes, provenance, five independent scores 
       { model: " " },
       { rubric: "other" },
       { note: "" },
+      { note: "a".repeat(2001) },
+      { scores: { ...scores, wow: { ...score, reason: "a".repeat(1001) } } },
       { scores: {} },
       { scores: { ...scores, extra: score } },
       { scores: { ...scores, wow: { ...score, reason: "" } } },
@@ -74,7 +76,9 @@ Deno.test("rating parser binds exact bytes, provenance, five independent scores 
     assertThrows(() => verify({ ...base, assessment: { ...assessment, ...patch } }));
   }
   assertThrows(() => verify(JSON.stringify(base).replace('"score":3', '"score":3,"score":1')));
-  assertThrows(() => verify(JSON.stringify(base).replace('"score":3', '"score":3e0')));
+  for (const token of ["3e0", "3.0", "-0"]) {
+    assertThrows(() => verify(JSON.stringify(base).replace('"score":3', `"score":${token}`)));
+  }
   assertThrows(() =>
     verifyRating(
       encode({ ...base, revision: 2 }),
@@ -185,10 +189,30 @@ Deno.test(
       });
       const [pub] = await db`select vote_score from sciscape_catalog_v1.publications where id=${paper.id}`;
       assertEquals(Number(pub.vote_score), 0);
+      // Both serial orders must converge to revision 4.
+      const [lower, higher] = await Promise.all([send({ revision: 3 }), send({ revision: 4 })]);
+      assertEquals([201, 409].includes(lower.status), true);
+      assertEquals(higher.status, 201);
+      assertEquals((await visible()).find((r) => r.model === assessment.model)?.revision, 4);
+      await db`select sciscape_private.block('key',${key.x},'pause','test')`;
+      assertEquals((await send({ revision: 5 })).status, 403);
+      assertEquals((await visible()).length, 0);
+      await db`select sciscape_private.clear_block('key',${key.x},'resume','test')`;
+      assertEquals((await visible()).length, 2);
       await db`update sciscape_private.rating_grants set retired_at=clock_timestamp()`;
-      assertEquals((await send({ revision: 3 })).status, 403);
+      assertEquals((await send({ revision: 5 })).status, 403);
       assertEquals((await visible()).length, 2);
       await db`select sciscape_private.block('publication',${paper.id},'hidden','test')`;
+      assertEquals((await visible()).length, 0);
+      await db`select sciscape_private.clear_block('publication',${paper.id},'restored','test')`;
+      await db`insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
+        values (${key.x},'discovery/0.1','New grant')`;
+      assertEquals((await visible())[0].rater_name, "Discovery Rater");
+      const revocation = encode({ schema: "sci-key-revocation/0.1", public_key: key });
+      await db`select sciscape_private.record_revocation(${revocation}, ${signEd25519(seed, revocation)})`;
+      const revoked = await send({ revision: 5 });
+      assertEquals(revoked.status, 403);
+      assertEquals((await revoked.json()).error.code, "revoked_key");
       assertEquals((await visible()).length, 0);
     } finally {
       await h.close();

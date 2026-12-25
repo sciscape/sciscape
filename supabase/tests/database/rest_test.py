@@ -7,6 +7,7 @@ Standard library only. Exits non-zero on the first failed group.
 from __future__ import annotations
 
 import base64
+import hashlib
 from datetime import datetime, timezone
 import json
 import sys
@@ -217,6 +218,24 @@ for view, columns in [("account_votes", "publication_id,account_type,account_id,
                       ("domain_votes", "publication_id,domain,value"),
                       ("votes", "eligible_accounts,eligible_domains")]:
     check(f"{view} readable", isinstance(get(f"/{view}?select={columns}&limit=1"), list))
+
+# Public ratings expose the current signed record, never the private grant.
+ratings = get(f"/ratings?publication_id=eq.{target}&rubric=eq.discovery%2F0.1&key_x=eq.{SEED['rater_x']}")
+check("current rating only", len(ratings) == 1 and ratings[0]["revision"] == 2, ratings)
+if ratings:
+    rating = ratings[0]
+    raw = base64.b64decode(rating["record_base64"], validate=True)
+    check("rating bytes match the ID and assessment",
+          hashlib.sha256(raw).hexdigest() == rating["id"] and json.loads(raw)["assessment"] == rating["assessment"])
+    check("rating signature returned", len(base64.b64decode(rating["signature_base64"], validate=True)) == 64)
+    check("grant ID kept private", "authorization_id" not in rating)
+check("no other paper ratings", get(f"/ratings?publication_id=eq.{neural}") == [])
+check("private rating grants hidden", request("GET", "/rating_grants")[0] == 404)
+# PostgreSQL can report the join view as non-updatable before privilege checking.
+status, _, body = request("POST", "/ratings", body={"publication_id": target})
+check("anonymous rating writes denied", status in (401, 403, 405) or
+      (status == 500 and body.get("code") == "55000" and 'cannot insert into view "ratings"' in body["message"]),
+      (status, body))
 
 # --- Writes denied -----------------------------------------------------------
 for method in ("POST", "PATCH", "DELETE", "PUT"):

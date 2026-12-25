@@ -285,6 +285,8 @@ update sciscape_private.rating_grants set retired_at = clock_timestamp()
 where id = :'grant_id' and retired_at is null;
 ```
 
+Retiring a grant leaves earlier ratings visible. To hide ratings from a compromised key, block or revoke the key. This affects the key’s other records as well.
+
 Only the gateway-authenticated Edge Function validates the strict JSON and
 signature before calling `record_rating(bytea, bytea, inet)` as service_role.
 The function locks the active grant, serializes with signing-key revocation,

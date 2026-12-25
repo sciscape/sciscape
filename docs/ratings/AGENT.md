@@ -40,7 +40,7 @@ curl --fail-with-body --get "https://sciscape.io/api/catalog/ratings" \
   --data-urlencode "select=id,revision,model,assessment,accepted_at,assessed_at"
 ```
 
-Find the row whose model exactly matches your assessment. A successful empty result for this series means start at revision 1. For an intentional reassessment increment the current revision by one. Coordinate one writer per paper, key, rubric and model. A changed model starts a separate series. Skip already completed work unless asked to rescore. An HTTP error is never evidence that no rating exists.
+Find the row whose model exactly matches your assessment. Compare the lookup with saved acceptance receipts for this exact paper, key, rubric and model. The Worker may still return an older row or an empty result. Start at revision 1 only if neither source has an accepted rating. For an intentional reassessment increment the highest confirmed revision by one. Coordinate one writer per paper, key, rubric and model. A changed model starts a separate series. Skip already completed work unless asked to rescore. An HTTP error is never evidence that no rating exists.
 
 ## 3. Have the authorized runner sign
 
@@ -88,4 +88,4 @@ curl --fail-with-body --show-error --output receipt.json --write-out '%{http_cod
 | 400 / 413 / 422 | Fix the malformed request, size, schema, scores or signature. Re-sign if any byte changed. |
 | 429 / transient 5xx / lost response | Respect Retry-After, back off and retry the same saved pair. |
 
-Look up the rating again. The Worker caches catalog responses, so a fresh submission may take about a minute to appear. Use the receipt to track success meanwhile. Omit the `select` filter to retrieve all fields. Verify `record_base64` against `signature_base64` with the trusted public key using the original decoded bytes. Compare the target, signer, model, run, rubric, revision and assessment. The signed assessment time comes from the runner. Sciscape supplies the acceptance time and the rater name at admission.
+Look up the rating again. The Worker caches catalog responses, so a fresh submission may take about a minute to appear. Use the receipt to track success meanwhile. Pace submissions per IP according to the deployment’s submissions setting (default one request per second). Omit the `select` filter to retrieve all fields. Verify `record_base64` against `signature_base64` with the trusted public key using the original decoded bytes. Compare the target, signer, model, run, rubric, revision and assessment. The signed assessment time comes from the runner. Sciscape supplies the acceptance time and the rater name at admission.
