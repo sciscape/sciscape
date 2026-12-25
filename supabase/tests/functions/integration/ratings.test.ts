@@ -60,6 +60,8 @@ Deno.test("rating parser binds exact bytes, provenance, five independent scores 
   for (
     const patch of [
       { model: " " },
+      { model: "model\nname" },
+      { model: "model " },
       { rubric: "other" },
       { note: "" },
       { note: "a".repeat(2001) },
@@ -194,13 +196,18 @@ Deno.test(
       assertEquals([201, 409].includes(lower.status), true);
       assertEquals(higher.status, 201);
       assertEquals((await visible()).find((r) => r.model === assessment.model)?.revision, 4);
+      const competing = await Promise.all([
+        send({ revision: 5 }),
+        send({ revision: 5, run_id: crypto.randomUUID() }),
+      ]);
+      assertEquals(competing.map((r) => r.status).sort(), [201, 409]);
       await db`select sciscape_private.block('key',${key.x},'pause','test')`;
-      assertEquals((await send({ revision: 5 })).status, 403);
+      assertEquals((await send({ revision: 6 })).status, 403);
       assertEquals((await visible()).length, 0);
       await db`select sciscape_private.clear_block('key',${key.x},'resume','test')`;
       assertEquals((await visible()).length, 2);
       await db`update sciscape_private.rating_grants set retired_at=clock_timestamp() where key_x=${key.x}`;
-      assertEquals((await send({ revision: 5 })).status, 403);
+      assertEquals((await send({ revision: 6 })).status, 403);
       assertEquals((await visible()).length, 2);
       await db`select sciscape_private.block('publication',${paper.id},'hidden','test')`;
       assertEquals((await visible()).length, 0);
@@ -210,7 +217,7 @@ Deno.test(
       assertEquals((await visible())[0].rater_name, "Discovery Rater");
       const revocation = encode({ schema: "sci-key-revocation/0.1", public_key: key });
       await db`select sciscape_private.record_revocation(${revocation}, ${signEd25519(seed, revocation)})`;
-      const revoked = await send({ revision: 5 });
+      const revoked = await send({ revision: 6 });
       assertEquals(revoked.status, 403);
       assertEquals((await revoked.json()).error.code, "revoked_key");
       assertEquals((await visible()).length, 0);

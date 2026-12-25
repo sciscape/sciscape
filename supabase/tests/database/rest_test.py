@@ -231,11 +231,10 @@ if ratings:
     check("grant ID kept private", "authorization_id" not in rating)
 check("no other paper ratings", get(f"/ratings?publication_id=eq.{neural}") == [])
 check("private rating grants hidden", request("GET", "/rating_grants")[0] == 404)
-# PostgreSQL can report the join view as non-updatable before privilege checking.
-status, _, body = request("POST", "/ratings", body={"publication_id": target})
-check("anonymous rating writes denied", status in (401, 403, 405) or
-      (status == 500 and body.get("code") == "55000" and 'cannot insert into view "ratings"' in body["message"]),
-      (status, body))
+for method in ("POST", "PATCH", "DELETE"):
+    path = "/ratings" if method == "POST" else f"/ratings?publication_id=eq.{target}"
+    status, _, body = request(method, path, body={"publication_id": target} if method != "DELETE" else None)
+    check(f"{method} ratings denied", status in (401, 403, 405), (status, body))
 
 # --- Writes denied -----------------------------------------------------------
 for method in ("POST", "PATCH", "DELETE", "PUT"):

@@ -70,7 +70,8 @@ export function verifyRating(bytes: Uint8Array, signature: Uint8Array) {
     }
     const a = object(r.get("assessment"), ["rubric", "model", "scores"], ["note"]);
     if (a.get("rubric") !== "discovery/0.1") throw new Error("Unsupported rubric");
-    text(a.get("model"), 128);
+    const model = text(a.get("model"), 128);
+    if (model !== model.trim() || /[\r\n\t]/.test(model)) throw new Error("Invalid model identifier");
     if (a.has("note")) text(a.get("note"), 2000);
     const scores = object(a.get("scores"), DIMENSIONS);
     for (const dimension of DIMENSIONS) {
@@ -94,8 +95,8 @@ async function handleRating(req: Request, deps: Deps) {
   const parts = parseMultipart(await readBody(req, LIMIT + 8192), req.headers.get("content-type"), PARTS);
   const bytes = parts.get("rating.json")!;
   const signature = parts.get("rating.json.sig")!;
-  const target = verifyRating(bytes, signature);
-  await checkBlocks(deps, target);
+  // record_rating checks target and signer blocks under the admission lock.
+  verifyRating(bytes, signature);
   const r = await deps.db.call<{ http_status: number; id: string; revision: number; accepted_at: string }>(
     "record_rating",
     [sqlArg.bytea(bytes), sqlArg.bytea(signature), sqlArg.inet(ip)],

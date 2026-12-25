@@ -32,6 +32,8 @@ create table sciscape_private.rating_events (
   check (id = encode(sha256(record), 'hex')),
   unique (publication_id, rubric, model, key_x, revision)
 );
+create index rating_events_model_feed on sciscape_private.rating_events(rubric, model, accepted_at desc, id desc);
+create index rating_events_signer on sciscape_private.rating_events(key_x, publication_id);
 create index rating_events_run on sciscape_private.rating_events(run_id);
 
 create function sciscape_private.rating_event_immutable()
