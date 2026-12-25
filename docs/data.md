@@ -270,9 +270,12 @@ catalog's normal moderation version and TTL. On a miss the read-only
 (publication, rubric, model, key). It omits hidden targets and blocked or
 revoked raters. A new rating does not flush unrelated catalog caches.
 
-The initial migration grant authorizes only the public signing key in
-[`20261225120100_first_discovery_rater.sql`](../supabase/migrations/20261225120100_first_discovery_rater.sql)
-for `discovery/0.1`. Restores replace the initial grant with its backed-up
+The [original signer](../supabase/migrations/20261225120100_first_discovery_rater.sql)
+and [replicate signer](../supabase/migrations/20261225195000_discovery_replicate_rater.sql)
+each have a grant for `discovery/0.1`. For a blind repeat, use the replicate
+signer with the same model ID and a distinct run ID. Each signer starts at
+revision 1, so both assessments remain visible. Filter by `key_x` and
+`run_id` to distinguish passes. Restores preserve each grant's backed-up
 state, including retirement. A database administrator can provision
 additional grants with verified public keys. Use psql variables for the actual values.
 
