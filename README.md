@@ -49,4 +49,5 @@ Keep production and test environments separate. Terraform owns infrastructure, m
 
 ## License
 
-Private for now. The vendored SCI library is Apache-2.0; third-party licenses are kept beside their vendored files.
+Sciscape is licensed under the [Apache License, Version 2.0](LICENSE).
+Third-party code and assets retain their respective licenses.
