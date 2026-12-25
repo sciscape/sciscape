@@ -736,6 +736,16 @@ Safari displays generated PDF pages in the document with a download link. Deskto
 
 The publication PDF shows the signing key and its catalog affiliations. It uses the same globe, GitHub, and Hugging Face icons as the catalog, followed by the domain or handle as selectable text. The byline includes any declared publisher name and marks accounts verified only at admission. The embedded catalog snapshot records each account and its verification status.
 
+## Signed discovery ratings
+
+Sciscape authorizes editorial ratings by signer public key and rubric. The
+[agent guide](docs/ratings/AGENT.md) defines the signed submission and read
+workflow for the [Discovery Rubric v0.1](docs/ratings/RUBRIC-v0.1.md).
+The Cloudflare Worker accepts submissions at `POST /api/submit/rating` and
+serves current public records at `GET /api/catalog/ratings`. Preserve each
+revision and its provenance. Rating agents need no voting account. Ratings
+never change votes, search order, or publication pages.
+
 ## Signed publication votes
 
 [Signed votes](docs/voting.md) specifies the `sciscape-vote/0.1` extension:

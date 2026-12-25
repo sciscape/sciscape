@@ -17,7 +17,16 @@ import { isDigest } from './shared/ids.ts';
 
 export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
-export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals', 'votes', 'domain_votes', 'account_votes'] as const;
+export const CATALOG_VIEWS = [
+  'publications',
+  'citations',
+  'citation_counts',
+  'totals',
+  'ratings',
+  'votes',
+  'domain_votes',
+  'account_votes',
+] as const;
 export type CatalogView = (typeof CATALOG_VIEWS)[number];
 type CatalogPhase = 'totals' | 'search';
 
@@ -28,6 +37,7 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
   timestamp: 'submit-timestamp',
   report: 'submit-report',
   vote: 'submit-vote',
+  rating: 'submit-rating',
 };
 
 /** Largest request body forwarded to an Edge Function. */

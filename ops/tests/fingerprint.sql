@@ -17,8 +17,11 @@ union all select 'catalog.publications', count(*), md5(coalesce(string_agg(row_t
 union all select 'catalog.citations', count(*), md5(coalesce(string_agg(row_to_json(x)::text, '|' order by x.source_id, x.position), '')) from sciscape_catalog_v1.citations x
 union all select 'visibility', count(*), md5(coalesce(string_agg(x.id || ':' || coalesce(x.blocked_by, '-'), '|' order by x.id), '')) from sciscape_private.publication_visibility x
 union all select 'vote_events', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.vote_events x
+union all select 'rating_grants', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.rating_grants x
+union all select 'rating_events', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.rating_events x
 union all select 'vote_claims', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.vote_claims x
 union all select 'current_votes', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.current_votes x
+union all select 'catalog.ratings', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_catalog_v1.ratings x
 union all select 'catalog.votes', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_catalog_v1.votes x
 union all select 'campaign_fields', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.campaign_fields x
 union all select 'campaign_field_subjects', count(*), md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from sciscape_private.campaign_field_subjects x

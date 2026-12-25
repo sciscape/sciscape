@@ -17,6 +17,19 @@ begin
     'schema', 'sciscape-vote/0.1', 'public_key', t.jwk('ops-voter'),
     'target', 'sci:sha256:' || target.id, 'value', -1, 'revision', 1,
     'reason', E'Vote reason, with\nmultiple lines')::text, 'UTF8'), t.sig('ops-voter'), array[voter_claim]);
+  insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
+    values (t.jwk('ops-rater') ->> 'x', 'discovery/0.1', 'Discovery Rater');
+  for i in 1..2 loop
+    r := sciscape_private.record_rating(convert_to(jsonb_build_object(
+      'schema', 'sciscape-rating/0.1', 'public_key', t.jwk('ops-rater'),
+      'target', 'sci:sha256:' || target.id, 'revision', i, 'run_id', gen_random_uuid(),
+      'assessed_at', '2026-12-24T00:00:00Z', 'assessment', jsonb_build_object(
+        'rubric', 'discovery/0.1', 'model', 'fixture',
+        'scores', (select jsonb_object_agg(d, jsonb_build_object('score', i, 'reason', 'Test rating'))
+          from unnest(array['consequence','surprise','leverage','insight','wow']) d)))::text, 'UTF8'),
+      t.sig('ops-rater'), null);
+    if r ->> 'http_status' is distinct from '201' then raise exception 'rating fixture failed: %', r; end if;
+  end loop;
   perform t.submit(lookup, array['https://a.example/archive.json', 'https://b.example/archive.json']);
   perform sciscape_private.record_location_check(lookup.id, 'https://b.example/archive.json', 'missing', '404');
   perform sciscape_private.record_revocation(t.revocation('k-ops-citing'), t.sig('ops-rev'));
