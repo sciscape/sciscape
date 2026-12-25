@@ -50,24 +50,21 @@ cloud deploys while either workflow is active. Terraform also locks remote state
 
 ## Credentials and GitHub configuration
 
-The [credential register](credentials.md) records purposes, permissions, storage,
-expiry, and rotation steps without recording token values. The owner can create
-tokens and paste them directly into GitHub; the agent checks names, not values.
+Follow the [credential setup guide](credentials.md). Create the **production**
+GitHub environment and restrict deployments to `main`. Store the following
+settings in that environment. Configure contact mail and plugin checks in
+their own environments.
 
-Create the GitHub environment **production**. All secrets stay in that environment
-and the operator's secret store, never in Git. Restrict environment deployment
-branches to `main` where the GitHub plan supports it. Workflow guards enforce
-main even without environment protection. Use a Cloudflare token limited to the
-Sciscape account/zone (Workers Scripts edit, account settings read as required
-by Wrangler, Workers Routes edit, DNS edit, Zone read, and R2 storage edit for
-Terraform). Use a Supabase access token with access to the SCI organization.
-R2 S3 state credentials are separate from the Cloudflare API token.
+Use a Cloudflare token scoped to the target account and zone. Wrangler needs
+Workers Scripts edit and account settings read access. Terraform also manages
+routes, DNS records, and R2 storage. Keep R2 state credentials separate from
+the Cloudflare API token.
 
 | Environment variables (not secret) | Value |
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Account containing sciscape.io |
 | `CLOUDFLARE_ZONE_ID` | sciscape.io zone ID |
-| `SUPABASE_ORGANIZATION_ID` | SCI organization slug (`xdfboiossyngmsadwjvb`) |
+| `SUPABASE_ORGANIZATION_ID` | Supabase organization slug for the target project |
 | `SUPABASE_PROJECT_REF` | Terraform's new project output, after bootstrap |
 | `SUPABASE_DB_HOST` | New project's session-pooler hostname from Connect → Session pooler |
 
@@ -95,7 +92,7 @@ TLS. Do not use the transaction pooler. Local operators may still supply a full
 
 ## Bootstrap production
 
-1. Create the private R2 state bucket `sciscape-tfstate-production` and its S3
+1. Create the private R2 state bucket named in the [backend configuration](../infra/terraform/environments/production/backend.hcl.example) and its S3
    credentials. Terraform owns the optional checkpoint bucket but cannot create
    its own state backend. State holds sensitive values; no public access.
 2. Merge the deployment changes. Configure the GitHub production environment
