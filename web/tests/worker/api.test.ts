@@ -40,11 +40,12 @@ describe('service discovery', () => {
     expect(d.reader_url).toBe(`${ORIGIN}/reader?sha={id}`);
     expect(d.catalog_schema).toBe('sciscape_catalog_v1');
     expect(d.protocol_url).toBe(`${ORIGIN}/api/protocol`);
+    expect(d.rating_url).toBe(`${ORIGIN}/api/submit/rating`);
     expect(d.vote_url).toBe(`${ORIGIN}/api/submit/vote`);
     expect(d.search_url).toBe(`${ORIGIN}/api/search`);
     expect(d.campaign_search_url).toBe(d.search_url);
     expect(d.campaigns_url).toBe(`${ORIGIN}/api/campaigns`);
-    expect(Object.keys(d)).toHaveLength(20);
+    expect(Object.keys(d)).toHaveLength(21);
   });
 
   it.each([

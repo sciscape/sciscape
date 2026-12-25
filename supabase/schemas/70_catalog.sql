@@ -809,6 +809,8 @@ security definer
 set search_path = ''
 as $$ select sciscape_private.cache_versions() $$;
 
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.ratings
+  for each row execute function sciscape_private.catalog_read_only();
 create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.votes
   for each row execute function sciscape_private.catalog_read_only();
 create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.domain_votes

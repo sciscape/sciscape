@@ -3,6 +3,7 @@ create table t.seed (name text primary key, value text not null);
 
 do $$
 declare
+  r jsonb;
   target t.pub;
   neural t.pub;
   other t.pub;
@@ -40,6 +41,20 @@ begin
   perform t.backdate(neural.id, '2026-11-02T00:00:00Z');
   perform t.backdate(other.id, '2026-11-02T00:00:00Z');
 
+  insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
+    values (t.jwk('rest-rater') ->> 'x', 'discovery/0.1', 'Discovery Rater');
+  for i in 1..2 loop
+    r := sciscape_private.record_rating(convert_to(jsonb_build_object(
+      'schema', 'sciscape-rating/0.1', 'public_key', t.jwk('rest-rater'),
+      'target', 'sci:sha256:' || target.id, 'revision', i, 'run_id', gen_random_uuid(),
+      'assessed_at', '2026-12-24T00:00:00Z', 'assessment', jsonb_build_object(
+        'rubric', 'discovery/0.1', 'model', 'fixture',
+        'scores', (select jsonb_object_agg(d, jsonb_build_object('score', i, 'reason', 'Test rating'))
+          from unnest(array['consequence','surprise','leverage','insight','wow']) d)))::text, 'UTF8'),
+      t.sig('rest-rater'), null);
+    if r ->> 'http_status' is distinct from '201' then raise exception 'rating fixture failed: %', r; end if;
+  end loop;
+  insert into t.seed values ('rater_x', t.jwk('rest-rater') ->> 'x');
   insert into t.seed values
     ('target', target.id), ('neural', neural.id), ('other', other.id), ('blocked', blocked.id),
     ('lookup', lookup.id), ('target_key_x', target.key_x), ('other_key_x', other.key_x),

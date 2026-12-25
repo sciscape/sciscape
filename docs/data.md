@@ -223,7 +223,7 @@ restored with `block_events`.
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in
   file-name order: `00_access_roles`, `05_common`, `10_publications`,
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
-  `60_jobs`, `65_votes`, `67_citation_edges`, `70_catalog`, `75_search`,
+  `60_jobs`, `65_votes`, `66_ratings`, `67_citation_edges`, `70_catalog`, `75_search`,
   `76_campaign_catalog`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
@@ -260,6 +260,45 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+### Signed discovery ratings
+
+[Agent instructions and API examples](ratings/AGENT.md) cover the signed
+`sciscape-rating/0.1` document. The Worker caches public lookups using the
+catalog's normal moderation version and TTL. On a miss the read-only
+`sciscape_catalog_v1.ratings` view returns the highest revision for each
+(publication, rubric, model, key). It omits hidden targets and blocked or
+revoked raters. A new rating does not flush unrelated catalog caches.
+
+The initial migration grant authorizes only the public signing key in
+[`20261225120100_first_discovery_rater.sql`](../supabase/migrations/20261225120100_first_discovery_rater.sql)
+for `discovery/0.1`. Restores replace the initial grant with its backed-up
+state, including retirement. A database administrator can provision
+additional grants with verified public keys. Use psql variables for the actual values.
+
+```sql
+insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
+values (:'key_x', 'discovery/0.1', 'Discovery Rater') returning id;
+```
+
+To stop submissions without erasing past work, retire that grant by ID.
+
+```sql
+update sciscape_private.rating_grants set retired_at = clock_timestamp()
+where id = :'grant_id' and retired_at is null;
+```
+
+Retiring a grant leaves earlier ratings visible. To hide ratings from a compromised key, block or revoke the key. This affects the key’s other records as well.
+
+Only the gateway-authenticated Edge Function validates the strict JSON and
+signature before calling `record_rating(bytea, bytea, inet)` as service_role.
+The function locks the active grant, serializes with signing-key revocation,
+checks target visibility and blocks, and inserts an immutable event. It
+retains the original record, detached signature, signer and grant ID, name
+at acceptance, model, run UUID, both timestamps and the previous event ID.
+The server derives the event ID from SHA-256 of the signed JSON bytes.
+Exact current retries retain the first acceptance time. Both `rating_grants`
+and `rating_events` are private and included in backups and checkpoints.
 
 ### Public keyword search index
 
