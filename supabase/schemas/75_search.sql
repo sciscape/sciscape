@@ -675,6 +675,8 @@ begin
   if p ->> 'sort' in ('rated', 'upvoted') and nullif(p ->> 'q', '') is null
      and p ->> 'account' is null and p ->> 'domain' is null and p ->> 'publisher' is null
      and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
+     and (p ->> 'after' is null or (p #>> '{after,count}' is not null
+          and p #>> '{after,accepted_at}' is not null and p #>> '{after,id}' is not null))
      and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb and sciscape_private.discovery_enabled() then
     return sciscape_private.search_catalog_rated(p);
   end if;

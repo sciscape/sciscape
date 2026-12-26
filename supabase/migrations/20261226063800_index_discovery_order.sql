@@ -47,6 +47,7 @@ end
 $$;
 revoke all on function sciscape_private.discovery_total(jsonb), sciscape_private.discovery_enabled(),
   sciscape_private.sync_discovery_order() from public, anon, authenticated, service_role;
+grant execute on function sciscape_private.discovery_enabled() to sciscape_operator;
 
 create trigger discovery_order_admission after insert or update of accepted_at on sciscape_private.publications
   for each row execute function sciscape_private.sync_discovery_order();

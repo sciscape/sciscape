@@ -76,6 +76,8 @@ begin
   perform t.eq(rows #>> '{0,id}', a.id, 'highest sum ranks first');
   perform t.eq(rows #>> '{0,sort_value}', '14', 'all five dimensions count');
   perform t.eq(sciscape_worker_v1.search_catalog(params || '{"sort":"upvoted"}'), rows, 'legacy alias');
+  perform t.assert(not t.denied('sciscape_operator', 'select count(*) from sciscape_private.discovery_scores'),
+    'operator retains read access to moderated discovery totals');
   -- Compare the indexed page with the filtered path. Include zero and unrated cursors.
   params := '{"sort":"rated","papers_only":true}'::jsonb;
   rows := sciscape_worker_v1.search_catalog(params);
