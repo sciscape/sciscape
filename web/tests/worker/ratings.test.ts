@@ -34,3 +34,10 @@ it('invalidates cached ratings when moderation changes', async () => {
   hidden = true;
   expect(await (await h.call('/api/catalog/ratings')).json()).toEqual([]);
 });
+
+it('exposes signed finding records separately from ratings', async () => {
+  const h = new Harness();
+  h.sb.catalog.rating_details = () => ({ body: [{ rating_id: ID_A }] });
+  expect(await (await h.call(`/api/catalog/rating_details?rating_id=eq.${ID_A}`)).json()).toEqual([{ rating_id: ID_A }]);
+  expect((await h.call('/api/catalog/rating_details', { method: 'POST' })).status).toBe(405);
+});

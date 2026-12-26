@@ -163,6 +163,71 @@ Deno.test(
         bytes,
         Uint8Array.from(atob(row.signature_base64), (c) => c.charCodeAt(0)),
       );
+      const estimates = { consequence: 3, surprise: 3, leverage: 3, insight: 3, wow: 3 };
+      const finding = { id: "F1", claim: "Signal", source: "Table 1", evidence_quote: "Count was 14.", estimates };
+      const details = {
+        schema: "sciscape-rating-details/0.1",
+        public_key: key,
+        rating_id: first.id,
+        findings: [finding],
+        hook: "A signal",
+        demonstration: "Show the counts",
+        low_confidence: ["wow"],
+      };
+      const signed = (patch = {}, signer = seed) => {
+        const raw = encode({ ...details, ...patch });
+        return {
+          record_base64: btoa(String.fromCharCode(...raw)),
+          signature_base64: btoa(String.fromCharCode(...signEd25519(signer, raw))),
+        };
+      };
+      const submit = (...items: unknown[]) => handler(jsonRequest("submit-rating", { details: items }, freshIp()));
+      const read = () => db`select * from sciscape_catalog_v1.rating_details where rating_id=${first.id}`;
+      const valid = signed();
+      for (
+        const patch of [
+          { findings: [] },
+          { findings: [finding, finding] },
+          { findings: [{ ...finding, estimates: { ...estimates, wow: 5 } }] },
+          { low_confidence: ["wow", "wow"] },
+          { low_confidence: ["unknown"] },
+          { extra: true },
+          { hook: " " },
+        ]
+      ) assertEquals((await submit(signed(patch))).status, 422);
+      assertEquals(
+        (await submit({ ...valid, signature_base64: signed({ hook: "tampered" }).signature_base64 })).status,
+        422,
+      );
+      assertEquals((await submit({ ...valid, record_base64: valid.record_base64 + " " })).status, 422);
+      assertEquals((await submit(valid, valid)).status, 422);
+      assertEquals((await submit(...Array(17).fill(valid))).status, 422);
+      assertEquals(
+        (await submit(signed({ findings: [{ ...finding, estimates: { ...estimates, wow: 1 } }] }))).status,
+        422,
+      );
+      const other = seedFrom("another-rater");
+      const otherKey = publicJwkFromSeed(other);
+      const foreign = signed({ public_key: otherKey }, other);
+      assertEquals((await submit(foreign)).status, 403);
+      await db`insert into sciscape_private.rating_grants(key_x,rubric,rater_name)
+        values (${otherKey.x}, 'discovery/0.1', 'Other')`;
+      assertEquals((await submit(foreign)).status, 404);
+      assertEquals((await submit(valid, signed({ rating_id: "0".repeat(64) }))).status, 404);
+      assertEquals((await read()).length, 0);
+      const response = await submit(valid);
+      assertEquals(response.status, 200);
+      const receipt = await response.json();
+      assertEquals(await (await submit(valid)).json(), receipt);
+      const [detail] = await read();
+      assertEquals(receipt.items[0].id, detail.id);
+      assertEquals(detail.details, details);
+      assertEquals(detail.record_base64, valid.record_base64);
+      assertEquals(detail.signature_base64, valid.signature_base64);
+      assertEquals((await submit(signed({ hook: "Changed" }))).status, 409);
+      await assertRejects(async () => {
+        await db`delete from sciscape_private.rating_details`;
+      });
       assertEquals((await send({ run_id: crypto.randomUUID() })).status, 409);
       assertEquals(
         (await send({ revision: 2, assessed_at: "2025-01-01T00:00:00Z" }))
@@ -172,6 +237,8 @@ Deno.test(
       assertEquals((await send()).status, 409);
       const [latest] = await visible();
       assertEquals(latest.revision, 2);
+      assertEquals((await read()).length, 0);
+      assertEquals((await submit(valid)).status, 404);
       assertEquals(latest.supersedes_id, first.id);
       assertEquals(
         (await send({
@@ -184,6 +251,9 @@ Deno.test(
         201,
       );
       assertEquals((await visible()).length, 2);
+      const batch = (await visible()).map((r) => signed({ rating_id: r.id }));
+      assertEquals((await submit(...batch)).status, 200);
+      assertEquals((await db`select * from sciscape_catalog_v1.rating_details`).length, 2);
       const [count] = await db`select count(*) from sciscape_private.rating_events`;
       assertEquals(Number(count.count), 3);
       await assertRejects(async () => {
@@ -203,12 +273,15 @@ Deno.test(
       assertEquals(competing.map((r) => r.status).sort(), [201, 409]);
       await db`select sciscape_private.block('key',${key.x},'pause','test')`;
       assertEquals((await send({ revision: 6 })).status, 403);
+      assertEquals((await submit(...batch)).status, 403);
+      assertEquals((await db`select * from sciscape_catalog_v1.rating_details`).length, 0);
       assertEquals((await visible()).length, 0);
       await db`select sciscape_private.clear_block('key',${key.x},'resume','test')`;
       assertEquals((await visible()).length, 2);
       await db`update sciscape_private.rating_grants set retired_at=clock_timestamp() where key_x=${key.x}`;
       assertEquals((await send({ revision: 6 })).status, 403);
       assertEquals((await visible()).length, 2);
+      assertEquals((await submit(...batch)).status, 403);
       await db`select sciscape_private.block('publication',${paper.id},'hidden','test')`;
       assertEquals((await visible()).length, 0);
       await db`select sciscape_private.clear_block('publication',${paper.id},'restored','test')`;
@@ -218,6 +291,10 @@ Deno.test(
       const revocation = encode({ schema: "sci-key-revocation/0.1", public_key: key });
       await db`select sciscape_private.record_revocation(${revocation}, ${signEd25519(seed, revocation)})`;
       const revoked = await send({ revision: 6 });
+      const revokedDetails = await submit(...batch);
+      assertEquals(revokedDetails.status, 403);
+      assertEquals((await revokedDetails.json()).error.code, "revoked_key");
+      assertEquals((await db`select * from sciscape_catalog_v1.rating_details`).length, 0);
       assertEquals(revoked.status, 403);
       assertEquals((await revoked.json()).error.code, "revoked_key");
       assertEquals((await visible()).length, 0);

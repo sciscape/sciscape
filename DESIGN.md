@@ -749,6 +749,11 @@ never change votes. Use the latest visible `discovery/0.1` assessment from
 and other models. On a rated paper, show the model and five 0–4 bars above
 Access paper. Each bar opens its reason. Omit the section when unavailable.
 
+Accept optional signed findings in small atomic JSON batches on the same
+submission route. Bind each attachment to one current rating ID and its
+signer. Serve it at `GET /api/catalog/rating_details` only while its parent
+is visible. Keep these records off the ranking and page rendering paths.
+
 Keep Newest as the homepage default. Only Top rated uses the unweighted sum,
 with admission time and ID breaking ties. Keep the homepage cards unchanged.
 Use -1 internally for unrated papers. Reject old vote-based ranking cursors.

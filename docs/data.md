@@ -223,7 +223,7 @@ restored with `block_events`.
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in
   file-name order: `00_access_roles`, `05_common`, `10_publications`,
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
-  `60_jobs`, `65_votes`, `66_ratings`, `67_citation_edges`, `70_catalog`, `75_search`,
+  `60_jobs`, `65_votes`, `66_ratings`, `67_citation_edges`, `67_rating_details`, `70_catalog`, `75_search`,
   `76_campaign_catalog`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
@@ -302,6 +302,8 @@ at acceptance, model, run UUID, both timestamps and the previous event ID.
 The server derives the event ID from SHA-256 of the signed JSON bytes.
 Exact current retries retain the first acceptance time. Both `rating_grants`
 and `rating_events` are private and included in backups and checkpoints.
+
+The optional `rating_details` attachment stores the exact signed bytes once, the detached signature, content digest, parent event ID, active grant and server acceptance time. The private table is included in backups. The read-only catalog view joins current visible ratings and parses `details` on demand. Select just the columns you need. The [agent guide](ratings/AGENT.md) covers batch submission through the Worker. Each batch uses one signing key and the same admission locks as summary revisions. Details have no effect on ordering or votes.
 
 ### Public keyword search index
 

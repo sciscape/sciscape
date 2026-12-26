@@ -87,11 +87,91 @@ export function verifyRating(bytes: Uint8Array, signature: Uint8Array) {
   }
 }
 
+function decodeBase64(v: JsonValue | undefined, max: number) {
+  if (typeof v !== "string" || !v.length || v.length > 4 * Math.ceil(max / 3)) throw new Error("Invalid base64 length");
+  const raw = atob(v);
+  if (raw.length > max || btoa(raw) !== v) throw new Error("Expected canonical base64");
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+export function verifyDetails(body: Uint8Array) {
+  try {
+    const items = object(parseJsonBytes(body, { maxDepth: 4 }), ["details"]).get("details");
+    if (!Array.isArray(items) || !items.length || items.length > 16) throw new Error("Expected 1–16 records");
+    const parents = new Set<string>();
+    let signer: string | undefined;
+    return items.map((item) => {
+      const pair = object(item, ["record_base64", "signature_base64"]);
+      const record_base64 = pair.get("record_base64");
+      const signature_base64 = pair.get("signature_base64");
+      const bytes = decodeBase64(record_base64, LIMIT);
+      const signature = decodeBase64(signature_base64, 64);
+      const r = object(parseJsonBytes(bytes, { maxDepth: 8 }), [
+        "schema",
+        "public_key",
+        "rating_id",
+        "findings",
+        "hook",
+        "demonstration",
+        "low_confidence",
+      ]);
+      if (r.get("schema") !== "sciscape-rating-details/0.1") throw new Error("Unsupported details schema");
+      const key = parsePublicJwk(r.get("public_key"));
+      signer ??= key.jwk.x;
+      if (signer !== key.jwk.x) throw new Error("Mixed signing keys");
+      const id = text(r.get("rating_id"), 64);
+      if (!/^[0-9a-f]{64}$/.test(id) || parents.has(id)) throw new Error("Invalid or duplicate rating ID");
+      parents.add(id);
+      text(r.get("hook"), 500);
+      text(r.get("demonstration"), 2000);
+      const low = r.get("low_confidence");
+      if (
+        !Array.isArray(low) || low.some((k) => typeof k !== "string" || !DIMENSIONS.includes(k)) ||
+        new Set(low).size !== low.length
+      ) throw new Error("Invalid low confidence dimensions");
+      const findings = r.get("findings");
+      if (!Array.isArray(findings) || !findings.length || findings.length > 64) {
+        throw new Error("Expected 1–64 findings");
+      }
+      const ids = new Set<string>();
+      for (const finding of findings) {
+        const f = object(finding, ["id", "claim", "source", "evidence_quote", "estimates"]);
+        const label = text(f.get("id"), 8);
+        if (!/^F[1-9][0-9]*$/.test(label) || ids.has(label)) throw new Error("Invalid or duplicate finding ID");
+        ids.add(label);
+        text(f.get("claim"), 2000);
+        text(f.get("source"), 1000);
+        text(f.get("evidence_quote"), 1000);
+        const estimates = object(f.get("estimates"), DIMENSIONS);
+        for (const dimension of DIMENSIONS) {
+          const score = estimates.get(dimension);
+          if (!(score instanceof JsonNumber) || !/^[0-4]$/.test(score.raw)) {
+            throw new Error("Expected integer estimate 0–4");
+          }
+        }
+      }
+      verifyEd25519(key.bytes, bytes, signature);
+      return { record_base64, signature_base64 };
+    });
+  } catch (error) {
+    throw new ApiError(422, "invalid_rating_details", error instanceof Error ? error.message : toIssue(error).message);
+  }
+}
+
 async function handleRating(req: Request, deps: Deps) {
   const ip = await gatewayRequest(req, deps);
   const rl = await settingRateLimit(deps, "submissions", DEFAULT_SUBMIT_INTERVAL_MS);
   await takeRateLimit(deps, `rating:${ip}`, rl.intervalMs, rl.burst);
   await checkBlocks(deps, { ip });
+  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json") {
+    const items = verifyDetails(await readBody(req, 360 * 1024));
+    const result = await deps.db.call<{ items: unknown[] }>("record_rating_details", [
+      sqlArg.jsonb(items),
+      sqlArg.inet(ip),
+    ]);
+    if (isRefusal(result)) throw refusalError(result);
+    return jsonResponse(200, { items: result.items });
+  }
   const parts = parseMultipart(await readBody(req, LIMIT + 8192), req.headers.get("content-type"), PARTS);
   const bytes = parts.get("rating.json")!;
   const signature = parts.get("rating.json.sig")!;

@@ -37,6 +37,14 @@ begin
       t.sig('ops-rater'), null);
     if r ->> 'http_status' is distinct from '201' then raise exception 'rating fixture failed: %', r; end if;
   end loop;
+  r := sciscape_private.record_rating_details(jsonb_build_array(jsonb_build_object(
+    'record_base64', encode(convert_to(jsonb_build_object(
+      'schema', 'sciscape-rating-details/0.1', 'public_key', t.jwk('ops-rater'), 'rating_id', r ->> 'id',
+      'hook', 'Example', 'demonstration', 'Example', 'low_confidence', '[]'::jsonb,
+      'findings', '[{"id":"F1","claim":"Test","source":"Results","evidence_quote":"sample evidence",
+        "estimates":{"consequence":2,"surprise":2,"leverage":2,"insight":2,"wow":2}}]'::jsonb
+    )::text, 'UTF8'), 'base64'), 'signature_base64', encode(t.sig('ops-rater'), 'base64'))), null);
+  if r ->> 'ok' is distinct from 'true' then raise exception 'details fixture failed: %', r; end if;
   perform t.submit(lookup, array['https://a.example/archive.json', 'https://b.example/archive.json']);
   perform sciscape_private.record_location_check(lookup.id, 'https://b.example/archive.json', 'missing', '404');
   perform sciscape_private.record_revocation(t.revocation('k-ops-citing'), t.sig('ops-rev'));

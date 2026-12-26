@@ -54,6 +54,14 @@ begin
       t.sig('rest-rater'), null);
     if r ->> 'http_status' is distinct from '201' then raise exception 'rating fixture failed: %', r; end if;
   end loop;
+  r := sciscape_private.record_rating_details(jsonb_build_array(jsonb_build_object(
+    'record_base64', encode(convert_to(jsonb_build_object(
+      'schema', 'sciscape-rating-details/0.1', 'public_key', t.jwk('rest-rater'), 'rating_id', r ->> 'id',
+      'hook', 'Example', 'demonstration', 'Example', 'low_confidence', '[]'::jsonb,
+      'findings', '[{"id":"F1","claim":"Test","source":"Results","evidence_quote":"sample evidence",
+        "estimates":{"consequence":2,"surprise":2,"leverage":2,"insight":2,"wow":2}}]'::jsonb
+    )::text, 'UTF8'), 'base64'), 'signature_base64', encode(t.sig('rest-rater'), 'base64'))), null);
+  if r ->> 'ok' is distinct from 'true' then raise exception 'details fixture failed: %', r; end if;
   insert into t.seed values ('rater_x', t.jwk('rest-rater') ->> 'x');
   insert into t.seed values
     ('target', target.id), ('neural', neural.id), ('other', other.id), ('blocked', blocked.id),

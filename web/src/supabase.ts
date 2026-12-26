@@ -23,6 +23,7 @@ export const CATALOG_VIEWS = [
   'citation_counts',
   'totals',
   'ratings',
+  'rating_details',
   'votes',
   'domain_votes',
   'account_votes',
