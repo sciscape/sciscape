@@ -620,6 +620,46 @@ begin
 end
 $$;
 
+-- Drive unfiltered Top rated from the ordering index. Fetch metadata and
+-- check public visibility only as far as needed to fill the requested page.
+create function sciscape_private.search_catalog_rated(p jsonb)
+returns jsonb language sql stable set search_path = '' as $$
+  with page as materialized (
+    select r.publication_id as id, r.accepted_at, r.score as sort_value
+      from sciscape_private.discovery_order r
+     where r.accepted_at <= coalesce((p ->> 'asOf')::timestamptz, now())
+       and r.accepted_at >= coalesce((p ->> 'since')::timestamptz, '-infinity'::timestamptz)
+       and (r.score, r.accepted_at, r.publication_id) <
+           (coalesce((p #>> '{after,count}')::integer, 21),
+            coalesce((p #>> '{after,accepted_at}')::timestamptz, 'infinity'::timestamptz),
+            coalesce(p #>> '{after,id}', '') collate "C")
+       and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.publication_id offset 0)
+       and (not coalesce((p ->> 'papers_only')::boolean, false) or exists (
+         select 1 from sciscape_private.publications pub where pub.id = r.publication_id
+           and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+           and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+           and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+           and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+           and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
+         offset 0
+       ))
+     order by r.score desc, r.accepted_at desc, r.publication_id desc limit 21
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
+      'categories', d.categories, 'keywords', d.keywords, 'display', d.display, 'accepted_at', d.accepted_at,
+      'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
+      'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
+      'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
+      'sort_value', page.sort_value)
+    order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
+  from page
+  cross join lateral (
+    select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
+  ) d
+$$;
+revoke all on function sciscape_private.search_catalog_rated(jsonb) from public, anon, authenticated, service_role;
+
 -- Pick a page before fetching display metadata, within one database request.
 create function sciscape_worker_v1.search_catalog(p jsonb)
 returns jsonb
@@ -631,6 +671,12 @@ as $$
 begin
   if nullif(btrim(p ->> 'campaign'), '') is not null then
     return sciscape_private.search_catalog_scoped(p);
+  end if;
+  if p ->> 'sort' in ('rated', 'upvoted') and nullif(p ->> 'q', '') is null
+     and p ->> 'account' is null and p ->> 'domain' is null and p ->> 'publisher' is null
+     and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
+     and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb and sciscape_private.discovery_enabled() then
+    return sciscape_private.search_catalog_rated(p);
   end if;
   if coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) is not null
      and coalesce(p ->> 'sort', 'latest') = 'latest'

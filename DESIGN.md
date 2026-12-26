@@ -753,7 +753,10 @@ Keep Newest as the homepage default. Only Top rated uses the unweighted sum,
 with admission time and ID breaking ties. Keep the homepage cards unchanged.
 Use -1 internally for unrated papers. Reject old vote-based ranking cursors.
 Queue index updates on rating revisions and use origin ranking while D1
-backfills its discovery scores.
+backfills its discovery scores. Keep a private PostgreSQL index of the
+primary totals, including unrated papers, so the fallback can read a page
+in score order without reading assessments for the entire catalog. Recheck
+visibility and rater eligibility at query time.
 
 ## Signed publication votes
 

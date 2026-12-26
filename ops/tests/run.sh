@@ -44,7 +44,7 @@ pass "seeded source database"
 echo "== backup -> restore (pg_dump)"
 dump="$("${ops}/backup/backup.sh" --db-url "$(url source)" --out-dir "${work}/backups" 2>"${work}/backup.log")"
 if [[ -f "${dump}" && -f "${dump%.dump}.json" ]]; then pass "backup written"; else fail "backup"; cat "${work}/backup.log"; fi
-if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; excluded={"verification_locks", "rate_limits", "catalog_totals_cache", "catalog_contributors_cache", "campaign_field_totals_cache", "campaign_field_activity_cache", "homepage_feed_cache", "homepage_byline_dirty", "catalog_snapshot_dirty", "catalog_search_vectors", "search_index_pending"}; sys.exit(0 if excluded.isdisjoint(c) and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
+if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["row_counts"]; excluded={"verification_locks", "rate_limits", "catalog_totals_cache", "catalog_contributors_cache", "campaign_field_totals_cache", "campaign_field_activity_cache", "homepage_feed_cache", "homepage_byline_dirty", "catalog_snapshot_dirty", "catalog_search_vectors", "search_index_pending", "discovery_order"}; sys.exit(0 if excluded.isdisjoint(c) and c["block_events"] == 4 else 1)' "${dump%.dump}.json"; then
   pass "metadata counts exclude transient tables"
 else
   fail "metadata counts"

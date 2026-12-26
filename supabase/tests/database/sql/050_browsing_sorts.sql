@@ -76,6 +76,19 @@ begin
   perform t.eq(rows #>> '{0,id}', a.id, 'highest sum ranks first');
   perform t.eq(rows #>> '{0,sort_value}', '14', 'all five dimensions count');
   perform t.eq(sciscape_worker_v1.search_catalog(params || '{"sort":"upvoted"}'), rows, 'legacy alias');
+  -- Compare the indexed page with the filtered path. Include zero and unrated cursors.
+  params := '{"sort":"rated","papers_only":true}'::jsonb;
+  rows := sciscape_worker_v1.search_catalog(params);
+  perform t.eq(rows, sciscape_private.search_catalog_unscoped(params), 'same ranked page across paths');
+  perform t.eq(rows #>> '{0,id}', a.id, 'indexed page starts with top discovery');
+  perform t.eq(rows #>> '{1,id}', b.id, 'zero before all unrated papers');
+  params := params || jsonb_build_object('after',jsonb_build_object(
+    'count',0,'id',b.id,'accepted_at',rows #>> '{1,accepted_at}'));
+  perform t.eq(sciscape_worker_v1.search_catalog(params), sciscape_private.search_catalog_unscoped(params),
+    'indexed keyset crosses into unrated papers');
+  params := '{"sort":"rated"}'::jsonb;
+  perform sciscape_private.block('publication',a.id,'hidden paper','test');
+  perform t.eq(sciscape_worker_v1.search_catalog(params) #>> '{0,id}', b.id, 'blocked top paper is skipped');
   insert into sciscape_private.block_events(target_type,target_value,action,reason,operator)
     values ('key','Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY','block','test','test');
   perform t.eq(sciscape_worker_v1.search_catalog(params) #>> '{0,sort_value}', '-1', 'blocked rater cannot rank');
