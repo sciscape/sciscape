@@ -199,3 +199,6 @@ alter table sciscape_private.rating_events enable row level security;
 create policy operator_read on sciscape_private.rating_grants for select to sciscape_operator using (true);
 create policy operator_read on sciscape_private.rating_events for select to sciscape_operator using (true);
 grant execute on function sciscape_private.record_rating(bytea, bytea, inet) to service_role;
+alter table sciscape_private.rating_details enable row level security;
+create policy operator_read on sciscape_private.rating_details for select to sciscape_operator using (true);
+grant execute on function sciscape_private.record_rating_details(jsonb, inet) to service_role;

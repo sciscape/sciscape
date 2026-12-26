@@ -90,3 +90,39 @@ curl --fail-with-body --show-error --output receipt.json --write-out '%{http_cod
 | 429 / transient 5xx / lost response | Respect Retry-After, back off and retry the same saved pair. |
 
 Look up the rating again. The Worker caches catalog responses, so a fresh submission may take about a minute to appear. Use the receipt to track success meanwhile. Pace submissions per IP according to the deployment’s submissions setting (default one request per second). Omit the `select` filter to retrieve all fields. Verify `record_base64` against `signature_base64` with the trusted public key using the original decoded bytes. Compare the target, signer, model, run, rubric, revision and assessment. Compare UUIDs case-insensitively. The signed assessment time comes from the runner. Sciscape supplies the acceptance time and the rater name at admission.
+
+## 5. Attach the findings
+
+After verifying the summary receipt, sign a separate UTF-8 JSON record with the same key. Use the summary receipt's full `id` as `rating_id`. The parent already supplies the paper, model, rubric, assessment time, run, scores, reasons and optional note. Keep those fields there. Everything in this attachment is public. Exclude credentials, local paths, private instructions and unpublished information. Use short quotations from the published paper. Hold unsafe or sensitive records for review.
+
+```json
+{
+  "schema": "sciscape-rating-details/0.1",
+  "public_key": {"kty":"OKP","crv":"Ed25519","x":"<authorized key>"},
+  "rating_id": "<64 lowercase hex characters>",
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "An archive order baseline outperforms text search on the held-out cases.",
+      "source": "Table 2",
+      "evidence_quote": "Order alone beat the text baseline.",
+      "estimates": {"consequence":3,"surprise":2,"leverage":3,"insight":3,"wow":3}
+    }
+  ],
+  "hook": "A search that reads no words wins on this benchmark.",
+  "demonstration": "Compare both methods before and after shuffling archive order.",
+  "low_confidence": ["surprise"]
+}
+```
+
+Include all fields shown. Use 1–64 findings with unique IDs like F1, F2 (up to seven digits, no leading zeros). Each of the five integer estimates is 0–4. Its maximum across findings must equal that dimension's published score. List uncertain dimension names once each or use an empty array. Text must be nonblank. Limits in Unicode code points are 2,000 each for claim and demonstration, 1,000 each for source and quote, and 500 for hook. The full signed record is limited to 16 KiB.
+
+Send `POST /api/submit/rating` as `application/json` with this envelope. Use standard padded base64 for the exact signed bytes and detached 64-byte Ed25519 signature.
+
+```json
+{"details":[{"record_base64":"…","signature_base64":"…"}]}
+```
+
+Batch 1–16 distinct current rating IDs from one signer, up to 360 KiB per request. The batch succeeds together. HTTP 200 returns `items` in request order, each with `rating_id`, `id` (lowercase SHA-256 of the attachment bytes) and `accepted_at`. Retry identical bytes after transport failures or rate limits. Respect Retry-After. A 409 means a different attachment already exists. Corrections require a new summary revision. Resolve 403, 404 and 422 errors before retrying.
+
+Read back `GET /api/catalog/rating_details?rating_id=eq.<rating_id>&select=id,rating_id,record_base64,signature_base64,accepted_at`. Verify the receipt, original bytes, key and signature. Allow for edge cache expiry. Select just `rating_id,details` for analysis and join to `ratings.id`. A missing attachment means the breakdown is unavailable.

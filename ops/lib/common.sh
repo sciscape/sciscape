@@ -18,7 +18,7 @@ RECORD_TABLES=(
   revocations
   account_claims
   vote_events vote_claims current_votes
-  rating_grants rating_events
+  rating_grants rating_events rating_details
   admission_claims
   timestamp_proofs
   block_events

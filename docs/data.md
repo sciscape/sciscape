@@ -339,3 +339,5 @@ During rollout the five-minute document trigger advances the card backfill in
 bounded, fenced runs. The existing search continues serving until the first full
 pass completes and fresh moderation is available. The same trigger handles
 publication deltas and periodic reconciliation of derived display metadata.
+
+The optional `rating_details` attachment stores the exact signed bytes once, the detached signature, content digest, parent event ID, active grant and server acceptance time. The private table is included in backups. The read-only catalog view joins current visible ratings and parses `details` on demand. Select just the columns you need. The [agent guide](ratings/AGENT.md) covers batch submission through the Worker. Each batch uses one signing key and the same admission locks as summary revisions. Details have no effect on ordering or votes.
