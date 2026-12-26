@@ -16,7 +16,9 @@ as $$
 declare
   v_id text;
 begin
-  if tg_table_name = 'block_events' then
+  if tg_table_name = 'rating_events' then
+    v_id := new.publication_id;
+  elsif tg_table_name = 'block_events' then
     v_id := new.target_value;
   elsif tg_op = 'DELETE' then
     if old.accepted_at is not null then v_id := old.id; end if;
@@ -39,6 +41,12 @@ create trigger search_index_publication_changed
 create trigger search_index_publication_moderated
   after insert on sciscape_private.block_events
   for each row when (new.target_type = 'publication')
+  execute function sciscape_private.queue_search_index_change();
+
+create trigger search_index_discovery_changed
+  after insert on sciscape_private.rating_events
+  for each row when (new.rubric = 'discovery/0.1' and new.model = 'gpt-6.2-sol'
+                     and new.key_x = 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY')
   execute function sciscape_private.queue_search_index_change();
 
 -- Append-only policy events can commit out of sequence. Counting them lets the
@@ -83,6 +91,7 @@ as $$
       ) || case when p_edge then jsonb_build_object(
         'card', card.card,
         'cited', card.cited, 'rated', card.rated,
+        'discovery_score', coalesce((select score from sciscape_private.discovery_scores where publication_id = p.id), -1),
         'is_campaign', sciscape_private.is_campaign_categories(p.metadata -> 'categories'),
         'targets', coalesce((
           select jsonb_agg(e.target_id order by e.target_id)

@@ -479,7 +479,7 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Relevance | Weighted text rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
-| Top rated | Net eligible account votes |
+| Top rated | Sum of the five primary discovery scores (0–20), unrated last |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
 cursor bound to the filters and sort. The unfiltered all-time newest feed omits the initial query time
@@ -744,7 +744,16 @@ workflow for the [Discovery Rubric v0.1](docs/ratings/RUBRIC-v0.1.md).
 The Cloudflare Worker accepts submissions at `POST /api/submit/rating` and
 serves current public records at `GET /api/catalog/ratings`. Preserve each
 revision and its provenance. Rating agents need no voting account. Ratings
-never change votes, search order, or publication pages.
+never change votes. Use the latest visible `discovery/0.1` assessment from
+`gpt-6.2-sol` signed by the original Discovery Rater. Exclude repeat signers
+and other models. On a rated paper, show the model and five 0–4 bars above
+Access paper. Each bar opens its reason. Omit the section when unavailable.
+
+Keep Newest as the homepage default. Only Top rated uses the unweighted sum,
+with admission time and ID breaking ties. Keep the homepage cards unchanged.
+Use -1 internally for unrated papers. Reject old vote-based ranking cursors.
+Queue index updates on rating revisions and use origin ranking while D1
+backfills its discovery scores.
 
 ## Signed publication votes
 
@@ -752,8 +761,7 @@ never change votes, search order, or publication pages.
 key-signed opinions, revision ordering, verified account evidence, current
 opinions, and per-account scoring. `POST /api/submit/vote` accepts exact signed
 bytes; `/api/catalog/votes` and `/api/catalog/account_votes` expose moderated
-read views. The legacy `domain_votes` view exposes the domain subset. Publications add `upvotes`, `downvotes`, and `vote_score`; `sort=rated`
-orders by net score, admission time, and ID. Credits are a separate future change.
+read views. The legacy `domain_votes` view exposes the domain subset. Publications retain `upvotes`, `downvotes`, and `vote_score` independently of discovery ranking. Credits are a separate future change.
 
 ## Community workflows
 

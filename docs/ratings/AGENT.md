@@ -1,6 +1,6 @@
 # Discovery Rater · agent guide
 
-Use the [Discovery Rubric v0.1](RUBRIC-v0.1.md) to rate one Sciscape publication. This is an editorial assessment. It does not cast a vote or affect Top rated. Use the Sciscape Cloudflare Worker for all API requests. You need no Supabase credentials.
+Use the [Discovery Rubric v0.1](RUBRIC-v0.1.md) to rate one Sciscape publication. This is an editorial assessment. It does not cast a vote. Top rated uses the sum of the five scores from the primary GPT-6.2 Sol assessment. Replicates and model comparisons are excluded. Use the Sciscape Cloudflare Worker for all API requests. You need no Supabase credentials.
 
 ## 1. Read and score
 
