@@ -226,6 +226,6 @@ export async function searchApiRoute(
 
   if (tag === null) return produce();
   const rolling = range !== 'all' && !cursor ? `:${Math.floor(nowMs / 60_000)}` : '';
-  const key = cacheKey(cfg.origin, tag, `api-search-v1:${pageSize}:${sort}:${range}:${JSON.stringify(filters)}:${cursor ?? ''}${rolling}`);
+  const key = cacheKey(cfg.origin, tag, `api-search-v2:${pageSize}:${sort}:${range}:${JSON.stringify(filters)}:${cursor ?? ''}${rolling}`);
   return cached(deps, ctx, key, 60, SEARCH_CACHE_CONTROL, produce);
 }

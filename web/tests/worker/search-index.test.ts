@@ -69,6 +69,7 @@ it('syncs SQLite FTS data and serves browser, agent API and the SCI catalog shap
       card: catalogRow(id, { accepted_at: acceptedAt, title, abstract, categories: [{ scheme: 'arxiv', code: 'astro-ph.GA' }] }),
       cited: 2,
       rated: 0,
+      discovery_score: -1,
       is_campaign: false,
       targets: [],
       subjects: [],
@@ -175,6 +176,7 @@ it('commits a dense seed page in byte-bounded writes before declaring it ready',
       card: catalogRow(i.toString(16).padStart(64, '0'), { title: 'Dense metadata', abstract: '📚'.repeat(2500) }),
       cited: 0,
       rated: 0,
+      discovery_score: -1,
       is_campaign: false,
       targets: [],
       subjects: [],
@@ -225,6 +227,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
         card: catalogRow(ID_A, { abstract: 'Decoding model', keywords: ['neural'] }),
         cited: 20,
         rated: 1,
+        discovery_score: 0,
         targets: [child],
       },
     },
@@ -236,6 +239,7 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
         card: catalogRow(ID_B, { abstract: 'Decoding model', keywords: ['neural'] }),
         cited: 1,
         rated: 5,
+        discovery_score: -1,
         targets: [],
         subjects: [
           { field: 'neuroscience', scheme: 'arxiv', code: 'q-bio.NC' },
@@ -291,7 +295,12 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(sqlite.prepare("SELECT count(*) AS n FROM search_matches WHERE publication_id = ? AND kind = 'field'").get(ID_B)?.n).toBe(1);
     h.sb.requests.length = 0;
     expect(await search('sort=cited&limit=1')).toMatchObject({ results: [{ id: ID_A }] });
+    const ranked = await search('sort=rated&limit=1');
+    expect(ranked).toMatchObject({ results: [{ id: ID_A }] });
+    expect(await search(`sort=rated&limit=1&cursor=${ranked.next_cursor}`)).toMatchObject({ results: [{ id: ID_B }] });
+    sqlite.prepare("INSERT INTO search_blocks VALUES ('revoked', ?)").run('Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY');
     expect(await search('sort=rated&limit=1')).toMatchObject({ results: [{ id: ID_B }] });
+    sqlite.prepare("DELETE FROM search_blocks WHERE kind = 'revoked'").run();
     const { next_cursor } = await search('limit=1');
     const cursor = JSON.parse(Buffer.from(next_cursor, 'base64url').toString());
     delete cursor.b;
@@ -329,6 +338,11 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     expect(html).toContain('3 papers/day');
     expect(html).toContain('Child charter');
     expect(h.sb.requests).toEqual([]);
+    // One remaining legacy row must keep the entire ranked feed on the origin.
+    sqlite.prepare('UPDATE search_documents SET discovery_score = NULL WHERE id = ?').run(ID_A);
+    expect(await search('sort=rated&limit=1')).toMatchObject({ results: [] });
+    expect(h.sb.requests.some((r) => r.url.pathname.endsWith('/search_catalog'))).toBe(true);
+    h.sb.requests.length = 0;
     const snapshot = () => sqlite.prepare('SELECT policy_token, policy_observed_at FROM search_edge_state').get();
     const first = snapshot();
     observedAt += 1;

@@ -222,12 +222,11 @@ as $$
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(v.vote_score, 0)
+      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
-    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
@@ -567,12 +566,11 @@ begin
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(v.vote_score, 0)
+      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
-    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e

@@ -2,11 +2,13 @@ import { expect, it } from 'vitest';
 import { decodeCursor, encodeCursor } from '../../src/cursor.ts';
 import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
 
-it('top-rated ordering supports negative scores and preserves citation counts', async () => {
-  const position = { id: ID_A, accepted_at: '2026-11-11T12:00:00Z', count: -3 };
+it('Top rated distinguishes unrated papers from votes and preserves citation counts', async () => {
+  const position = { id: ID_A, accepted_at: '2026-11-11T12:00:00Z', count: -1 };
   const cursor = encodeCursor({}, 'rated', position);
   expect(decodeCursor(cursor, {}, 'rated')).toEqual(position);
   expect(decodeCursor(cursor, {}, 'cited')).toBeNull();
+  const old = { ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), v: 1 };
+  expect(decodeCursor(Buffer.from(JSON.stringify(old)).toString('base64url'), {}, 'rated')).toBeNull();
   const h = new Harness();
   h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { vote_score: -3, upvotes: 2, downvotes: 5, citing_publications: 7 })] });
   const response = await h.call('/?sort=rated');

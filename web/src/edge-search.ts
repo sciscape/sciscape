@@ -1,4 +1,5 @@
 /** Full D1 search projections. Visibility has a separate, bounded freshness window. */
+import { DISCOVERY_SIGNER } from './discovery.ts';
 import { type Contributor, parseContributors } from './html/contributors.ts';
 import { CLOCK_TOLERANCE_MS, MODERATION_MAX_AGE_MS, packSearchRows } from './search-control.ts';
 import {
@@ -219,7 +220,18 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
         subjectScope ?? '',
       );
     }
-    let score = sort === 'cited' ? 'd.cited' : sort === 'rated' ? 'd.rated' : '0';
+    let score = sort === 'cited' ? 'd.cited' : '0';
+    if (sort === 'rated') {
+      // Use the origin ranking until the first full sweep has replaced every legacy row.
+      const status = await session
+        .prepare(`SELECT
+        EXISTS (SELECT 1 FROM search_documents WHERE discovery_score IS NULL) AS warming,
+        EXISTS (SELECT 1 FROM search_blocks WHERE kind IN ('key','revoked') AND value = ?) AS blocked`)
+        .bind(DISCOVERY_SIGNER)
+        .first<{ warming: number; blocked: number }>();
+      if (!status || status.warming) return null;
+      score = status.blocked ? '(-1)' : 'd.discovery_score';
+    }
     if (sort === 'relevance' && match) {
       // FTS5 marks hits during the same MATCH. Score each document independently
       // so adding unrelated documents cannot change an existing cursor's rank.

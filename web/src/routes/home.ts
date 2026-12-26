@@ -132,7 +132,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tags.page,
-    `home-sidebar-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-sidebar-v4${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
@@ -251,7 +251,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
     .filter((s) => s !== 'relevance' || filters.q)
     .map(
       (s) =>
-        html`<label><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
+        html`<label${s === 'rated' ? html` title="Sum of the five GPT-6.2 Sol discovery scores"` : ''}><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
     )}</fieldset>
 <fieldset><legend>Added to catalog</legend>${(
     [

@@ -22,7 +22,7 @@ const SWEEP_INTERVAL_MS = 2 * 60 * 60_000;
 
 // D1 commits these writes, the checkpoint, and lease verification together.
 const APPLY_DOCUMENTS = `
-  INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains, card, cited, rated, is_campaign, targets, subjects)
+  INSERT INTO search_documents (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains, card, cited, rated, discovery_score, is_campaign, targets, subjects)
   SELECT entry.value ->> '$.id',
     entry.value ->> '$.document.accepted_at',
     entry.value ->> '$.document.card.title',
@@ -34,6 +34,7 @@ const APPLY_DOCUMENTS = `
     (SELECT json_group_array(a.value ->> '$.id') FROM json_each(entry.value -> '$.document.card.admission_accounts') a
       WHERE a.value ->> '$.type' = 'domain'),
     entry.value -> '$.document.card', entry.value ->> '$.document.cited', entry.value ->> '$.document.rated',
+    entry.value ->> '$.document.discovery_score',
     entry.value ->> '$.document.is_campaign', entry.value -> '$.document.targets', entry.value -> '$.document.subjects'
   FROM json_each(?) entry
   WHERE entry.value ->> '$.document' IS NOT NULL AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?
@@ -41,13 +42,13 @@ const APPLY_DOCUMENTS = `
     accepted_at = excluded.accepted_at, title = excluded.title, keywords = excluded.keywords,
     abstract = excluded.abstract, key_x = excluded.key_x, papers_only = excluded.papers_only,
     categories = excluded.categories, tags = excluded.tags, domains = excluded.domains,
-    card = excluded.card, cited = excluded.cited, rated = excluded.rated, is_campaign = excluded.is_campaign,
+    card = excluded.card, cited = excluded.cited, rated = excluded.rated, discovery_score = excluded.discovery_score, is_campaign = excluded.is_campaign,
     targets = excluded.targets, subjects = excluded.subjects
   WHERE (accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains,
-         card, cited, rated, is_campaign, targets, subjects) IS NOT
+         card, cited, rated, discovery_score, is_campaign, targets, subjects) IS NOT
         (excluded.accepted_at, excluded.title, excluded.keywords, excluded.abstract, excluded.key_x,
          excluded.papers_only, excluded.categories, excluded.tags, excluded.domains,
-         excluded.card, excluded.cited, excluded.rated, excluded.is_campaign, excluded.targets, excluded.subjects)`;
+         excluded.card, excluded.cited, excluded.rated, excluded.discovery_score, excluded.is_campaign, excluded.targets, excluded.subjects)`;
 
 export async function syncSearchIndex(db: SearchDatabase, config: Config, fetcher: typeof fetch): Promise<void> {
   const lease = crypto.randomUUID();
@@ -80,6 +81,11 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
           !DIGEST_RE.test(row.id) ||
           (row.document !== null &&
             (typeof row.document !== 'object' ||
+              !('discovery_score' in row.document) ||
+              typeof row.document.discovery_score !== 'number' ||
+              !Number.isInteger(row.document.discovery_score) ||
+              row.document.discovery_score < -1 ||
+              row.document.discovery_score > 20 ||
               !('card' in row.document) ||
               !row.document.card ||
               typeof row.document.card !== 'object')) ||

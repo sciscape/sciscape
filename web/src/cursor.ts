@@ -10,7 +10,7 @@ import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts'
 
 export const SORTS = {
   relevance: { label: 'Relevance', column: 'relevance' },
-  rated: { label: 'Top rated', column: 'vote_score' },
+  rated: { label: 'Top rated', column: 'discovery_score' },
   latest: { label: 'Newest', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
 } as const;
@@ -310,6 +310,11 @@ function filtersEqual(a: Filters, b: Filters): boolean {
 
 type CursorSort = Sort | 'campaign_activity';
 
+// Version 1 used positions for relevance and vote totals for Top rated.
+function cursorVersion(sort: CursorSort): number {
+  return sort === 'relevance' || sort === 'rated' ? 2 : 1;
+}
+
 function cursorUsesCount(sort: CursorSort): boolean {
   return sort === 'campaign_activity' || SORTS[sort].column !== null;
 }
@@ -321,7 +326,7 @@ export function encodeCursor(filters: Filters, sort: CursorSort, position: Posit
     if (value !== undefined) f[name] = value;
   }
   if (filters.tags?.length) f.tags = filters.tags;
-  const body: Record<string, unknown> = { v: sort === 'relevance' ? 2 : 1, s: sort, f, a: position.accepted_at, i: position.id };
+  const body: Record<string, unknown> = { v: cursorVersion(sort), s: sort, f, a: position.accepted_at, i: position.id };
   if (position.asOf) body.t = position.asOf;
   if (position.backend) body.b = position.backend;
   if (cursorUsesCount(sort)) body.c = position.count ?? 0;
@@ -350,11 +355,10 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
   }
   if (Object.keys(o).sort().join(',') !== expectedKeys.sort().join(',')) return null;
   if (o.t !== undefined && (typeof o.t !== 'string' || !TIMESTAMP_RE.test(o.t) || Number.isNaN(Date.parse(o.t)))) return null;
-  // Earlier relevance cursors stored result positions, not per-paper text scores.
-  if (o.v !== (sort === 'relevance' ? 2 : 1) || o.s !== sort) return null;
+  if (o.v !== cursorVersion(sort) || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
   if (typeof o.i !== 'string' || !DIGEST_RE.test(o.i)) return null;
-  if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort !== 'rated' && o.c < 0))) return null;
+  if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort === 'rated' ? o.c < -1 || o.c > 20 : o.c < 0))) return null;
   if (!o.f || typeof o.f !== 'object' || Array.isArray(o.f)) return null;
   const f = o.f as Record<string, unknown>;
   const decoded: Filters = {};

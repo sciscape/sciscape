@@ -122,8 +122,8 @@ backend evidence, including accounts that subsequently associate with the key.
 Each account contributes at most one point in either direction. A GitHub account and
 a Hugging Face account with the same handle count separately, even when one person controls both.
 
-`/?sort=rated` orders by `vote_score DESC, accepted_at DESC, id DESC`. Negative
-scores are valid cursor values. Newest and citation sorts remain available.
+Use `order=vote_score.desc,accepted_at.desc,id.desc` on the publications API to order by net votes.
+The catalog’s [Top rated](https://sciscape.io/?sort=rated) sort uses the sum of the five discovery scores.
 Ranked pagination is a live view: score changes between requests may skip or
 repeat publications, as with citation-based ranking.
 Counts and vote reasons appear on publication pages; cards link to that list.

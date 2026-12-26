@@ -128,3 +128,21 @@ values ('0c00133d-0693-4330-960e-3f2b4620f407', 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriA
 insert into sciscape_private.rating_grants(id, key_x, rubric, rater_name)
 values ('105a149f-a449-4dd7-bffd-cab707431b69', 'jaBl6dC9dH19q73VBwSSwYF7L0UF_aeoT0XZaDlb6tI',
         'discovery/0.1', 'Discovery Rater (replicate)');
+
+-- Top rated uses only the primary Discovery Rater. The unique revision
+-- index supports one backwards lookup per candidate, also used by D1 sync.
+create function sciscape_private.discovery_score(p_id text)
+returns integer language sql stable set search_path = '' as $$
+  select (assessment #>> '{scores,consequence,score}')::integer
+       + (assessment #>> '{scores,surprise,score}')::integer
+       + (assessment #>> '{scores,leverage,score}')::integer
+       + (assessment #>> '{scores,insight,score}')::integer
+       + (assessment #>> '{scores,wow,score}')::integer
+    from sciscape_private.rating_events e
+   where e.publication_id = p_id and e.rubric = 'discovery/0.1' and e.model = 'gpt-6.2-sol'
+     and e.key_x = 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY'
+     and not exists (select 1 from sciscape_private.revocations r where r.key_x = e.key_x)
+     and not exists (select 1 from sciscape_private.blocked_signing_keys b where b.key_x = e.key_x)
+   order by e.revision desc limit 1
+$$;
+revoke all on function sciscape_private.discovery_score(text) from public, anon, authenticated, service_role;

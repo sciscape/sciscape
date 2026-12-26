@@ -516,7 +516,7 @@ describe('GET /', () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (p) => {
       expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({ q: 'neural', sort });
-      return { body: rows(21).map((row, i) => ({ ...row, sort_value: 100 - i })) };
+      return { body: rows(21).map((row, i) => ({ ...row, sort_value: 20 - i })) };
     };
     const response = await h.call(`/?q=neural${sort === 'relevance' ? '' : `&sort=${sort}`}`);
     expect(response.status).toBe(200);
@@ -529,7 +529,7 @@ describe('GET /', () => {
       ...POS,
       id: rows(21)[19]?.id,
       asOf: '2026-11-07T12:00:00.000Z',
-      ...(SORTS[sort].column ? { count: 81 } : {}),
+      ...(SORTS[sort].column ? { count: 1 } : {}),
     });
   });
 
