@@ -145,11 +145,11 @@ export async function syncSearchIndex(db: SearchDatabase, config: Config, fetche
     const [reset] = await db.batch([
       db
         .prepare(`UPDATE search_sync SET cursor = '', sweep_after = 0
-        WHERE singleton = 1 AND lease = ? AND (SELECT projection_started FROM search_edge_state WHERE singleton = 1) = 0
+        WHERE singleton = 1 AND lease = ? AND (SELECT discovery_started FROM search_edge_state WHERE singleton = 1) = 0
         RETURNING singleton`)
         .bind(lease),
       db
-        .prepare(`UPDATE search_edge_state SET projection_started = 1 WHERE singleton = 1
+        .prepare(`UPDATE search_edge_state SET projection_started = 1, discovery_started = 1 WHERE singleton = 1
         AND (SELECT lease FROM search_sync WHERE singleton = 1) = ?`)
         .bind(lease),
     ]);

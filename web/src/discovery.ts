@@ -1,7 +1,7 @@
 import { html, type SafeHtml } from './html/html.ts';
 import { type Supabase, UpstreamError } from './supabase.ts';
 
-// Match sciscape_private.discovery_score. Replicates and comparison runs are independent.
+// Match sciscape_private.discovery_scores. Replicates and comparison runs are independent.
 export const DISCOVERY_SIGNER = 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY';
 const DIMENSIONS = ['Consequence', 'Surprise', 'Leverage', 'Insight', 'Wow'];
 

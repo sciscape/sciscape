@@ -91,7 +91,7 @@ as $$
       ) || case when p_edge then jsonb_build_object(
         'card', card.card,
         'cited', card.cited, 'rated', card.rated,
-        'discovery_score', coalesce(sciscape_private.discovery_score(p.id), -1),
+        'discovery_score', coalesce((select score from sciscape_private.discovery_scores where publication_id = p.id), -1),
         'is_campaign', sciscape_private.is_campaign_categories(p.metadata -> 'categories'),
         'targets', coalesce((
           select jsonb_agg(e.target_id order by e.target_id)

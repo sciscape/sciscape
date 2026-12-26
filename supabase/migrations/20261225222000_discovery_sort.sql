@@ -1,20 +1,20 @@
--- Top rated uses only the primary Discovery Rater. The unique revision
--- index supports one backwards lookup per candidate, also used by D1 sync.
-create function sciscape_private.discovery_score(p_id text)
-returns integer language sql stable set search_path = '' as $$
-  select (assessment #>> '{scores,consequence,score}')::integer
+-- Only the latest primary assessment can rank a publication. Callers
+-- restrict candidates to the visible catalog before displaying results.
+create view sciscape_private.discovery_scores as
+  select distinct on (e.publication_id) e.publication_id,
+         (assessment #>> '{scores,consequence,score}')::integer
        + (assessment #>> '{scores,surprise,score}')::integer
        + (assessment #>> '{scores,leverage,score}')::integer
        + (assessment #>> '{scores,insight,score}')::integer
-       + (assessment #>> '{scores,wow,score}')::integer
+       + (assessment #>> '{scores,wow,score}')::integer as score
     from sciscape_private.rating_events e
-   where e.publication_id = p_id and e.rubric = 'discovery/0.1' and e.model = 'gpt-6.2-sol'
+   where e.rubric = 'discovery/0.1' and e.model = 'gpt-6.2-sol'
      and e.key_x = 'Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY'
      and not exists (select 1 from sciscape_private.revocations r where r.key_x = e.key_x)
      and not exists (select 1 from sciscape_private.blocked_signing_keys b where b.key_x = e.key_x)
-   order by e.revision desc limit 1
-$$;
-revoke all on function sciscape_private.discovery_score(text) from public, anon, authenticated, service_role;
+   order by e.publication_id, e.revision desc;
+revoke all on sciscape_private.discovery_scores from public, anon, authenticated, service_role;
+grant select on sciscape_private.discovery_scores to sciscape_operator;
 
 create or replace function sciscape_private.queue_search_index_change()
 returns trigger
@@ -79,7 +79,7 @@ as $$
       ) || case when p_edge then jsonb_build_object(
         'card', card.card,
         'cited', card.cited, 'rated', card.rated,
-        'discovery_score', coalesce(sciscape_private.discovery_score(p.id), -1),
+        'discovery_score', coalesce((select score from sciscape_private.discovery_scores where publication_id = p.id), -1),
         'is_campaign', sciscape_private.is_campaign_categories(p.metadata -> 'categories'),
         'targets', coalesce((
           select jsonb_agg(e.target_id order by e.target_id)
@@ -243,7 +243,7 @@ as $$
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
@@ -517,7 +517,7 @@ begin
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value

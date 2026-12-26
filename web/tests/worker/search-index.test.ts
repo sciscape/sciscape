@@ -280,6 +280,9 @@ it('serves agent and SCI search without a request to Postgres and enforces the v
     admission_accounts: 'cs.[{"type":"domain","id":"lab.example"}]',
   });
   try {
+    // The previous Worker could finish its own sweep between migration and deployment.
+    sqlite.exec('UPDATE search_edge_state SET projection_started = 1');
+    sqlite.prepare('UPDATE search_sync SET sweep_after = ?').run(Date.now() + 3600000);
     sqlite
       .prepare(`INSERT INTO search_documents
       (id, accepted_at, title, keywords, abstract, key_x, papers_only, categories, tags, domains)

@@ -222,7 +222,7 @@ as $$
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
@@ -566,7 +566,7 @@ begin
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(sciscape_private.discovery_score(m.id), -1)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
