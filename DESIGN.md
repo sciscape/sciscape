@@ -754,6 +754,11 @@ submission route. Bind each attachment to one current rating ID and its
 signer. Serve it at `GET /api/catalog/rating_details` only while its parent
 is visible. Keep these records off the ranking and page rendering paths.
 
+Accept up to 16 signed ratings and their signed attachments together in one
+JSON request. Require one signer and at most one revision per paper and model.
+Validate both signatures and the parent ID of each pair. Accept every pair
+or roll back the entire batch. Exact retries return the original receipts.
+
 Keep Newest as the homepage default. Only Top rated uses the unweighted sum,
 with admission time and ID breaking ties. Keep the homepage cards unchanged.
 Use -1 internally for unrated papers. Reject old vote-based ranking cursors.

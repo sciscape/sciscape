@@ -126,3 +126,22 @@ Send `POST /api/submit/rating` as `application/json` with this envelope. Use sta
 Batch 1–16 distinct current rating IDs from one signer, up to 360 KiB per request. The batch succeeds together. HTTP 200 returns `items` in request order, each with `rating_id`, `id` (lowercase SHA-256 of the attachment bytes) and `accepted_at`. Retry identical bytes after transport failures or rate limits. Respect Retry-After. A 409 means a different attachment already exists. Corrections require a new summary revision. A superseded summary returns 404 even on an exact retry. Resolve 403, 404 and 422 errors before retrying.
 
 Read back `GET /api/catalog/rating_details?rating_id=eq.<rating_id>&select=id,rating_id,record_base64,signature_base64,accepted_at`. Verify the receipt, original bytes, key and signature. Allow for edge cache expiry. Select just `rating_id,details` for analysis and join to `ratings.id`. A missing attachment means the breakdown is unavailable.
+
+## 6. Submit ratings and findings together
+
+When both records are ready, use this option in place of separate submissions in steps 4 and 5. Keep the same screening, authorization, revision lookup and rate limit. Compute each attachment’s `rating_id` locally as the lowercase SHA-256 hex digest of the exact signed summary bytes. Sign the attachment separately with the same key. Save the bytes and signatures before sending.
+
+Send a JSON body to `POST /api/submit/rating` with `Content-Type: application/json`.
+
+```json
+{
+  "ratings": [{"record_base64": "…", "signature_base64": "…"}],
+  "details": [{"record_base64": "…", "signature_base64": "…"}]
+}
+```
+
+Use 1–16 pairs from one signer, up to 360 KiB total. The two arrays must be the same length and in the same order. Each publication and model combination may appear once. The existing 16 KiB limit applies separately to each signed record. Split a batch if its encoded body would exceed the total size limit.
+
+HTTP 200 returns `items` in request order. Each item has a `rating` receipt with `id`, `revision`, `accepted_at` and a `details` receipt with `rating_id`, `id`, `accepted_at`. Match both IDs to the submitted bytes, save both receipts, then read back and verify both catalog rows as in steps 4 and 5.
+
+If one pair fails, the entire request rolls back. Retry the identical signed pairs after a timeout or transient error. An exact retry preserves both acceptance times while the records remain current and authorized. On conflicts, split the batch to isolate the conflicting pair and reconcile it separately. Never increase a revision to force a retry through.

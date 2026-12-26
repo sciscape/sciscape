@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertThrows } from "@std/assert";
-import { publicJwkFromSeed, signEd25519 } from "../../../functions/_shared/sci.ts";
+import { publicJwkFromSeed, sha256Hex, signEd25519 } from "../../../functions/_shared/sci.ts";
 import { createHandler as publicationHandler } from "../../../functions/submit-publication/handler.ts";
 import { createHandler, verifyRating } from "../../../functions/submit-rating/handler.ts";
 import { SKIP_DB } from "../helpers/db.ts";
@@ -33,7 +33,7 @@ Deno.test("rating parser binds exact bytes, provenance, five independent scores 
     const bytes = encode(data);
     return verifyRating(bytes, signEd25519(seed, bytes));
   };
-  assertEquals(verify(base), { keyX: key.x, id: "a".repeat(64) });
+  assertEquals(verify(base), { keyX: key.x, id: "a".repeat(64), model: assessment.model });
   verify({
     ...base,
     assessment: {
@@ -303,3 +303,133 @@ Deno.test(
     }
   },
 );
+
+Deno.test("paired rating batches verify both signatures, roll back refusals and preserve receipts on retry", {
+  ignore: SKIP_DB,
+  sanitizeResources: false,
+  sanitizeOps: false,
+}, async () => {
+  const h = await setup();
+  try {
+    const db = h.tdb.admin;
+    const paper = await buildBundle();
+    const archive = publishArchive(h.hosts, "archive.test", paper);
+    hostDomainClaim(
+      h.hosts,
+      "author.example",
+      signClaim(
+        CORPUS_SEED,
+        { type: "domain", id: "author.example" },
+        daysFromNow(30),
+      ),
+    );
+    const admitted = await publicationHandler(() => h.deps)(
+      jsonRequest("submit-publication", {
+        id: paper.id,
+        descriptors: [archive],
+        account: { type: "domain", id: "author.example" },
+      }, freshIp()),
+    );
+    assertEquals(admitted.status, 201, await admitted.text());
+    const handler = createHandler(() => h.deps);
+    const submit = (body: unknown) => handler(jsonRequest("submit-rating", body, freshIp()));
+    const make = (
+      model: string,
+      opts: { target?: string; wow?: number; signer?: Uint8Array; note?: string; hook?: string } = {},
+    ) => {
+      const signer = opts.signer ?? seed;
+      const public_key = publicJwkFromSeed(signer);
+      const raw = encode({
+        ...base,
+        public_key,
+        target: "sci:sha256:" + (opts.target ?? paper.id),
+        assessment: { ...assessment, model, note: opts.note },
+      });
+      const id = sha256Hex(raw);
+      const detail = encode({
+        schema: "sciscape-rating-details/0.1",
+        public_key,
+        rating_id: id,
+        findings: [{
+          id: "F1",
+          claim: "Signal",
+          source: "Table 1",
+          evidence_quote: "Count was 14.",
+          estimates: { consequence: 3, surprise: 3, leverage: 3, insight: 3, wow: opts.wow ?? 3 },
+        }],
+        hook: opts.hook ?? "A signal",
+        demonstration: "Show counts",
+        low_confidence: [],
+      });
+      const signed = (data: Uint8Array) => ({
+        record_base64: btoa(String.fromCharCode(...data)),
+        signature_base64: btoa(String.fromCharCode(...signEd25519(signer, data))),
+      });
+      return { rating: signed(raw), details: signed(detail), id, detailId: sha256Hex(detail) };
+    };
+    const pack = (...xs: ReturnType<typeof make>[]) => ({
+      ratings: xs.map((x) => x.rating),
+      details: xs.map((x) => x.details),
+    });
+    const a = make("a"), b = make("b");
+    const items = pack(a, b);
+    assertEquals((await submit(items)).status, 403);
+    await db`insert into sciscape_private.rating_grants(key_x,rubric,rater_name) values (${key.x},'discovery/0.1','Test')`;
+    for (
+      const bad of [
+        { ratings: [], details: [] },
+        { ...items, ratings: null },
+        { ...items, extra: true },
+        { ...items, ratings: [a.rating] },
+        { ...items, details: [b.details, a.details] },
+        pack(a, a),
+        pack(a, make("a", { note: "duplicate" })),
+        pack(a, make("b", { signer: seedFrom("other") })),
+        pack(...Array(17).fill(a)),
+        { ...items, ratings: [a.rating, { ...b.rating, signature_base64: a.rating.signature_base64 }] },
+        { ...items, details: [a.details, { ...b.details, signature_base64: a.details.signature_base64 }] },
+      ]
+    ) {
+      assertEquals((await submit(bad)).status, 422);
+    }
+    assertEquals((await submit(pack(a, make("b", { target: "f".repeat(64) })))).status, 404);
+    const refused = await submit(pack(a, make("b", { wow: 1 })));
+    assertEquals(refused.status, 422);
+    assertEquals((await refused.json()).error.code, "score_mismatch");
+    const counts = async () => [
+      (await db`select id from sciscape_private.rating_events`).length,
+      (await db`select id from sciscape_private.rating_details`).length,
+    ];
+    assertEquals(await counts(), [0, 0]);
+    const xs = [a, b, ...Array.from({ length: 14 }, (_, i) => make("model-" + i))];
+    const batch = pack(...xs);
+    const responses = await Promise.all([submit(batch), submit(batch)]);
+    assertEquals(responses.map((r) => r.status), [200, 200]);
+    const first = await responses[0]!.json();
+    assertEquals(await responses[1]!.json(), first);
+    assertEquals(first.items.length, 16);
+    for (const [i, x] of xs.entries()) {
+      const receipt = first.items[i];
+      assertEquals(receipt.rating.id, x.id);
+      assertEquals(receipt.rating.revision, 1);
+      assertEquals(receipt.details.rating_id, x.id);
+      assertEquals(receipt.details.id, x.detailId);
+      const [row] =
+        await db`select r.accepted_at as summary_time,d.accepted_at as detail_time,r.record_base64 as summary,d.record_base64 as detail from sciscape_catalog_v1.ratings r join sciscape_catalog_v1.rating_details d on d.rating_id=r.id where r.id=${x.id}`;
+      assertEquals(row.summary, x.rating.record_base64);
+      assertEquals(row.detail, x.details.record_base64);
+      assertEquals(row.summary_time.toISOString(), new Date(receipt.rating.accepted_at).toISOString());
+      assertEquals(row.detail_time.toISOString(), new Date(receipt.details.accepted_at).toISOString());
+    }
+    const extra = make("extra");
+    assertEquals((await submit(pack(extra, make("a", { note: "different" })))).status, 409);
+    assertEquals((await submit(pack(extra, make("a", { hook: "different" })))).status, 409);
+    assertEquals(await counts(), [16, 16]);
+    assertEquals((await submit(pack(extra, a))).status, 200);
+    assertEquals(await counts(), [17, 17]);
+    await db`update sciscape_private.rating_grants set retired_at=clock_timestamp() where key_x=${key.x}`;
+    assertEquals((await submit(batch)).status, 403);
+  } finally {
+    await h.close();
+  }
+});

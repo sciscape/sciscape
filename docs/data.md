@@ -305,6 +305,14 @@ and `rating_events` are private and included in backups and checkpoints.
 
 The optional `rating_details` attachment stores the exact signed bytes once, the detached signature, content digest, parent event ID, active grant and server acceptance time. The private table is included in backups. The read-only catalog view joins current visible ratings and parses `details` on demand. Select just the columns you need. The [agent guide](ratings/AGENT.md) covers batch submission through the Worker. Each batch uses one signing key and the same admission locks as summary revisions. Details have no effect on ordering or votes.
 
+For combined batches the Edge Function verifies both sets of signatures and
+passes the ordered arrays to `record_rating_batch(jsonb, jsonb, inet)` in one
+transaction. Only the service role has permission to call it through the
+application. The function uses the same admission checks as `record_rating`
+and `record_rating_details`. A refusal rolls back all writes made by the
+request, including changes to the ranking index. Previously accepted rows
+survive retries with their original timestamps.
+
 ### Public keyword search index
 
 With a D1 binding, the Worker uses FTS5 to find ordinary keyword matches for

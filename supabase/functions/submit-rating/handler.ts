@@ -13,6 +13,7 @@ import {
   parseJsonBytes,
   parsePublicJwk,
   parseRfc3339,
+  sha256Hex,
   toIssue,
   verifyEd25519,
 } from "../_shared/sci.ts";
@@ -81,7 +82,7 @@ export function verifyRating(bytes: Uint8Array, signature: Uint8Array) {
       text(entry.get("reason"), 1000);
     }
     verifyEd25519(key.bytes, bytes, signature);
-    return { keyX: key.jwk.x, id: target.slice(11) };
+    return { keyX: key.jwk.x, id: target.slice(11), model };
   } catch (error) {
     throw new ApiError(422, "invalid_rating", error instanceof Error ? error.message : toIssue(error).message);
   }
@@ -94,18 +95,40 @@ function decodeBase64(v: JsonValue | undefined, max: number) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
-export function verifyDetails(body: Uint8Array) {
+function decodeRecord(item: JsonValue) {
+  const pair = object(item, ["record_base64", "signature_base64"]);
+  const record_base64 = pair.get("record_base64");
+  const signature_base64 = pair.get("signature_base64");
+  const bytes = decodeBase64(record_base64, LIMIT);
+  const signature = decodeBase64(signature_base64, 64);
+  return { wire: { record_base64, signature_base64 }, bytes, signature };
+}
+
+// The existing details-only form and the combined form share one strict parser.
+export function verifyBatch(body: Uint8Array) {
   try {
-    const items = object(parseJsonBytes(body, { maxDepth: 4 }), ["details"]).get("details");
+    const envelope = object(parseJsonBytes(body, { maxDepth: 4 }), ["details"], ["ratings"]);
+    const items = envelope.get("details");
     if (!Array.isArray(items) || !items.length || items.length > 16) throw new Error("Expected 1–16 records");
+    const summaries = envelope.get("ratings");
+    const series = new Set<string>();
     const parents = new Set<string>();
     let signer: string | undefined;
-    return items.map((item) => {
-      const pair = object(item, ["record_base64", "signature_base64"]);
-      const record_base64 = pair.get("record_base64");
-      const signature_base64 = pair.get("signature_base64");
-      const bytes = decodeBase64(record_base64, LIMIT);
-      const signature = decodeBase64(signature_base64, 64);
+    if (summaries !== undefined && (!Array.isArray(summaries) || summaries.length !== items.length)) {
+      throw new Error("Expected one rating per attachment");
+    }
+    const ratings = summaries?.map((item) => {
+      const { wire, bytes, signature } = decodeRecord(item);
+      const { keyX, id, model } = verifyRating(bytes, signature);
+      signer ??= keyX;
+      if (keyX !== signer) throw new Error("Mixed signing keys");
+      const slot = id + ":" + model;
+      if (series.has(slot)) throw new Error("Duplicate publication and model");
+      series.add(slot);
+      return { wire, digest: sha256Hex(bytes) };
+    });
+    const details = items.map((item, index) => {
+      const { wire, bytes, signature } = decodeRecord(item);
       const r = object(parseJsonBytes(bytes, { maxDepth: 8 }), [
         "schema",
         "public_key",
@@ -121,6 +144,7 @@ export function verifyDetails(body: Uint8Array) {
       if (signer !== key.jwk.x) throw new Error("Mixed signing keys");
       const id = text(r.get("rating_id"), 64);
       if (!/^[0-9a-f]{64}$/.test(id) || parents.has(id)) throw new Error("Invalid or duplicate rating ID");
+      if (ratings && ratings[index]!.digest !== id) throw new Error("Mismatched rating ID");
       parents.add(id);
       text(r.get("hook"), 500);
       text(r.get("demonstration"), 2000);
@@ -151,8 +175,9 @@ export function verifyDetails(body: Uint8Array) {
         }
       }
       verifyEd25519(key.bytes, bytes, signature);
-      return { record_base64, signature_base64 };
+      return wire;
     });
+    return { ratings: ratings?.map((r) => r.wire), details };
   } catch (error) {
     throw new ApiError(422, "invalid_rating_details", error instanceof Error ? error.message : toIssue(error).message);
   }
@@ -164,11 +189,11 @@ async function handleRating(req: Request, deps: Deps) {
   await takeRateLimit(deps, `rating:${ip}`, rl.intervalMs, rl.burst);
   await checkBlocks(deps, { ip });
   if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json") {
-    const items = verifyDetails(await readBody(req, 360 * 1024));
-    const result = await deps.db.call<{ items: unknown[] }>("record_rating_details", [
-      sqlArg.jsonb(items),
-      sqlArg.inet(ip),
-    ]);
+    const { ratings, details } = verifyBatch(await readBody(req, 360 * 1024));
+    const args = [sqlArg.jsonb(details), sqlArg.inet(ip)];
+    const result = ratings
+      ? await deps.db.call<{ items: unknown[] }>("record_rating_batch", [sqlArg.jsonb(ratings), ...args])
+      : await deps.db.call<{ items: unknown[] }>("record_rating_details", args);
     if (isRefusal(result)) throw refusalError(result);
     return jsonResponse(200, { items: result.items });
   }

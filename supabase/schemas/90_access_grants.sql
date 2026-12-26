@@ -202,3 +202,4 @@ grant execute on function sciscape_private.record_rating(bytea, bytea, inet) to 
 alter table sciscape_private.rating_details enable row level security;
 create policy operator_read on sciscape_private.rating_details for select to sciscape_operator using (true);
 grant execute on function sciscape_private.record_rating_details(jsonb, inet) to service_role;
+grant execute on function sciscape_private.record_rating_batch(jsonb, jsonb, inet) to service_role;
