@@ -123,6 +123,6 @@ Send `POST /api/submit/rating` as `application/json` with this envelope. Use sta
 {"details":[{"record_base64":"…","signature_base64":"…"}]}
 ```
 
-Batch 1–16 distinct current rating IDs from one signer, up to 360 KiB per request. The batch succeeds together. HTTP 200 returns `items` in request order, each with `rating_id`, `id` (lowercase SHA-256 of the attachment bytes) and `accepted_at`. Retry identical bytes after transport failures or rate limits. Respect Retry-After. A 409 means a different attachment already exists. Corrections require a new summary revision. Resolve 403, 404 and 422 errors before retrying.
+Batch 1–16 distinct current rating IDs from one signer, up to 360 KiB per request. The batch succeeds together. HTTP 200 returns `items` in request order, each with `rating_id`, `id` (lowercase SHA-256 of the attachment bytes) and `accepted_at`. Retry identical bytes after transport failures or rate limits. Respect Retry-After. A 409 means a different attachment already exists. Corrections require a new summary revision. A superseded summary returns 404 even on an exact retry. Resolve 403, 404 and 422 errors before retrying.
 
 Read back `GET /api/catalog/rating_details?rating_id=eq.<rating_id>&select=id,rating_id,record_base64,signature_base64,accepted_at`. Verify the receipt, original bytes, key and signature. Allow for edge cache expiry. Select just `rating_id,details` for analysis and join to `ratings.id`. A missing attachment means the breakdown is unavailable.

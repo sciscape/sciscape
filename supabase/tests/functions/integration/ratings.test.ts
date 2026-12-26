@@ -291,6 +291,10 @@ Deno.test(
       const revocation = encode({ schema: "sci-key-revocation/0.1", public_key: key });
       await db`select sciscape_private.record_revocation(${revocation}, ${signEd25519(seed, revocation)})`;
       const revoked = await send({ revision: 6 });
+      const revokedDetails = await submit(...batch);
+      assertEquals(revokedDetails.status, 403);
+      assertEquals((await revokedDetails.json()).error.code, "revoked_key");
+      assertEquals((await db`select * from sciscape_catalog_v1.rating_details`).length, 0);
       assertEquals(revoked.status, 403);
       assertEquals((await revoked.json()).error.code, "revoked_key");
       assertEquals((await visible()).length, 0);

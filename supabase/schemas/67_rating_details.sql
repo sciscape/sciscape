@@ -55,6 +55,9 @@ begin
         return sciscape_private.api_error(403, 'unauthorized_rater', 'No active grant for this key and rubric', false);
       end if;
       perform 1 from sciscape_private.signing_keys where x = x_signer for update;
+      if exists (select 1 from sciscape_private.revocations where key_x = x_signer) then
+        return sciscape_private.api_error(403, 'revoked_key', 'Signing key is revoked', false);
+      end if;
     elsif sciscape_private.jwk_x(v -> 'public_key') is distinct from x_signer then
       raise exception using errcode = '22023', message = 'mixed signing keys';
     end if;
