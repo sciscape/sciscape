@@ -386,12 +386,22 @@ Deno.test("paired rating batches verify both signatures, roll back refusals and 
         pack(a, make("a", { note: "duplicate" })),
         pack(a, make("b", { signer: seedFrom("other") })),
         pack(...Array(17).fill(a)),
-        { ...items, ratings: [a.rating, { ...b.rating, signature_base64: a.rating.signature_base64 }] },
-        { ...items, details: [a.details, { ...b.details, signature_base64: a.details.signature_base64 }] },
       ]
     ) {
       assertEquals((await submit(bad)).status, 422);
     }
+    const badRating = await submit({
+      ...items,
+      ratings: [a.rating, { ...b.rating, signature_base64: a.rating.signature_base64 }],
+    });
+    assertEquals(badRating.status, 422);
+    assertEquals((await badRating.json()).error.code, "invalid_rating");
+    const badDetails = await submit({
+      ...items,
+      details: [a.details, { ...b.details, signature_base64: a.details.signature_base64 }],
+    });
+    assertEquals(badDetails.status, 422);
+    assertEquals((await badDetails.json()).error.code, "invalid_rating_details");
     assertEquals((await submit(pack(a, make("b", { target: "f".repeat(64) })))).status, 404);
     const refused = await submit(pack(a, make("b", { wow: 1 })));
     assertEquals(refused.status, 422);

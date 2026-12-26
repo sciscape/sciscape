@@ -179,6 +179,7 @@ export function verifyBatch(body: Uint8Array) {
     });
     return { ratings: ratings?.map((r) => r.wire), details };
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(422, "invalid_rating_details", error instanceof Error ? error.message : toIssue(error).message);
   }
 }
