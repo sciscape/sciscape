@@ -71,6 +71,7 @@ describe('About page', () => {
     const aboutLink = doc.querySelector('header .header-about');
     expect(aboutLink?.getAttribute('href')).toBe('/about');
     expect(aboutLink?.getAttribute('aria-current')).toBeNull();
-    expect(doc.querySelectorAll('a[href="/about"]')).toHaveLength(1);
+    expect(doc.querySelectorAll('header a[href="/about"]')).toHaveLength(1);
+    expect(doc.querySelector('.site-menu a[href="/about"]')?.textContent).toBe('How it works');
   });
 });

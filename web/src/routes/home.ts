@@ -1,5 +1,6 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
 import { cached, cachedJson, cacheKey, homeCacheTags } from '../cache.ts';
+import { callSections } from '../content/calls.ts';
 import {
   dateRange,
   defaultSort,
@@ -16,8 +17,9 @@ import { edgeSearch } from '../edge-search.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
+import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
-import { landscapeCard } from '../html/landscape.ts';
+import { landscapeCard, landscapeLead } from '../html/landscape.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
@@ -424,13 +426,28 @@ function renderHome(
 <div class="campaign-mobile">${campaignPanel}${landscapeCard(true)}${contributorsSection(contributors, true)}</div>
 <div class="layout">
 <section id="content">
+${isHomepage ? landscapeLead() : ''}
+${isHomepage ? html`<h2 class="feed-heading">Latest papers <span>newest first</span></h2>` : ''}
 ${filterForm(query, scopeLabel)}
 <div id="publications">${list}</div>
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
-${catalogSidebar(campaignPanel, contributorsSection(contributors))}
+${catalogSidebar(campaignPanel, contributorsSection(contributors), html`${helpWanted()}${gaiaDr4Banner()}`)}
 </div>
 ${launchResearchDialog(researcherPrompt(config.origin))}`,
   });
+}
+
+/** Right-rail card: the first request in each Help wanted section. */
+function helpWanted(): SafeHtml {
+  const firsts = callSections.flatMap((section) => (section.items[0] ? [{ section, call: section.items[0] }] : []));
+  if (!firsts.length) return html``;
+  return html`<section class="help-card" aria-labelledby="help-card-title">
+<h2 id="help-card-title"><a href="/calls">Help wanted</a></h2>
+<ul>${firsts.map(
+    ({ section, call }) => html`<li><span class="help-card-kind">${section.title}</span><a href="/calls#${call.id}">${call.title}</a></li>`,
+  )}</ul>
+<a class="help-card-more" href="/calls">All open requests <span aria-hidden="true">→</span></a>
+</section>`;
 }

@@ -81,7 +81,12 @@ function evidenceWindow(entry: Pick<MapEntry, 'id' | 'title' | 'abstract'>): Saf
 </div></div></details>`;
 }
 
-function renderBranches(branches: Map<string, MapEntry[]>, root: string, leaves: (id: string) => SafeHtml = () => html``): SafeHtml {
+function renderBranches(
+  branches: Map<string, MapEntry[]>,
+  root: string,
+  leaves: (id: string) => SafeHtml = () => html``,
+  compact = false,
+): SafeHtml {
   // Reserve shared subtrees reachable without opening a disclosure for their visible occurrences.
   const visible = new Set([root]);
   function collectVisible(parent: string): void {
@@ -102,7 +107,11 @@ function renderBranches(branches: Map<string, MapEntry[]>, root: string, leaves:
       const entryVisible = parentVisible && index < VISIBLE_SIBLINGS;
       const expand = !expanded.has(entry.id) && (entryVisible || !visible.has(entry.id));
       if (expand) expanded.add(entry.id);
-      return html`<li class="tree-item tree-depth-${depth}"><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>${evidenceWindow(entry)}</div>
+      if (compact) {
+        return html`<li class="tree-item tree-depth-${depth}"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>
+${expand ? children(entry.id, entryVisible, depth + 1) : ''}</li>`;
+      }
+      return html`<li class="tree-item tree-depth-${depth}"${expand && depth === 1 ? html` id="map-${entry.id}"` : ''}><div class="tree-line"><a class="tree-question" href="${publicationPath(entry.id)}">${entry.title}</a>${evidenceWindow(entry)}</div>
 ${entry.byline}
 ${entry.abstract ? html`<p class="tree-abstract">${entry.abstract}</p>` : ''}
 ${leaves(entry.id)}
@@ -157,6 +166,51 @@ ${
 }${group.total > papers.size ? html`<p class="tree-all-papers"><a href="${allHref}">All ${plural(group.total, 'paper', 'papers')}</a></p>` : ''}`;
 }
 
+/** Most leaves drawn for one branch; the rest is a count. */
+const MAX_LEAVES = 40;
+
+/** One leaf per member paper: papers the campaign cites first, then contributions. */
+function leafRow(group: CampaignMemberGroup | undefined): SafeHtml {
+  if (!group?.total) return html``;
+  const included = Math.min(group.included, MAX_LEAVES);
+  const contributed = Math.min(group.total - group.included, MAX_LEAVES - included);
+  const rest = group.total - included - contributed;
+  return html`<span class="qt-leaves" aria-hidden="true">${Array.from({ length: included }, () => html`<i class="qt-leaf"></i>`)}${Array.from({ length: contributed }, () => html`<i class="qt-leaf qt-leaf-contributed"></i>`)}${rest > 0 ? html`<span class="qt-more">+${rest.toLocaleString('en-US')}</span>` : ''}</span>`;
+}
+
+/**
+ * The question as a tree: the campaign at the top, its direct subquestions as branches and their papers as leaves.
+ * Each branch links to its entry in the answer sheet, which links on to the full map below.
+ */
+function questionTree(rootTitle: string, children: MapEntry[], groups: Map<string, CampaignMemberGroup>, root: string): SafeHtml {
+  const rootGroup = groups.get(root);
+  return html`<section class="question-tree" aria-labelledby="question-tree-title">
+<div class="tree-toolbar"><h2 id="question-tree-title">The question as a tree</h2></div>
+<p class="question-tree-legend"><span><i class="qt-leaf"></i> paper the campaign includes</span><span><i class="qt-leaf qt-leaf-contributed"></i> contributed paper</span><span>Select a branch for its current answer.</span></p>
+<div class="qt-scroll"><div class="qt-inner"><div class="qt-root"><span class="qt-root-title">${rootTitle}</span>${rootGroup?.total ? html`<span class="qt-root-count">${plural(rootGroup.total, 'paper', 'papers')} on the main question</span>` : ''}</div>
+<ol class="qt-branches">${children.map((entry) => {
+    const group = groups.get(entry.id);
+    return html`<li class="qt-branch"><a href="#answer-${entry.id}"><span class="qt-question">${entry.title}</span><span class="qt-count">${plural(group?.total ?? 0, 'paper', 'papers')}</span>${leafRow(group)}</a></li>`;
+  })}</ol></div></div>
+</section>`;
+}
+
+/** Each subquestion with its abstract, which the campaign guide asks to state what the evidence currently shows. */
+function answerSheet(children: MapEntry[], groups: Map<string, CampaignMemberGroup>): SafeHtml {
+  return html`<section class="answer-sheet" id="answer-sheet" aria-labelledby="answer-sheet-title">
+<h2 id="answer-sheet-title">Answer sheet</h2>
+<p class="answer-sheet-intro">Each smaller question and what its publisher says the evidence shows so far.</p>
+<ol>${children.map((entry, index) => {
+    const group = groups.get(entry.id);
+    return html`<li class="answer" id="answer-${entry.id}"><span class="answer-number">Q${index + 1}</span><div>
+<h3><a href="${publicationPath(entry.id)}">${entry.title}</a></h3>
+${entry.abstract ? html`<p class="answer-text"><span class="answer-label">Current answer.</span> ${entry.abstract}</p>` : html`<p class="answer-text muted">No answer written yet.</p>`}
+<p class="answer-meta">${plural(group?.total ?? 0, 'paper', 'papers')} · <a href="#map-${entry.id}">See it on the map</a> · <a href="${publicationPath(entry.id)}#cited-by">All papers</a></p>
+</div></li>`;
+  })}</ol>
+</section>`;
+}
+
 export interface CampaignMapResult {
   map: SafeHtml;
   counts: CampaignMemberPreviews['counts'] | null;
@@ -178,9 +232,11 @@ export async function campaignMap(sb: Supabase, root: string, origin: string, ro
   const result = { counts: previews?.counts ?? null, degraded: previews === undefined };
   if (!branches.has(root) && !rootGroup?.papers.length) return { ...result, map: html`` };
   const withPapers = (previews?.counts.total ?? 0) > 0;
+  const children = branches.get(root) ?? [];
   return {
     ...result,
-    map: html`<section class="campaign-map${withPapers ? '' : ' titles-only'}" id="research-map" aria-labelledby="campaign-map-title"><div class="tree-toolbar"><h2 id="campaign-map-title">Campaign map</h2>${treeDensityToggle}</div>
+    map: html`${children.length ? html`${questionTree(rootTitle, children, groups, root)}${answerSheet(children, groups)}` : ''}
+<section class="campaign-map${withPapers ? '' : ' titles-only'}" id="research-map" aria-labelledby="campaign-map-title"><div class="tree-toolbar"><h2 id="campaign-map-title">Full map</h2>${treeDensityToggle}</div>
 ${previews ? html`<p class="map-counts">${memberCountText(previews.counts)}</p>` : ''}
 <p class="tree-root tree-depth-0"><span class="tree-question">${rootTitle}</span></p>
 ${paperLeaves(rootGroup, VISIBLE_ROOT_PAPERS, '#cited-by', origin)}
@@ -192,12 +248,15 @@ ${branches.has(root) ? renderBranches(branches, root, (id) => paperLeaves(groups
 export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
   const { rows, partial } = await sb.campaignTree(roots.map((row) => String(row.id)));
   const branches = mapBranches(rows, origin);
-  return html`<div class="campaign-map map-roots">${roots.map((row) => {
+  return html`<div class="campaign-map map-roots question-forest">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));
-    return html`<article class="tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract: typeof row.abstract === 'string' ? row.abstract : '' })}</div>
+    const abstract = typeof row.abstract === 'string' ? row.abstract : '';
+    const count = branches.get(id)?.length ?? 0;
+    return html`<article class="question-card tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract })}</div>
 ${publicationByline(row, id, origin)}
-${row.abstract ? html`<p class="map-abstract">${String(row.abstract)}</p>` : ''}
-${renderBranches(branches, id)}</article>`;
+${abstract ? html`<p class="map-abstract">${leadSentences(abstract)}</p>` : ''}
+${count ? html`<p class="question-card-count">${plural(count, 'smaller question', 'smaller questions')}</p>${renderBranches(branches, id, undefined, true)}` : html`<p class="question-card-count">No smaller questions yet</p>`}
+<a class="question-card-open" href="${publicationPath(id)}">Open the tree <span aria-hidden="true">→</span></a></article>`;
   })}</div>${partial ? html`<p class="small muted">Open a campaign to explore more of its branch.</p>` : ''}`;
 }

@@ -164,11 +164,15 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('places the compact mobile journal banner after Active Fields without a Gaia banner', async () => {
+  it('leads the front page with the issue and keeps the compact mobile banner after Active Fields', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    expect(doc.querySelector('.dr4-banner')).toBeNull();
-    expect(doc.querySelector('.about-sidebar .field-activity + .landscape-card')).not.toBeNull();
+    const lead = doc.querySelector('#content > a.landscape-lead');
+    expect(lead?.getAttribute('href')).toBe('/landscape');
+    expect(lead?.querySelector('.landscape-lead-title')?.textContent).toBe(ISSUES[0]?.module.metadata.description);
+    expect(doc.querySelector('.about-sidebar .landscape-card')).toBeNull();
+    expect(doc.querySelector('.about-sidebar .help-card a[href="/calls"]')).not.toBeNull();
+    expect(doc.querySelector('.about-sidebar .dr4-banner')?.getAttribute('href')).toBe('/gaia-dr4');
     const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');

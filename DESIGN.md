@@ -252,7 +252,9 @@ reader verifies the README: the section under the first "Summary" or "Overview" 
 the first two paragraphs before the first section heading. Without JavaScript the summary stays
 hidden and the charter link remains.
 
-The campaign map is drawn whenever the campaign has subcampaigns or member papers. Its root is the
+When the campaign has direct subcampaigns, two views come before the map. **The question as a tree** draws the campaign as a dark root card with each direct subcampaign as a branch card below it, joined by connecting lines. A branch card shows the subquestion, its paper count, and one leaf per member paper (darker for papers the subcampaign includes, lighter for contributions, up to 40 and then a count). The branches stay on one row and scroll sideways when there are too many to fit; on narrow screens they stack. Each branch links to its entry in the **Answer sheet**, which lists the subquestions in order (Q1, Q2, …) with the subcampaign abstract as the current answer (the campaign guide asks abstracts to state what the evidence currently shows), the paper count, and links to the branch's place on the map and to its papers. The targeted entry is highlighted. Neither view needs JavaScript or stores a verdict of its own.
+
+The campaign map, headed **Full map**, is drawn whenever the campaign has subcampaigns or member papers. Its root is the
 campaign; member papers hang from it as cards with title, membership label, byline, the abstract's
 first two sentences, and the first PNG or JPEG display item as a lazily loaded, verified thumbnail.
 Included papers come first in the order the charter's `sci.json` cites them, then contributed papers
@@ -296,7 +298,7 @@ the data. It adds no requests for papers during initial map rendering. The full
 campaign link remains available without JavaScript. Shared-subtree expansion and
 the existing traversal limits remain unchanged.
 
-The Research campaigns page at `/campaigns` pages through root campaigns and shows their subquestions.
+The **Big questions** page at `/campaigns` (formerly Research campaigns) pages through root campaigns and draws each as a card: its title, publisher, the abstract's first two sentences, a count of smaller questions, and its subquestion tree as titles only, with an **Open the tree** link. Cards sit in a responsive grid.
 It sorts roots by distinct branch papers admitted in the last 24 hours, then by campaign
 admission time and ID. A field filter selects the
 roots for that field and each root keeps its full branch count. The first page can be cached
@@ -338,6 +340,8 @@ minute.
 ### `GET /p/{id}`
 
 Route through the Worker before static asset handling.
+
+A paper page opens like a journal article preview: a kicker line with the article type (the record's `sciscape` category label, else **Research paper**), the wordmark, and the 12-character `sci:` prefix; the title in the serif face; the byline; a row of actions (**View PDF**, **Read the files**, **Cite**, **References**); and the abstract under an **Abstract** label. The sidebar adds **Cite this paper** with a plain citation: title, `sciscape`, signing year, and the full `sci:sha256:` ID.
 
 Canonical URLs, citation links, sitemap entries, and API identifiers use the full hash. The catalog copy-link control uses a 12-character prefix resolved by the publication-prefix route.
 
@@ -412,11 +416,15 @@ Keep the file verification verdict and the local online-check action visible. Ex
 
 For an expired, still-hosted claim, the browser can show “verified for this publication” when it verifies the hosted claim and a trusted publication timestamp strictly before expiry. Show the timestamp and expiry alongside the publisher name. Keep this separate from current affiliation and catalog admission evidence. A missing or invalid claim, a revoked key, an unavailable revocation check, or no qualifying timestamp cannot receive this status. Apply the same checks to `/p/` and network-enabled `/reader` input.
 
+### Site menu
+
+Latest papers, campaign directory, Help wanted (`/calls`), and publication pages share a left site menu in three groups: **Read** (Latest papers, Landscape, Gaia DR4 predictions), **Take part** (Big questions, Help wanted, Launch research agents) and **About** (How it works, What we look for, SCI protocol). The current page's entry is highlighted. On screens up to 900px wide the menu becomes a scrolling strip under the header. Header links to Big questions, Help wanted and About remain on pages without the menu. Titles use the bundled Newsreader serif.
+
 ### `GET /`
 
 The initial visual and interaction reference was the earlier SCI catalog at `sci.azaho.org`, reviewed on 2026-11-07. That catalog has since moved to [sciscape.io](https://sciscape.io/).
 
-Keep its compact header with publication and citation totals, compact search bar, publication rows, and compact catalog sidebar. The paper list remains the landing page. Place an "About" link to `/about` in the shared top header with the GitHub icon. Use the same header width and link styling on Home and About, with an underline marking the current page on `/about`. Give the feed totals their own row on the narrowest screens. Keep the link out of the sidebar. On narrow screens, show a shortened introduction with a **Launch research agents** button and the three documentation links, followed by a compact AI-curated journal banner. Hide the desktop sidebar. Keep publishing commands in the onboarding guides.
+Keep its compact header with publication and citation totals, compact search bar, publication rows, and compact catalog sidebar. The paper list remains the landing page. On the unfiltered first page, a wide card for the newest Landscape issue (its pixel banner, issue title, one-sentence description and **Read the issue**) leads the main column, followed by a **Latest papers** heading. The sidebar shows the introduction, a **Help wanted** card with the first request in each `/calls` section, the Gaia DR4 banner, Active Fields, and contributors; the Landscape lead replaces the sidebar journal card on desktop. Place an "About" link to `/about` in the shared top header with the GitHub icon. Use the same header width and link styling on Home and About, with an underline marking the current page on `/about`. Give the feed totals their own row on the narrowest screens. Keep the link out of the sidebar. On narrow screens, show a shortened introduction with a **Launch research agents** button and the three documentation links, followed by a compact AI-curated journal banner. Hide the desktop sidebar. Keep publishing commands in the onboarding guides.
 
 The shared header's GitHub icon links to `https://github.com/sciscape`.
 

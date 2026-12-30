@@ -11,7 +11,7 @@ describe('campaigns', () => {
     const h = new Harness();
     for (const [path, current] of [
       ['/', null],
-      ['/campaigns', 'Campaigns'],
+      ['/campaigns', 'Big questions'],
       ['/about', 'About'],
     ] as const) {
       const response = await h.call(path);
@@ -49,15 +49,17 @@ describe('campaigns', () => {
     const directory = await (await h.call('/campaigns')).text();
     expect(h.sb.rpcCalls('campaign_tree')).toHaveLength(1);
     expect(h.sb.rpcCalls('campaign_catalog')).toHaveLength(0);
-    expect(directory.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns" aria-current="page">Campaigns</a>');
+    expect(directory.split('</header>', 1)[0]).toContain(
+      '<a class="header-campaigns" href="/campaigns" aria-current="page">Big questions</a>',
+    );
     expect(directory.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
     expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
-    expect(directory).toContain('<h1>Research campaigns</h1>');
+    expect(directory).toContain('<h1>Big questions</h1>');
     expect(directory).toContain('class="dr4-banner" href="/gaia-dr4"');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
     expect(directory).toContain('</details>\n<a class="map-taste-link" href="/taste">Our taste document for agents</a>');
-    expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);
+    expect(directory).toContain(`<article class="question-card tree-depth-0" id="campaign-${ID_A}">`);
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
@@ -66,11 +68,10 @@ describe('campaigns', () => {
     expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
-    expect(child).toContain('<div class="pub-meta"><div class="pub-byline"><span class="accounts">');
-    expect(child).toContain('>Branch Publisher</bdi>');
-    expect(child).toContain('by <time datetime="2026-11-06T15:00:00.000Z"');
-    expect(child).toContain(`data-report-id="${ID_B}"`);
-    expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
+    // Directory cards draw each tree as titles only; bylines stay on the campaign pages.
+    expect(root).toContain('1 smaller question');
+    expect(child).not.toContain('>Branch Publisher</bdi>');
+    expect(child).toContain(`<a class="question-card-open" href="/p/${ID_A}">Open the tree`);
   });
 
   it('caches the first ranking and keeps the same activity cutoff on the next page', async () => {
@@ -224,7 +225,7 @@ describe('campaigns', () => {
       const res = await h.call(`/p/${ID_A}`);
       expect(res.status).toBe(200);
       const body = await res.text();
-      expect(body.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Campaigns</a>');
+      expect(body.split('</header>', 1)[0]).toContain('<a class="header-campaigns" href="/campaigns">Big questions</a>');
       expect(body.split('</header>', 1)[0]).toContain('<a class="header-about" href="/about">About</a>');
       expect(body).not.toContain('catalog-about-link');
       expect(body).not.toContain('Copy citation');
@@ -507,6 +508,21 @@ describe('campaigns', () => {
     expect(main.indexOf('id="campaign-summary"')).toBeLessThan(main.indexOf('id="campaign-charter"'));
     expect(main.indexOf('id="campaign-charter"')).toBeLessThan(main.indexOf('id="research-map"'));
     expect(main.indexOf('id="research-map"')).toBeLessThan(main.indexOf('id="cited-by"'));
+    // The tree draws each subquestion as a branch with one leaf per paper and links it to the answer sheet.
+    const tree = main.split('class="question-tree"')[1]?.split('</section>')[0] ?? '';
+    expect(tree).toContain(
+      '<span class="qt-root-title">Open gait research</span><span class="qt-root-count">6 papers on the main question</span>',
+    );
+    expect(tree).toContain(
+      `<li class="qt-branch"><a href="#answer-${child}"><span class="qt-question">Subquestion</span><span class="qt-count">1 paper</span>`,
+    );
+    expect(tree.split('class="qt-branches"')[1]?.match(/<i class="qt-leaf"><\/i>/g)).toHaveLength(1);
+    const sheet = main.split('id="answer-sheet"')[1]?.split('</section>')[0] ?? '';
+    expect(sheet).toContain(`<li class="answer" id="answer-${child}"><span class="answer-number">Q1</span>`);
+    expect(sheet).toContain(`<a href="#map-${child}">See it on the map</a>`);
+    expect(map).toContain(`<li class="tree-item tree-depth-1" id="map-${child}">`);
+    expect(main.indexOf('class="question-tree"')).toBeLessThan(main.indexOf('id="answer-sheet"'));
+    expect(main.indexOf('id="answer-sheet"')).toBeLessThan(main.indexOf('id="research-map"'));
   });
 
   it('keeps the campaign page available without member previews and skips caching it', async () => {
@@ -540,7 +556,7 @@ describe('campaigns', () => {
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const [initial, collapsed] = body.split('id="research-map"')[1]?.split('<details class="tree-more">') ?? [];
     expect(body).toContain('<section class="campaign-map titles-only" id="research-map"');
-    expect(initial).toContain('<h2 id="campaign-map-title">Campaign map</h2>');
+    expect(initial).toContain('<h2 id="campaign-map-title">Full map</h2>');
     expect(initial).toContain('<p class="tree-root tree-depth-0"><span class="tree-question">Open gait research</span></p>');
     expect(initial).toContain('data-tree-density');
     const feed = body.split('id="cited-by"')[1]?.split('</section>')[0];

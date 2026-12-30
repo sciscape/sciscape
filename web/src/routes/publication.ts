@@ -506,7 +506,8 @@ ${
     : 'None currently available'
 }
 <p class="admission-date small">Admitted <time datetime="${isoTime(row.accepted_at)}">${formatTime(row.accepted_at)}</time></p>
-</section>`;
+</section>
+${!activity && html`<section class="article-cite" id="cite"><h2>Cite this paper</h2><p class="article-cite-text">${title}. ${BRAND}${provenAt ? `, ${provenAt.slice(0, 4)}` : ''}. sci:sha256:${id}</p></section>`}`;
   const latestUpdate = activity && info?.latest_update && DIGEST_RE.test(info.latest_update.id) ? info.latest_update : null;
   const latestUpdateDescriptors = latestUpdate ? asStrings(latestUpdate.descriptors) : [];
   const readerId = latestUpdate && latestUpdateDescriptors.length ? latestUpdate.id : id;
@@ -552,15 +553,18 @@ ${
     ? html`<section class="publication-heading" aria-labelledby="campaign-title">
 <div class="campaign-prompt-mobile">${promptControl}</div>
 <nav class="campaign-path" aria-label="Campaign folder">
-<a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Research campaigns</a>
+<a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Big questions</a>
 ${fieldLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${fieldLinks.length === 1 ? fieldLinks[0] : html`<details class="parent-folders"><summary>${fieldLinks.length} fields</summary><ul>${fieldLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 <span class="path-divider" aria-hidden="true">/</span></nav>
 <h1 id="campaign-title">${displayTitle}</h1>${byline}
 ${editorialNotices}
 ${abstract ? html`<p class="abstract">${abstract}</p>` : ''}${topics}</section>`
-    : html`<div class="publication-heading"><h1>${title}</h1>${byline}
-<p class="abstract">${abstract}</p>${topics}</div>`
+    : html`<div class="publication-heading article-head">
+<p class="article-kicker"><span class="article-type">${articleType(categories)}</span><span aria-hidden="true"> · </span><span class="article-source">${BRAND}</span><span aria-hidden="true"> · </span><span class="mono">sci:${id.slice(0, 12)}</span></p>
+<h1>${title}</h1>${byline}
+${mode === 'publication' ? html`<nav class="article-actions" aria-label="Paper actions"><a class="article-action article-action-primary" href="/pdf/${id}">View PDF</a><a class="article-action" href="#reader-app">Read the files</a><a class="article-action" href="#cite">Cite</a><a class="article-action" href="#references">References</a></nav>` : ''}
+<section class="article-abstract" aria-labelledby="abstract-title"><h2 id="abstract-title">Abstract</h2><p class="abstract">${abstract}</p></section>${topics}</div>`
 }
 ${communityWorkflows(workflows, config.origin)}
 ${
@@ -606,6 +610,12 @@ ${access}${publicationNotes}`
 </article>
 ${prompt && branch ? launchResearchDialog(prompt, branch.contributionId) : ''}`,
   });
+}
+
+/** Journal-style article type: the record's sciscape category when it has one, otherwise a research paper. */
+function articleType(categories: { scheme: string; code: string }[]): string {
+  const own = categories.find((c) => c.scheme === 'sciscape');
+  return (own && categoryLabel(own.scheme, own.code)) || 'Research paper';
 }
 
 export async function lookupPrefix(sb: Supabase, prefix: string) {

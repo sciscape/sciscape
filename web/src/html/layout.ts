@@ -17,12 +17,62 @@ export interface PageOptions {
   canonical?: string;
   noindex?: boolean;
   page: 'feed' | 'publication' | 'reader' | 'message' | 'docs' | 'landscape' | 'campaigns' | 'about' | 'gaia-dr4' | 'calls';
+  /** Highlighted site-menu entry. Pages with a menu default to their own entry; `false` omits the menu. */
+  menu?: MenuEntry | false;
   /** Header text after the brand (HTML), e.g. totals on the home page. */
   heading?: SafeHtml;
   head?: SafeHtml;
   body: SafeHtml;
   scripts?: readonly string[];
   assetVersion: string;
+}
+
+export type MenuEntry = 'feed' | 'landscape' | 'gaia-dr4' | 'campaigns' | 'calls' | 'agents' | 'about' | 'taste' | 'protocol' | 'none';
+
+const MENU: { heading: string; items: { key: MenuEntry; href: string; label: string; note?: string }[] }[] = [
+  {
+    heading: 'Read',
+    items: [
+      { key: 'feed', href: '/', label: 'Latest papers' },
+      { key: 'landscape', href: '/landscape', label: 'Landscape', note: 'best of the month' },
+      { key: 'gaia-dr4', href: '/gaia-dr4', label: 'Gaia DR4 predictions' },
+    ],
+  },
+  {
+    heading: 'Take part',
+    items: [
+      { key: 'campaigns', href: '/campaigns', label: 'Big questions' },
+      { key: 'calls', href: '/calls', label: 'Help wanted' },
+      { key: 'agents', href: '/agents', label: 'Launch research agents' },
+    ],
+  },
+  {
+    heading: 'About',
+    items: [
+      { key: 'about', href: '/about', label: 'How it works' },
+      { key: 'taste', href: '/taste', label: 'What we look for' },
+      { key: 'protocol', href: PROTOCOL_URL, label: 'SCI protocol' },
+    ],
+  },
+];
+
+/** Pages drawn with the left site menu, and the entry each one highlights. */
+const MENU_PAGES: Partial<Record<PageOptions['page'], MenuEntry>> = {
+  feed: 'feed',
+  publication: 'none',
+  campaigns: 'campaigns',
+  calls: 'calls',
+};
+
+/** Left-hand site menu; a scrolling strip under the header on narrow screens. */
+export function siteMenu(active: MenuEntry): SafeHtml {
+  return html`<nav class="site-menu" aria-label="Site">${MENU.map(
+    (group) =>
+      html`<div class="site-menu-group"><p class="site-menu-heading">${group.heading}</p>${group.items.map(
+        (item) =>
+          html`<a href="${item.href}"${item.key === active ? html` aria-current="page"` : ''}><span>${item.label}</span>${item.note ? html`<small>${item.note}</small>` : ''}</a>`,
+      )}</div>`,
+  )}</nav>`;
 }
 
 export const GITHUB_ICON = html`<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="/icons/github.svg#github-mark"/></svg>`;
@@ -42,6 +92,7 @@ export function page(options: PageOptions): string {
   // Local builds reuse the "dev" tag; bypass cached assets when previewing edits.
   const v = encodeURIComponent(options.assetVersion === 'dev' ? `dev-${Date.now()}` : options.assetVersion);
   const heading = options.heading ?? html`<a class="header-title" href="/">Publications</a>`;
+  const menu = options.menu === false ? undefined : (options.menu ?? MENU_PAGES[options.page]);
   const doc = html`<!doctype html>
 <html lang="en">
 <head>
@@ -60,20 +111,20 @@ ${options.description ? socialMeta(options) : ''}
 ${(options.scripts ?? []).map((s) => html`<script type="module" src="${s}?v=${v}"></script>`)}
 ${options.head ?? ''}
 </head>
-<body data-page="${options.page}">
+<body data-page="${options.page}"${menu ? html` data-menu` : ''}>
 <a class="skip" href="#content">Skip to content</a>
 <main>
 <header class="site-header">
 <a class="brand" href="/" aria-label="sciscape home"><span class="brand-label">sciscape</span></a>
 ${heading}
 <nav class="site-nav" aria-label="Primary">
-<a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
-<a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Open questions</a>
+<a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Big questions</a>
+<a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Help wanted</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 <a class="github-link" href="https://github.com/sciscape" aria-label="sciscape on GitHub" title="sciscape on GitHub">${GITHUB_ICON}</a>
 </nav>
 </header>
-${options.body}
+${menu ? html`<div class="site-frame">${siteMenu(menu)}<div class="site-body">${options.body}</div></div>` : options.body}
 </main>
 </body>
 </html>
@@ -103,8 +154,8 @@ ${launchResearchLink('contribute-prompt')}
 }
 
 /** Compact catalog sidebar; publishing setup lives in the agent guide. */
-export function catalogSidebar(campaigns?: SafeHtml, contributors?: SafeHtml): SafeHtml {
-  return html`<aside class="about-sidebar">${catalogIntroduction()}${campaigns}${landscapeCard()}${contributors}</aside>`;
+export function catalogSidebar(campaigns?: SafeHtml, contributors?: SafeHtml, extra?: SafeHtml): SafeHtml {
+  return html`<aside class="about-sidebar">${catalogIntroduction()}${extra ?? landscapeCard()}${campaigns}${contributors}</aside>`;
 }
 
 /** Minimal message page (errors, gone, unavailable). */

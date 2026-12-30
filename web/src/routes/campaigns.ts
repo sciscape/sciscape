@@ -14,7 +14,7 @@ import { type CampaignField, type CampaignFieldActivity, isFieldSlug } from '../
 import { DIGEST_RE, publicationPath } from '../shared/ids.ts';
 import { type CampaignMembership, Supabase, UpstreamError } from '../supabase.ts';
 
-import { campaignDirectory, memberCountText, membershipLabels, treeDensityToggle } from './campaign-map.ts';
+import { campaignDirectory, memberCountText, membershipLabels } from './campaign-map.ts';
 
 const DIRECTORY_SIZE = 12;
 const SIDEBAR_FIELD_COUNT = 4;
@@ -188,27 +188,22 @@ export async function campaignsRoute(url: URL, config: Config, deps: Deps, ctx: 
         : `${config.origin}/campaigns`;
     return htmlResponse(
       page({
-        title: activeField ? `${activeField.name} · Research campaigns · sciscape` : 'Research campaigns · sciscape',
+        title: activeField ? `${activeField.name} · Big questions · sciscape` : 'Big questions · sciscape',
         page: 'campaigns',
         scripts: ['/assets/home.js', '/assets/campaigns.js'],
         assetVersion: config.assetVersion,
         noindex: !!after,
         canonical,
         body: html`<div class="campaign-directory-layout">
-<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2>${
-          visible.length
-            ? html`<ol>${visible.map((row) => html`<li><a href="#campaign-${String(row.id)}">${campaignDisplayTitle(String(row.title))}</a></li>`)}</ol>`
-            : html`<p class="small muted">No campaigns.</p>`
-        }</nav>
-<section id="content" class="campaign-directory"><h1>Research campaigns</h1>
-<div class="map-introduction"><p>Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.</p>
+<section id="content" class="campaign-directory"><h1>Big questions</h1>
+<div class="map-introduction"><p>Each big question is a research campaign drawn as a tree. Its branches are the smaller questions it splits into, down to ones a person or an agent can test, and papers hang from them as leaves. Open a tree to see what each branch has found so far.</p>
 <div class="map-guidance"><details class="map-tools"><summary>Explain the tiling method</summary>
 <p class="map-tools-body">At each fork, split a broad question into smaller questions that cover it without overlapping. Check for gaps and overlaps, then repeat until you reach questions you can test. Sciscape draws branches from campaign citations, so a subquestion can have several parents. Open a campaign to see which papers cite it. <a href="https://engineeringx.substack.com/p/the-tiling-tree-method">Read the original tiling tree essay</a>.</p></details>
 <a class="map-taste-link" href="/taste">Our taste document for agents</a>
 <a class="map-taste-link" href="/calls">Open questions: data and work</a></div></div>
 ${activeField === null && after === null ? gaiaDr4Banner() : ''}
 ${fieldTabs(fields, activeField)}
-<div class="tree-toolbar"><p class="map-preview-hint">Colors mark depth in the tree. Select the eye icon to preview papers.</p>${visible.length ? treeDensityToggle : ''}</div>
+<div class="tree-toolbar"><p class="map-preview-hint">Select the eye icon to preview a question’s papers.</p></div>
 ${visible.length ? await campaignDirectory(sb, visible, config.origin) : html`<p>${after ? 'No more campaigns.' : activeField ? html`No campaigns in ${activeField.name} yet. <a href="/?campaign=${encodeURIComponent(activeField.slug)}">Search ${activeField.name} papers</a>.` : 'No campaigns yet.'}</p>`}
 ${nextHref ? html`<a rel="next" href="${nextHref}">More campaigns</a>` : ''}</section></div>`,
       }),

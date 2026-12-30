@@ -53,3 +53,16 @@ export function landscapeCard(mobile = false): SafeHtml {
 ${banner}
 </section>`;
 }
+
+/** The front page's lead: the newest Landscape issue, with its one-sentence description. */
+export function landscapeLead(): SafeHtml {
+  const entry = ISSUES[0];
+  if (!entry) return html``;
+  const { metadata } = entry.module;
+  return html`<a class="landscape-lead" href="/landscape" aria-labelledby="landscape-lead-title">
+<img src="${issueAsset(entry, metadata.banner)}" alt="" width="1440" height="480">
+<span class="landscape-lead-copy"><span class="landscape-lead-kicker">Landscape · ${metadata.title}</span>
+<span class="landscape-lead-title" id="landscape-lead-title">${metadata.description}</span>
+<span class="landscape-lead-cta">Read the issue <span aria-hidden="true">→</span></span></span>
+</a>`;
+}
