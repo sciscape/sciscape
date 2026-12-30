@@ -10,7 +10,8 @@ import { DIGEST_RE, FILTER_PREFIX_RE, isKeyX, SCHEME_RE } from './shared/ids.ts'
 
 export const SORTS = {
   relevance: { label: 'Relevance', column: 'relevance' },
-  rated: { label: 'Top rated', column: 'discovery_score' },
+  rated: { label: 'Smart sort', column: 'discovery_score' },
+  voted: { label: 'Top voted', column: 'vote_score' },
   latest: { label: 'Newest', column: null },
   cited: { label: 'Most cited', column: 'citing_publications' },
 } as const;
@@ -248,7 +249,7 @@ function parseSearchQuery(params: URLSearchParams, mode: 'api' | 'home'): HomePa
   const sortRaw = ['cited24h', 'cited48h', 'cited7d'].includes(requestedSort)
     ? 'cited'
     : requestedSort === 'upvoted'
-      ? 'rated'
+      ? 'voted'
       : requestedSort;
   if (sortRaw !== requestedSort) {
     needsRedirect = true;
@@ -358,7 +359,11 @@ export function decodeCursor(cursor: string, filters: Filters, sort: CursorSort)
   if (o.v !== cursorVersion(sort) || o.s !== sort) return null;
   if (typeof o.a !== 'string' || !TIMESTAMP_RE.test(o.a) || Number.isNaN(Date.parse(o.a))) return null;
   if (typeof o.i !== 'string' || !DIGEST_RE.test(o.i)) return null;
-  if (cited && (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort === 'rated' ? o.c < -1 || o.c > 20 : o.c < 0))) return null;
+  if (
+    cited &&
+    (typeof o.c !== 'number' || !Number.isSafeInteger(o.c) || (sort === 'rated' ? o.c < -1 || o.c > 20 : sort !== 'voted' && o.c < 0))
+  )
+    return null;
   if (!o.f || typeof o.f !== 'object' || Array.isArray(o.f)) return null;
   const f = o.f as Record<string, unknown>;
   const decoded: Filters = {};

@@ -479,7 +479,8 @@ Votes and citations are explicit sorts, never inputs to relevance.
 | Relevance | Weighted text rank |
 | Newest | Admission time |
 | Most cited | All-time incoming citation count |
-| Top rated | Sum of the five primary discovery scores (0–20), unrated last |
+| Smart sort | Sum of the five primary discovery scores (0–20), unrated last |
+| Top voted | Net account votes (`vote_score`) |
 
 Sort descending, with admission time and ID as tie-breakers. Retain crawlable pagination with a
 cursor bound to the filters and sort. The unfiltered all-time newest feed omits the initial query time
@@ -759,7 +760,7 @@ JSON request. Require one signer and at most one revision per paper and model.
 Validate both signatures and the parent ID of each pair. Accept every pair
 or roll back the entire batch. Exact retries return the original receipts.
 
-Keep Newest as the homepage default. Only Top rated uses the unweighted sum,
+Keep Newest as the homepage default. Only Smart sort uses the unweighted sum,
 with admission time and ID breaking ties. Keep the homepage cards unchanged.
 Use -1 internally for unrated papers. Reject old vote-based ranking cursors.
 Queue index updates on rating revisions and use origin ranking while D1

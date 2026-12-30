@@ -66,7 +66,7 @@ describe('cursor encoding', () => {
     ['cited24h', 'cited'],
     ['cited48h', 'cited'],
     ['cited7d', 'cited'],
-    ['upvoted', 'rated'],
+    ['upvoted', 'voted'],
   ])('redirects retired %s links to %s without reusing an incompatible cursor', (sort, replacement) => {
     const cursor = Buffer.from(
       JSON.stringify({ v: 1, s: sort, f: { q: 'neural', range: '7d' }, a: POS.accepted_at, i: ID_A, c: 4 }),

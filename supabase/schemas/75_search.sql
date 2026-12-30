@@ -113,7 +113,7 @@ as $$
              when 'cited24h' then 'cited'
              when 'cited48h' then 'cited'
              when 'cited7d' then 'cited'
-             when 'upvoted' then 'rated'
+             when 'upvoted' then 'voted'
              else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
@@ -223,11 +223,13 @@ as $$
     select m.*, case a.sort
       when 'relevance' then m.relevance
       when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
+      when 'voted' then coalesce(vc.vote_score, 0)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
+    left join sciscape_private.vote_counts_cache vc on a.sort = 'voted' and vc.publication_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
@@ -443,7 +445,7 @@ begin
              when 'cited24h' then 'cited'
              when 'cited48h' then 'cited'
              when 'cited7d' then 'cited'
-             when 'upvoted' then 'rated'
+             when 'upvoted' then 'voted'
              else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
@@ -567,11 +569,13 @@ begin
     select m.*, case a.sort
       when 'relevance' then m.relevance
       when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
+      when 'voted' then coalesce(vc.vote_score, 0)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
+    left join sciscape_private.vote_counts_cache vc on a.sort = 'voted' and vc.publication_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
@@ -672,7 +676,7 @@ begin
   if nullif(btrim(p ->> 'campaign'), '') is not null then
     return sciscape_private.search_catalog_scoped(p);
   end if;
-  if p ->> 'sort' in ('rated', 'upvoted') and nullif(p ->> 'q', '') is null
+  if p ->> 'sort' = 'rated' and nullif(p ->> 'q', '') is null
      and p ->> 'account' is null and p ->> 'domain' is null and p ->> 'publisher' is null
      and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
      and (p ->> 'after' is null or (p #>> '{after,count}' is not null

@@ -251,7 +251,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
     .filter((s) => s !== 'relevance' || filters.q)
     .map(
       (s) =>
-        html`<label${s === 'rated' ? html` title="Sum of the five GPT-6.2 Sol discovery scores"` : ''}><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
+        html`<label${s === 'rated' ? html` title="Sum of the five GPT-6.2 Sol discovery scores"` : s === 'voted' ? html` title="Net account votes"` : ''}><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
     )}</fieldset>
 <fieldset><legend>Added to catalog</legend>${(
     [

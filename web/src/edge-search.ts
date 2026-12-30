@@ -220,7 +220,8 @@ export async function edgeSearch(db: SearchDatabase | undefined, query: SearchQu
         subjectScope ?? '',
       );
     }
-    let score = sort === 'cited' ? 'd.cited' : '0';
+    // D1 keeps net account votes in the legacy rated column.
+    let score = sort === 'cited' ? 'd.cited' : sort === 'voted' ? 'd.rated' : '0';
     if (sort === 'rated') {
       // Use the origin ranking until the first full sweep has replaced every legacy row.
       const status = await session
