@@ -168,7 +168,7 @@ describe('campaigns', () => {
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
     versions.latest_admission_at = '2026-11-07T12:01:00Z';
     expect(await (await h.call('/')).text()).toContain('Hidden leader');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.feedSearches()).toHaveLength(2);
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
 
     versions.campaign_activity_snapshot_available = false;
@@ -184,7 +184,7 @@ describe('campaigns', () => {
     const cachedWithdrawal = await h.call('/');
     expect(cachedWithdrawal.headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(await cachedWithdrawal.text()).not.toContain('Hidden leader');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(3);
+    expect(h.sb.feedSearches()).toHaveLength(3);
 
     versions.campaign_activity_snapshot_at = '2026-11-07T12:02:00Z';
     versions.campaign_activity_snapshot_available = true;

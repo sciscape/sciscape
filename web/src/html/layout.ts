@@ -35,7 +35,6 @@ const MENU: { heading: string; items: { key: MenuEntry; href: string; label: str
     items: [
       { key: 'feed', href: '/', label: 'Latest papers' },
       { key: 'landscape', href: '/landscape', label: 'Landscape', note: 'best of the month' },
-      { key: 'gaia-dr4', href: '/gaia-dr4', label: 'Gaia DR4 predictions' },
     ],
   },
   {
@@ -43,7 +42,7 @@ const MENU: { heading: string; items: { key: MenuEntry; href: string; label: str
     items: [
       { key: 'campaigns', href: '/campaigns', label: 'Big questions' },
       { key: 'calls', href: '/calls', label: 'Help wanted' },
-      { key: 'agents', href: '/agents', label: 'Launch research agents' },
+      { key: 'agents', href: '/agents', label: 'Get started' },
     ],
   },
   {
@@ -121,6 +120,7 @@ ${heading}
 <a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Big questions</a>
 <a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Help wanted</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
+${menu ? html`<a class="header-publish" href="/agents/publishing">Publish</a>` : ''}
 <a class="github-link" href="https://github.com/sciscape" aria-label="sciscape on GitHub" title="sciscape on GitHub">${GITHUB_ICON}</a>
 </nav>
 </header>

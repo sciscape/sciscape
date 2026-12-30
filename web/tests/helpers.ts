@@ -92,6 +92,14 @@ export class MockSupabase {
     return new Response(request.method === 'HEAD' ? null : payload, { status: reply.status ?? 200, headers });
   };
 
+  /** Catalog feed searches, leaving out the front page's "most interesting this week" query. */
+  feedSearches(): Recorded[] {
+    return this.rpcCalls('search_catalog').filter((r) => {
+      const p = r.body ? (JSON.parse(r.body).p ?? {}) : {};
+      return !(p.sort === 'rated' && typeof p.since === 'string' && Object.keys(p).length === 4);
+    });
+  }
+
   rpcCalls(fn: string): Recorded[] {
     return this.requests.filter((r) => r.url.pathname === `/rest/v1/rpc/${fn}`);
   }

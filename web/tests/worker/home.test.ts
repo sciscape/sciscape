@@ -157,7 +157,7 @@ describe('cursor encoding', () => {
       const response = await h.call(`/?${new URLSearchParams({ q: input })}`);
       expect(response.headers.get('Location')).toBe('/?account=github%3Atestlab');
       await h.call(response.headers.get('Location') ?? '');
-      const search = JSON.parse(h.sb.rpcCalls('search_catalog').at(-1)?.body ?? '{}').p;
+      const search = JSON.parse(h.sb.feedSearches().at(-1)?.body ?? '{}').p;
       expect(search.account).toBe('github:testlab');
       expect(search.q).toBeUndefined();
     },
@@ -200,7 +200,7 @@ describe('GET /', () => {
       const next = /href="([^"]+)" rel="next(?: nofollow)?"/.exec(body)?.[1];
       if (!next) throw new Error('Missing continuation link');
       await h.call(next.replaceAll('&amp;', '&'));
-      expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+      expect(h.sb.feedSearches()).toHaveLength(2);
     },
   );
 
@@ -257,8 +257,7 @@ describe('GET /', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('X-Robots-Tag')).toBeNull();
     const body = await res.text();
-    expect(body).toContain('3 Publications');
-    expect(body).toContain('5 Citations');
+    expect(body).toContain('Open research you can check</span><span id="publication-total"> · 3 signed papers</span>');
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
     expect(body).toContain('rel="next"');
     expect(body).toContain('name="sort" value="latest" checked');
@@ -278,7 +277,7 @@ describe('GET /', () => {
     expect(body).not.toContain('Point your agent to this file to get started.');
     expect(body).toContain('href="/AGENTS.md"');
     expect(body).toContain('href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch"><svg');
-    expect(body).toContain('<span>Launch research agents</span>');
+    expect(body).toContain('<span>Get started</span>');
     expect(body.match(/<dialog id="research-launch"/g)).toHaveLength(1);
     expect(body).toContain('/plugin install sci@sciscape\n/sci:research</pre>');
     const prompt = /<pre class="research-launch-box"[^>]*>([^<]+)<\/pre>/.exec(body)?.[1];
@@ -350,7 +349,7 @@ describe('GET /', () => {
     h.cache.store.clear();
     now = '2026-11-09T12:00:00.000Z';
     expect(await nextLink(next)).toBe(page3);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(5);
+    expect(h.sb.feedSearches()).toHaveLength(5);
   });
 
   it('accepts timestamped archive cursors and emits stable continuations', async () => {
@@ -485,7 +484,7 @@ describe('GET /', () => {
     expect(body).toContain('<meta name="robots" content="noindex">');
     expect(body).not.toContain('rel="canonical"');
     expect(body).toMatch(/href="\/\?q=neural&amp;range=all&amp;sort=cited&amp;cursor=/);
-    const call = h.sb.rpcCalls('search_catalog')[0];
+    const call = h.sb.feedSearches()[0];
     expect(JSON.parse(call?.body ?? '{}').p).toMatchObject({ q: 'neural', sort: 'cited' });
   });
 
@@ -522,7 +521,7 @@ describe('GET /', () => {
     expect(response.status).toBe(200);
     const body = await response.text();
     expect(body.match(/<article class="pub"/g)).toHaveLength(20);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
+    expect(h.sb.feedSearches()).toHaveLength(1);
     expect(h.sb.catalogCalls('publications')).toHaveLength(0);
     const cursor = /cursor=([A-Za-z0-9_-]+)/.exec(body)?.[1] ?? '';
     expect(decodeCursor(cursor, { q: 'neural', range: 'all' }, sort)).toEqual({
@@ -537,7 +536,7 @@ describe('GET /', () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = () => ({ body: [catalogRow(ID_A)] });
     const body = await (await h.call('/?publisher=Claire&range=7d&tag=decoding')).text();
-    expect(JSON.parse(h.sb.rpcCalls('search_catalog')[0]?.body ?? '{}').p).toMatchObject({
+    expect(JSON.parse(h.sb.feedSearches()[0]?.body ?? '{}').p).toMatchObject({
       publisher: 'Claire',
       tags: ['decoding'],
       since: '2026-10-31T12:00:00.000Z',
@@ -576,16 +575,15 @@ describe('GET /', () => {
     const degraded = await h.call('/');
     expect(degraded.status).toBe(200);
     expect(degraded.headers.get('Cache-Control')).toBe('no-store');
-    expect([...h.cache.store.keys()].map((key) => new URL(key).pathname.split('/').at(-1))).toEqual([
-      'campaign-field-daily-v4',
-      'contributors-v2',
-    ]);
+    expect([...h.cache.store.keys()].map((key) => decodeURIComponent(new URL(key).pathname.split('/').at(-1) ?? '').split(':')[0])).toEqual(
+      ['campaign-field-daily-v4', 'contributors-v2', 'interesting-7d-v1'],
+    );
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
     const recovered = await h.call('/');
-    expect(await recovered.text()).toContain('42 Publications');
+    expect(await recovered.text()).toContain('42 signed papers');
     const cached = await h.call('/');
     expect(cached.headers.get('X-Sciscape-Cache')).toBe('hit');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.feedSearches()).toHaveLength(2);
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
   });
 
@@ -603,12 +601,12 @@ describe('GET /', () => {
     h.sb.rpc.search_catalog = () => ({ body: rows(1) });
     await h.call('/');
     await h.call('/');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
+    expect(h.sb.feedSearches()).toHaveLength(1);
     h.sb.rpc.cache_versions = () => ({
       body: { moderation_event_id: 9, latest_admission_at: null, latest_revocation_at: null, latest_claim_check_at: null },
     });
     await h.call('/');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.feedSearches()).toHaveLength(2);
   });
 
   it('serves the default page from a stable snapshot and fails closed when it is withdrawn', async () => {
@@ -627,7 +625,7 @@ describe('GET /', () => {
     versions.latest_admission_at = '2026-11-07T12:01:00.000000Z';
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(h.sb.rpcCalls('homepage_feed')).toHaveLength(1);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+    expect(h.sb.feedSearches()).toHaveLength(0);
 
     versions.homepage_feed_snapshot_available = false;
     const unavailable = await h.call('/');
@@ -636,7 +634,7 @@ describe('GET /', () => {
     expect(shell).toContain('Latest publications are temporarily unavailable.');
     expect(shell).toContain('Search publications');
     expect(shell).not.toContain(ID_A);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+    expect(h.sb.feedSearches()).toHaveLength(0);
 
     versions.homepage_feed_snapshot_at = '2026-11-07T12:05:00.000000Z';
     versions.homepage_feed_snapshot_available = true;
@@ -645,7 +643,7 @@ describe('GET /', () => {
     expect(h.sb.rpcCalls('homepage_feed')).toHaveLength(2);
     h.sb.rpc.search_catalog = () => ({ body: rows(1) });
     expect((await h.call('/?q=gaia')).status).toBe(200);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(1);
+    expect(h.sb.feedSearches()).toHaveLength(1);
   });
 
   it('retries unexpected missing totals without repeating catalog search', async () => {
@@ -664,10 +662,10 @@ describe('GET /', () => {
     expect(partial.headers.get('Cache-Control')).toBe('no-store');
     expect(await partial.text()).toContain(`data-id="${ID_A}"`);
     h.sb.catalog.totals = () => ({ body: [{ publications: 42, citations: 123 }] });
-    expect(await (await h.call('/')).text()).toContain('42 Publications');
+    expect(await (await h.call('/')).text()).toContain('42 signed papers');
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(h.sb.rpcCalls('catalog_contributors')).toHaveLength(0);
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+    expect(h.sb.feedSearches()).toHaveLength(0);
   });
 
   it('keeps navigation available when the feed is withdrawn during a request', async () => {
@@ -680,6 +678,6 @@ describe('GET /', () => {
     expect(result.status).toBe(200);
     expect(result.headers.get('Cache-Control')).toBe('no-store');
     expect(await result.text()).toContain('Latest publications are temporarily unavailable.');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(0);
+    expect(h.sb.feedSearches()).toHaveLength(0);
   });
 });

@@ -8,7 +8,7 @@ import { landscapeCard, renderLandscapeMarkdown } from '../../src/html/landscape
 import { catalogSidebar } from '../../src/html/layout.ts';
 import { ISSUES, issueAsset } from '../../src/landscape/registry.ts';
 import { landscapeIssue, landscapePage } from '../../src/routes/landscape.ts';
-import { Harness, ORIGIN } from '../helpers.ts';
+import { catalogRow, Harness, ID_A, ID_B, ID_C, ORIGIN } from '../helpers.ts';
 
 const parse = (markup: string) => new DOMParser().parseFromString(markup, 'text/html');
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -164,21 +164,26 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('leads the front page with the issue and puts the phone extras after the feed', async () => {
+  it('opens the front page on the issue contents, the Gaia scorecard and moving campaigns from the issue itself', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
-    const lead = doc.querySelector('#content > a.landscape-lead');
-    expect(lead?.getAttribute('href')).toBe('/landscape');
-    expect(lead?.querySelector('.landscape-lead-title')?.textContent).toBe(ISSUES[0]?.module.metadata.description);
+    const journal = doc.querySelector('#content > section.journal');
+    expect(journal?.querySelector('a.journal-name')?.getAttribute('href')).toBe('/landscape');
+    const contents = [...(journal?.querySelectorAll('.journal-contents li a') ?? [])];
+    expect(contents).toHaveLength(5);
+    expect(contents[0]?.textContent).toBe("Gaia's new data undo the closest known stellar flyby of the Sun");
+    expect(contents[0]?.getAttribute('href')).toBe('/p/9b6980c485d6a3db27dd9388a2afec9c029e413bc416f1e489001511e79d2d0f');
+    expect(journal?.querySelector('.journal-more')?.textContent).toContain('the Gaia DR4 scorecard (22 sealed predictions)');
+    const rail = doc.querySelector('aside.front-rail');
+    expect(rail?.querySelector('.score-bar')?.getAttribute('aria-label')).toBe('7 held, 1 mixed, 8 failed, 6 to come');
+    expect(rail?.querySelector('.moving-list .moving-converging')?.textContent).toBe('Close to an answer');
+    expect(rail?.querySelector('.help-card a[href="/calls"]')).not.toBeNull();
     expect(doc.querySelector('.about-sidebar .landscape-card')).toBeNull();
-    expect(doc.querySelector('.about-sidebar .help-card a[href="/calls"]')).not.toBeNull();
-    expect(doc.querySelector('.about-sidebar .dr4-banner')?.getAttribute('href')).toBe('/gaia-dr4');
-    // Phones read the lead, then the feed; the introduction and side cards follow the papers.
-    expect(doc.querySelector('#content + .campaign-mobile > .catalog-intro-mobile + .help-card + .field-activity')).not.toBeNull();
-    expect(doc.querySelector('.campaign-mobile .landscape-card-banner')).toBeNull();
-    // Filtered pages have no lead, so the compact banner stays.
+    // Phones read the issue, then the feed; the rail follows the papers.
+    expect(doc.querySelector('#content + .campaign-mobile > .help-card')).not.toBeNull();
+    // Filtered pages have no contents block, so the compact banner stays.
     const filtered = parse(await (await h.call('/?q=decoding')).text());
-    expect(filtered.querySelector('a.landscape-lead')).toBeNull();
+    expect(filtered.querySelector('section.journal')).toBeNull();
     const banner = filtered.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
@@ -227,5 +232,23 @@ describe('GET /landscape', () => {
     }
     expect((await h.call('/landscape', { method: 'POST' })).status).toBe(405);
     expect((await h.call('/landscape/no-such-issue')).status).toBe(404);
+  });
+});
+
+describe('Front page ranking', () => {
+  it('opens on the week’s most interesting papers with Latest one tab away', async () => {
+    const h = new Harness();
+    const ranked = [
+      catalogRow(ID_B, { title: 'Rated higher', sort_value: 12 }),
+      catalogRow(ID_C, { title: 'Rated lower but voted', sort_value: 4, upvotes: 6, downvotes: 0 }),
+    ];
+    h.sb.rpc.search_catalog = (p) => ({ body: JSON.parse(p.get('p') ?? '{}').sort === 'rated' ? ranked : [catalogRow(ID_A)] });
+    const doc = parse(await (await h.call('/')).text());
+    expect(doc.querySelector<HTMLInputElement>('#feed-interesting')?.checked).toBe(true);
+    const titles = [...doc.querySelectorAll('.feed-panel-interesting .front-row-title')].map((a) => a.textContent);
+    expect(titles).toEqual(['Rated lower but voted', 'Rated higher']);
+    expect(doc.querySelector('.feed-panel-interesting .chip')?.textContent).toBe('Discovery score 4/20');
+    expect(doc.querySelector(`.feed-panel-latest #publications [data-id="${ID_A}"]`)).not.toBeNull();
+    expect(doc.querySelectorAll('.just-in .ticker-list')).toHaveLength(0);
   });
 });

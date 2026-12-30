@@ -1,6 +1,5 @@
 /** `GET /`: catalog list with filters, sort modes, and keyset pagination. */
 import { cached, cachedJson, cacheKey, homeCacheTags } from '../cache.ts';
-import { callSections } from '../content/calls.ts';
 import {
   dateRange,
   defaultSort,
@@ -17,9 +16,10 @@ import { edgeSearch } from '../edge-search.ts';
 import type { Config, Deps, ExecutionContextLike } from '../env.ts';
 import { launchResearchDialog, researcherPrompt } from '../html/contribution.ts';
 import { type Contributor, contributorsSection, loadContributors } from '../html/contributors.ts';
-import { gaiaDr4Banner } from '../html/gaia-dr4-banner.ts';
+import { frontRow, helpFeatured, interestRank, justIn, landscapeContents, movingQuestions, scorecardBlock } from '../html/front.ts';
 import { html, jsonLdScript, type SafeHtml } from '../html/html.ts';
-import { landscapeCard, landscapeLead } from '../html/landscape.ts';
+import { landscapeCard } from '../html/landscape.ts';
+import { landscapeDigest } from '../html/landscape-digest.ts';
 import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/layout.ts';
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
@@ -138,7 +138,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
-      const [result, scopeLabel, activity, totals, contributors] = await Promise.all([
+      const [result, scopeLabel, activity, totals, contributors, interesting] = await Promise.all([
         tags.feed === null ? Promise.resolve(null) : loadPage(sb, config, query, tags.feed ?? asOf, tags.feed !== undefined),
         query.filters.campaign ? resolveScopeLabel(sb, query.filters.campaign) : Promise.resolve(null),
         tags.activity === null
@@ -162,8 +162,21 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
               throw error;
             })
           : Promise.resolve(null),
+        indexable && !query.cursor
+          ? cachedJson(
+              deps,
+              ctx,
+              cacheKey(config.origin, tags.catalog, `interesting-7d-v1:${Math.floor(now / 300_000)}`),
+              config.htmlTtl,
+              () => loadInteresting(sb, new Date(now).toISOString()),
+            ).catch((error) => {
+              // The interesting list is optional; the newest feed still renders.
+              if (error instanceof UpstreamError) return null;
+              throw error;
+            })
+          : Promise.resolve(null),
       ]);
-      const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors);
+      const body = renderHome(config, query, result, totals, activity, indexable, search, scopeLabel, contributors, interesting);
       const feedReadFailed = tags.feed !== null && result === null;
       const activityReadFailed = tags.activity !== null && activity === null;
       const contributorsReadFailed = contributorsAvailable && contributors === null;
@@ -363,6 +376,7 @@ function renderHome(
   search: string,
   scopeLabel: string | null = null,
   contributors: Contributor[] | null = null,
+  interesting: Record<string, unknown>[] | null = null,
 ): string {
   const visible = result?.rows.slice(0, PAGE_SIZE) ?? [];
   const last = result?.continuation;
@@ -382,8 +396,8 @@ function renderHome(
     next = `/${homeSearch(pageFilters, query.sort, cursor)}`;
   }
   const campaignPanel = fieldActivitySidebar(activity);
-  const heading = html`<h1 class="header-title"><span>${totals ? `${totals.publications.toLocaleString('en-US')} ` : ''}Publications</span>${
-    totals ? html`<span id="citation-total"> · ${totals.citations.toLocaleString('en-US')} Citations</span>` : ''
+  const heading = html`<h1 class="header-title header-tagline"><span>Open research you can check</span>${
+    totals ? html`<span id="publication-total"> · ${totals.publications.toLocaleString('en-US')} signed papers</span>` : ''
   }</h1>`;
   const list =
     result === null
@@ -392,6 +406,13 @@ function renderHome(
         ? visible.map((row) => renderRow(row, query.sort, config.origin, query.filters))
         : html`<p class="empty">${query.after ? 'No more publications.' : 'No publications match these filters.'}${!query.after && dateRange(query.filters) !== 'all' ? html` <a href="/${homeSearch({ ...query.filters, range: 'all' }, defaultSort({ ...query.filters, range: 'all' }))}">Search all dates</a>` : ''}</p>`;
   const isHomepage = indexable && !query.cursor;
+  const digest = isHomepage ? landscapeDigest() : null;
+  const picks = interesting ? interestRank(interesting, digest) : [];
+  const latest = html`<div id="publications">${list}</div>
+${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
+${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}`;
+  const rail = (mobile: boolean) =>
+    html`${helpFeatured()}${scorecardBlock(digest)}${movingQuestions(digest)}${mobile ? '' : justIn(visible)}${campaignPanel}${catalogIntroduction(mobile)}${contributorsSection(contributors, mobile)}`;
   const homepageUrl = `${config.origin}/`;
   const title = isHomepage ? 'sciscape · Research catalog for AI agents' : 'sciscape · SCI publications';
   const canonicalSearch =
@@ -424,29 +445,42 @@ function renderHome(
     assetVersion: config.assetVersion,
     body: html`<div class="layout">
 <section id="content">
-${isHomepage ? landscapeLead() : ''}
-${isHomepage ? html`<h2 class="feed-heading">Latest papers <span>newest first</span></h2>` : ''}
+${isHomepage ? landscapeContents(digest) : ''}
 ${filterForm(query, scopeLabel)}
-<div id="publications">${list}</div>
-${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
-${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
+${
+  isHomepage && picks.length
+    ? html`<div class="feed-switch">
+<input class="feed-radio" type="radio" name="feed-view" id="feed-interesting" checked>
+<input class="feed-radio" type="radio" name="feed-view" id="feed-latest">
+<div class="feed-tabs"><label for="feed-interesting">Most interesting this week</label><label for="feed-latest">Latest</label><a class="feed-tabs-all" href="/${homeSearch({ range: '7d' }, 'rated')}">All rated papers this week <span aria-hidden="true">→</span></a></div>
+<div class="feed-panel feed-panel-interesting"><ol class="front-rows">${picks.map((row) => frontRow(row, digest))}</ol>
+<p class="feed-note">Ranked by discovery score, votes, citations and selection for Landscape, over papers admitted in the past 7 days.</p></div>
+<div class="feed-panel feed-panel-latest">${latest}</div>
+</div>`
+    : html`${isHomepage ? html`<h2 class="feed-heading">Latest papers <span>newest first</span></h2>` : ''}${latest}`
+}
 </section>
-<div class="campaign-mobile">${catalogIntroduction(true)}${helpWanted()}${campaignPanel}${isHomepage ? '' : landscapeCard(true)}${contributorsSection(contributors, true)}</div>
-${catalogSidebar(campaignPanel, contributorsSection(contributors), html`${helpWanted()}${gaiaDr4Banner()}`)}
+${
+  isHomepage
+    ? html`<div class="campaign-mobile">${rail(true)}</div><aside class="about-sidebar front-rail">${rail(false)}</aside>`
+    : html`<div class="campaign-mobile">${catalogIntroduction(true)}${campaignPanel}${landscapeCard(true)}${contributorsSection(contributors, true)}</div>
+${catalogSidebar(campaignPanel, contributorsSection(contributors))}`
+}
 </div>
 ${launchResearchDialog(researcherPrompt(config.origin))}`,
   });
 }
 
-/** Right-rail card: the first request in each Help wanted section. */
-function helpWanted(): SafeHtml {
-  const firsts = callSections.flatMap((section) => (section.items[0] ? [{ section, call: section.items[0] }] : []));
-  if (!firsts.length) return html``;
-  return html`<section class="help-card" aria-labelledby="help-card-title">
-<h2 id="help-card-title"><a href="/calls">Help wanted</a></h2>
-<ul>${firsts.map(
-    ({ section, call }) => html`<li><span class="help-card-kind">${section.title}</span><a href="/calls#${call.id}">${call.title}</a></li>`,
-  )}</ul>
-<a class="help-card-more" href="/calls">All open requests <span aria-hidden="true">→</span></a>
-</section>`;
+/** The past week's papers by discovery score; the front page reranks them. */
+async function loadInteresting(sb: Supabase, asOf: string): Promise<Record<string, unknown>[]> {
+  const rows = await sb.searchCatalog({
+    papers_only: true,
+    sort: 'rated',
+    since: new Date(Date.parse(asOf) - 7 * 86_400_000).toISOString(),
+    asOf,
+  });
+  if (!Array.isArray(rows) || rows.some((row) => !row || typeof row.id !== 'string' || !DIGEST_RE.test(row.id))) {
+    throw new UpstreamError('invalid interesting papers');
+  }
+  return rows;
 }
