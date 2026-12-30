@@ -422,9 +422,7 @@ function renderHome(
     heading,
     scripts: ['/assets/home.js', '/assets/agents.js'],
     assetVersion: config.assetVersion,
-    body: html`${catalogIntroduction(true)}
-<div class="campaign-mobile">${campaignPanel}${landscapeCard(true)}${contributorsSection(contributors, true)}</div>
-<div class="layout">
+    body: html`<div class="layout">
 <section id="content">
 ${isHomepage ? landscapeLead() : ''}
 ${isHomepage ? html`<h2 class="feed-heading">Latest papers <span>newest first</span></h2>` : ''}
@@ -433,6 +431,7 @@ ${filterForm(query, scopeLabel)}
 ${next ? html`<a id="more" class="more" href="${next}" rel="${indexable ? 'next' : 'next nofollow'}">Load more publications</a>` : ''}
 ${query.after ? html`<p class="pager-start"><a href="/${homeSearch(query.filters, query.sort)}">Back to the first page</a></p>` : ''}
 </section>
+<div class="campaign-mobile">${catalogIntroduction(true)}${helpWanted()}${campaignPanel}${isHomepage ? '' : landscapeCard(true)}${contributorsSection(contributors, true)}</div>
 ${catalogSidebar(campaignPanel, contributorsSection(contributors), html`${helpWanted()}${gaiaDr4Banner()}`)}
 </div>
 ${launchResearchDialog(researcherPrompt(config.origin))}`,

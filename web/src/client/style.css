@@ -1344,7 +1344,7 @@ body[data-menu] .campaign-directory{margin:0;max-width:none}
 .landscape-lead-title{font-family:var(--serif);font-size:21px;line-height:1.3;font-weight:600;color:var(--ink)}
 .landscape-lead-cta{font-size:14px;color:var(--link)}
 .landscape-lead:hover .landscape-lead-cta{text-decoration:underline;text-underline-offset:3px}
-@media(max-width:760px){.landscape-lead{display:none}}
+@media(max-width:760px){.landscape-lead{grid-template-columns:minmax(0,1fr);margin-bottom:20px}.landscape-lead img{height:110px;min-height:0}.landscape-lead-copy{padding:14px 16px 16px}.landscape-lead-title{font-size:18px}.campaign-mobile{padding-top:20px;border-top:1px solid var(--border)}.campaign-mobile .help-card{border-top:0;margin:0 0 4px}}
 .feed-heading{display:flex;align-items:baseline;gap:10px;margin:0 0 12px;font-size:21px;font-weight:600;color:var(--ink)}
 .feed-heading span{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;font-weight:400;color:var(--muted)}
 .help-card{margin:16px 0 0;padding:14px 0 4px;border-top:1px solid var(--border)}

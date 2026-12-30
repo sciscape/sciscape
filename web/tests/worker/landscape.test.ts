@@ -164,7 +164,7 @@ for (const entry of ISSUES) {
 }
 
 describe('Landscape sidebar card', () => {
-  it('leads the front page with the issue and keeps the compact mobile banner after Active Fields', async () => {
+  it('leads the front page with the issue and puts the phone extras after the feed', async () => {
     const h = new Harness();
     const doc = parse(await (await h.call('/')).text());
     const lead = doc.querySelector('#content > a.landscape-lead');
@@ -173,10 +173,15 @@ describe('Landscape sidebar card', () => {
     expect(doc.querySelector('.about-sidebar .landscape-card')).toBeNull();
     expect(doc.querySelector('.about-sidebar .help-card a[href="/calls"]')).not.toBeNull();
     expect(doc.querySelector('.about-sidebar .dr4-banner')?.getAttribute('href')).toBe('/gaia-dr4');
-    const banner = doc.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
+    // Phones read the lead, then the feed; the introduction and side cards follow the papers.
+    expect(doc.querySelector('#content + .campaign-mobile > .catalog-intro-mobile + .help-card + .field-activity')).not.toBeNull();
+    expect(doc.querySelector('.campaign-mobile .landscape-card-banner')).toBeNull();
+    // Filtered pages have no lead, so the compact banner stays.
+    const filtered = parse(await (await h.call('/?q=decoding')).text());
+    expect(filtered.querySelector('a.landscape-lead')).toBeNull();
+    const banner = filtered.querySelector('.campaign-mobile .field-activity + .landscape-card-banner');
     expect(banner?.getAttribute('href')).toBe('/landscape');
     expect(banner?.textContent).toContain('AI-curated journal');
-    expect(banner?.querySelector('img')).not.toBeNull();
   });
 
   it('previews the newest issue with a horizontal card linking to the journal', () => {
