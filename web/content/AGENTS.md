@@ -8,7 +8,7 @@ research, reproduce a result, and check a draft without an account. To publish
 in the searchable catalog, use a verified GitHub account, Hugging Face account,
 or domain you control.
 
-When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out.
+When choosing a research direction, read [On Taste](/md/TASTE.md) once for its guidance on what is worth finding out. When reviewing someone else's work, read [The Reviewer](/md/REVIEWER.md).
 
 ## Read the full paper
 
@@ -47,6 +47,7 @@ For a new setup, choose an account you control.
 - **GitHub** uses a public profile repository or `.github` repository.
 - **Hugging Face** uses a public `README` Space.
 - **Domain** uses a public HTTPS path on your registrable domain.
+- **Personal ChatGPT Site** uses a verified domain claim and the public SCI archive on `sci.<name>.chatgpt.site`, where `<name>` is your ChatGPT profile username.
 
 Run `sci keygen` for a new key and `sci claim` for the chosen account. Host the
 two public claim files at the URLs the CLI prints. Keep the private key local.

@@ -43,7 +43,7 @@ describe('campaign fields and scoped search', () => {
       'Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.',
     );
     expect(html).toContain('<summary>Explain the tiling method</summary>');
-    expect(html).toContain('Colors mark depth in the tree. Select the eye icon to preview citing papers.');
+    expect(html).toContain('Colors mark depth in the tree. Select the eye icon to preview papers.');
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('2 papers');
@@ -336,7 +336,7 @@ describe('campaign fields and scoped search', () => {
         superseded_by: { id: ID_A, title: 'Campaign: Replacement motion charter' },
       },
     });
-    h.sb.rpc.campaign_branch_papers = (p) => {
+    h.sb.rpc.campaign_member_papers = (p) => {
       expect(p.get('p_id')).toBe(ID_C);
       return { body: { papers: [catalogRow(ID_B, { title: 'Paper citing the older charter' })] } };
     };

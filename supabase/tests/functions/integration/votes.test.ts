@@ -84,6 +84,20 @@ Deno.test(
         422,
         "unknown key needs a claim hint",
       );
+      const siteAccount = { type: "domain", id: "sci.reviewer.chatgpt.site" };
+      const review = await buildBundle({ title: "A publication from the reviewer", seed });
+      const siteArchive = publishArchive(h.hosts, siteAccount.id, review);
+      hostDomainClaim(h.hosts, siteAccount.id, signClaim(seed, siteAccount, daysFromNow(30)));
+      const siteAdmission = await publicationHandler(() => h.deps)(
+        jsonRequest("submit-publication", {
+          id: review.id,
+          descriptors: [siteArchive],
+          account: siteAccount,
+        }, freshIp()),
+      );
+      assertEquals(siteAdmission.status, 201, await siteAdmission.text());
+      assertEquals((await send(1, 1, siteAccount)).status, 400, "a Site account hint does not qualify for voting");
+      assertEquals((await send(1, 1)).status, 422, "a cached Site claim does not qualify for voting");
       assertEquals(
         (await send(1, 1, "reviewer.example", paper.id, freshIp(), true))
           .status,

@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { searchSuggestions, wireSearch } from '../../src/client/search.ts';
+import { contributorAccount, searchSuggestions, wireSearch } from '../../src/client/search.ts';
 
 describe('search suggestions', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
+    document.body.replaceChildren();
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  it('does not guess between providers that have the same contributor handle', () => {
+    document.body.innerHTML = `<section class="contributors"><a class="contributor-name" href="/?account=github%3Aresearcher"></a><a class="contributor-name" href="/?account=huggingface%3Aresearcher"></a></section>`;
+    expect(contributorAccount('researcher')).toBeNull();
+    expect(contributorAccount('unknown')).toBeNull();
   });
 
   it('offers explicit text, subject, and domain interpretations for ambiguous input', () => {
@@ -69,14 +76,27 @@ describe('search suggestions', () => {
   });
 
   it('disambiguates a handle by provider and preserves Hugging Face spelling', () => {
-    for (const input of ['TestLab', '@TestLab']) {
-      const options = searchSuggestions(input);
-      expect(options[0]?.field).toBe('q');
-      expect(options.filter((s) => s.field === 'account')).toEqual([
-        { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
-        { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
-      ]);
-    }
+    const plain = searchSuggestions('TestLab');
+    const mention = searchSuggestions('@TestLab');
+    expect(plain[0]?.field).toBe('q');
+    expect(mention[0]?.field).toBe('q');
+    const accountOptions = plain.filter((s) => s.field === 'account');
+    expect(accountOptions).toEqual([
+      { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
+      { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+    ]);
+    const chatgpt = {
+      label: '@testlab',
+      kind: 'ChatGPT',
+      field: 'account',
+      value: 'domain:sci.testlab.chatgpt.site',
+      accountType: 'chatgpt',
+    };
+    expect(mention.filter((s) => s.field === 'account')).toEqual([...accountOptions, chatgpt]);
+    expect(searchSuggestions('ChatGPT:@TestLab')).toEqual([chatgpt]);
+    expect(searchSuggestions('ChatGPT:TestLab')).toEqual([chatgpt]);
+    expect(searchSuggestions('ChatGPT:@@TestLab').some((suggestion) => suggestion.field === 'account')).toBe(false);
+    expect(searchSuggestions('sci.testlab.chatgpt.site')).toContainEqual(chatgpt);
     expect(
       searchSuggestions('@Test_Lab')
         .slice(1)
@@ -86,6 +106,33 @@ describe('search suggestions', () => {
       { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
     ]);
     expect(searchSuggestions('@Test..Lab').map((s) => s.field)).toEqual(['q']);
+  });
+
+  it.each([
+    'github:TestLab',
+    'github:@TestLab',
+    'https://github.com/TestLab',
+    'github.com/TestLab/',
+    'https://github.com/TestLab?tab=repositories',
+  ])('recognizes an explicit GitHub account in %s', (input) => {
+    expect(searchSuggestions(input)).toEqual([
+      { label: '@testlab', kind: 'GitHub', field: 'account', value: 'github:testlab', accountType: 'github' },
+    ]);
+  });
+
+  it('keeps repository URLs and lookalike hosts as text and preserves Hugging Face case', () => {
+    for (const input of [
+      'https://github.com/TestLab/research',
+      'https://github.com.evil.example/TestLab',
+      'https://other.example/TestLab',
+    ]) {
+      expect(searchSuggestions(input)[0]).toMatchObject({ field: 'q', value: input });
+    }
+    for (const input of ['hf:TestLab', 'huggingface:TestLab', 'https://huggingface.co/TestLab']) {
+      expect(searchSuggestions(input)).toEqual([
+        { label: '@TestLab', kind: 'Hugging Face', field: 'account', value: 'huggingface:TestLab', accountType: 'huggingface' },
+      ]);
+    }
   });
 
   it('keeps other filters when selecting a publisher or adding a tag', () => {

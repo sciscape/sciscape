@@ -22,7 +22,7 @@ import { catalogIntroduction, catalogSidebar, messagePage, page } from '../html/
 import { renderRow } from '../html/publication-row.ts';
 import { htmlResponse, redirect } from '../http.ts';
 import { indexedSearch, type SearchRow } from '../search-index.ts';
-import { ACCOUNT_LABELS, parseAccountFilter } from '../shared/affiliations.ts';
+import { accountFilterDisplay, parseAccountFilter } from '../shared/affiliations.ts';
 import { campaignDisplayTitle, isCampaignCategory } from '../shared/campaign-category.ts';
 import type { CampaignFieldActivity } from '../shared/campaign-scope.ts';
 import { categoryLabel } from '../shared/categories.ts';
@@ -132,7 +132,7 @@ export async function homeRoute(url: URL, config: Config, deps: Deps, ctx: Execu
   const key = cacheKey(
     config.origin,
     tags.page,
-    `home-sidebar-v3${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
+    `home-sidebar-v4${search}${rolling && !query.cursor ? `:${Math.floor(now / 60_000)}` : ''}`,
   );
   return cached(deps, ctx, key, config.htmlTtl, 'no-cache', async () => {
     try {
@@ -188,7 +188,7 @@ function searchParams(query: HomeQuery, asOf: string) {
   const category = { scheme: query.filters.scheme ?? '', code: query.filters.code ?? '' };
   const metadataCategory =
     isCampaignCategory(category) ||
-    (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission'].includes(category.code));
+    (category.scheme === 'sciscape' && ['workflow', 'prompt', 'landscape-submission', 'campaign-update'].includes(category.code));
   return {
     filters: query.filters,
     sort: query.sort,
@@ -251,7 +251,7 @@ function catalogOptions(query: HomeQuery): SafeHtml {
     .filter((s) => s !== 'relevance' || filters.q)
     .map(
       (s) =>
-        html`<label><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
+        html`<label${s === 'rated' ? html` title="Sum of the five GPT-6.2 Sol discovery scores"` : s === 'voted' ? html` title="Net account votes"` : ''}><input type="radio" name="sort" value="${s}"${s === sort ? html` checked` : ''}><span>${SORTS[s].label}</span></label>`,
     )}</fieldset>
 <fieldset><legend>Added to catalog</legend>${(
     [
@@ -327,8 +327,7 @@ function activeFilters(f: Filters, sort: Sort, scopeLabel: string | null): SafeH
   }
   const account = f.account === undefined ? null : parseAccountFilter(f.account);
   if (account) {
-    const label = ACCOUNT_LABELS[account.type];
-    const id = account.type === 'domain' ? account.id : `@${account.id}`;
+    const { label, text: id } = accountFilterDisplay(account);
     items.push(
       html`<a class="filter-chip" rel="nofollow" href="${without('account')}" aria-label="Remove ${label} filter for ${id}"><span class="chip-label">${label}: ${id}</span><span class="chip-remove" aria-hidden="true">×</span></a>`,
     );

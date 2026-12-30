@@ -106,7 +106,7 @@ the message.
 4. Verify. Use `reusable_locations(p_id, descriptors text[]) → text[]` to find archive descriptors that can skip a network check. Use `reusable_account_claims(key_x) → [{claim_id, account, expires_at, checked_at}]` for known associations. Record each newly verified claim with `record_account_claim(p_claim bytea, p_signature bytea, p_checked_at default now(), p_proven_at timestamptz default null)` → `{ok, claim_id, created, key_x, account, expires_at}`; refusals `422 claim_expired`, `422 revoked_key`, `403 policy_refused/account_blocked`. For a verified GitHub or Hugging Face repository use `record_provider_claim` with the same arguments and an explicit check time. The stored ownership check time controls cache reuse and is required by the publication and vote admission transactions. Record a failed recheck with `record_account_check_failure(key_x, type, id) → integer`.
 5. `record_submission(p_lock_token uuid, p_id text, p_manifest bytea, p_signature bytea, p_sci_json bytea, p_policy_version text, p_locations jsonb, p_claim_ids bigint[] default '{}', p_qualifying_claim_ids bigint[] default '{}', p_citation_target_keys text[] default '{}', p_requester_ip inet default null, p_proof jsonb default null) → jsonb`
    - `p_locations`: `[{"descriptor": "https://…", "status": "ok"|"unreachable"|"missing"|"invalid", "checked_at"?: timestamptz, "reused"?: bool, "detail"?: text}]`. Only `ok` registers; failures update already registered rows; `reused: true` keeps the earlier `verified_at` and requires a current `ok` row.
-   - `p_claim_ids`: verified claims of the signing key to keep as admission evidence; `p_qualifying_claim_ids` ⊆ those meeting the GitHub, Hugging Face, or registrable-domain eligibility rules.
+   - `p_claim_ids` holds verified claims of the signing key for admission evidence. `p_qualifying_claim_ids` selects those that meet the GitHub, Hugging Face, registrable-domain, or personal ChatGPT Site publication rules. For a Site claim, the Edge Function must verify both claim files and the archive descriptor directly on the Site's HTTPS origin. The transaction requires a matching freshly verified descriptor among the passing locations.
    - `p_citation_target_keys[i]`: `target_key` for `sci.json` `citations[i]` (count must match).
    - Checks: lock owned and unexpired; `sha256(manifest) = id`; manifest schema and JWK; `sci.json` hash; current blocks; then locks key and publication rows, checks revocation, claim expiry, existing admission.
    - Success: `{ok:true, http_status, id, status, created?, accepted_at, reason?, message?, registered: [descriptor], skipped: [{descriptor, reason}]}`:
@@ -174,6 +174,8 @@ The Worker uses the Supabase anon (publishable) key only.
   | `cache_versions()` | `{moderation_event_id, latest_admission_at, …}` plus snapshot timestamps and availability | cache validation |
   | `cache_versions(p_homepage=true)` | Moderation version and snapshot timestamps and availability for the default homepage | cache validation for the default homepage |
   | `homepage_feed(p_updated_at)` | Up to 21 latest paper cards from that visible snapshot generation, or `null` if it is unavailable | default homepage and pagination lookahead |
+  | `campaign_member_papers(p_id, p_limit, p_before_at?, p_before_id?)` | `{papers:[…]}` newest first: papers that cite a charter in the branch and papers a charter cites (not with `supersedes`), each with `included_by` and `contributes_to` canonical campaign IDs; `null` for a non-campaign | campaign page feed, `/api/campaigns/{id}/preview` |
+  | `campaign_member_previews(p_id, p_per_kind?)` | `{counts:{included, contributed, total}, groups:[{campaign_id, included, contributed, total, papers}]}` for the campaign and up to 48 immediate subcampaigns; included cards follow the charter's `sci.json` order, contributed cards are newest first | campaign page map and counts |
 
   The contributor RPC reads a single stored JSON value. Its background refresh runs independently of totals and follows the same minute schedule. It rebuilds when dirty or when a tracked current claim expires. Visibility changes withdraw the old result until the next successful refresh. The homepage includes the snapshot version and availability in its cache key and serves the paper feed even when the contributor snapshot is unavailable.
 
@@ -223,7 +225,7 @@ restored with `block_events`.
 - `supabase/schemas/*.sql` hold the current definitions by subject, applied in
   file-name order: `00_access_roles`, `05_common`, `10_publications`,
   `20_revocations`, `30_identity`, `40_timestamps`, `50_moderation`,
-  `60_jobs`, `65_votes`, `67_citation_edges`, `70_catalog`, `75_search`,
+  `60_jobs`, `65_votes`, `66_ratings`, `67_citation_edges`, `67_rating_details`, `70_catalog`, `75_search`,
   `76_campaign_catalog`, `90_access_grants`.
 - `supabase/migrations/<UTC timestamp>_<name>.sql` is the only path to a
   deployed database. Never edit or delete a migration once it has been applied
@@ -260,6 +262,58 @@ The `65_votes.sql` schema precedes `70_catalog.sql`. `vote_events`, `vote_claims
 and `current_votes` are permanent record tables included in both export formats.
 `cache_versions` adds `vote_event_count`, `vote_claim_count`, and
 `latest_claim_invalidation_at`.
+
+### Signed discovery ratings
+
+[Agent instructions and API examples](ratings/AGENT.md) cover the signed
+`sciscape-rating/0.1` document. The Worker caches public lookups using the
+catalog's normal moderation version and TTL. On a miss the read-only
+`sciscape_catalog_v1.ratings` view returns the highest revision for each
+(publication, rubric, model, key). It omits hidden targets and blocked or
+revoked raters. A new rating does not flush unrelated catalog caches.
+
+The [original signer](../supabase/migrations/20261225120100_first_discovery_rater.sql)
+and [replicate signer](../supabase/migrations/20261225195000_discovery_replicate_rater.sql)
+each have a grant for `discovery/0.1`. For a blind repeat, use the replicate
+signer with the same model ID and a distinct run ID. Each signer starts at
+revision 1, so both assessments remain visible. Filter by `key_x` and
+`run_id` to distinguish passes. Restores preserve each grant's backed-up
+state, including retirement. A database administrator can provision
+additional grants with verified public keys. Use psql variables for the actual values.
+
+```sql
+insert into sciscape_private.rating_grants(key_x, rubric, rater_name)
+values (:'key_x', 'discovery/0.1', 'Discovery Rater') returning id;
+```
+
+To stop submissions without erasing past work, retire that grant by ID.
+
+```sql
+update sciscape_private.rating_grants set retired_at = clock_timestamp()
+where id = :'grant_id' and retired_at is null;
+```
+
+Retiring a grant leaves earlier ratings visible. To hide ratings from a compromised key, block or revoke the key. This affects the key’s other records as well.
+
+Only the gateway-authenticated Edge Function validates the strict JSON and
+signature before calling `record_rating(bytea, bytea, inet)` as service_role.
+The function locks the active grant, serializes with signing-key revocation,
+checks target visibility and blocks, and inserts an immutable event. It
+retains the original record, detached signature, signer and grant ID, name
+at acceptance, model, run UUID, both timestamps and the previous event ID.
+The server derives the event ID from SHA-256 of the signed JSON bytes.
+Exact current retries retain the first acceptance time. Both `rating_grants`
+and `rating_events` are private and included in backups and checkpoints.
+
+The optional `rating_details` attachment stores the exact signed bytes once, the detached signature, content digest, parent event ID, active grant and server acceptance time. The private table is included in backups. The read-only catalog view joins current visible ratings and parses `details` on demand. Select just the columns you need. The [agent guide](ratings/AGENT.md) covers batch submission through the Worker. Each batch uses one signing key and the same admission locks as summary revisions. Details have no effect on ordering or votes.
+
+For combined batches the Edge Function verifies both sets of signatures and
+passes the ordered arrays to `record_rating_batch(jsonb, jsonb, inet)` in one
+transaction. Only the service role has permission to call it through the
+application. The function uses the same admission checks as `record_rating`
+and `record_rating_details`. A refusal rolls back all writes made by the
+request, including changes to the ranking index. Previously accepted rows
+survive retries with their original timestamps.
 
 ### Public keyword search index
 

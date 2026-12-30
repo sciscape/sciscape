@@ -13,6 +13,7 @@ export class FileRetrieval {
   private readonly listeners = new Set<(path: string) => void>();
   private readonly failedRequests = new Map<string, unknown>();
   private readonly failedStatuses = new Map<string, number>();
+  readonly rangeFallbackUrls = new Set<string>();
   readonly fetch: FetchLike;
 
   constructor(
@@ -28,6 +29,7 @@ export class FileRetrieval {
         const response = await base(url, init);
         // Never silently download a whole ZIP when a host ignores Range or hides Content-Range.
         if (new Headers(init?.headers).has('range') && (response.status !== 206 || !response.headers.has('content-range'))) {
+          if ([200, 206, 416, 501].includes(response.status) && new URL(url).protocol === 'https:') this.rangeFallbackUrls.add(url);
           await response.body?.cancel();
           throw new Error('This host does not provide readable ZIP ranges. Download the ZIP and open it locally.');
         }

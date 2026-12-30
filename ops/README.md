@@ -61,6 +61,8 @@ See [deployment automation and bootstrap](../docs/deployment.md). `select-target
 compares with the last successfully smoke-tested release; missing history causes a
 full release. `smoke.py ORIGIN COMMIT` checks the running Worker revision, database
 catalog, discovery document, home page, and reader without writing data.
+`plugin-paths.sh PREVIOUS [CURRENT]` lists the changed files the sci plugin reads,
+so Deploy knows when to start its live checks.
 
 Cron checks timestamp jobs every minute and source rechecks every five minutes,
 but only calls an Edge Function when its queue has due pending work or an expired

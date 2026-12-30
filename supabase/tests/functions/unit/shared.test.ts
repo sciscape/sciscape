@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
-import { isQualifyingAccount } from "../../../functions/_shared/association.ts";
+import { isQualifyingAccount, isQualifyingPublicationAccount } from "../../../functions/_shared/association.ts";
 import { loadConfig, splitPem } from "../../../functions/_shared/config.ts";
 import { isRefusal, mapDbError, refusalError, serializeArg, sqlArg } from "../../../functions/_shared/db.ts";
 import {
@@ -67,6 +67,24 @@ Deno.test("qualifying associations: registrable domains and supported provider a
   assert(isQualifyingAccount({ type: "github", id: "example" }));
   assert(isQualifyingAccount({ type: "huggingface", id: "Example" }));
   assert(!isQualifyingAccount({ type: "other", id: "example" }));
+});
+
+Deno.test("personal ChatGPT Sites claims qualify only for publications from the exact verified host", () => {
+  const site = "sci.researcher.chatgpt.site";
+  const account = { type: "domain", id: site };
+  assert(isQualifyingPublicationAccount(account, new Set([site])));
+  assert(!isQualifyingAccount(account));
+  assert(!isQualifyingPublicationAccount(account, new Set(["elsewhere.example"])));
+  for (
+    const id of [
+      "researcher.chatgpt.site",
+      "other.researcher.chatgpt.site",
+      "sci.chatgpt.site",
+      "sci.researcher.chatgpt.site.example",
+    ]
+  ) {
+    assert(!isQualifyingPublicationAccount({ type: "domain", id }, new Set([id])));
+  }
 });
 
 Deno.test("multipart: exact bytes, duplicates, unknown, missing, size", () => {

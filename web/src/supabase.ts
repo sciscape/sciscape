@@ -17,7 +17,17 @@ import { isDigest } from './shared/ids.ts';
 
 export const CATALOG_PROFILE = 'sciscape_catalog_v1';
 export const WORKER_PROFILE = 'sciscape_worker_v1';
-export const CATALOG_VIEWS = ['publications', 'citations', 'citation_counts', 'totals', 'votes', 'domain_votes', 'account_votes'] as const;
+export const CATALOG_VIEWS = [
+  'publications',
+  'citations',
+  'citation_counts',
+  'totals',
+  'ratings',
+  'rating_details',
+  'votes',
+  'domain_votes',
+  'account_votes',
+] as const;
 export type CatalogView = (typeof CATALOG_VIEWS)[number];
 type CatalogPhase = 'totals' | 'search';
 
@@ -28,12 +38,37 @@ export const SUBMIT_FUNCTIONS: Readonly<Record<string, string>> = {
   timestamp: 'submit-timestamp',
   report: 'submit-report',
   vote: 'submit-vote',
+  rating: 'submit-rating',
 };
 
 /** Largest request body forwarded to an Edge Function. */
 export const MAX_SUBMIT_BODY_BYTES = 1024 * 1024;
 const RPC_TIMEOUT_MS = 10_000;
 const FUNCTION_TIMEOUT_MS = 150_000;
+
+export type CampaignMembership = 'included' | 'contributed';
+
+/** One node of the campaign page map: the campaign itself or an immediate subcampaign. */
+export interface CampaignMemberGroup {
+  campaign_id: string;
+  included: number;
+  contributed: number;
+  total: number;
+  papers: (Record<string, unknown> & { id: string; membership: CampaignMembership })[];
+}
+
+export interface CampaignMemberPreviews {
+  counts: { included: number; contributed: number; total: number };
+  groups: CampaignMemberGroup[];
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function optionalDigestList(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every(isDigest));
+}
 
 /** PostgreSQL query_canceled, which PostgREST returns for a statement timeout. */
 const STATEMENT_TIMEOUT = '57014';
@@ -283,6 +318,71 @@ export class Supabase {
       throw new UpstreamError('Invalid campaign branch papers response');
     }
     return result.papers;
+  }
+
+  /** Branch papers that cite a charter (contributed) or that a charter cites (included), newest first. */
+  async campaignMemberPapers(
+    id: string,
+    limit: number,
+    before: { accepted_at: string; id: string } | null,
+  ): Promise<Record<string, unknown>[]> {
+    const args: Record<string, string> = { p_id: id, p_limit: String(limit) };
+    if (before) {
+      args.p_before_at = before.accepted_at;
+      args.p_before_id = before.id;
+    }
+    const result = (await this.rpc('campaign_member_papers', args)) as { papers?: unknown } | null;
+    if (
+      !Array.isArray(result?.papers) ||
+      result.papers.length > limit ||
+      result.papers.some(
+        (row) =>
+          !row ||
+          typeof row !== 'object' ||
+          !isDigest(row.id) ||
+          !optionalDigestList(row.included_by) ||
+          !optionalDigestList(row.contributes_to),
+      )
+    ) {
+      throw new UpstreamError('Invalid campaign member papers response');
+    }
+    return result.papers;
+  }
+
+  /** Branch member counts and short per-campaign paper lists for the campaign page map. */
+  async campaignMemberPreviews(id: string): Promise<CampaignMemberPreviews | null> {
+    const result = (await this.rpc('campaign_member_previews', { p_id: id })) as {
+      counts?: Record<string, unknown>;
+      groups?: unknown;
+    } | null;
+    if (result === null) return null;
+    const counts = result?.counts;
+    if (
+      !counts ||
+      !isCount(counts.included) ||
+      !isCount(counts.contributed) ||
+      !isCount(counts.total) ||
+      !Array.isArray(result.groups) ||
+      result.groups.some(
+        (group) =>
+          !group ||
+          !isDigest(group.campaign_id) ||
+          !isCount(group.included) ||
+          !isCount(group.contributed) ||
+          !isCount(group.total) ||
+          !Array.isArray(group.papers) ||
+          group.papers.some(
+            (paper: unknown) =>
+              !paper ||
+              typeof paper !== 'object' ||
+              !isDigest((paper as { id?: unknown }).id) ||
+              !['included', 'contributed'].includes(String((paper as { membership?: unknown }).membership)),
+          ),
+      )
+    ) {
+      throw new UpstreamError('Invalid campaign member previews response');
+    }
+    return result as CampaignMemberPreviews;
   }
 
   async campaignFields(): Promise<CampaignField[]> {

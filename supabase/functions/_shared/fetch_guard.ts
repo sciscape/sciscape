@@ -16,6 +16,13 @@ import { isIpAddressLiteral, isPublicAddress } from "./ip.ts";
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export type Resolver = (host: string) => Promise<string[]>;
 
+// The guard follows each hop itself, and limitBody reconstructs the response.
+const followedRedirects = new WeakSet<Response>();
+
+export function followedRedirect(response: Response): boolean {
+  return response.redirected || followedRedirects.has(response);
+}
+
 export type GuardErrorKind = "scheme" | "credentials" | "blocked_destination" | "dns" | "redirect" | "too_large";
 
 /** Thrown for refused requests. Extends TypeError like a network failure. */
@@ -119,7 +126,9 @@ export function createGuardedFetch(opts: FetchGuardOptions = {}): FetchLike {
       });
       const location = res.headers.get("location");
       if (res.status < 300 || res.status > 399 || res.status === 304 || location === null) {
-        return limitBody(res, maxBytes);
+        const result = limitBody(res, maxBytes);
+        if (hop > 0 || res.redirected) followedRedirects.add(result);
+        return result;
       }
       if (mode === "manual") return res;
       await res.body?.cancel().catch(() => undefined);

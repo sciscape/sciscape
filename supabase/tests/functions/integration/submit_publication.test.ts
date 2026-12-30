@@ -249,7 +249,7 @@ Deno.test(
       const [pub] = await h.tdb
         .admin`select accepted_at, policy_version, sci_json is not null as has_sci from sciscape_private.publications`;
       assert(pub.has_sci);
-      assertEquals(pub.policy_version, "2026-11-24");
+      assertEquals(pub.policy_version, "2026-12-10");
       const [{ n: jobs }] = await h.tdb
         .admin`select count(*)::int as n from sciscape_private.jobs where kind = 'timestamp'`;
       assertEquals(jobs, 1);
@@ -303,6 +303,93 @@ Deno.test(
         account: { type: "domain", id: "nothing.example" },
       });
       assertEquals(missing.status, 200);
+    }),
+);
+
+Deno.test(
+  "a verified SCI Sites claim requires a verified descriptor on the same host",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const host = "sci.researcher.chatgpt.site";
+      const bundle = corpusMinimal();
+      const siteDescriptor = publishArchive(h.hosts, host, bundle);
+      const mirror = publishArchive(h.hosts, "mirror.example", bundle);
+      const account = { type: "domain", id: host };
+      const missingClaim = await submit(h, { id: bundle.id, descriptors: [siteDescriptor], account });
+      assertEquals(missingClaim.body.status, "locations_recorded");
+
+      hostDomainClaim(h.hosts, host, signClaim(CORPUS_SEED, account, daysFromNow(30)));
+      const wrongHost = await submit(h, { id: bundle.id, descriptors: [mirror], account });
+      assertEquals(wrongHost.body.status, "locations_recorded");
+      assertEquals(wrongHost.body.reason, "no_qualifying_association");
+
+      const accepted = await submit(h, { id: bundle.id, descriptors: [siteDescriptor], account });
+      assertEquals(accepted.status, 201, JSON.stringify(accepted.body));
+      assertEquals(accepted.body.status, "accepted");
+
+      const other = await buildBundle({ title: "Another publication with the same signer" });
+      const otherMirror = publishArchive(h.hosts, "mirror.example", other);
+      const unrelated = await submit(h, { id: other.id, descriptors: [otherMirror] });
+      assertEquals(unrelated.body.reason, "no_qualifying_association");
+
+      const fresh = await buildBundle({ title: "Fresh Site and claim", seed: seedFrom("fresh-site") });
+      const freshHost = "sci.fresh-researcher.chatgpt.site";
+      const freshAccount = { type: "domain", id: freshHost };
+      hostDomainClaim(h.hosts, freshHost, signClaim(seedFrom("fresh-site"), freshAccount, daysFromNow(30)));
+      const freshDescriptor = publishArchive(h.hosts, freshHost, fresh);
+      const freshAdmission = await submit(h, { id: fresh.id, descriptors: [freshDescriptor], account: freshAccount });
+      assertEquals(freshAdmission.status, 201, JSON.stringify(freshAdmission.body));
+    }),
+);
+
+Deno.test(
+  "Site admission checks the descriptor origin even when the location was already verified",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const host = "sci.researcher.chatgpt.site";
+      const bundle = corpusMinimal();
+      const site = publishArchive(h.hosts, host, bundle);
+      const mirror = publishArchive(h.hosts, "mirror.example", bundle);
+      assertEquals((await submit(h, { id: bundle.id, descriptors: [site] })).body.status, "locations_recorded");
+
+      const account = { type: "domain", id: host };
+      hostDomainClaim(h.hosts, host, signClaim(CORPUS_SEED, account, daysFromNow(30)));
+      const otherPort = publishArchive(h.hosts, host + ":8443", bundle);
+      h.hosts.set(site, { status: 302, headers: { location: mirror } });
+      const redirected = await submit(h, { id: bundle.id, descriptors: [mirror, site], account });
+      assertEquals(redirected.body.reason, "no_qualifying_association");
+      const differentOrigin = await submit(h, { id: bundle.id, descriptors: [mirror, otherPort], account });
+      assertEquals(differentOrigin.body.reason, "no_qualifying_association");
+    }),
+);
+
+Deno.test(
+  "Site admission fetches both claim files directly, including for a cached claim",
+  opts,
+  () =>
+    withHarness(async (h) => {
+      const host = "sci.researcher.chatgpt.site";
+      const bundle = corpusMinimal();
+      const site = publishArchive(h.hosts, host, bundle);
+      const mirror = publishArchive(h.hosts, "mirror.example", bundle);
+      const account = { type: "domain", id: host };
+      const claim = signClaim(CORPUS_SEED, account, daysFromNow(30));
+      hostDomainClaim(h.hosts, host, claim);
+      hostDomainClaim(h.hosts, "www." + host, claim);
+      const cached = await submit(h, { id: bundle.id, descriptors: [mirror], account });
+      assertEquals(cached.body.reason, "no_qualifying_association");
+
+      for (const extension of [".json", ".json.sig"]) {
+        hostDomainClaim(h.hosts, host, claim);
+        const path = "/.well-known/sci/keys/" + claim.x + extension;
+        const destination = "https://www." + host + path;
+        h.hosts.set("https://" + host + path, { status: 308, headers: { location: destination } });
+        const redirected = await submit(h, { id: bundle.id, descriptors: [site], account });
+        assertEquals(redirected.body.reason, "no_qualifying_association");
+        assertEquals(h.hosts.hitCount(destination), 0);
+      }
     }),
 );
 

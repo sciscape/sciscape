@@ -2,19 +2,34 @@ import { expect, it } from 'vitest';
 import { decodeCursor, encodeCursor } from '../../src/cursor.ts';
 import { catalogRow, DEFAULT_VERSIONS, Harness, ID_A, ID_B, KEY_X } from '../helpers.ts';
 
-it('top-rated ordering supports negative scores and preserves citation counts', async () => {
-  const position = { id: ID_A, accepted_at: '2026-11-11T12:00:00Z', count: -3 };
+it('Smart sort distinguishes unrated papers from votes and preserves citation counts', async () => {
+  const position = { id: ID_A, accepted_at: '2026-11-11T12:00:00Z', count: -1 };
   const cursor = encodeCursor({}, 'rated', position);
   expect(decodeCursor(cursor, {}, 'rated')).toEqual(position);
   expect(decodeCursor(cursor, {}, 'cited')).toBeNull();
+  const old = { ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), v: 1 };
+  expect(decodeCursor(Buffer.from(JSON.stringify(old)).toString('base64url'), {}, 'rated')).toBeNull();
   const h = new Harness();
   h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { vote_score: -3, upvotes: 2, downvotes: 5, citing_publications: 7 })] });
   const response = await h.call('/?sort=rated');
   expect(response.status).toBe(200);
   const body = await response.text();
-  expect(body).toContain('Top rated');
+  expect(body).toContain('Smart sort');
+  expect(body).toContain('Top voted');
   expect(body).toContain('2 account upvotes, 5 account downvotes');
   expect(body).toContain('7 citations');
+});
+
+it('Top voted orders by net account votes and keeps negative cursor counts', async () => {
+  const position = { id: ID_B, accepted_at: '2026-11-11T12:00:00Z', count: -4 };
+  const cursor = encodeCursor({}, 'voted', position);
+  expect(decodeCursor(cursor, {}, 'voted')).toEqual(position);
+  expect(decodeCursor(cursor, {}, 'rated')).toBeNull();
+  const h = new Harness();
+  h.sb.catalog.publications = () => ({ body: [catalogRow(ID_A, { vote_score: 3, upvotes: 3, downvotes: 0 })] });
+  const response = await h.call('/?sort=voted');
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain('3 account upvotes');
 });
 
 it('vote pages escape reasons, show signed records and paginate by key', async () => {

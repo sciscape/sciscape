@@ -7,6 +7,7 @@ Standard library only. Exits non-zero on the first failed group.
 from __future__ import annotations
 
 import base64
+import hashlib
 from datetime import datetime, timezone
 import json
 import sys
@@ -217,6 +218,36 @@ for view, columns in [("account_votes", "publication_id,account_type,account_id,
                       ("domain_votes", "publication_id,domain,value"),
                       ("votes", "eligible_accounts,eligible_domains")]:
     check(f"{view} readable", isinstance(get(f"/{view}?select={columns}&limit=1"), list))
+
+# Public ratings expose the current signed record, never the private grant.
+ratings = get(f"/ratings?publication_id=eq.{target}&rubric=eq.discovery%2F0.1&key_x=eq.{SEED['rater_x']}")
+check("current rating only", len(ratings) == 1 and ratings[0]["revision"] == 2, ratings)
+if ratings:
+    rating = ratings[0]
+    raw = base64.b64decode(rating["record_base64"], validate=True)
+    check("rating bytes match the ID and assessment",
+          hashlib.sha256(raw).hexdigest() == rating["id"] and json.loads(raw)["assessment"] == rating["assessment"])
+    check("rating signature returned", len(base64.b64decode(rating["signature_base64"], validate=True)) == 64)
+    check("grant ID kept private", "authorization_id" not in rating)
+    details = get(f"/rating_details?rating_id=in.({rating['id']})")
+    check("current details only", len(details) == 1, details)
+    if details:
+        detail = details[0]
+        data = base64.b64decode(detail["record_base64"], validate=True)
+        check("detail matches parent", detail["rating_id"] == rating["id"] == detail["details"]["rating_id"])
+        check("detail bytes match digest and JSON",
+              hashlib.sha256(data).hexdigest() == detail["id"] and json.loads(data) == detail["details"])
+        check("details grant kept private", "authorization_id" not in detail)
+check("no other paper ratings", get(f"/ratings?publication_id=eq.{neural}") == [])
+check("private rating grants hidden", request("GET", "/rating_grants")[0] == 404)
+for method in ("POST", "PATCH", "DELETE"):
+    path = "/ratings" if method == "POST" else f"/ratings?publication_id=eq.{target}"
+    status, _, body = request(method, path, body={"publication_id": target} if method != "DELETE" else None)
+    check(f"{method} ratings denied", status in (401, 403, 405), (status, body))
+
+    path = "/rating_details" if method == "POST" else f"/rating_details?publication_id=eq.{target}"
+    status, _, body = request(method, path, body={"publication_id": target} if method != "DELETE" else None)
+    check(f"{method} rating details denied", status in (401, 403, 405), (status, body))
 
 # --- Writes denied -----------------------------------------------------------
 for method in ("POST", "PATCH", "DELETE", "PUT"):

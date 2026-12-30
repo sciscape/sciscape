@@ -47,6 +47,8 @@ export class MockSupabase {
   rpc: Record<string, RpcHandler> = {
     cache_versions: () => ({ body: DEFAULT_VERSIONS }),
     campaign_branch_papers: () => ({ body: { papers: [] } }),
+    campaign_member_papers: () => ({ body: { papers: [] } }),
+    campaign_member_previews: () => ({ body: { counts: { included: 0, contributed: 0, total: 0 }, groups: [] } }),
     campaign_catalog: () => ({ body: [] }),
     campaign_directory_page: () => ({ body: { as_of: '2026-11-07T12:00:00Z', rows: [] } }),
     campaign_fields: () => ({ body: [] }),

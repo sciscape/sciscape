@@ -124,11 +124,27 @@ as $$
      where position <= greatest(0, least(p_limit, case when cardinality(p_targets) = 1 then 51 else 13 end))
      group by id, activity_at
   )
-  select to_jsonb(p)
+  select jsonb_build_object(
+           'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+           'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+           'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+           'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+           'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+           'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes,
+           'vote_score', p.vote_score, 'citing_papers', p.citing_papers, 'campaign_activity_at', p.campaign_activity_at
+         )
          || case when r.targets is null then '{}'::jsonb else jsonb_build_object('targets', r.targets) end
          || case when r.cited_targets is null then '{}'::jsonb else jsonb_build_object('cited_targets', r.cited_targets) end
     from selected r
-    cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = r.id limit 1) p
+    cross join lateral (
+      select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+             p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+             p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes,
+             p.vote_score, p.citing_papers, p.campaign_activity_at
+        from sciscape_catalog_v1.publications p
+       where p.id = r.id
+       limit 1
+    ) p
    order by case when p_kind = 'workflows' then p.vote_score else 0 end desc, r.activity_at desc, r.id desc
 $$;
 
@@ -308,9 +324,237 @@ begin
        limit v_limit
     )
     select jsonb_build_object('papers', coalesce(
-      jsonb_agg(to_jsonb(p) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      jsonb_agg(jsonb_build_object(
+        'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+        'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+        'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+        'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+        'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+        'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes
+      ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
       from selected s
-      cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = s.id limit 1) p
+      cross join lateral (
+        select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+               p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+               p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes
+          from sciscape_catalog_v1.publications p
+         where p.id = s.id
+         limit 1
+      ) p
+  );
+end
+$$;
+
+-- Papers that a campaign charter cites, at the first position its sci.json lists
+-- them. Edges exist only for visible charters, and targets must be visible
+-- research papers. A "supersedes" citation records history, not membership.
+create view sciscape_private.campaign_cited_papers as
+select e.source_id as charter_id,
+       e.target_id as paper_id,
+       v.accepted_at,
+       min(c.position) as position
+  from sciscape_private.citation_edges e
+  join sciscape_private.citations c
+    on c.source_id = e.source_id and c.target_key = 'sci:sha256:' || e.target_id
+  join sciscape_private.visible_catalog v on v.id = e.target_id
+  join sciscape_private.publications p on p.id = e.target_id
+ where e.source_is_campaign
+   and not sciscape_private.is_campaign_categories(p.metadata -> 'categories')
+   and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
+   and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+   and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+   and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
+ group by e.source_id, e.target_id, v.accepted_at
+having not bool_or(coalesce('supersedes' = any(c.relations), false));
+
+-- The campaign page feed: papers that cite a charter in the branch (contributed)
+-- and papers a charter cites (included), newest by admission. Each charter
+-- contributes a bounded slice per kind, as in campaign_branch_papers.
+create function sciscape_worker_v1.campaign_member_papers(
+  p_id text,
+  p_limit integer,
+  p_before_at timestamptz default null,
+  p_before_id text default null
+)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = force_custom_plan
+as $$
+declare
+  v_charters text[] := sciscape_private.campaign_branch_charters(p_id);
+  v_limit integer := greatest(0, least(p_limit, 51));
+begin
+  if v_charters is null then
+    return null;
+  end if;
+
+  return (
+    with members as materialized (
+      select recent.id, recent.accepted_at, charter.id as charter_id, false as included
+        from unnest(v_charters) as charter(id)
+        cross join lateral (
+          select e.source_id as id, e.source_accepted_at as accepted_at
+            from sciscape_private.citation_edges e
+           where e.target_id = charter.id
+             and e.source_is_paper
+             and (p_before_at is null or (e.source_accepted_at, e.source_id) < (p_before_at, p_before_id))
+           order by e.source_accepted_at desc, e.source_id desc
+           limit v_limit
+        ) recent
+      union all
+      select cited.id, cited.accepted_at, charter.id, true
+        from unnest(v_charters) as charter(id)
+        cross join lateral (
+          select cp.paper_id as id, cp.accepted_at
+            from sciscape_private.campaign_cited_papers cp
+           where cp.charter_id = charter.id
+             and (p_before_at is null or (cp.accepted_at, cp.paper_id) < (p_before_at, p_before_id))
+           order by cp.accepted_at desc, cp.paper_id desc
+           limit v_limit
+        ) cited
+    ), selected as materialized (
+      select m.id, max(m.accepted_at) as accepted_at,
+             coalesce(array_agg(distinct coalesce(cc.canonical_id, m.charter_id) order by coalesce(cc.canonical_id, m.charter_id))
+                        filter (where m.included), '{}') as included_by,
+             coalesce(array_agg(distinct coalesce(cc.canonical_id, m.charter_id) order by coalesce(cc.canonical_id, m.charter_id))
+                        filter (where not m.included), '{}') as contributes_to
+        from members m
+        left join sciscape_private.campaign_canonical cc on cc.id = m.charter_id
+       group by m.id
+       order by accepted_at desc, m.id desc
+       limit v_limit
+    )
+    select jsonb_build_object('papers', coalesce(
+      jsonb_agg(jsonb_build_object(
+        'id', p.id, 'public_key', p.public_key, 'title', p.title, 'abstract', p.abstract,
+        'categories', p.categories, 'keywords', p.keywords, 'display', p.display,
+        'accepted_at', p.accepted_at, 'proven_at', p.proven_at,
+        'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+        'publisher_names', p.publisher_names, 'revoked', p.revoked, 'descriptors', p.descriptors,
+        'citing_publications', p.citing_publications, 'upvotes', p.upvotes, 'downvotes', p.downvotes,
+        'included_by', s.included_by, 'contributes_to', s.contributes_to
+      ) order by s.accepted_at desc, s.id desc), '[]'::jsonb))
+      from selected s
+      cross join lateral (
+        select p.id, p.public_key, p.title, p.abstract, p.categories, p.keywords, p.display,
+               p.accepted_at, p.proven_at, p.admission_accounts, p.current_accounts, p.publisher_names,
+               p.revoked, p.descriptors, p.citing_publications, p.upvotes, p.downvotes
+          from sciscape_catalog_v1.publications p
+         where p.id = s.id
+         limit 1
+      ) p
+  );
+end
+$$;
+
+-- Branch member counts and short paper lists for the campaign page map: the
+-- campaign and the immediate subcampaigns the map draws. Included papers keep
+-- the order the charter's sci.json cites them; contributed papers are newest first.
+create function sciscape_worker_v1.campaign_member_previews(p_id text, p_per_kind integer default 6)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = force_custom_plan
+as $$
+declare
+  v_charters text[] := sciscape_private.campaign_branch_charters(p_id);
+  v_canonical text;
+  v_per_kind integer := greatest(0, least(coalesce(p_per_kind, 6), 12));
+begin
+  if v_charters is null then
+    return null;
+  end if;
+  select cc.canonical_id into v_canonical from sciscape_private.campaign_canonical cc where cc.id = p_id;
+
+  return (
+    with nodes as materialized (
+      select (v_canonical collate "C") as campaign_id, true as is_root
+      union all
+      select child.id, false
+        from (
+          select c.id
+            from sciscape_private.effective_campaign_parents ecp
+            cross join lateral (
+              select p.id, p.campaign_activity_at from sciscape_catalog_v1.publications p
+               where p.id = ecp.child_id and not p.revoked limit 1
+            ) c
+           where ecp.parent_id = v_canonical
+           order by c.campaign_activity_at desc, c.id desc
+           limit 48
+        ) child
+    ), node_charters as materialized (
+      select n.campaign_id, n.campaign_id as charter_id, n.is_root from nodes n
+      union
+      select n.campaign_id, eq.alias_id, n.is_root
+        from nodes n join sciscape_private.campaign_equivalents eq on eq.canonical_id = n.campaign_id
+    ), included_all as materialized (
+      -- The canonical charter's own order comes first, then editor-linked equivalents.
+      select nc.campaign_id, cp.paper_id as id,
+             min(array[(nc.charter_id <> nc.campaign_id)::integer, cp.position]) as rank
+        from node_charters nc
+        join sciscape_private.campaign_cited_papers cp on cp.charter_id = nc.charter_id
+       group by nc.campaign_id, cp.paper_id
+    ), contributed_all as materialized (
+      select nc.campaign_id, e.source_id as id, max(e.source_accepted_at) as accepted_at
+        from node_charters nc
+        join sciscape_private.citation_edges e on e.target_id = nc.charter_id and e.source_is_paper
+       group by nc.campaign_id, e.source_id
+    ), picks as materialized (
+      select i.campaign_id, i.id, 'included' as membership, i.n
+        from (
+          select campaign_id, id, row_number() over (partition by campaign_id order by rank, id) as n
+            from included_all
+        ) i
+        join nodes n on n.campaign_id = i.campaign_id
+       where i.n <= case when n.is_root then v_per_kind else least(v_per_kind, 2) end
+      union all
+      select c.campaign_id, c.id, 'contributed', c.n
+        from (
+          select campaign_id, id, row_number() over (partition by campaign_id order by accepted_at desc, id desc) as n
+            from contributed_all
+        ) c
+        join nodes n on n.campaign_id = c.campaign_id
+       where c.n <= case when n.is_root then v_per_kind else least(v_per_kind, 2) end
+    ), cards as materialized (
+      select k.campaign_id, k.membership, k.n,
+             jsonb_build_object(
+               'id', p.id, 'title', p.title, 'abstract', left(p.abstract, 600), 'public_key', p.public_key,
+               'admission_accounts', p.admission_accounts, 'current_accounts', p.current_accounts,
+               'publisher_names', p.publisher_names, 'proven_at', p.proven_at, 'revoked', p.revoked,
+               'display', p.display, 'descriptors', p.descriptors, 'membership', k.membership
+             ) as card
+        from picks k
+        cross join lateral (select * from sciscape_catalog_v1.publications p where p.id = k.id limit 1) p
+    ), branch_included as (
+      select distinct cp.paper_id as id
+        from unnest(v_charters) as charter(id)
+        join sciscape_private.campaign_cited_papers cp on cp.charter_id = charter.id
+    ), branch_contributed as (
+      select distinct e.source_id as id
+        from unnest(v_charters) as charter(id)
+        join sciscape_private.citation_edges e on e.target_id = charter.id and e.source_is_paper
+    )
+    select jsonb_build_object(
+      'counts', jsonb_build_object(
+        'included', (select count(*) from branch_included),
+        'contributed', (select count(*) from branch_contributed),
+        'total', (select count(*) from (select id from branch_included union select id from branch_contributed) u)
+      ),
+      'groups', coalesce((
+        select jsonb_agg(jsonb_build_object(
+                 'campaign_id', n.campaign_id,
+                 'included', (select count(*) from included_all i where i.campaign_id = n.campaign_id),
+                 'contributed', (select count(*) from contributed_all c where c.campaign_id = n.campaign_id),
+                 'total', (select count(*) from (
+                    select id from included_all i where i.campaign_id = n.campaign_id
+                    union
+                    select id from contributed_all c where c.campaign_id = n.campaign_id) u),
+                 'papers', coalesce((
+                    select jsonb_agg(c.card order by c.membership desc, c.n)
+                      from cards c where c.campaign_id = n.campaign_id), '[]'::jsonb)
+               ) order by n.is_root desc, n.campaign_id)
+          from nodes n
+      ), '[]'::jsonb)
+    )
   );
 end
 $$;
@@ -506,10 +750,12 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_row sciscape_private.campaign_canonical%rowtype;
   v_canon_title text;
+  v_canon_key_x text;
   v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
   v_equivalents jsonb;
   v_superseded_by jsonb;
@@ -520,6 +766,9 @@ declare
   v_has_more boolean := false;
   v_equiv_record jsonb;
   v_citing_papers bigint;
+  v_update_count bigint := 0;
+  v_updates jsonb := '[]'::jsonb;
+  v_latest_update jsonb := null;
 begin
   if p_id is null or p_id !~ '^[0-9a-f]{64}$' then
     return null;
@@ -530,7 +779,7 @@ begin
     return null;
   end if;
 
-  select p.metadata ->> 'title' into v_canon_title
+  select p.metadata ->> 'title', p.key_x into v_canon_title, v_canon_key_x
     from sciscape_private.publications p
    where p.id = v_row.canonical_id;
 
@@ -606,13 +855,21 @@ begin
    where ecp.child_id = v_row.canonical_id;
 
   with child_rows as (
-    select p.id, p.title, p.abstract, p.citing_papers, p.campaign_activity_at, p.accepted_at, ecp.source
+    select p.id,
+           p.metadata ->> 'title' as title,
+           p.metadata ->> 'abstract' as abstract,
+           coalesce(cc.citing_papers, 0::bigint) as citing_papers,
+           greatest(p.accepted_at, cc.latest_paper_accepted_at) as campaign_activity_at,
+           p.accepted_at,
+           ecp.source
       from sciscape_private.effective_campaign_parents ecp
-      join sciscape_catalog_v1.publications p on p.id = ecp.child_id
+      join sciscape_private.visible_catalog v on v.id = ecp.child_id
+      join sciscape_private.publications p on p.id = ecp.child_id
+      left join sciscape_private.citation_counts_cache cc on cc.target_id = p.id
      where ecp.parent_id = v_row.canonical_id
-       and not p.revoked
-       and (p_before_at is null or (p.campaign_activity_at, p.id) < (p_before_at, p_before_id))
-     order by p.campaign_activity_at desc, p.id desc
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+       and (p_before_at is null or (greatest(p.accepted_at, cc.latest_paper_accepted_at), p.id) < (p_before_at, p_before_id))
+     order by campaign_activity_at desc, p.id desc
      limit v_limit + 1
   ),
   trimmed as (
@@ -644,6 +901,55 @@ begin
             where eq.canonical_id = v_row.canonical_id
          );
 
+  -- Signed campaign updates from the canonical campaign's own signing key.
+  with target_ids as (
+    select (v_row.canonical_id collate "C") as id
+    union
+    select eq.alias_id from sciscape_private.campaign_equivalents eq
+     where eq.canonical_id = v_row.canonical_id
+  ),
+  matched_updates as (
+    select distinct p.id,
+           p.metadata ->> 'title' as title,
+           p.metadata ->> 'abstract' as abstract,
+           p.accepted_at,
+           p.signature
+      from sciscape_private.citation_edges e
+      join target_ids t on t.id = e.target_id
+      join sciscape_private.visible_catalog v on v.id = e.source_id
+      join sciscape_private.publications p on p.id = e.source_id
+     where e.source_is_campaign_update
+       and not e.source_is_campaign
+       and p.key_x = v_canon_key_x
+       and not exists (select 1 from sciscape_private.revocations r where r.key_x = p.key_x)
+  ),
+  ordered_updates as (
+    select * from matched_updates
+     order by accepted_at desc, id desc
+  )
+  select count(*)::bigint,
+         coalesce((select jsonb_agg(jsonb_build_object(
+           'id', u.id,
+           'title', u.title,
+           'abstract', u.abstract,
+           'accepted_at', u.accepted_at,
+           'proven_at', (select min(tp.gen_time) from sciscape_private.timestamp_proofs tp
+                          where tp.signature_sha256 = sha256(u.signature))
+         ) order by u.accepted_at desc, u.id desc) from (select * from ordered_updates limit 20) u), '[]'::jsonb),
+         (select jsonb_build_object(
+           'id', u.id,
+           'title', u.title,
+           'abstract', u.abstract,
+           'accepted_at', u.accepted_at,
+           'proven_at', (select min(tp.gen_time) from sciscape_private.timestamp_proofs tp
+                          where tp.signature_sha256 = sha256(u.signature)),
+           'descriptors', coalesce((select jsonb_agg(l.descriptor order by l.descriptor)
+                                      from sciscape_private.permitted_locations l
+                                     where l.publication_id = u.id), '[]'::jsonb)
+         ) from ordered_updates u limit 1)
+    into v_update_count, v_updates, v_latest_update
+    from ordered_updates;
+
   return jsonb_build_object(
     'id', v_row.id,
     'title', v_row.metadata ->> 'title',
@@ -659,7 +965,10 @@ begin
     'parents', v_parents,
     'children', v_children,
     'has_more_children', v_has_more,
-    'canonical_citing_papers', v_citing_papers
+    'canonical_citing_papers', v_citing_papers,
+    'latest_update', v_latest_update,
+    'updates', v_updates,
+    'update_count', v_update_count
   );
 end
 $$;
@@ -754,6 +1063,7 @@ as $$
       and not sciscape_private.is_workflow_categories(p.metadata -> 'categories')
       and not coalesce(p.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
       and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+      and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
   ),
   placements as materialized (
     select campaign_id, field_slug from sciscape_private.effective_campaign_fields

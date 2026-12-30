@@ -113,7 +113,7 @@ as $$
              when 'cited24h' then 'cited'
              when 'cited48h' then 'cited'
              when 'cited7d' then 'cited'
-             when 'upvoted' then 'rated'
+             when 'upvoted' then 'voted'
              else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
@@ -155,6 +155,7 @@ as $$
         and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
         and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
         and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+        and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
       ))
       and (a.prefix is null or starts_with(pub.id, a.prefix))
       and (a.key_x is null or pub.key_x = a.key_x)
@@ -221,13 +222,14 @@ as $$
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(v.vote_score, 0)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
+      when 'voted' then coalesce(vc.vote_score, 0)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
-    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
+    left join sciscape_private.vote_counts_cache vc on a.sort = 'voted' and vc.publication_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
@@ -302,6 +304,7 @@ as $$
          and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
          and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
          and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+         and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
        ))
        and exists (select 1 from sciscape_private.visible_catalog visible where visible.id = pub.id)
      order by pub.accepted_at desc, pub.id desc
@@ -415,6 +418,7 @@ begin
            not sciscape_private.is_workflow_categories(r.categories)
            and not coalesce(r.categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
            and not sciscape_private.is_landscape_submission_categories(r.categories)
+           and not sciscape_private.is_campaign_update_categories(r.categories)
          ))
          and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.id)
          and (
@@ -441,7 +445,7 @@ begin
              when 'cited24h' then 'cited'
              when 'cited48h' then 'cited'
              when 'cited7d' then 'cited'
-             when 'upvoted' then 'rated'
+             when 'upvoted' then 'voted'
              else coalesce(p ->> 'sort', 'latest') end as sort,
            (p ->> 'since')::timestamptz as since,
            coalesce((p ->> 'asOf')::timestamptz, now()) as as_of,
@@ -520,6 +524,7 @@ begin
          not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
          and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
          and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+         and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
        ))
        and pub.accepted_at <= a.as_of and (a.since is null or pub.accepted_at >= a.since)
        and (a.prefix is null or starts_with(pub.id, a.prefix))
@@ -563,13 +568,14 @@ begin
   ), ranked as (
     select m.*, case a.sort
       when 'relevance' then m.relevance
-      when 'rated' then coalesce(v.vote_score, 0)
+      when 'rated' then coalesce((select score from sciscape_private.discovery_scores where publication_id = m.id), -1)
+      when 'voted' then coalesce(vc.vote_score, 0)
       when 'cited' then case when a.citations_live then coalesce(cc.citing_publications, 0) else coalesce(c.n, 0) end
       else 0::bigint
     end as sort_value
     from candidates m cross join query a
-    left join sciscape_private.vote_counts v on a.sort = 'rated' and v.publication_id = m.id
     left join sciscape_private.citation_counts_cache cc on a.sort = 'cited' and a.citations_live and cc.target_id = m.id
+    left join sciscape_private.vote_counts_cache vc on a.sort = 'voted' and vc.publication_id = m.id
     left join lateral (
       select count(*) as n from sciscape_private.citation_edges e
       where a.sort = 'cited'
@@ -618,6 +624,46 @@ begin
 end
 $$;
 
+-- Drive unfiltered Top rated from the ordering index. Fetch metadata and
+-- check public visibility only as far as needed to fill the requested page.
+create function sciscape_private.search_catalog_rated(p jsonb)
+returns jsonb language sql stable set search_path = '' as $$
+  with page as materialized (
+    select r.publication_id as id, r.accepted_at, r.score as sort_value
+      from sciscape_private.discovery_order r
+     where r.accepted_at <= coalesce((p ->> 'asOf')::timestamptz, now())
+       and r.accepted_at >= coalesce((p ->> 'since')::timestamptz, '-infinity'::timestamptz)
+       and (r.score, r.accepted_at, r.publication_id) <
+           (coalesce((p #>> '{after,count}')::integer, 21),
+            coalesce((p #>> '{after,accepted_at}')::timestamptz, 'infinity'::timestamptz),
+            coalesce(p #>> '{after,id}', '') collate "C")
+       and exists (select 1 from sciscape_private.visible_catalog v where v.id = r.publication_id offset 0)
+       and (not coalesce((p ->> 'papers_only')::boolean, false) or exists (
+         select 1 from sciscape_private.publications pub where pub.id = r.publication_id
+           and not sciscape_private.is_campaign_categories(pub.metadata -> 'categories')
+           and not sciscape_private.is_workflow_categories(pub.metadata -> 'categories')
+           and not coalesce(pub.metadata -> 'categories', '[]'::jsonb) @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
+           and not sciscape_private.is_landscape_submission_categories(pub.metadata -> 'categories')
+           and not sciscape_private.is_campaign_update_categories(pub.metadata -> 'categories')
+         offset 0
+       ))
+     order by r.score desc, r.accepted_at desc, r.publication_id desc limit 21
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', d.id, 'public_key', d.public_key, 'title', d.title, 'abstract', d.abstract,
+      'categories', d.categories, 'keywords', d.keywords, 'display', d.display, 'accepted_at', d.accepted_at,
+      'proven_at', d.proven_at, 'admission_accounts', d.admission_accounts, 'current_accounts', d.current_accounts,
+      'publisher_names', d.publisher_names, 'revoked', d.revoked, 'descriptors', d.descriptors,
+      'citing_publications', d.citing_publications, 'upvotes', d.upvotes, 'downvotes', d.downvotes,
+      'sort_value', page.sort_value)
+    order by page.sort_value desc, page.accepted_at desc, page.id desc), '[]'::jsonb)
+  from page
+  cross join lateral (
+    select * from sciscape_catalog_v1.publications d where d.id = page.id offset 0
+  ) d
+$$;
+revoke all on function sciscape_private.search_catalog_rated(jsonb) from public, anon, authenticated, service_role;
+
 -- Pick a page before fetching display metadata, within one database request.
 create function sciscape_worker_v1.search_catalog(p jsonb)
 returns jsonb
@@ -629,6 +675,14 @@ as $$
 begin
   if nullif(btrim(p ->> 'campaign'), '') is not null then
     return sciscape_private.search_catalog_scoped(p);
+  end if;
+  if p ->> 'sort' = 'rated' and nullif(p ->> 'q', '') is null
+     and p ->> 'account' is null and p ->> 'domain' is null and p ->> 'publisher' is null
+     and p ->> 'prefix' is null and p ->> 'scheme' is null and p ->> 'key' is null
+     and (p ->> 'after' is null or (p #>> '{after,count}' is not null
+          and p #>> '{after,accepted_at}' is not null and p #>> '{after,id}' is not null))
+     and coalesce(p -> 'tags', '[]'::jsonb) = '[]'::jsonb and sciscape_private.discovery_enabled() then
+    return sciscape_private.search_catalog_rated(p);
   end if;
   if coalesce(p ->> 'account', 'domain:' || (p ->> 'domain')) is not null
      and coalesce(p ->> 'sort', 'latest') = 'latest'

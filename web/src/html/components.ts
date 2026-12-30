@@ -1,5 +1,5 @@
 /** HTML fragments shared by the catalog list and publication pages. */
-import { ACCOUNT_LABELS, type Account, affiliation, parseAccountFilter } from '../shared/affiliations.ts';
+import { type Account, accountFilterDisplay, affiliation, parseAccountFilter } from '../shared/affiliations.ts';
 import { categoryTopic } from '../shared/categories.ts';
 import { isKeyX, SCHEME_RE, shortKey } from '../shared/ids.ts';
 import { html, type SafeHtml } from './html.ts';
@@ -124,8 +124,8 @@ export function accountBadges(
       const account = compact ? parseAccountFilter(`${s.account.type}:${s.account.id}`) : null;
       if (account) {
         const href = `/?${new URLSearchParams({ account: `${account.type}:${account.id}` })}`;
-        const label = ACCOUNT_LABELS[account.type];
-        publisher = html`<a class="publisher-link" href="${href}" rel="nofollow" title="Filter publications by ${label} account ${account.id}">${name}</a>`;
+        const { label, text } = accountFilterDisplay(account);
+        publisher = html`<a class="publisher-link" href="${href}" rel="nofollow" title="Filter publications by ${label} account ${text}">${name}</a>`;
       } else if (compact && x) {
         publisher = html`<a class="publisher-link" href="/?key=${encodeURIComponent(x)}" rel="nofollow" title="Signer key x: ${x}">${name}</a>`;
       } else {

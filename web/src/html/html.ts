@@ -87,5 +87,17 @@ export function truncate(text: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
 }
 
+/** The first sentences of a text, at most `max` code points; a long first sentence is truncated. */
+export function leadSentences(text: string, count = 2, max = 280): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  let out = '';
+  for (const sentence of clean.split(/(?<=[.!?]["'”’)\]]?)\s+(?=["“'‘([]?[\p{Lu}\p{N}])/u).slice(0, count)) {
+    const next = out ? `${out} ${sentence}` : sentence;
+    if (out && Array.from(next).length > max) break;
+    out = next;
+  }
+  return truncate(out, max);
+}
+
 /** The brand in running text, styled like the header wordmark so lowercase reads as a name (DESIGN.md). */
 export const BRAND = html`<span class="wordmark">sciscape</span>`;

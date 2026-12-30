@@ -131,3 +131,23 @@ begin
   perform t.eq((select count(*) from sciscape_catalog_v1.account_votes where publication_id = p.id), 1::bigint, 'same handle on GitHub remains eligible');
   perform t.assert(t.denied('anon', 'delete from sciscape_catalog_v1.account_votes'), 'public account votes read-only');
 end $$;
+
+-- Listed accounts can vote on their own publications; unlisted authors still cannot.
+do $$
+declare
+  listed t.pub := t.admit('listed-author-paper', 'listed-author', p_domain => 'listed-author.example');
+  unlisted t.pub := t.admit('unlisted-author-paper', 'unlisted-author', p_domain => 'unlisted-author.example');
+  c1 bigint := (select id from sciscape_private.account_claims where key_x = t.key_x('listed-author') and account_id = 'listed-author.example' order by id desc limit 1);
+  c2 bigint := (select id from sciscape_private.account_claims where key_x = t.key_x('unlisted-author') and account_id = 'unlisted-author.example' order by id desc limit 1);
+begin
+  perform t.vote(listed.id, 'listed-author', 1, 1, array[c1]);
+  perform t.vote(unlisted.id, 'unlisted-author', 1, 1, array[c2]);
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = listed.id), 0::bigint, 'author vote excluded before listing');
+  insert into sciscape_private.author_vote_accounts (account_type, account_id) values ('domain', 'listed-author.example');
+  perform sciscape_private.refresh_vote_counts(null);
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = listed.id), 1::bigint, 'listed author vote counts once');
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = unlisted.id), 0::bigint, 'unlisted author vote still excluded');
+  delete from sciscape_private.author_vote_accounts where account_id = 'listed-author.example';
+  perform sciscape_private.refresh_vote_counts(null);
+  perform t.eq((select vote_score from sciscape_catalog_v1.publications where id = listed.id), 0::bigint, 'removing the listing removes the point');
+end $$;

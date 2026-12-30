@@ -65,6 +65,19 @@ describe('publisher names', () => {
     expect(body).toContain('class="publisher-link" href="/?account=domain%3Alab.example"');
     expect(body).toContain('href="https://lab.example/"');
   });
+  it('shows a ChatGPT profile on canonical Sites claims and filters by the exact domain', () => {
+    const site = { type: 'domain', id: 'sci.researcher.chatgpt.site' };
+    const body = accountBadges(
+      [{ account: site, current: true, atAdmission: true }],
+      [{ account: site, name: 'Researcher' }],
+      true,
+      KEY_X,
+    ).value;
+    expect(body).toContain('href="/?account=domain%3Asci.researcher.chatgpt.site"');
+    expect(body).toContain('href="https://chatgpt.com/u/researcher" rel="nofollow" aria-label="ChatGPT profile: @researcher"');
+    expect(body).toContain('affiliation-icon--chatgpt" aria-hidden="true"></span><bdi>ChatGPT: @researcher</bdi>');
+    expect(affiliationLink({ type: 'domain', id: 'other.researcher.chatgpt.site' }).value).toContain('affiliation-icon--domain');
+  });
   it('falls back to escaped text for malformed provider handles', () => {
     expect(affiliationLink({ type: 'github', id: '<script>' }).value).toBe('<bdi>github:&lt;script&gt;</bdi>');
     expect(affiliationLink({ type: 'huggingface', id: '../TestLab' }).value).toBe('<bdi>huggingface:../TestLab</bdi>');

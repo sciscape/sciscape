@@ -8,8 +8,6 @@ export interface Contributor {
   name: string | null;
 }
 
-const VISIBLE_CONTRIBUTORS = 8;
-
 export async function loadContributors(sb: Supabase): Promise<Contributor[]> {
   return parseContributors(await sb.rpc('catalog_contributors'));
 }
@@ -38,7 +36,7 @@ ${name ? html`<span class="contributor-profile" title="${account.id}">(${profile
   })}</ul>`;
 }
 
-/** Native disclosures keep the complete publisher list accessible without JavaScript. */
+/** Show the complete publisher list on desktop and mobile without a disclosure. */
 export function contributorsSection(contributors: Contributor[] | null, mobile = false): SafeHtml {
   const heading = html`Contributors${contributors === null ? '' : html` <span class="contributors-count">${contributors.length}</span>`}`;
   const content =
@@ -46,8 +44,8 @@ export function contributorsSection(contributors: Contributor[] | null, mobile =
       ? html`<p class="contributors-note">Contributors are temporarily unavailable.</p>`
       : contributors.length === 0
         ? html`<p class="contributors-note">Publish research to join the list.</p>`
-        : html`${contributorList(contributors.slice(0, VISIBLE_CONTRIBUTORS))}${contributors.length > VISIBLE_CONTRIBUTORS ? html`<details class="contributors-more"><summary>All ${contributors.length} contributors</summary><div class="contributors-overflow">${contributorList(contributors.slice(VISIBLE_CONTRIBUTORS))}</div></details>` : ''}`;
+        : contributorList(contributors);
   return mobile
-    ? html`<details class="contributors contributors-mobile"><summary>${heading}</summary>${content}</details>`
+    ? html`<section class="contributors contributors-mobile"><h2>${heading}</h2>${content}</section>`
     : html`<section class="contributors" id="contributors"><h2>${heading}</h2>${content}</section>`;
 }

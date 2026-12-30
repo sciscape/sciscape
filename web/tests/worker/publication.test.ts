@@ -20,6 +20,50 @@ function catalogFor(h: Harness, rows: Record<string, unknown>[]): void {
   };
 }
 
+describe('Discovery ratings', () => {
+  it('shows only the primary assessment above paper access with escaped, expandable reasons', async () => {
+    const h = new Harness();
+    withState(h, { [ID_A]: 'catalog' });
+    catalogFor(h, [catalogRow(ID_A)]);
+    h.sb.catalog.ratings = (p) => {
+      expect(Object.fromEntries(p)).toEqual({
+        publication_id: `eq.${ID_A}`,
+        rubric: 'eq.discovery/0.1',
+        model: 'eq.gpt-6.2-sol',
+        key_x: 'eq.Q1ZMBEXfondCQSLOWMsR80KwlxTVriAeNdEYJ4fGTuY',
+        select: 'assessment',
+        limit: '1',
+      });
+      const scores = Object.fromEntries(
+        ['consequence', 'surprise', 'leverage', 'insight', 'wow'].map((label, score) => [
+          label,
+          { score, reason: '<script>test</script>' },
+        ]),
+      );
+      return { body: [{ assessment: { scores } }] };
+    };
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    expect(body).toContain('Rated by GPT-6.2 Sol');
+    expect(body.indexOf('Rated by')).toBeLessThan(body.indexOf('Access paper'));
+    expect(body.match(/<details name="discovery">/g)).toHaveLength(5);
+    expect(body.match(/<i class="filled">/g)).toHaveLength(10);
+    expect(body).toContain('0<span class="sr-only"> out of 4');
+    expect(body).toContain('&lt;script&gt;test&lt;/script&gt;');
+  });
+
+  it.each([[], [{ assessment: { scores: {} } }]])('omits missing or malformed scores without losing paper access', async (...rows) => {
+    const h = new Harness();
+    withState(h, { [ID_A]: 'catalog' });
+    catalogFor(h, [catalogRow(ID_A)]);
+    h.sb.catalog.ratings = () => ({ body: rows });
+    const response = await h.call(`/p/${ID_A}`);
+    const body = await response.text();
+    expect(body).not.toContain('Rated by');
+    expect(body).toContain('Access paper');
+    if (rows.length) expect(response.headers.get('cache-control')).toContain('no-store');
+  });
+});
+
 describe('/p/{id} states', () => {
   it('catalog entry: 200 with metadata, citations, canonical, JSON-LD, no noindex', async () => {
     const h = new Harness();

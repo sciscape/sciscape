@@ -183,6 +183,8 @@ create policy operator_read on sciscape_private.active_blocks_cache for select t
 
 alter table sciscape_private.vote_counts_cache enable row level security;
 create policy operator_read on sciscape_private.vote_counts_cache for select to sciscape_operator using (true);
+alter table sciscape_private.author_vote_accounts enable row level security;
+create policy operator_read on sciscape_private.author_vote_accounts for select to sciscape_operator using (true);
 
 alter table sciscape_private.citation_counts_cache enable row level security;
 create policy operator_read on sciscape_private.citation_counts_cache for select to sciscape_operator using (true);
@@ -192,3 +194,14 @@ create policy operator_read on sciscape_private.effective_campaign_parents_cache
 
 alter table sciscape_private.effective_campaign_fields_cache enable row level security;
 create policy operator_read on sciscape_private.effective_campaign_fields_cache for select to sciscape_operator using (true);
+
+-- Authorized discovery ratings. No API role can grant itself a key.
+alter table sciscape_private.rating_grants enable row level security;
+alter table sciscape_private.rating_events enable row level security;
+create policy operator_read on sciscape_private.rating_grants for select to sciscape_operator using (true);
+create policy operator_read on sciscape_private.rating_events for select to sciscape_operator using (true);
+grant execute on function sciscape_private.record_rating(bytea, bytea, inet) to service_role;
+alter table sciscape_private.rating_details enable row level security;
+create policy operator_read on sciscape_private.rating_details for select to sciscape_operator using (true);
+grant execute on function sciscape_private.record_rating_details(jsonb, inet) to service_role;
+grant execute on function sciscape_private.record_rating_batch(jsonb, jsonb, inet) to service_role;

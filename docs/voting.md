@@ -113,6 +113,10 @@ backend evidence, including accounts that subsequently associate with the key.
 2. Exclude same-key self-votes. For each voting account, exclude it if the
    paper's signing key has any retained verified association to that account.
    Changing keys or allowing author claims to expire cannot evade this rule.
+   Exception: votes cast through an account listed in
+   `sciscape_private.author_vote_accounts` count on that account's own papers.
+   Operators edit the list, call `refresh_vote_counts(null)`, and keep the
+   public list in `web/content/VOTING.md` in sync.
 3. Within each (account type, account ID) pair, sum each eligible key's current value once and take
    `sign(sum)`: +1, 0, or -1. Renewed/duplicate claims do not multiply a key.
 4. Upvotes count accounts at +1; downvotes count accounts at -1; net score is
@@ -122,8 +126,8 @@ backend evidence, including accounts that subsequently associate with the key.
 Each account contributes at most one point in either direction. A GitHub account and
 a Hugging Face account with the same handle count separately, even when one person controls both.
 
-`/?sort=rated` orders by `vote_score DESC, accepted_at DESC, id DESC`. Negative
-scores are valid cursor values. Newest and citation sorts remain available.
+Use `order=vote_score.desc,accepted_at.desc,id.desc` on the publications API to order by net votes.
+The catalog’s [Top voted](https://sciscape.io/?sort=voted) sort uses net account votes; [Smart sort](https://sciscape.io/?sort=rated) uses the sum of the five discovery scores.
 Ranked pagination is a live view: score changes between requests may skip or
 repeat publications, as with citation-based ranking.
 Counts and vote reasons appear on publication pages; cards link to that list.

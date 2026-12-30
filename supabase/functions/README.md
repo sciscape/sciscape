@@ -9,6 +9,7 @@ contract they call is in [docs/data.md](../../docs/data.md).
 | `submit-publication` | `POST /api/submit/publication` | gateway | SCI §8.1.4 submission: verify, register locations, admit |
 | `submit-key-revocation` | `POST /api/submit/key_revocation` | gateway | §6.7 revocation (multipart), optional §6.8 proofs |
 | `submit-timestamp` | `POST /api/submit/timestamp` | gateway | §6.8 proofs for an admitted publication (multipart) |
+| `submit-rating` | `POST /api/submit/rating` | gateway + signed rating | Verify editorial ratings and check key and rubric grants at admission |
 | `submit-vote` | `POST /api/submit/vote` | gateway | Verify signed key votes, domain evidence, and revisions |
 | `submit-report` | `POST /api/submit/report` | gateway | Mirror-failure and content reports (202) |
 | `timestamp-jobs` | Supabase Cron, every minute | cron | §6.5 RFC 3161 acquisition from Open TSA, paced 1 req/s globally |

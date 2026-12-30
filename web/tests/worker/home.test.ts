@@ -66,7 +66,7 @@ describe('cursor encoding', () => {
     ['cited24h', 'cited'],
     ['cited48h', 'cited'],
     ['cited7d', 'cited'],
-    ['upvoted', 'rated'],
+    ['upvoted', 'voted'],
   ])('redirects retired %s links to %s without reusing an incompatible cursor', (sort, replacement) => {
     const cursor = Buffer.from(
       JSON.stringify({ v: 1, s: sort, f: { q: 'neural', range: '7d' }, a: POS.accepted_at, i: ID_A, c: 4 }),
@@ -150,6 +150,19 @@ describe('cursor encoding', () => {
     expect(decodeCursor(cursor, { ...github, account: 'huggingface:testlab' }, 'latest')).toBeNull();
   });
 
+  it.each(['github:TestLab', 'github:@TestLab', 'https://github.com/TestLab', 'github.com/TestLab/'])(
+    'resolves %s to the same account search without JavaScript',
+    async (input) => {
+      const h = new Harness();
+      const response = await h.call(`/?${new URLSearchParams({ q: input })}`);
+      expect(response.headers.get('Location')).toBe('/?account=github%3Atestlab');
+      await h.call(response.headers.get('Location') ?? '');
+      const search = JSON.parse(h.sb.rpcCalls('search_catalog').at(-1)?.body ?? '{}').p;
+      expect(search.account).toBe('github:testlab');
+      expect(search.q).toBeUndefined();
+    },
+  );
+
   it('validates query parameters', () => {
     const parse = (s: string) => parseHomeQuery(new URLSearchParams(s));
     expect(parse('').kind).toBe('ok');
@@ -197,6 +210,7 @@ describe('GET /', () => {
     'scheme=sciscape&code=workflow',
     'scheme=sciscape&code=prompt',
     'scheme=sciscape&code=landscape-submission',
+    'scheme=sciscape&code=campaign-update',
   ])('retains explicit metadata-category discovery for %s', async (filter) => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (params) => {
@@ -502,7 +516,7 @@ describe('GET /', () => {
     const h = new Harness();
     h.sb.rpc.search_catalog = (p) => {
       expect(JSON.parse(p.get('p') ?? '{}')).toMatchObject({ q: 'neural', sort });
-      return { body: rows(21).map((row, i) => ({ ...row, sort_value: 100 - i })) };
+      return { body: rows(21).map((row, i) => ({ ...row, sort_value: 20 - i })) };
     };
     const response = await h.call(`/?q=neural${sort === 'relevance' ? '' : `&sort=${sort}`}`);
     expect(response.status).toBe(200);
@@ -515,7 +529,7 @@ describe('GET /', () => {
       ...POS,
       id: rows(21)[19]?.id,
       asOf: '2026-11-07T12:00:00.000Z',
-      ...(SORTS[sort].column ? { count: 81 } : {}),
+      ...(SORTS[sort].column ? { count: 1 } : {}),
     });
   });
 

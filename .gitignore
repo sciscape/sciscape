@@ -4,7 +4,9 @@ dist/
 .wrangler/
 web/.wrangler-search.*.json
 .dev.vars
-.env
+.dev.vars.*
+!.dev.vars.example
+*.env
 .env.*
 !.env.example
 coverage/
@@ -15,6 +17,7 @@ supabase/.branches/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 crash.log
 backups/

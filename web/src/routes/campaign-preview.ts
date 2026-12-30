@@ -28,7 +28,7 @@ export async function campaignPreviewRoute(
         ['limit', '1'],
       ]);
       if (!campaign || !isCampaign(campaign)) return jsonError(404, 'not_found', 'Campaign unavailable');
-      const rows = await sb.campaignBranchPapers(id, 6, null);
+      const rows = await sb.campaignMemberPapers(id, 6, null);
       return jsonResponse(
         {
           papers: rows
@@ -38,6 +38,10 @@ export async function campaignPreviewRoute(
               id: row.id,
               title: String(row.title),
               abstract: typeof row.abstract === 'string' ? row.abstract.slice(0, 480) : '',
+              membership: [
+                ...(Array.isArray(row.included_by) && row.included_by.length ? ['included'] : []),
+                ...(Array.isArray(row.contributes_to) && row.contributes_to.length ? ['contributed'] : []),
+              ],
             })),
           has_more: rows.length > 5,
         },

@@ -82,6 +82,20 @@ describe('catalog topics', () => {
 });
 
 describe('home page script', () => {
+  it('finds an exact contributor handle when submitted as plain text', () => {
+    document.body.innerHTML = `<section class="contributors"><a class="contributor-name" href="/?account=github%3Arykaufman">Ryan</a></section><form id="filters"><input id="search" name="q"><div id="search-suggestions" hidden></div><button type="submit">Search</button></form>`;
+    const assign = vi.fn();
+    vi.stubGlobal('location', { assign });
+    startHome();
+    const input = document.querySelector<HTMLInputElement>('#search');
+    if (!input) throw new Error('Missing search');
+    input.value = 'rykaufman';
+    input.dispatchEvent(new Event('input'));
+    expect(document.querySelector('.suggestion small')?.textContent).toBe('GitHub');
+    document.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    expect(assign).toHaveBeenCalledWith('/?account=github%3Arykaufman');
+  });
+
   it('applies an explicit sort and time range together with a newly typed query', () => {
     document.body.innerHTML = `<form id="filters"><input id="search" name="q"><details class="catalog-options" open><summary>Options</summary><input type="radio" name="sort" value="cited" checked><input type="radio" name="range" value="7d" checked><button class="catalog-options-apply" type="submit">Apply</button></details></form>`;
     const assign = vi.fn();

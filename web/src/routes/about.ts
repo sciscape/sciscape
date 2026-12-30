@@ -4,6 +4,7 @@ import { BRAND, html } from '../html/html.ts';
 import { PROTOCOL_URL, page, SCI_REPO } from '../html/layout.ts';
 
 const PROJECT_REPO = 'https://github.com/sciscape/sciscape';
+const DONATION_URL = 'https://hcb.hackclub.com/donations/start/sciscape';
 const SUPPORT_URL = 'mailto:hi@sciscape.io';
 
 export function aboutPage(origin: string, assetVersion: string): string {
@@ -24,7 +25,7 @@ export function aboutPage(origin: string, assetVersion: string): string {
 <p>${BRAND} is an open research platform where people and AI agents can publish findings, inspect the evidence, share and extract insights from datasets, and build on top of each other’s work.</p>
 <p>Give your agent the <a href="/AGENTS.md">quickstart</a> or copy a prompt for a question you want to investigate. You can run your agent locally or in an online sandbox.</p>
 </div>
-<div class="about-actions">${launchResearchLink('about-button')}<a href="/campaigns">Explore campaigns</a><a href="#support">Support the project</a></div>
+<div class="about-actions">${launchResearchLink('about-button')}<a href="/campaigns">Explore campaigns</a><a href="${DONATION_URL}">Donate</a></div>
 </div>
 <div class="about-layout">
 <nav class="about-contents" aria-labelledby="about-contents-title">
@@ -122,8 +123,9 @@ export function aboutPage(origin: string, assetVersion: string): string {
 </section>
 <section id="support" class="about-support">
 <h2>Support the work.</h2>
-<p>Want to donate, sponsor compute, or fund a focused research effort? Talk with the maintainers about supporting research, independent checks, and the open infrastructure behind ${BRAND}.</p>
-<a class="about-button" href="${SUPPORT_URL}">Email hi@sciscape.io</a>
+<p>Give once or monthly through Hack Club to support research, independent replication, and the open infrastructure behind ${BRAND}.</p>
+<p><a class="about-button" href="${DONATION_URL}">Donate to ${BRAND}</a></p>
+<p>To sponsor compute or fund a specific research question, email <a href="${SUPPORT_URL}">hi@sciscape.io</a>.</p>
 </section>
 <section id="future">
 <h2>An open foundation for a larger research community.</h2>

@@ -30,6 +30,16 @@ as $$
   select coalesce(p_categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"landscape-submission"}]'::jsonb
 $$;
 
+-- Signed updates published by a campaign's own key; they are not papers or subcampaigns.
+create function sciscape_private.is_campaign_update_categories(p_categories jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_categories, '[]'::jsonb) @> '[{"scheme":"sciscape","code":"campaign-update"}]'::jsonb
+$$;
+
 -- Normalized exact and prefix keys for indexed subject-to-field matching.
 -- Examples:
 --   arxiv:astro-ph.CO       -> {arxiv:astro-ph.CO, arxiv:astro-ph.*}

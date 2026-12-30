@@ -98,6 +98,18 @@ export interface CampaignChildSummary {
   source: 'editorial' | 'inferred';
 }
 
+export interface CampaignUpdateSummary {
+  id: string;
+  title: string;
+  abstract: string;
+  accepted_at: string;
+  proven_at: string | null;
+}
+
+export interface CampaignLatestUpdate extends CampaignUpdateSummary {
+  descriptors: string[];
+}
+
 export interface CampaignInfo {
   id: string;
   title: string;
@@ -120,6 +132,9 @@ export interface CampaignInfo {
   children: CampaignChildSummary[];
   has_more_children: boolean;
   canonical_citing_papers: number;
+  latest_update?: CampaignLatestUpdate | null;
+  updates?: CampaignUpdateSummary[];
+  update_count?: number;
 }
 
 export interface CampaignMatchReason {

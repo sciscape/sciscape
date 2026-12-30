@@ -200,6 +200,33 @@ sys.exit(int(os.environ['TEST_EXIT']))
         self.commit()
         self.assertEqual(self.target(ui), 'all')
 
+    def plugin_paths(self, previous):
+        return subprocess.check_output(['bash', 'ops/deploy/plugin-paths.sh', previous],
+                                       cwd=self.repo, text=True).split()
+
+    def test_plugin_paths_are_the_pages_the_sci_plugin_reads(self):
+        for path in ('web/content/AGENTS.md', 'web/content/REVIEW.md', 'web/src/routes/agents.ts',
+                     'web/src/routes/publication.ts', 'web/src/html/contribution.ts',
+                     'web/src/html/layout.ts'):
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_text('v1')
+        base = self.commit()
+        self.assertEqual(self.plugin_paths(base), [])
+        self.assertEqual(self.plugin_paths(''), ['web/content/AGENTS.md', 'web/content/REVIEW.md',
+                                                 'web/src/html/contribution.ts', 'web/src/routes/agents.ts',
+                                                 'web/src/routes/publication.ts'])
+        self.assertEqual(self.plugin_paths('f' * 40), self.plugin_paths(''))
+        (self.repo / 'web/src/html/layout.ts').write_text('v2')
+        (self.repo / 'README.md').write_text('Docs')
+        self.commit()
+        self.assertEqual(self.plugin_paths(base), [])
+        (self.repo / 'web/content/REVIEW.md').write_text('v2')
+        (self.repo / 'web/src/html/contribution.ts').write_text('v2')
+        (self.repo / 'web/src/routes/publication.ts').write_text('v2')
+        self.commit()
+        self.assertEqual(self.plugin_paths(base), ['web/content/REVIEW.md', 'web/src/html/contribution.ts',
+                                                   'web/src/routes/publication.ts'])
+
     def release_check(self, event, *, current_sha='a' * 40, pages=None):
         self.env.update(GITHUB_REPOSITORY='test/repo', GITHUB_EVENT_NAME=event,
                         RELEASE_SHA='a' * 40, TEST_MAIN_SHA=current_sha,

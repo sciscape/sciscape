@@ -8,6 +8,7 @@
  */
 import type { Account, FetchLike, IndexDescriptor } from '@sci/core';
 import { DIGEST_RE, MAX_READER_ARCHIVES, resolveArchiveInput } from '../shared/ids.ts';
+import { liftCampaignSummary } from './campaign-summary.ts';
 import { shortenPublicationUrl, wireCopyLinks } from './copy-link.ts';
 import { button, errorMessage, h, link } from './dom.ts';
 import { inlineMetadata } from './math.ts';
@@ -28,6 +29,7 @@ import { readerInputs } from './reader-inputs.ts';
 import { wireReportButtons } from './reports.ts';
 import { localizeTimes } from './time.ts';
 import { PublicationRenderer } from './view.ts';
+import { downloadZip } from './zip-download.ts';
 
 export interface ReaderContext {
   app: HTMLElement;
@@ -118,6 +120,7 @@ export class Reader {
     if (page) page.dataset.sciId = view.id;
     const sidebar = page?.querySelector<HTMLElement>('.reader-sidebar');
     if (sidebar) sidebar.hidden = false;
+    if (page && this.ctx.app.hasAttribute('data-campaign')) liftCampaignSummary(page);
     if (this.ctx.mode === 'reader') {
       document.title = `${view.metadata.title} · sciscape`;
       this.inputs.replaceChildren();
@@ -204,14 +207,30 @@ export class Reader {
     if (outcome.kind === 'failed') {
       const cors = outcome.failures.some((f) => f.reason === 'fetch_failed');
       this.setStatus(
-        cors
-          ? 'Could not retrieve the publication in the browser. The host may not allow cross-origin access; open it in the reader using a local ZIP.'
-          : explicit
-            ? 'Could not read from the supplied archive. Check the archive URL: its descriptor may be missing or invalid, or it may not contain this publication.'
-            : 'No source provided a verifiable copy of this publication.',
+        outcome.bundleUrls.length
+          ? 'This archive does not support reading parts of its ZIP in the browser. Download and open the complete ZIP below.'
+          : cors
+            ? 'Could not retrieve the publication in the browser. The host may not allow cross-origin access; open it in the reader using a local ZIP.'
+            : explicit
+              ? 'Could not read from the supplied archive. Check the archive URL: its descriptor may be missing or invalid, or it may not contain this publication.'
+              : 'No source provided a verifiable copy of this publication.',
         'problem',
       );
       this.showInputs(id, archives[0] ?? '');
+      for (const url of outcome.bundleUrls) {
+        const download = button('Download and open ZIP (up to 32 MB)', async () => {
+          download.disabled = true;
+          this.setStatus('Downloading ZIP…');
+          try {
+            await this.openLocal(await downloadZip(url, this.ctx.fetch), id);
+          } catch (error) {
+            this.setStatus(`ZIP download failed: ${errorMessage(error)}`, 'problem');
+          } finally {
+            download.disabled = false;
+          }
+        });
+        this.feedback.append(h('p', {}, download, ' · ', link('Download ZIP directly', url)));
+      }
       return;
     }
     let view: VerifiedView;

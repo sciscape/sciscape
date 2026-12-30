@@ -809,6 +809,8 @@ security definer
 set search_path = ''
 as $$ select sciscape_private.cache_versions() $$;
 
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.ratings
+  for each row execute function sciscape_private.catalog_read_only();
 create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.votes
   for each row execute function sciscape_private.catalog_read_only();
 create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.domain_votes
@@ -830,6 +832,7 @@ as $$
        and not coalesce(p.metadata -> 'categories', '[]'::jsonb)
          @> '[{"scheme":"sciscape","code":"prompt"}]'::jsonb
        and not sciscape_private.is_landscape_submission_categories(p.metadata -> 'categories')
+       and not sciscape_private.is_campaign_update_categories(p.metadata -> 'categories')
   ), current_claims as materialized (
     select c.id, c.expires_at from sciscape_private.current_account_claims c
      where c.key_x in (select key_x from papers) and c.account_type in ('domain', 'github', 'huggingface')
@@ -913,3 +916,5 @@ $$;
 
 comment on function sciscape_worker_v1.catalog_contributors() is
   'Snapshot of distinct current or admission publisher accounts with public research papers; null while a visibility refresh is pending.';
+create trigger read_only instead of insert or update or delete on sciscape_catalog_v1.rating_details
+  for each row execute function sciscape_private.catalog_read_only();
