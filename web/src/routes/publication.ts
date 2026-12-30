@@ -114,9 +114,10 @@ async function exactRoute(url: URL, id: string, config: Config, deps: Deps, ctx:
     if (error instanceof UpstreamError) return unavailable(config, 'This publication');
     throw error;
   }
-  const name = `p-v2/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}`;
+  const name = `p-v3/${id}?in_after=${incomingAfter ? `${incomingAfter.source}.${incomingAfter.position}` : ''}&votes_after=${votesAfter ?? ''}&papers=${paperAfter ? paperCursors[0] : ''}`;
   // Only 200 catalog pages are stored in the edge cache; non-catalog states (302/404/410)
   // are never cached, and any moderation change rotates `tag`, forcing a fresh state check.
+
   return cached(deps, ctx, cacheKey(config.origin, tag, name), config.htmlTtl, 'no-cache', async () => {
     try {
       const state = await pageState(sb, id);
@@ -492,6 +493,7 @@ function renderPublication(
 ${outgoing.length ? html`<ol class="citation-list">${outgoing.map((c) => outgoingItem(c, targets, parentIds))}</ol>` : html`<p class="small">No references were declared.</p>`}
 </section>`;
   const access = html`${rating}${!activity && html`<section class="paper-access"><h2>Access paper</h2><a href="/pdf/${id}"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h6"/></svg>View PDF</a></section>`}
+<p class="paper-text-access"><a href="/p/${id}/README.md">Full paper (Markdown)</a> · <a href="/p/${id}/sci.json">Metadata and references</a></p>
 <div data-reader-sidebar></div>
 <section class="publication-sources"><h2>Sources</h2>
 ${
@@ -532,7 +534,7 @@ ${
 </section>`
     : html``;
   const reader = html`<section id="reader-app" class="reader" data-sci-mode="${mode}" data-sci-id="${readerId}"${mode === 'publication' && readerDescriptors.length ? html` data-sci-descriptors="${JSON.stringify(readerDescriptors)}"` : ''}${activity ? html` data-campaign` : ''} aria-live="polite">
-<noscript><p class="problem">The reader needs JavaScript to fetch and verify files. <a href="${readerPath(readerId)}">Reader</a></p></noscript>
+<noscript><p class="problem">The interactive reader needs JavaScript. <a href="/p/${readerId}/README.md">Read the full paper without JavaScript (Markdown)</a>.</p></noscript>
 </section>`;
   return page({
     title: `${displayTitle} · sciscape`,
@@ -543,7 +545,7 @@ ${
     ...(mode === 'reader' && { heading: READER_NAV }),
     scripts: activity ? ['/assets/reader.js', '/assets/home.js', '/assets/campaigns.js', '/assets/agents.js'] : ['/assets/reader.js'],
     assetVersion: config.assetVersion,
-    head: jsonLdScript(jsonLd),
+    head: html`${jsonLdScript(jsonLd)}<link rel="alternate" type="text/markdown" href="/p/${id}/README.md">`,
     body: html`<article id="content" class="publication${activity ? ' publication-campaign' : ''}" data-sci-id="${id}">
 <div class="layout reader-layout">
 <section>
