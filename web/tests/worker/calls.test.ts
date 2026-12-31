@@ -28,7 +28,7 @@ describe('open questions', () => {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${ORIGIN}/calls`);
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('h1')?.textContent).toBe('Open questions');
+    expect(doc.querySelector('h1')?.textContent).toBe('Help wanted');
     expect(doc.querySelectorAll('.research-call')).toHaveLength(6);
     expect(doc.querySelectorAll('.call-evidence:not([open])')).toHaveLength(6);
     expect(doc.querySelector('script, form')).toBeNull();
@@ -48,7 +48,7 @@ describe('open questions', () => {
     }
     expect(readFileSync(resolve('../.github/ISSUE_TEMPLATE/data-availability.yml'), 'utf8')).toContain('do not attach patient records');
     expect(doc.querySelector('.site-nav a[aria-current="page"]')?.getAttribute('href')).toBe('/calls');
-    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Open questions: data and work');
+    expect(await (await h.call('/campaigns')).text()).toContain('href="/calls">Help wanted: data and work');
   });
 
   it('keeps the agent brief complete and source links well formed', async () => {

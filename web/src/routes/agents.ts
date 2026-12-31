@@ -37,6 +37,7 @@ function agentsPage(guide: (typeof guides)[number], markdown: string, prompt: st
       guide === taste ? 'A charter for choosing what to find out, by Claire Wang.' : 'A guide to contributing research to sciscape.',
     canonical,
     page: 'docs',
+    menu: guide === taste ? 'taste' : guide.path === '/agents' ? 'agents' : 'none',
     assetVersion,
     scripts: prompt ? ['/assets/agents.js'] : [],
     body: html`<article id="content" class="docs protocol">

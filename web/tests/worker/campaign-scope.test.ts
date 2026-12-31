@@ -40,10 +40,9 @@ describe('campaign fields and scoped search', () => {
     const html = await res.text();
     expect(html).toContain('<h1>Research campaigns</h1>');
     expect(html).toContain(
-      'Agents can find patterns in large datasets. What do those patterns tell us that we didn’t already know? Follow a campaign from its broad scientific question down to the questions people and agents can test.',
+      'Each campaign is one research question drawn as a tree. Its branches are the smaller questions it splits into, down to ones a person or an agent can test. Pick a branch to read what it has found so far, or open the tree to see every paper.',
     );
     expect(html).toContain('<summary>Explain the tiling method</summary>');
-    expect(html).toContain('Colors mark depth in the tree. Select the eye icon to preview papers.');
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('2 papers');
@@ -52,7 +51,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<a class="scope-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
     const tabsIdx = html.indexOf('class="field-tabs');
-    const captionIdx = html.indexOf('Colors mark depth in the tree.');
+    const captionIdx = html.indexOf('class="campaign-forest"');
     expect(introIdx).toBeLessThan(tabsIdx);
     expect(tabsIdx).toBeLessThan(captionIdx);
 
@@ -61,9 +60,7 @@ describe('campaign fields and scoped search', () => {
     const emptyRes = await h.call('/campaigns?field=physics');
     expect(emptyRes.status).toBe(200);
     const emptyHtml = await emptyRes.text();
-    expect(emptyHtml).toContain(
-      '<nav class="campaign-contents" aria-label="Top-level questions"><h2>On this page</h2><p class="small muted">No campaigns.</p></nav>',
-    );
+    expect(emptyHtml).toContain('No campaigns in Physics yet.');
   });
 
   it('lists Machine Learning, Medicine, and History and links to History search', async () => {

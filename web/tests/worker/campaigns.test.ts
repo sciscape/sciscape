@@ -54,23 +54,22 @@ describe('campaigns', () => {
     expect(directory).not.toContain('catalog-about-link');
     expect(directory).toContain(`href="/p/${ID_A}"`);
     expect(directory).toContain('<h1>Research campaigns</h1>');
-    expect(directory).toContain('class="dr4-banner" href="/gaia-dr4"');
+    expect(directory).not.toContain('class="dr4-banner"');
     expect(directory).toContain('<summary>Explain the tiling method</summary>');
     expect(directory).toContain('</details>\n<a class="map-taste-link" href="/taste">Our taste document for agents</a>');
-    expect(directory).toContain(`href="#campaign-${ID_A}">Open gait research</a>`);
+    expect(directory).toContain(`<article class="forest-card" id="campaign-${ID_A}">`);
     expect(directory).toContain('>A narrower question</a>');
     expect(directory).not.toContain('Campaign: ');
     const [root, child] = directory.split('>A narrower question</a>');
-    expect(root).not.toContain('434 papers in 24h');
+    expect(root).toContain('<p class="forest-stats">1 branch · 434 papers in the last day</p>');
     expect(root).toContain('Preview papers</summary>');
     expect(root).toContain('>lab.example</bdi></a>');
     expect(root).not.toContain('<time');
     expect(root).toContain(`data-report-id="${ID_A}"`);
-    expect(child).toContain('<div class="pub-meta"><div class="pub-byline"><span class="accounts">');
-    expect(child).toContain('>Branch Publisher</bdi>');
-    expect(child).toContain('by <time datetime="2026-11-06T15:00:00.000Z"');
-    expect(child).toContain(`data-report-id="${ID_B}"`);
-    expect(child).toContain(`data-copy-url="https://sciscape.test/p/${ID_B.slice(0, 12)}"`);
+    // Directory cards draw each tree as titles only; bylines stay on the campaign pages.
+    expect(root).toContain(`<label class="forest-branch" for="pick-${ID_A.slice(0, 12)}-1">`);
+    expect(child).not.toContain('>Branch Publisher</bdi>');
+    expect(child).toContain(`href="/p/${ID_A}#answer-${ID_B}">See it in the full tree`);
   });
 
   it('caches the first ranking and keeps the same activity cutoff on the next page', async () => {
@@ -167,7 +166,7 @@ describe('campaigns', () => {
     expect((await h.call('/')).headers.get('X-Sciscape-Cache')).toBe('hit');
     versions.latest_admission_at = '2026-11-07T12:01:00Z';
     expect(await (await h.call('/')).text()).toContain('Hidden leader');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(2);
+    expect(h.sb.feedSearches()).toHaveLength(2);
     expect(h.sb.rpcCalls('campaign_field_activity')).toHaveLength(1);
 
     versions.campaign_activity_snapshot_available = false;
@@ -183,7 +182,7 @@ describe('campaigns', () => {
     const cachedWithdrawal = await h.call('/');
     expect(cachedWithdrawal.headers.get('X-Sciscape-Cache')).toBe('hit');
     expect(await cachedWithdrawal.text()).not.toContain('Hidden leader');
-    expect(h.sb.rpcCalls('search_catalog')).toHaveLength(3);
+    expect(h.sb.feedSearches()).toHaveLength(3);
 
     versions.campaign_activity_snapshot_at = '2026-11-07T12:02:00Z';
     versions.campaign_activity_snapshot_available = true;
@@ -507,6 +506,21 @@ describe('campaigns', () => {
     expect(main.indexOf('id="campaign-summary"')).toBeLessThan(main.indexOf('id="campaign-charter"'));
     expect(main.indexOf('id="campaign-charter"')).toBeLessThan(main.indexOf('id="research-map"'));
     expect(main.indexOf('id="research-map"')).toBeLessThan(main.indexOf('id="cited-by"'));
+    // The tree draws each subquestion as a branch with one leaf per paper and links it to the answer sheet.
+    const tree = main.split('class="question-tree"')[1]?.split('</section>')[0] ?? '';
+    expect(tree).toContain(
+      '<span class="qt-root-title">Open gait research</span><span class="qt-root-count">6 papers on the main question</span>',
+    );
+    expect(tree).toContain(
+      `<li class="qt-branch"><a href="#answer-${child}"><span class="qt-question">Subquestion</span><span class="qt-count">1 paper</span>`,
+    );
+    expect(tree.split('class="qt-branches"')[1]?.match(/<i class="qt-leaf"><\/i>/g)).toHaveLength(1);
+    const sheet = main.split('id="answer-sheet"')[1]?.split('</section>')[0] ?? '';
+    expect(sheet).toContain(`<li class="answer" id="answer-${child}"><span class="answer-number">Q1</span>`);
+    expect(sheet).toContain(`<a href="#map-${child}">See it on the map</a>`);
+    expect(map).toContain(`<li class="tree-item tree-depth-1" id="map-${child}">`);
+    expect(main.indexOf('class="question-tree"')).toBeLessThan(main.indexOf('id="answer-sheet"'));
+    expect(main.indexOf('id="answer-sheet"')).toBeLessThan(main.indexOf('id="research-map"'));
   });
 
   it('keeps the campaign page available without member previews and skips caching it', async () => {
@@ -540,7 +554,7 @@ describe('campaigns', () => {
     const body = await (await h.call(`/p/${ID_A}`)).text();
     const [initial, collapsed] = body.split('id="research-map"')[1]?.split('<details class="tree-more">') ?? [];
     expect(body).toContain('<section class="campaign-map titles-only" id="research-map"');
-    expect(initial).toContain('<h2 id="campaign-map-title">Campaign map</h2>');
+    expect(initial).toContain('<h2 id="campaign-map-title">Full map</h2>');
     expect(initial).toContain('<p class="tree-root tree-depth-0"><span class="tree-question">Open gait research</span></p>');
     expect(initial).toContain('data-tree-density');
     const feed = body.split('id="cited-by"')[1]?.split('</section>')[0];
@@ -553,7 +567,7 @@ describe('campaigns', () => {
     expect(collapsed).toContain('>Subcampaign 7</a>');
   });
 
-  it('expands a shared subtree under a visible parent before a collapsed occurrence', async () => {
+  it('draws each branch with its sub-branches and an answer panel', async () => {
     const h = new Harness();
     const first = 'b'.repeat(64);
     const second = 'c'.repeat(64);
@@ -575,12 +589,19 @@ describe('campaigns', () => {
     const body = await (await h.call('/campaigns')).text();
     expect(body).toContain('Open a campaign to explore more of its branch.');
     const tree = body.split(`id="campaign-${ID_A}"`)[1]?.split('</article>')[0] ?? '';
-    const [collapsedFirst, visibleSecond] = tree.split('>Second branch</a>');
-    expect(collapsedFirst).toContain('<details class="tree-more">');
-    expect(collapsedFirst).toContain('>Shared subcampaign</a>');
-    expect(collapsedFirst).not.toContain('>Shared descendant</a>');
-    expect(visibleSecond).toContain('>Shared subcampaign</a>');
-    expect(visibleSecond?.match(/>Shared descendant<\/a>/g)).toHaveLength(1);
+    const branches = tree.split('class="forest-branches"')[1]?.split('</ol>')[0] ?? '';
+    const [firstBranch, secondBranch] = branches.split('</ul></li>');
+    expect(firstBranch).toContain('>First branch</span>');
+    expect(firstBranch).toContain('<span class="forest-branch-count" title="6 sub-branches">6</span>');
+    expect(firstBranch?.match(/class="forest-sub"/g)).toHaveLength(3);
+    expect(firstBranch).toContain('<li class="forest-sub-more">+3 more</li>');
+    expect(secondBranch).toContain('>Second branch</span>');
+    expect(secondBranch).toContain('>Shared subcampaign</a>');
+    expect(tree).toContain('<p class="forest-stats">2 branches · 7 sub-branches</p>');
+    const panels = tree.split('class="forest-panels"')[1] ?? '';
+    expect(panels.match(/<section class="forest-panel">/g)).toHaveLength(3);
+    expect(panels).toContain('Splits into: <a href="/p/' + '1'.repeat(64) + '">First branch item 1</a>');
+    expect(panels).toContain(' and 2 more</p>');
   });
 
   it('keeps revoked and unmarked documents in the ordinary publication view', async () => {

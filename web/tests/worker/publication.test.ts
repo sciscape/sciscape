@@ -421,3 +421,22 @@ describe('/pdf publication viewer', () => {
     expect(await (await h.call(`/pdf/${prefix}`)).text()).toContain(`href="/pdf/${ID_A}"`);
   });
 });
+
+describe('Paper page header', () => {
+  it('opens like an article preview: type, title, actions, abstract and a citation', async () => {
+    const h = new Harness();
+    withState(h, { [ID_A]: 'catalog' });
+    catalogFor(h, [catalogRow(ID_A, { title: 'A signed result', abstract: 'What we found.', proven_at: '2026-11-06T15:00:00Z' })]);
+    const body = await (await h.call(`/p/${ID_A}`)).text();
+    const head = body.split('class="publication-heading article-head"')[1]?.split('</div>\n')[0] ?? '';
+    expect(head).toContain('<span class="article-type">Research paper</span>');
+    expect(head).toContain(`<span class="mono">sci:${ID_A.slice(0, 12)}</span>`);
+    expect(head).toContain('<h1>A signed result</h1>');
+    expect(body).toContain(`<a class="article-action article-action-primary" href="/pdf/${ID_A}">View PDF</a>`);
+    expect(body).toContain('<h2 id="abstract-title">Abstract</h2><p class="abstract">What we found.</p>');
+    expect(body).toContain(
+      `<p class="article-cite-text">A signed result. <span class="wordmark">sciscape</span>, 2026. sci:sha256:${ID_A}</p>`,
+    );
+    expect(body).toContain('<body data-page="publication" data-menu>');
+  });
+});

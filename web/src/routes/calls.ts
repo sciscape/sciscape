@@ -14,6 +14,13 @@ import { html, join } from '../html/html.ts';
 import { page } from '../html/layout.ts';
 import { htmlResponse, methodNotAllowed, optionsResponse, setCors, textResponse } from '../http.ts';
 
+/** What each kind of help asks of a contributor, in one line. */
+const BOARD_HINT: Record<string, string> = {
+  analysis: 'A laptop and some days: the data are public.',
+  data: 'You hold measurements that would settle it.',
+  experiments: 'Someone has to collect new data.',
+};
+
 function renderCall(call: ResearchCall, index: number) {
   return html`<article class="research-call" id="${call.id}" aria-labelledby="${call.id}-title">
 <div class="call-story">
@@ -100,7 +107,7 @@ export function callsRoute(request: Request, path: string, origin: string, asset
       ? textResponse(callsMarkdown(), 'text/markdown; charset=utf-8', 'public, max-age=300')
       : htmlResponse(
           page({
-            title: 'Open questions · sciscape',
+            title: 'Help wanted · sciscape',
             description: 'Proposed follow-up studies with specific data requirements, analyses, source papers and limitations.',
             canonical: `${origin}/calls`,
             page: 'calls',
@@ -109,15 +116,21 @@ export function callsRoute(request: Request, path: string, origin: string, asset
             body: html`<div id="content" class="calls-page">
 <header class="calls-intro">
 <p class="calls-kicker">Research collaborations <span>Literature reviewed ${callsReviewed}</span></p>
-<h1>Open questions</h1>
+<h1>Help wanted</h1>
 <p class="calls-deck">Requests for data, analysis and experiments</p>
 <p class="calls-description">${callsIntro}</p>
 <p class="calls-context">Selected from <a href="/landscape">Landscape</a> and recent Sciscape publications.</p>
 </header>
-<nav class="calls-jump" aria-label="Ways to contribute">${callSections.map(
-              (section, i) => html`
-<a href="#${section.id}"><span class="calls-jump-number">0${i + 1}</span><span><strong>${section.title}</strong><small>${section.audience} · ${section.items.length} ${section.items.length === 1 ? 'question' : 'questions'}</small></span><span aria-hidden="true">↓</span></a>`,
-            )}</nav>
+<div class="calls-board" role="list" aria-label="Requests by the help they need">${callSections.map(
+              (
+                section,
+                i,
+              ) => html`<section class="calls-column" role="listitem" aria-labelledby="board-${section.id}"><header><span class="calls-jump-number">0${i + 1}</span><h2 id="board-${section.id}"><a href="#${section.id}">${section.title}</a></h2><p>${BOARD_HINT[section.id] ?? section.audience}</p></header>
+${section.items.map(
+  (call) =>
+    html`<a class="calls-card" href="#${call.id}"><span class="calls-card-field">${call.field}</span><strong>${call.title}</strong>${call.needs[0] ? html`<span class="calls-card-needs"><b>Needs</b> ${call.needs[0]}</span>` : ''}<span class="calls-card-status">${call.status}</span></a>`,
+)}</section>`,
+            )}</div>
 <div class="calls-reading-note"><p>Contributions can address data availability, a specified analysis or experiment design.</p><a href="/md/CALLS.md">Markdown version</a></div>
 ${callSections.map(
   (section, i) => html`<section class="calls-section" id="${section.id}" aria-labelledby="${section.id}-title">

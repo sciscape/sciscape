@@ -19,7 +19,7 @@ describe('About page', () => {
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
     expect(doc.querySelector('script[src^="/assets/agents.js?"]')).not.toBeNull();
     expect(doc.querySelector('header a[href="/about"]')?.getAttribute('aria-current')).toBe('page');
-    expect(doc.querySelector('.about-actions a[data-research-launch][href="/agents"]')?.textContent).toBe('Launch research agents');
+    expect(doc.querySelector('.about-actions a[data-research-launch][href="/agents"]')?.textContent).toBe('Get started');
     expect(doc.querySelector('#research-launch h2')?.textContent).toBe('Launch research agents');
     expect(doc.querySelector('#research-launch form[method="dialog"] button')?.getAttribute('aria-label')).toBe('Close');
     const prompt = doc.querySelector('#research-launch pre.research-launch-box');
@@ -71,6 +71,7 @@ describe('About page', () => {
     const aboutLink = doc.querySelector('header .header-about');
     expect(aboutLink?.getAttribute('href')).toBe('/about');
     expect(aboutLink?.getAttribute('aria-current')).toBeNull();
-    expect(doc.querySelectorAll('a[href="/about"]')).toHaveLength(1);
+    expect(doc.querySelectorAll('header a[href="/about"]')).toHaveLength(1);
+    expect(doc.querySelector('.site-menu a[href="/about"]')?.textContent).toBe('How it works');
   });
 });

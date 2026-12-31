@@ -83,7 +83,7 @@ export function pluginInstallLink(): SafeHtml {
 }
 
 export function launchResearchLink(className: string): SafeHtml {
-  return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>Launch research agents</span></a>`;
+  return html`<a class="${className}" href="/agents" data-research-launch aria-haspopup="dialog" aria-controls="research-launch">${COPY_PROMPT_ICON}<span>Get started</span></a>`;
 }
 
 export function launchResearchButton(label: string): SafeHtml {
