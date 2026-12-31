@@ -252,3 +252,19 @@ describe('Front page ranking', () => {
     expect(doc.querySelectorAll('.just-in .ticker-list')).toHaveLength(0);
   });
 });
+
+describe('Landscape verdict on campaigns', () => {
+  it('carries the editors’ phase, open question and deciding test for a covered campaign', async () => {
+    const { landscapeCampaign } = await import('../../src/html/landscape-digest.ts');
+    const { landscapeVerdict } = await import('../../src/routes/campaign-map.ts');
+    const covered = landscapeCampaign('eea431f0a6a19dfae4ce3c15b8d50170c617e596c8ddf97c25bbafcd0631c0aa');
+    if (!covered) throw new Error('campaign not covered');
+    expect(covered.campaign.phase).toBe('converging');
+    expect(covered.campaign.outcomes.map((o) => o.if)).toEqual(['Lagged tuning suffices', 'Extra population dynamics in humans']);
+    const doc = parse(String(landscapeVerdict(covered.campaign, 'Issue 2')));
+    expect(doc.querySelector('.lv-phase')?.textContent).toBe('Converging');
+    expect(doc.querySelector('.lv-open')?.textContent).toContain('Still open. Whether human motor cortex carries dynamics');
+    expect(doc.querySelectorAll('.lv-outcomes li')).toHaveLength(2);
+    expect(landscapeCampaign('0'.repeat(64))).toBeNull();
+  });
+});

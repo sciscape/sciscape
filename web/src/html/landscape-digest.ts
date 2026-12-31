@@ -14,6 +14,10 @@ export interface DigestCampaign {
   name: string;
   phase: string;
   changed: string;
+  open: string;
+  /** The test the editors say would settle what is left, with the outcome each answer predicts. */
+  test: string;
+  outcomes: { if: string; expect: string }[];
   id: string;
 }
 
@@ -51,8 +55,17 @@ export function parseLandscapeMarkdown(entry: LandscapeEntry, markdown: string, 
     const id = PAPER_LINK.exec(body)?.[1];
     if (id && block.kind === 'finding') findings.push({ section, headline: block.head, id });
     if (id && block.kind === 'campaign' && block.phase) {
-      const changed = /\*\*What changed\.\*\*\s*(.+)/.exec(body)?.[1] ?? '';
-      campaigns.push({ name: block.head, phase: block.phase, changed: clean(changed), id });
+      const field = (name: string) => clean(new RegExp(`\\*\\*${name}\\.\\*\\*\\s*(.+)`).exec(body)?.[1] ?? '');
+      const outcomes = [...body.matchAll(/^- If (.+?): (.+)$/gm)].map((m) => ({ if: clean(m[1] ?? ''), expect: clean(m[2] ?? '') }));
+      campaigns.push({
+        name: block.head,
+        phase: block.phase,
+        changed: field('What changed'),
+        open: field('Still open'),
+        test: field('Deciding test'),
+        outcomes,
+        id,
+      });
     }
     block = null;
   };
@@ -100,4 +113,11 @@ export function landscapeDigest(): LandscapeDigest | null {
     memo = null;
   }
   return memo;
+}
+
+/** What the newest issue's editors wrote about one campaign, if they covered it. */
+export function landscapeCampaign(id: string): { campaign: DigestCampaign; digest: LandscapeDigest } | null {
+  const digest = landscapeDigest();
+  const campaign = digest?.campaigns.find((c) => c.id === id);
+  return digest && campaign ? { campaign, digest } : null;
 }

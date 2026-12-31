@@ -1,4 +1,5 @@
 import { html, join, leadSentences, plural, type SafeHtml } from '../html/html.ts';
+import { type DigestCampaign, landscapeCampaign } from '../html/landscape-digest.ts';
 import { figureThumbnail, publicationByline } from '../html/publication-row.ts';
 import { campaignDisplayTitle } from '../shared/campaign-category.ts';
 import { isDigest, publicationPath } from '../shared/ids.ts';
@@ -184,7 +185,7 @@ function leafRow(group: CampaignMemberGroup | undefined): SafeHtml {
  */
 function questionTree(rootTitle: string, children: MapEntry[], groups: Map<string, CampaignMemberGroup>, root: string): SafeHtml {
   const rootGroup = groups.get(root);
-  return html`<section class="question-tree" aria-labelledby="question-tree-title">
+  return html`<section class="question-tree" id="question-tree" aria-labelledby="question-tree-title">
 <div class="tree-toolbar"><h2 id="question-tree-title">The question as a tree</h2></div>
 <p class="question-tree-legend"><span><i class="qt-leaf"></i> paper the campaign includes</span><span><i class="qt-leaf qt-leaf-contributed"></i> contributed paper</span><span>Select a branch for its current answer.</span></p>
 <div class="qt-scroll"><div class="qt-inner"><div class="qt-root"><span class="qt-root-title">${rootTitle}</span>${rootGroup?.total ? html`<span class="qt-root-count">${plural(rootGroup.total, 'paper', 'papers')} on the main question</span>` : ''}</div>
@@ -233,9 +234,10 @@ export async function campaignMap(sb: Supabase, root: string, origin: string, ro
   if (!branches.has(root) && !rootGroup?.papers.length) return { ...result, map: html`` };
   const withPapers = (previews?.counts.total ?? 0) > 0;
   const children = branches.get(root) ?? [];
+  const covered = landscapeCampaign(root);
   return {
     ...result,
-    map: html`${children.length ? html`${questionTree(rootTitle, children, groups, root)}${answerSheet(children, groups)}` : ''}
+    map: html`${covered ? html`<div class="lv-page">${landscapeVerdict(covered.campaign, covered.digest.entry.module.metadata.title)}</div>` : ''}${children.length ? html`${questionTree(rootTitle, children, groups, root)}${answerSheet(children, groups)}` : ''}
 <section class="campaign-map${withPapers ? '' : ' titles-only'}" id="research-map" aria-labelledby="campaign-map-title"><div class="tree-toolbar"><h2 id="campaign-map-title">Full map</h2>${treeDensityToggle}</div>
 ${previews ? html`<p class="map-counts">${memberCountText(previews.counts)}</p>` : ''}
 <p class="tree-root tree-depth-0"><span class="tree-question">${rootTitle}</span></p>
@@ -245,18 +247,101 @@ ${branches.has(root) ? renderBranches(branches, root, (id) => paperLeaves(groups
   };
 }
 
+const PHASE_LABEL: Record<string, string> = {
+  converging: 'Converging',
+  progress: 'Making progress',
+  sprawling: 'Sprawling',
+  stalled: 'Stalled',
+  abandoned: 'Abandoned',
+};
+
+/** The newest Landscape issue's verdict on a campaign: its phase, what changed, what is open and the deciding test. */
+export function landscapeVerdict(c: DigestCampaign, issue: string): SafeHtml {
+  return html`<aside class="lv" aria-label="Landscape verdict">
+<p class="lv-kicker"><a href="/landscape">Landscape</a> · ${issue}</p>
+<p class="lv-phase lv-${c.phase}">${PHASE_LABEL[c.phase] ?? c.phase}</p>
+${c.changed ? html`<p class="lv-changed">${c.changed}</p>` : ''}
+${c.open ? html`<p class="lv-open"><strong>Still open.</strong> ${c.open}</p>` : ''}
+${
+  c.test
+    ? html`<div class="lv-test"><p class="lv-test-label">Deciding test</p><p class="lv-test-name">${c.test}</p>${
+        c.outcomes.length
+          ? html`<ul class="lv-outcomes">${c.outcomes.map((o) => html`<li><span>If ${o.if}</span>${o.expect}</li>`)}</ul>`
+          : ''
+      }</div>`
+    : ''
+}
+</aside>`;
+}
+
+/** Branches drawn on a directory card; the rest are counted and left to the campaign page. */
+const FOREST_BRANCHES = 8;
+const FOREST_SUBS = 3;
+
+/**
+ * Each root campaign as a sideways tree: the question, its branches, and a dot per sub-branch. Picking a branch (a
+ * radio label, so it works without scripts) shows that branch's current answer beside the tree.
+ */
 export async function campaignDirectory(sb: Supabase, roots: Record<string, unknown>[], origin: string): Promise<SafeHtml> {
   const { rows, partial } = await sb.campaignTree(roots.map((row) => String(row.id)));
   const branches = mapBranches(rows, origin);
-  return html`<div class="campaign-map map-roots question-forest">${roots.map((row) => {
+  return html`<div class="campaign-forest">${roots.map((row) => {
     const id = String(row.id);
     const title = campaignDisplayTitle(String(row.title));
     const abstract = typeof row.abstract === 'string' ? row.abstract : '';
-    const count = branches.get(id)?.length ?? 0;
-    return html`<article class="question-card tree-depth-0" id="campaign-${id}"><div class="tree-line"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract })}</div>
+    const children = branches.get(id) ?? [];
+    const shown = children.slice(0, FOREST_BRANCHES);
+    const twigs = (entry: MapEntry) => branches.get(entry.id) ?? [];
+    const subTotal = children.reduce((n, entry) => n + twigs(entry).length, 0);
+    const today = Number(row.papers_24h) || 0;
+    const key = id.slice(0, 12);
+    const covered = landscapeCampaign(id);
+    const verdict = covered ? { campaign: covered.campaign, issue: covered.digest.entry.module.metadata.title } : null;
+    const stats = [
+      children.length ? plural(children.length, 'branch', 'branches') : 'No branches yet',
+      subTotal ? plural(subTotal, 'sub-branch', 'sub-branches') : '',
+      today ? `${plural(today, 'paper', 'papers')} in the last day` : '',
+    ].filter(Boolean);
+    return html`<article class="forest-card" id="campaign-${id}">
+<header class="forest-head"><h2><a href="${publicationPath(id)}">${title}</a></h2>${evidenceWindow({ id, title, abstract })}</header>
 ${publicationByline(row, id, origin)}
-${abstract ? html`<p class="map-abstract">${leadSentences(abstract)}</p>` : ''}
-${count ? html`<p class="question-card-count">${plural(count, 'smaller question', 'smaller questions')}</p>${renderBranches(branches, id, undefined, true)}` : html`<p class="question-card-count">No smaller questions yet</p>`}
-<a class="question-card-open" href="${publicationPath(id)}">Open the tree <span aria-hidden="true">→</span></a></article>`;
+<p class="forest-stats">${stats.join(' · ')}</p>
+${
+  shown.length
+    ? html`<div class="forest-body">
+<input class="forest-pick" type="radio" name="pick-${key}" id="pick-${key}-0" checked>
+${shown.map((_, i) => html`<input class="forest-pick" type="radio" name="pick-${key}" id="pick-${key}-${i + 1}">`)}
+<div class="forest-tree">
+<label class="forest-root" for="pick-${key}-0"><span class="forest-root-label">The question</span>${title}</label>
+<ol class="forest-branches">${shown.map((entry, i) => {
+        const sub = twigs(entry);
+        return html`<li><label class="forest-branch" for="pick-${key}-${i + 1}"><span class="forest-branch-title">${entry.title}</span>${sub.length ? html`<span class="forest-branch-count" title="${plural(sub.length, 'sub-branch', 'sub-branches')}">${sub.length}</span>` : ''}</label>${
+          sub.length
+            ? html`<ul class="forest-subs">${sub.slice(0, FOREST_SUBS).map((s) => html`<li><a class="forest-sub" href="${publicationPath(s.id)}">${s.title}</a></li>`)}${sub.length > FOREST_SUBS ? html`<li class="forest-sub-more">+${sub.length - FOREST_SUBS} more</li>` : ''}</ul>`
+            : ''
+        }</li>`;
+      })}${children.length > shown.length ? html`<li class="forest-more"><a href="${publicationPath(id)}#question-tree">${children.length - shown.length} more ${children.length - shown.length === 1 ? 'branch' : 'branches'} →</a></li>` : ''}</ol>
+</div>
+<div class="forest-panels">
+<section class="forest-panel">${verdict ? landscapeVerdict(verdict.campaign, verdict.issue) : html`<p class="forest-panel-kicker">The campaign</p>${abstract ? html`<p>${leadSentences(abstract)}</p>` : ''}`}<p class="forest-panel-hint">Pick a branch to see what it has found.</p><a class="forest-open" href="${publicationPath(id)}">Open the tree <span aria-hidden="true">→</span></a></section>
+${shown.map((entry, i) => {
+  const sub = twigs(entry);
+  return html`<section class="forest-panel"><p class="forest-panel-kicker">Branch ${i + 1}</p><h3><a href="${publicationPath(entry.id)}">${entry.title}</a></h3>
+${entry.abstract ? html`<p><span class="answer-label">Current answer.</span> ${leadSentences(entry.abstract)}</p>` : html`<p class="forest-panel-hint">No summary yet.</p>`}
+${
+  sub.length
+    ? html`<p class="forest-panel-sub">Splits into: ${join(
+        sub.slice(0, 4).map((s) => html`<a href="${publicationPath(s.id)}">${s.title}</a>`),
+        '; ',
+      )}${sub.length > 4 ? ` and ${sub.length - 4} more` : ''}</p>`
+    : ''
+}
+<a class="forest-open" href="${publicationPath(id)}#answer-${entry.id}">See it in the full tree <span aria-hidden="true">→</span></a></section>`;
+})}
+</div>
+</div>`
+    : html`${abstract ? html`<p class="map-abstract">${leadSentences(abstract)}</p>` : ''}<p class="forest-panel-hint">No branches yet. A paper that cites this campaign as its parent becomes its first branch.</p><a class="forest-open" href="${publicationPath(id)}">Open the campaign <span aria-hidden="true">→</span></a>`
+}
+</article>`;
   })}</div>${partial ? html`<p class="small muted">Open a campaign to explore more of its branch.</p>` : ''}`;
 }

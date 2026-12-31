@@ -40,7 +40,7 @@ const MENU: { heading: string; items: { key: MenuEntry; href: string; label: str
   {
     heading: 'Take part',
     items: [
-      { key: 'campaigns', href: '/campaigns', label: 'Big questions' },
+      { key: 'campaigns', href: '/campaigns', label: 'Campaigns' },
       { key: 'calls', href: '/calls', label: 'Help wanted' },
       { key: 'agents', href: '/agents', label: 'Get started' },
     ],
@@ -61,6 +61,8 @@ const MENU_PAGES: Partial<Record<PageOptions['page'], MenuEntry>> = {
   publication: 'none',
   campaigns: 'campaigns',
   calls: 'calls',
+  landscape: 'landscape',
+  'gaia-dr4': 'none',
 };
 
 /** Left-hand site menu; a scrolling strip under the header on narrow screens. */
@@ -117,7 +119,7 @@ ${options.head ?? ''}
 <a class="brand" href="/" aria-label="sciscape home"><span class="brand-label">sciscape</span></a>
 ${heading}
 <nav class="site-nav" aria-label="Primary">
-<a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Big questions</a>
+<a class="header-campaigns" href="/campaigns"${options.page === 'campaigns' ? html` aria-current="page"` : ''}>Campaigns</a>
 <a class="header-campaigns" href="/calls"${options.page === 'calls' ? html` aria-current="page"` : ''}>Help wanted</a>
 <a class="header-about" href="/about"${options.page === 'about' ? html` aria-current="page"` : ''}>About</a>
 ${menu ? html`<a class="header-publish" href="/agents/publishing">Publish</a>` : ''}

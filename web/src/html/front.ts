@@ -144,7 +144,7 @@ export function movingQuestions(digest: LandscapeDigest | null): SafeHtml {
   const moving = (digest?.campaigns ?? []).filter((c) => PHASE[c.phase]).slice(0, 4);
   if (!moving.length) return html``;
   return html`<section class="rail-block" aria-labelledby="moving-title">
-<h2 class="rail-heading" id="moving-title"><span>Big questions, moving</span><a href="/campaigns">All <span aria-hidden="true">→</span></a></h2>
+<h2 class="rail-heading" id="moving-title"><span>Campaigns on the move</span><a href="/campaigns">All <span aria-hidden="true">→</span></a></h2>
 <ul class="moving-list">${moving.map(
     (c) =>
       html`<li><span class="moving-phase moving-${c.phase}">${PHASE[c.phase]}</span><a class="rail-title" href="${publicationPath(c.id)}">${c.name}</a>${c.changed ? html`<p class="rail-note">${c.changed}</p>` : ''}</li>`,

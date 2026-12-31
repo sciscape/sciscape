@@ -38,12 +38,11 @@ describe('campaign fields and scoped search', () => {
     const res = await h.call('/campaigns?field=physics');
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<h1>Big questions</h1>');
+    expect(html).toContain('<h1>Research campaigns</h1>');
     expect(html).toContain(
-      'Each big question is a research campaign drawn as a tree. Its branches are the smaller questions it splits into, down to ones a person or an agent can test, and papers hang from them as leaves. Open a tree to see what each branch has found so far.',
+      'Each campaign is one research question drawn as a tree. Its branches are the smaller questions it splits into, down to ones a person or an agent can test. Pick a branch to read what it has found so far, or open the tree to see every paper.',
     );
     expect(html).toContain('<summary>Explain the tiling method</summary>');
-    expect(html).toContain('Select the eye icon to preview a question’s papers.');
     expect(html).toContain('href="/campaigns?field=physics"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('2 papers');
@@ -52,7 +51,7 @@ describe('campaign fields and scoped search', () => {
     expect(html).toContain('<a class="scope-search-link" href="/?campaign=physics">Search Physics papers →</a>');
     const introIdx = html.indexOf('Explain the tiling method');
     const tabsIdx = html.indexOf('class="field-tabs');
-    const captionIdx = html.indexOf('Select the eye icon');
+    const captionIdx = html.indexOf('class="campaign-forest"');
     expect(introIdx).toBeLessThan(tabsIdx);
     expect(tabsIdx).toBeLessThan(captionIdx);
 

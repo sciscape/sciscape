@@ -553,7 +553,7 @@ ${
     ? html`<section class="publication-heading" aria-labelledby="campaign-title">
 <div class="campaign-prompt-mobile">${promptControl}</div>
 <nav class="campaign-path" aria-label="Campaign folder">
-<a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Big questions</a>
+<a href="/campaigns" class="tree-directory"><svg viewBox="0 0 20 16" width="17" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>Campaigns</a>
 ${fieldLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${fieldLinks.length === 1 ? fieldLinks[0] : html`<details class="parent-folders"><summary>${fieldLinks.length} fields</summary><ul>${fieldLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 ${parentLinks.length ? html`<span class="path-divider" aria-hidden="true">/</span>${parentLinks.length === 1 ? parentLinks[0] : html`<details class="parent-folders"><summary>${parentLinks.length} parent folders</summary><ul>${parentLinks.map((link) => html`<li>${link}</li>`)}</ul></details>`}` : ''}
 <span class="path-divider" aria-hidden="true">/</span></nav>
